@@ -114,3 +114,11 @@ pnpm data:fetch --no-sprites # 이미지는 건너뛰기
 - Windows 전용 코드는 `apps/desktop/src-tauri/src/win.rs`(입력 훅, 잠금·절전 감지, 대표 창 비활성)에 있고, 판정 규칙은 `wincore.rs`(Mac에서도 `cargo test --lib`로 시험)에 있다. 의존 crate는 `windows-sys`뿐이다.
 - Mac에서 `cargo check --target x86_64-pc-windows-msvc`는 `ring`(C 코드) 빌드에서 실패한다. Windows 분기 검증은 Windows PC에서 한다.
 - 참가자 시험 절차: [docs/windows-test.md](windows-test.md)
+
+## CI (GitHub Actions)
+워크플로: `.github/workflows/ci.yml`. 시크릿은 쓰지 않고, 원작 데이터(`pnpm data:fetch`)도 받지 않는다.
+- `main` 푸시와 PR마다: `test-linux`(타입 검사·`pnpm test`), `desktop-windows`(Windows에서 `cargo test --lib`).
+- 설치 파일: 저장소의 Actions 탭 → ci → Run workflow(`build_installer` 켜 둠) → 끝나면 실행 화면 아래 Artifacts의 `kant-windows-installer`(`.exe`, 14일 보관)를 받는다.
+- 배포 서버 주소: 저장소 Settings → Secrets and variables → Actions → Variables 탭에 `KANT_DEFAULT_SERVER_URL`을 만든다. 없으면 앱 기본값이 쓰인다.
+- 무료 한도: 비공개 저장소는 월 2,000분이며 Windows 러너는 2배로 차감된다. macOS 러너는 쓰지 않는다(Mac 빌드는 로컬).
+- Windows 전체 빌드는 이 워크플로가 처음 돌릴 때 컴파일 오류가 드러날 수 있다. 로그는 실패한 job의 해당 단계에서 본다.
