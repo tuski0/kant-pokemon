@@ -314,9 +314,16 @@ pub(crate) fn new_batch_id() -> String {
     format!("{nanos:x}-{random:x}")
 }
 
+/// 서버 주소: 실행 시 `KANT_SERVER_URL` → 빌드 시 `KANT_DEFAULT_SERVER_URL` → 로컬 개발 서버.
 pub(crate) fn server_url() -> String {
-    std::env::var("KANT_SERVER_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:3001".into())
+    resolve_server_url(std::env::var("KANT_SERVER_URL").ok(), option_env!("KANT_DEFAULT_SERVER_URL"))
+}
+
+fn resolve_server_url(runtime: Option<String>, build_default: Option<&str>) -> String {
+    runtime
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| build_default.filter(|s| !s.trim().is_empty()).map(String::from))
+        .unwrap_or_else(|| "http://127.0.0.1:3001".into())
         .trim_end_matches('/')
         .to_string()
 }
@@ -542,6 +549,22 @@ fn spawn_listener(_app: AppHandle, _state: Arc<InputState>) {}
 
 #[cfg(test)]
 mod tests {
+    /// 실네트워크 시험(수동): ureq 가 https 에서 동작하는가.
+    #[test]
+    #[ignore]
+    fn live_https_get() {
+        let res = ureq::get("https://example.com").timeout(Duration::from_secs(10)).call().unwrap();
+        assert_eq!(res.status(), 200);
+    }
+
+    #[test]
+    fn server_url_priority() {
+        assert_eq!(resolve_server_url(None, None), "http://127.0.0.1:3001");
+        assert_eq!(resolve_server_url(None, Some("https://a.example/")), "https://a.example");
+        assert_eq!(resolve_server_url(Some("http://b:1/".into()), Some("https://a.example")), "http://b:1");
+        assert_eq!(resolve_server_url(Some("".into()), Some("https://a.example")), "https://a.example");
+    }
+
     use super::*;
     use std::path::Path;
 

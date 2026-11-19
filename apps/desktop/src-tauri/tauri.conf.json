@@ -15,7 +15,7 @@
       { "title": "Desktop App", "width": 800, "height": 600, "visible": false }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:3001 http://127.0.0.1:3001; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://127.0.0.1:3001 http://localhost:3001"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:3001 http://127.0.0.1:3001; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http://127.0.0.1:3001 http://localhost:3001"
     }
   },
   "bundle": {

@@ -1,4 +1,4 @@
-//! 서버 WebSocket 클라이언트(블로킹, `ws://` 만).
+//! 서버 WebSocket 클라이언트(블로킹, `ws://` 와 `wss://`).
 //!
 //! - 연결 직후 첫 메시지로 토큰을 보낸다(URL 에 넣지 않는다).
 //! - 짧은 읽기 제한 시간으로 `poll` 을 부르는 쪽이 로그아웃·계정 전환을 놓치지 않게 한다.
@@ -9,7 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tungstenite::{client::IntoClientRequest, Message, WebSocket};
+use tungstenite::{
+    client::IntoClientRequest, client_tls_with_config, stream::MaybeTlsStream, Message, WebSocket,
+};
 
 pub const PING_INTERVAL: Duration = Duration::from_secs(5);
 pub const PONG_TIMEOUT: Duration = Duration::from_secs(3);
@@ -104,14 +106,22 @@ pub fn should_handle_notice(current_token: Option<&str>, notice_token: &str) -> 
     current_token == Some(notice_token)
 }
 
-/// `http://host:port` → (`host:port`, `ws://host:port/ws`). https 는 지원하지 않는다.
+/// 서버 주소 → (`host:port`, 웹소켓 URL). `http://` → `ws://`(기본 80), `https://` → `wss://`(기본 443).
+/// 그 밖의 스킴은 None.
 pub fn ws_endpoint(server_url: &str) -> Option<(String, String)> {
-    let rest = server_url.strip_prefix("http://")?.trim_end_matches('/');
+    let (rest, scheme, default_port) = if let Some(r) = server_url.strip_prefix("https://") {
+        (r, "wss", 443)
+    } else if let Some(r) = server_url.strip_prefix("http://") {
+        (r, "ws", 80)
+    } else {
+        return None;
+    };
+    let rest = rest.trim_end_matches('/');
     if rest.is_empty() {
         return None;
     }
-    let addr = if rest.contains(':') { rest.to_string() } else { format!("{rest}:80") };
-    Some((addr, format!("ws://{rest}/ws")))
+    let addr = if rest.contains(':') { rest.to_string() } else { format!("{rest}:{default_port}") };
+    Some((addr, format!("{scheme}://{rest}/ws")))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -129,7 +139,7 @@ pub enum Poll {
 }
 
 pub struct Client {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<MaybeTlsStream<TcpStream>>,
     last_ping: Instant,
     /// ping 을 보낸 뒤 아직 아무 메시지도 못 받았다면 그 시각
     awaiting_since: Option<Instant>,
@@ -137,6 +147,14 @@ pub struct Client {
     sent_paused: bool,
     /// 받았지만 아직 꺼내 가지 않은 box 메시지
     box_msg: Option<BoxMsg>,
+}
+
+fn tcp_of(stream: &MaybeTlsStream<TcpStream>) -> &TcpStream {
+    match stream {
+        MaybeTlsStream::Plain(s) => s,
+        MaybeTlsStream::Rustls(s) => s.get_ref(),
+        _ => unreachable!("rustls-tls-webpki-roots 만 켜져 있다"),
+    }
 }
 
 fn is_timeout(e: &tungstenite::Error) -> bool {
@@ -159,12 +177,15 @@ impl Client {
         stream.set_read_timeout(Some(CONNECT_TIMEOUT)).map_err(|_| ConnectError::Failed)?;
         stream.set_write_timeout(Some(CONNECT_TIMEOUT)).map_err(|_| ConnectError::Failed)?;
         let request = url.as_str().into_client_request().map_err(|_| ConnectError::Failed)?;
-        let (mut socket, _) = tungstenite::client(request, stream).map_err(|_| ConnectError::Failed)?;
+        // connector 를 주지 않으면 스킴대로: wss:// 는 webpki 루트로 서버 인증서를 검증하고(검증을 끄지 않는다),
+        // ws:// 는 평문이다.
+        let (mut socket, _) =
+            client_tls_with_config(request, stream, None, None).map_err(|_| ConnectError::Failed)?;
 
         let auth = serde_json::json!({ "type": "auth", "token": token }).to_string();
         socket.send(Message::text(auth)).map_err(|_| ConnectError::Failed)?;
 
-        socket.get_ref().set_read_timeout(Some(READ_TICK)).map_err(|_| ConnectError::Failed)?;
+        tcp_of(socket.get_ref()).set_read_timeout(Some(READ_TICK)).map_err(|_| ConnectError::Failed)?;
         let deadline = Instant::now() + READY_TIMEOUT;
         loop {
             if Instant::now() >= deadline {
@@ -323,8 +344,42 @@ mod tests {
             Some(("127.0.0.1:3001".into(), "ws://127.0.0.1:3001/ws".into()))
         );
         assert_eq!(ws_endpoint("http://example.com").unwrap().0, "example.com:80");
-        assert_eq!(ws_endpoint("https://example.com"), None);
         assert_eq!(ws_endpoint("http://"), None);
+        assert_eq!(ws_endpoint("https://"), None);
+        assert_eq!(ws_endpoint("ftp://example.com"), None);
+        assert_eq!(ws_endpoint("example.com"), None);
+    }
+
+    #[test]
+    fn https_endpoint_is_wss() {
+        assert_eq!(
+            ws_endpoint("https://kant-example.duckdns.org"),
+            Some(("kant-example.duckdns.org:443".into(), "wss://kant-example.duckdns.org/ws".into()))
+        );
+        assert_eq!(
+            ws_endpoint("https://example.com:8443/"),
+            Some(("example.com:8443".into(), "wss://example.com:8443/ws".into()))
+        );
+    }
+
+    /// 실네트워크 시험(수동): 공개 WSS 에코 서버와 TLS 핸드셰이크·메시지 왕복.
+    #[test]
+    #[ignore]
+    fn live_wss_echo() {
+        let (addr, url) = ("ws.postman-echo.com:443", "wss://ws.postman-echo.com/raw");
+        let sock_addr = addr.to_socket_addrs().unwrap().next().unwrap();
+        let stream = TcpStream::connect_timeout(&sock_addr, Duration::from_secs(5)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let request = url.into_client_request().unwrap();
+        let (mut socket, _) =
+            client_tls_with_config(request, stream, None, None).unwrap();
+        socket.send(Message::text("hello")).unwrap();
+        loop {
+            match socket.read().unwrap() {
+                Message::Text(t) if t.as_str() == "hello" => break,
+                _ => {}
+            }
+        }
     }
 
     /// 실제 서버 연동 시험(수동): KANT_TEST_SERVER, KANT_TEST_TOKEN 이 필요하다.

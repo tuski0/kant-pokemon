@@ -48,11 +48,13 @@ pnpm install
 | `BOX_INTERVAL_MS` | 서버 | 1200000 (20분) | 상자 지급 간격(ms, 1000 이상). 개발 중 `BOX_INTERVAL_MS=60000 pnpm dev:server`로 줄여 시험 |
 | `TRUST_PROXY` | 서버 | 꺼짐 | `1`이면 `X-Forwarded-For`의 IP를 접속 IP로 쓴다(리버스 프록시 뒤에서만). 가입 시도 횟수 제한의 IP 기준에 쓰인다 |
 | `VITE_API_BASE_URL` | 운영자 웹 | (비움 = `/api` 프록시) | 서버 주소를 직접 지정할 때 |
-| `KANT_SERVER_URL` | 데스크톱(Rust) | `http://127.0.0.1:3001` | 서버 주소. `.env` 파일을 읽지 않으므로 실행할 때 셸에서 지정한다 |
+| `KANT_SERVER_URL` | 데스크톱(Rust) | 빌드 시 `KANT_DEFAULT_SERVER_URL`, 없으면 `http://127.0.0.1:3001` | 서버 주소(`https://` 가능, 웹소켓은 자동으로 `wss://`). `.env` 파일을 읽지 않으므로 실행할 때 셸에서 지정한다 |
 | `KANT_DISCONNECT_LIMIT_SECS` | 데스크톱(Rust) | 30 | 연결이 끊긴 뒤 안내 후 종료하기까지의 시간(초) |
 | `KANT_DEV_DISPLAY` | 데스크톱(Rust) | 없음 | `builtin`이면 macOS 내장 디스플레이에 창을 띄운다(`pnpm dev:desktop`이 설정). 내장 디스플레이가 없거나 다른 OS면 무시 |
 
 데스크톱 환경 변수 예: `KANT_SERVER_URL=http://127.0.0.1:3002 pnpm dev:desktop`
+
+배포 빌드(참가자는 환경 변수를 설정하지 않으므로 기본 서버 주소를 빌드에 넣는다): `KANT_DEFAULT_SERVER_URL=https://… pnpm --filter @kant/desktop tauri build`. 주소 우선순위는 실행 시 `KANT_SERVER_URL` → 빌드 시 값 → 로컬 개발 서버.
 
 포트 정리: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420(고정).
 

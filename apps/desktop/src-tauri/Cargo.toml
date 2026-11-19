@@ -19,8 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 서버 동기화용 가벼운 블로킹 HTTP 클라이언트
 ureq = { version = "2", features = ["json"] }
-# 연결 감시용 WebSocket 클라이언트(블로킹, TLS 없음: ws:// 만)
-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+# 연결 감시용 WebSocket 클라이언트(블로킹, ws:// 와 wss://). TLS 는 ureq 와 같은 rustls·webpki-roots
+tungstenite = { version = "0.24", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder"] }
