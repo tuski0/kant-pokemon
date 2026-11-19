@@ -69,7 +69,7 @@ function useConnection(): ConnectionSnapshot | null {
   return conn;
 }
 
-export function App() {
+function Dashboard() {
   const conn = useConnection();
   const input = useInputSnapshot();
   const active = useActiveTime();
@@ -83,8 +83,7 @@ export function App() {
 
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: 24 }}>
-      <h1>데스크톱 앱</h1>
+    <>
       <p>
         서버:{" "}
         {!conn
@@ -122,6 +121,195 @@ export function App() {
       )}
       {conn && conn.state !== "connected" && (
         <p style={{ color: "#b3261e" }}>연결을 확인하는 동안에는 입력 적립이 보류됩니다.</p>
+      )}
+    </>
+  );
+}
+
+// ---- 로그인 ----
+
+type AuthSnapshot = {
+  status: "checking" | "loggedOut" | "loggedIn";
+  loginId?: string;
+  role?: string;
+  message?: string;
+};
+
+function useAuth(): AuthSnapshot | null {
+  const [auth, setAuth] = useState<AuthSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<AuthSnapshot>("get_auth_state").then(setAuth).catch(() => {});
+    listen<AuthSnapshot>("auth-state", (e) => setAuth(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return auth;
+}
+
+const ID_RULE = "아이디: 3~20자, 영문 소문자·숫자·_";
+const PW_RULE = "비밀번호: 8자 이상";
+
+const ERROR_TEXT: Record<string, string> = {
+  invalid_credentials: "아이디 또는 비밀번호가 맞지 않습니다",
+  invite_invalid: "초대 코드가 올바르지 않거나 이미 사용되었습니다",
+  login_id_taken: "이미 사용 중인 아이디입니다",
+  reset_invalid: "재설정 코드가 올바르지 않거나 이미 사용되었습니다",
+  invalid_login_id: `아이디 규칙을 확인하세요 (${ID_RULE.replace("아이디: ", "")})`,
+  invalid_password: `비밀번호 규칙을 확인하세요 (${PW_RULE.replace("비밀번호: ", "")})`,
+  network: "서버에 연결할 수 없습니다",
+};
+
+function errorText(e: unknown): string {
+  const code = String(e);
+  return ERROR_TEXT[code] ?? "서버에 연결할 수 없습니다";
+}
+
+type Tab = "login" | "signup" | "reset";
+const TAB_LABEL: Record<Tab, string> = { login: "로그인", signup: "가입", reset: "비밀번호 재설정" };
+
+function Field(props: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  secret?: boolean;
+}) {
+  return (
+    <label style={{ display: "block", marginBottom: 8 }}>
+      <span style={{ display: "block", fontSize: 13 }}>{props.label}</span>
+      <input
+        type={props.secret ? "password" : "text"}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        style={{ width: 260, padding: 4 }}
+      />
+    </label>
+  );
+}
+
+function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
+  const [tab, setTab] = useState<Tab>("login");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialMessage ?? null);
+  const [loginId, setLoginId] = useState("");
+  const [password, setPassword] = useState("");
+  const [password2, setPassword2] = useState("");
+  const [code, setCode] = useState("");
+
+  useEffect(() => {
+    if (initialMessage) setNotice(initialMessage);
+  }, [initialMessage]);
+
+  const switchTab = (t: Tab) => {
+    setTab(t);
+    setError(null);
+    setNotice(null);
+    setPassword("");
+    setPassword2("");
+    setCode("");
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    if (tab !== "login" && password !== password2) {
+      setError("비밀번호 확인이 일치하지 않습니다");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (tab === "login") {
+        const s = await invoke<AuthSnapshot>("login", { loginId, password });
+        if (s.message) setNotice(s.message);
+      } else if (tab === "signup") {
+        const s = await invoke<AuthSnapshot>("signup", { inviteCode: code, loginId, password });
+        if (s.message) setNotice(s.message);
+      } else {
+        await invoke("reset_password", { loginId, resetCode: code, newPassword: password });
+        setTab("login");
+        setPassword("");
+        setPassword2("");
+        setCode("");
+        setNotice("비밀번호를 바꿨습니다. 새 비밀번호로 로그인하세요");
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <div style={{ marginBottom: 12 }}>
+        {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
+          <button
+            type="button"
+            key={t}
+            onClick={() => switchTab(t)}
+            style={{ marginRight: 4, fontWeight: tab === t ? "bold" : "normal" }}
+          >
+            {TAB_LABEL[t]}
+          </button>
+        ))}
+      </div>
+      {tab === "signup" && <Field label="초대 코드" value={code} onChange={setCode} />}
+      {tab === "reset" && <Field label="재설정 코드" value={code} onChange={setCode} />}
+      <Field label="아이디" value={loginId} onChange={setLoginId} />
+      <Field label={tab === "reset" ? "새 비밀번호" : "비밀번호"} value={password} onChange={setPassword} secret />
+      {tab !== "login" && (
+        <Field
+          label={tab === "reset" ? "새 비밀번호 확인" : "비밀번호 확인"}
+          value={password2}
+          onChange={setPassword2}
+          secret
+        />
+      )}
+      {tab !== "login" && (
+        <p style={{ fontSize: 13, color: "#555" }}>
+          {ID_RULE}
+          <br />
+          {PW_RULE}
+        </p>
+      )}
+      <button type="submit" disabled={busy}>
+        {busy ? "처리 중..." : tab === "signup" ? "가입" : tab === "reset" ? "비밀번호 바꾸기" : "로그인"}
+      </button>
+      {error && <p style={{ color: "#b3261e" }}>{error}</p>}
+      {notice && <p style={{ color: "#1a5fb4" }}>{notice}</p>}
+    </form>
+  );
+}
+
+export function App() {
+  const auth = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logout = () => {
+    setLoggingOut(true);
+    invoke("logout")
+      .catch(() => {})
+      .finally(() => setLoggingOut(false));
+  };
+
+  return (
+    <main style={{ fontFamily: "sans-serif", padding: 24 }}>
+      <h1>데스크톱 앱</h1>
+      {(!auth || auth.status === "checking") && <p>로그인 확인 중...</p>}
+      {auth?.status === "loggedOut" && <LoggedOutView initialMessage={auth.message} />}
+      {auth?.status === "loggedIn" && (
+        <>
+          <p>
+            로그인: <strong>{auth.loginId}</strong>{" "}
+            <button onClick={logout} disabled={loggingOut}>
+              로그아웃
+            </button>
+          </p>
+          <Dashboard />
+        </>
       )}
     </main>
   );

@@ -1,4 +1,5 @@
 mod active_time;
+mod auth;
 mod connection;
 mod input;
 mod pet;
@@ -12,13 +13,19 @@ pub fn run() {
             input::get_input_state,
             input::sync_input_now,
             connection::get_connection_state,
-            active_time::get_active_time
+            active_time::get_active_time,
+            auth::get_auth_state,
+            auth::login,
+            auth::signup,
+            auth::reset_password,
+            auth::logout
         ])
         .setup(|app| {
             pet::create(app.handle())?;
             tray::create(app.handle())?;
             input::start(app.handle());
             connection::start(app.handle());
+            auth::start(app.handle());
             active_time::start(app.handle());
             Ok(())
         })
