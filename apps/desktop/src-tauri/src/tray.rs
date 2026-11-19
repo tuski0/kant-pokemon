@@ -11,6 +11,7 @@ const MAIN: &str = "main";
 pub(crate) fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.unminimize();
+        crate::display::place_main(&w, true);
         let _ = w.show();
         let _ = w.set_focus();
     }

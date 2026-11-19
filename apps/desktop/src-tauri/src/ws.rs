@@ -1,0 +1,275 @@
+//! 서버 WebSocket 클라이언트(블로킹, `ws://` 만).
+//!
+//! - 연결 직후 첫 메시지로 토큰을 보낸다(URL 에 넣지 않는다).
+//! - 짧은 읽기 제한 시간으로 `poll` 을 부르는 쪽이 로그아웃·계정 전환을 놓치지 않게 한다.
+//! - 토큰·비밀번호는 로그로 남기지 않는다.
+
+use std::{
+    net::{TcpStream, ToSocketAddrs},
+    time::{Duration, Instant},
+};
+
+use tungstenite::{client::IntoClientRequest, Message, WebSocket};
+
+pub const PING_INTERVAL: Duration = Duration::from_secs(5);
+pub const PONG_TIMEOUT: Duration = Duration::from_secs(3);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const READY_TIMEOUT: Duration = Duration::from_secs(3);
+const READ_TICK: Duration = Duration::from_millis(250);
+
+pub const CLOSE_REPLACED: u16 = 4001;
+pub const CLOSE_INVALID: u16 = 4002;
+
+/// 서버가 세션을 끝냈다는 알림.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Fatal {
+    /// 같은 계정이 다른 곳에서 로그인했다.
+    Replaced,
+    /// 세션이 무효가 됐다(재설정·로그아웃 등).
+    Invalid,
+}
+
+/// 서버 텍스트 메시지의 종류.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ServerMsg {
+    Ready,
+    Pong,
+    Fatal(Fatal),
+    Other,
+}
+
+pub fn classify_text(text: &str) -> ServerMsg {
+    let kind = serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.get("type").and_then(|t| t.as_str().map(String::from)));
+    match kind.as_deref() {
+        Some("ready") => ServerMsg::Ready,
+        Some("pong") => ServerMsg::Pong,
+        Some("session_replaced") => ServerMsg::Fatal(Fatal::Replaced),
+        Some("session_invalid") => ServerMsg::Fatal(Fatal::Invalid),
+        _ => ServerMsg::Other,
+    }
+}
+
+/// close 코드 → 세션 종료 여부. 그 밖의 코드는 일시적 끊김이다.
+pub fn classify_close(code: u16) -> Option<Fatal> {
+    match code {
+        CLOSE_REPLACED => Some(Fatal::Replaced),
+        CLOSE_INVALID => Some(Fatal::Invalid),
+        _ => None,
+    }
+}
+
+/// ping 을 보낸 뒤 아무 응답이 없는 시간이 제한을 넘었는가.
+pub fn pong_overdue(waiting_for: Option<Duration>) -> bool {
+    waiting_for.is_some_and(|d| d >= PONG_TIMEOUT)
+}
+
+/// 알림을 처리할지: 알림을 받은 연결의 토큰이 지금 세션의 토큰과 같을 때만 처리한다.
+/// (직접 로그아웃 뒤 늦게 오는 알림, 이미 다른 계정으로 바뀐 뒤의 알림을 무시한다.)
+pub fn should_handle_notice(current_token: Option<&str>, notice_token: &str) -> bool {
+    current_token == Some(notice_token)
+}
+
+/// `http://host:port` → (`host:port`, `ws://host:port/ws`). https 는 지원하지 않는다.
+pub fn ws_endpoint(server_url: &str) -> Option<(String, String)> {
+    let rest = server_url.strip_prefix("http://")?.trim_end_matches('/');
+    if rest.is_empty() {
+        return None;
+    }
+    let addr = if rest.contains(':') { rest.to_string() } else { format!("{rest}:80") };
+    Some((addr, format!("ws://{rest}/ws")))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ConnectError {
+    Fatal(Fatal),
+    /// 서버에 닿지 못함·시간 초과 등(재시도 대상)
+    Failed,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Poll {
+    Alive,
+    Lost,
+    Fatal(Fatal),
+}
+
+pub struct Client {
+    socket: WebSocket<TcpStream>,
+    last_ping: Instant,
+    /// ping 을 보낸 뒤 아직 아무 메시지도 못 받았다면 그 시각
+    awaiting_since: Option<Instant>,
+}
+
+fn is_timeout(e: &tungstenite::Error) -> bool {
+    matches!(e, tungstenite::Error::Io(io)
+        if matches!(io.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut))
+}
+
+impl Client {
+    /// 연결 → auth 전송 → ready 수신까지. 토큰은 첫 메시지로만 보낸다.
+    pub fn connect(server_url: &str, token: &str) -> Result<Client, ConnectError> {
+        let (addr, url) = ws_endpoint(server_url).ok_or(ConnectError::Failed)?;
+        let sock_addr = addr
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut a| a.next())
+            .ok_or(ConnectError::Failed)?;
+        let stream = TcpStream::connect_timeout(&sock_addr, CONNECT_TIMEOUT).map_err(|_| ConnectError::Failed)?;
+        let _ = stream.set_nodelay(true);
+        // 핸드셰이크 동안은 넉넉한 제한 시간
+        stream.set_read_timeout(Some(CONNECT_TIMEOUT)).map_err(|_| ConnectError::Failed)?;
+        stream.set_write_timeout(Some(CONNECT_TIMEOUT)).map_err(|_| ConnectError::Failed)?;
+        let request = url.as_str().into_client_request().map_err(|_| ConnectError::Failed)?;
+        let (mut socket, _) = tungstenite::client(request, stream).map_err(|_| ConnectError::Failed)?;
+
+        let auth = serde_json::json!({ "type": "auth", "token": token }).to_string();
+        socket.send(Message::text(auth)).map_err(|_| ConnectError::Failed)?;
+
+        socket.get_ref().set_read_timeout(Some(READ_TICK)).map_err(|_| ConnectError::Failed)?;
+        let deadline = Instant::now() + READY_TIMEOUT;
+        loop {
+            if Instant::now() >= deadline {
+                return Err(ConnectError::Failed);
+            }
+            match socket.read() {
+                Ok(Message::Text(t)) => match classify_text(&t) {
+                    ServerMsg::Ready => break,
+                    ServerMsg::Fatal(f) => return Err(ConnectError::Fatal(f)),
+                    _ => {}
+                },
+                Ok(Message::Close(frame)) => {
+                    let fatal = frame.and_then(|f| classify_close(u16::from(f.code)));
+                    return Err(fatal.map_or(ConnectError::Failed, ConnectError::Fatal));
+                }
+                Ok(_) => {}
+                Err(e) if is_timeout(&e) => {}
+                Err(_) => return Err(ConnectError::Failed),
+            }
+        }
+        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None })
+    }
+
+    /// 최대 읽기 제한 시간(250ms)만큼 기다리며 메시지 하나를 처리하고, 필요하면 ping 을 보낸다.
+    pub fn poll(&mut self) -> Poll {
+        match self.socket.read() {
+            Ok(Message::Text(t)) => {
+                self.awaiting_since = None;
+                if let ServerMsg::Fatal(f) = classify_text(&t) {
+                    return Poll::Fatal(f);
+                }
+            }
+            Ok(Message::Close(frame)) => {
+                return match frame.and_then(|f| classify_close(u16::from(f.code))) {
+                    Some(f) => Poll::Fatal(f),
+                    None => Poll::Lost,
+                };
+            }
+            // 서버의 ping 프레임도 살아 있다는 증거다. pong 응답은 라이브러리가 큐에 넣는다.
+            Ok(_) => self.awaiting_since = None,
+            Err(e) if is_timeout(&e) => {}
+            Err(_) => return Poll::Lost,
+        }
+
+        if self.awaiting_since.is_none() && self.last_ping.elapsed() >= PING_INTERVAL {
+            let ping = serde_json::json!({ "type": "ping" }).to_string();
+            match self.socket.send(Message::text(ping)) {
+                Ok(()) => {}
+                Err(e) if is_timeout(&e) => {}
+                Err(_) => return Poll::Lost,
+            }
+            self.last_ping = Instant::now();
+            self.awaiting_since = Some(Instant::now());
+        } else {
+            // 밀려 있는 pong 응답 등을 내보낸다.
+            match self.socket.flush() {
+                Ok(()) => {}
+                Err(e) if is_timeout(&e) => {}
+                Err(_) => return Poll::Lost,
+            }
+        }
+        if pong_overdue(self.awaiting_since.map(|t| t.elapsed())) {
+            return Poll::Lost;
+        }
+        Poll::Alive
+    }
+
+    pub fn close(mut self) {
+        let _ = self.socket.close(None);
+        let _ = self.socket.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_messages_are_classified() {
+        assert_eq!(classify_text(r#"{"type":"ready","account":{}}"#), ServerMsg::Ready);
+        assert_eq!(classify_text(r#"{"type":"pong"}"#), ServerMsg::Pong);
+        assert_eq!(classify_text(r#"{"type":"session_replaced"}"#), ServerMsg::Fatal(Fatal::Replaced));
+        assert_eq!(classify_text(r#"{"type":"session_invalid"}"#), ServerMsg::Fatal(Fatal::Invalid));
+        assert_eq!(classify_text(r#"{"type":"battle_result"}"#), ServerMsg::Other);
+        assert_eq!(classify_text("garbage"), ServerMsg::Other);
+    }
+
+    #[test]
+    fn close_codes_are_classified() {
+        assert_eq!(classify_close(4001), Some(Fatal::Replaced));
+        assert_eq!(classify_close(4002), Some(Fatal::Invalid));
+        assert_eq!(classify_close(1000), None);
+        assert_eq!(classify_close(1006), None);
+    }
+
+    #[test]
+    fn pong_wait_limit() {
+        assert!(!pong_overdue(None));
+        assert!(!pong_overdue(Some(Duration::from_millis(2999))));
+        assert!(pong_overdue(Some(Duration::from_secs(3))));
+    }
+
+    #[test]
+    fn late_notice_after_own_logout_is_ignored() {
+        assert!(should_handle_notice(Some("t1"), "t1"));
+        // 직접 로그아웃해 세션이 없어진 뒤
+        assert!(!should_handle_notice(None, "t1"));
+        // 다른 토큰으로 다시 로그인한 뒤
+        assert!(!should_handle_notice(Some("t2"), "t1"));
+    }
+
+    #[test]
+    fn endpoint_from_server_url() {
+        assert_eq!(
+            ws_endpoint("http://127.0.0.1:3001"),
+            Some(("127.0.0.1:3001".into(), "ws://127.0.0.1:3001/ws".into()))
+        );
+        assert_eq!(ws_endpoint("http://example.com").unwrap().0, "example.com:80");
+        assert_eq!(ws_endpoint("https://example.com"), None);
+        assert_eq!(ws_endpoint("http://"), None);
+    }
+
+    /// 실제 서버 연동 시험(수동): KANT_TEST_SERVER, KANT_TEST_TOKEN 이 필요하다.
+    /// 연결되면 같은 계정으로 다른 곳에서 로그인해 session_replaced 를 받는지 본다.
+    #[test]
+    #[ignore]
+    fn live_replaced_notice() {
+        let server = std::env::var("KANT_TEST_SERVER").unwrap();
+        let token = std::env::var("KANT_TEST_TOKEN").unwrap();
+        let mut c = Client::connect(&server, &token).expect("ready");
+        eprintln!("READY");
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(30) {
+            match c.poll() {
+                Poll::Alive => {}
+                other => {
+                    eprintln!("GOT {other:?} after {:?}", start.elapsed());
+                    assert_eq!(other, Poll::Fatal(Fatal::Replaced));
+                    return;
+                }
+            }
+        }
+        panic!("알림을 받지 못함");
+    }
+}

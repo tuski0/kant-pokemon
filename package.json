@@ -7,7 +7,7 @@
   "scripts": {
     "dev:server": "pnpm --filter @kant/server dev",
     "dev:admin": "pnpm --filter @kant/admin dev",
-    "dev:desktop": "pnpm --filter @kant/desktop tauri dev",
+    "dev:desktop": "KANT_DEV_DISPLAY=builtin pnpm --filter @kant/desktop tauri dev",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "build": "pnpm -r --if-present build"

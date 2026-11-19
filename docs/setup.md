@@ -48,6 +48,7 @@ pnpm install
 | `VITE_API_BASE_URL` | 운영자 웹 | (비움 = `/api` 프록시) | 서버 주소를 직접 지정할 때 |
 | `KANT_SERVER_URL` | 데스크톱(Rust) | `http://127.0.0.1:3001` | 서버 주소. `.env` 파일을 읽지 않으므로 실행할 때 셸에서 지정한다 |
 | `KANT_DISCONNECT_LIMIT_SECS` | 데스크톱(Rust) | 30 | 연결이 끊긴 뒤 안내 후 종료하기까지의 시간(초) |
+| `KANT_DEV_DISPLAY` | 데스크톱(Rust) | 없음 | `builtin`이면 macOS 내장 디스플레이에 창을 띄운다(`pnpm dev:desktop`이 설정). 내장 디스플레이가 없거나 다른 OS면 무시 |
 
 데스크톱 환경 변수 예: `KANT_SERVER_URL=http://127.0.0.1:3002 pnpm dev:desktop`
 

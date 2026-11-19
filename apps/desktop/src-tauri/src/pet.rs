@@ -53,6 +53,10 @@ fn save_position(app: &AppHandle, pos: SavedPosition) {
 
 /// 저장된 위치가 현재 연결된 모니터 안에 있는지 확인한다(모니터를 뽑았을 때 화면 밖에 뜨는 것을 방지).
 fn is_visible(window: &WebviewWindow, pos: SavedPosition) -> bool {
+    // 개발용 디스플레이 지정 시에는 그 모니터 안일 때만 인정한다.
+    if let Some(t) = crate::display::target() {
+        return crate::display::contains(&t, pos.x, pos.y, 20);
+    }
     let Ok(monitors) = window.available_monitors() else { return false };
     monitors.iter().any(|m| {
         let p = m.position();
@@ -66,6 +70,12 @@ fn is_visible(window: &WebviewWindow, pos: SavedPosition) -> bool {
 
 /// 저장된 위치가 없을 때: 주 모니터 오른쪽 아래.
 fn default_position(window: &WebviewWindow) -> Option<SavedPosition> {
+    if let Some(t) = crate::display::target() {
+        return Some(SavedPosition {
+            x: t.x + t.w - ((SIZE + 40.0) * t.scale) as i32,
+            y: t.y + t.h - ((SIZE + 90.0) * t.scale) as i32,
+        });
+    }
     let monitor = window.primary_monitor().ok().flatten()?;
     let scale = monitor.scale_factor();
     let p = monitor.position();

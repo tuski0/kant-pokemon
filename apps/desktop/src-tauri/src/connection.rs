@@ -2,6 +2,8 @@
 //!
 //! - 시작 직후와 연결이 끊긴 동안은 "확인 중"이며 입력 적립을 보류한다.
 //! - 확인 중 상태가 제한 시간(기본 30초) 안에 복구되지 않으면 안내 후 앱 전체를 종료한다.
+//! - 로그인 전에는 `/health` 로, 로그인 중에는 WebSocket(ping/pong)으로 확인한다.
+//! - 같은 계정이 다른 곳에서 로그인하면(서버 알림) 앱을 끄지 않고 로그인 화면으로 돌린다.
 //! - 확인은 Rust 가 맡는다(웹뷰가 숨겨져 있어도 동작한다).
 
 use std::{
@@ -14,10 +16,17 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-use crate::input::{server_url, InputState};
+use crate::{
+    input::{server_url, InputState},
+    ws::{self, ConnectError, Fatal, Poll},
+};
 
 const HEALTHY_INTERVAL: Duration = Duration::from_secs(5);
 const CHECKING_INTERVAL: Duration = Duration::from_secs(2);
+/// WebSocket 재연결 간격
+const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
+/// 로그인 전 반복 주기(로그인·로그아웃을 빨리 알아채기 위한 짧은 틱)
+const IDLE_TICK: Duration = Duration::from_millis(250);
 const PING_TIMEOUT: Duration = Duration::from_secs(2);
 const DEFAULT_LIMIT_SECS: u64 = 30;
 
@@ -53,6 +62,19 @@ fn ping(agent: &ureq::Agent, url: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// 로그인 전 `/health` 확인 주기를 지났는가.
+fn health_due(last: Option<Instant>, healthy: bool) -> bool {
+    let interval = if healthy { HEALTHY_INTERVAL } else { CHECKING_INTERVAL };
+    last.is_none_or(|t| t.elapsed() >= interval)
+}
+
+fn fatal_message(f: Fatal) -> &'static str {
+    match f {
+        Fatal::Replaced => crate::auth::REPLACED_MESSAGE,
+        Fatal::Invalid => crate::auth::ENDED_MESSAGE,
+    }
+}
+
 pub fn start(app: &AppHandle) {
     let shared = Arc::new(ConnectionState(Mutex::new(ConnectionSnapshot {
         state: "checking",
@@ -68,9 +90,83 @@ pub fn start(app: &AppHandle) {
         let input = app.try_state::<Arc<InputState>>().map(|s| Arc::clone(&*s));
         // 앱 시작 시점부터 확인 중으로 센다. 처음부터 연결이 안 되면 같은 제한 시간 후 종료한다.
         let mut checking_since: Option<Instant> = Some(Instant::now());
+        let mut healthy = false;
+        let mut last_health: Option<Instant> = None;
+        // 로그인 중에만 있다: (토큰, 연결)
+        let mut client: Option<(String, ws::Client)> = None;
+        let mut last_connect: Option<Instant> = None;
 
         loop {
-            let healthy = ping(&agent, &url);
+            let session = crate::auth::current_session(&app);
+            match session {
+                None => {
+                    // 로그아웃·세션 끊김: 연결을 정리하고 /health 확인으로 돌아간다.
+                    if let Some((_, c)) = client.take() {
+                        c.close();
+                    }
+                    last_connect = None;
+                    if health_due(last_health, healthy) {
+                        healthy = ping(&agent, &url);
+                        last_health = Some(Instant::now());
+                    }
+                }
+                Some((_, token)) => {
+                    last_health = None;
+                    // 계정이 바뀌었으면 이전 연결은 닫는다.
+                    if client.as_ref().is_some_and(|(t, _)| *t != token) {
+                        if let Some((_, c)) = client.take() {
+                            c.close();
+                        }
+                        healthy = false;
+                    }
+                    if client.is_none() {
+                        if last_connect.is_none_or(|t| t.elapsed() >= RECONNECT_INTERVAL) {
+                            last_connect = Some(Instant::now());
+                            match ws::Client::connect(&url, &token) {
+                                Ok(c) => {
+                                    client = Some((token.clone(), c));
+                                    healthy = true;
+                                }
+                                Err(ConnectError::Fatal(f)) => {
+                                    healthy = false;
+                                    if ws::should_handle_notice(
+                                        crate::auth::current_session(&app).as_ref().map(|s| s.1.as_str()),
+                                        &token,
+                                    ) {
+                                        crate::auth::session_ended(&app, &token, fatal_message(f));
+                                    }
+                                }
+                                Err(ConnectError::Failed) => healthy = false,
+                            }
+                        } else {
+                            healthy = false;
+                        }
+                    }
+                    if let Some((t, c)) = client.as_mut() {
+                        match c.poll() {
+                            Poll::Alive => healthy = true,
+                            Poll::Lost => {
+                                healthy = false;
+                                client = None;
+                                eprintln!("[connection] WebSocket 연결을 잃었습니다 - 재연결 시도");
+                            }
+                            Poll::Fatal(f) => {
+                                let t = t.clone();
+                                client = None;
+                                healthy = false;
+                                if ws::should_handle_notice(
+                                    crate::auth::current_session(&app).as_ref().map(|s| s.1.as_str()),
+                                    &t,
+                                ) {
+                                    crate::auth::session_ended(&app, &t, fatal_message(f));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let was_healthy = checking_since.is_none();
             let snap = if healthy {
                 checking_since = None;
                 ConnectionSnapshot { state: "connected", seconds_left: None }
@@ -89,7 +185,7 @@ pub fn start(app: &AppHandle) {
                     app.exit(0);
                     return;
                 }
-                if checking_since.is_some() && elapsed < Duration::from_secs(3) {
+                if was_healthy {
                     eprintln!("[connection] 서버 연결 확인 중 - 적립 보류");
                 }
                 ConnectionSnapshot {
@@ -108,7 +204,27 @@ pub fn start(app: &AppHandle) {
                     let _ = app.emit("connection-state", snap.clone());
                 }
             }
-            thread::sleep(if healthy { HEALTHY_INTERVAL } else { CHECKING_INTERVAL });
+            // 연결 중이면 poll 의 읽기 제한 시간이 틱 역할을 한다.
+            if client.is_none() {
+                thread::sleep(IDLE_TICK);
+            }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn health_check_schedule() {
+        assert!(health_due(None, true));
+        assert!(!health_due(Some(Instant::now()), true));
+        assert!(!health_due(Some(Instant::now()), false));
+    }
+
+    #[test]
+    fn fatal_messages_differ() {
+        assert_ne!(fatal_message(Fatal::Replaced), fatal_message(Fatal::Invalid));
+    }
 }

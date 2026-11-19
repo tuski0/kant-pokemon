@@ -21,7 +21,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_secs(2);
 const ADMIN_MESSAGE: &str = "운영자 계정은 운영자 웹에서 사용하세요";
 const RELOGIN_MESSAGE: &str = "다시 로그인해 주세요";
-const KICKED_MESSAGE: &str = "다른 곳에서 같은 계정으로 로그인해 접속이 끊겼습니다. 다시 로그인해 주세요.";
+pub(crate) const REPLACED_MESSAGE: &str = "다른 곳에서 같은 계정으로 로그인해 접속이 끊겼습니다. 다시 로그인해 주세요.";
+pub(crate) const ENDED_MESSAGE: &str = "세션이 종료되었습니다. 다시 로그인해 주세요.";
 
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -208,6 +209,11 @@ pub(crate) fn current_session(app: &AppHandle) -> Option<(String, String)> {
 /// 서버가 토큰을 거부했다(다른 곳에서 로그인 등). 미전송 입력을 버리고 로그인 전 상태로 돌린다.
 /// `token` 이 지금 세션의 토큰이 아니면(이미 바뀜) 무시한다.
 pub(crate) fn session_invalid(app: &AppHandle, token: &str) {
+    session_ended(app, token, REPLACED_MESSAGE);
+}
+
+/// 서버 알림(WebSocket)으로 세션이 끝났다. 안내 문구만 다르고 처리는 같다.
+pub(crate) fn session_ended(app: &AppHandle, token: &str, message: &str) {
     let Some(shared) = app.try_state::<Arc<AuthShared>>().map(|s| Arc::clone(&*s)) else { return };
     {
         let mut cur = shared.session.lock().unwrap();
@@ -220,7 +226,7 @@ pub(crate) fn session_invalid(app: &AppHandle, token: &str) {
         delete_session(f);
     }
     crate::input::deactivate(app, true);
-    shared.set_state(app, AuthState::logged_out(Some(KICKED_MESSAGE)));
+    shared.set_state(app, AuthState::logged_out(Some(message)));
     crate::tray::show_main(app);
 }
 

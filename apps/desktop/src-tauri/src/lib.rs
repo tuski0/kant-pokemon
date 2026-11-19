@@ -1,9 +1,11 @@
 mod active_time;
 mod auth;
 mod connection;
+mod display;
 mod input;
 mod pet;
 mod tray;
+mod ws;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -21,8 +23,10 @@ pub fn run() {
             auth::logout
         ])
         .setup(|app| {
+            display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;
+            display::show_main_at_start(app.handle());
             input::start(app.handle());
             connection::start(app.handle());
             auth::start(app.handle());
