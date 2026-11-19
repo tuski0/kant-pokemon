@@ -1,5 +1,6 @@
-# 태초마을: 모험이 시작되는 조용한 들판. 작은 마을. 위 면이 태초 ①에 끊김 없이 이어지고, 남쪽은 바다(물가)다.
-# 서쪽(왼쪽, y 12~13)은 태초 ② 숲 입구 모양이지만 아직 지도가 없어 울타리+표지판으로 막아 두었다.
+# 태초마을(HGSS 태초마을 뼈대): 모험이 시작되는 조용한 들판. 흙길은 출입구 근처에만 짧게, 마을 바닥은 풀밭.
+# 건물은 띄엄띄엄 놓고 앞마당을 풀밭으로 비운다. 울타리 두른 꽃밭, 표지판, 남쪽 물가(모래·연못).
+# 위 면이 태초 ①에, 서쪽(왼쪽, y 12~13)이 태초 ② 숲에 끊김 없이 이어진다.
 id: tc-town
 name: 태초마을
 region: tc
@@ -9,43 +10,44 @@ building: houseRed 3,6
 building: center 9,6
 building: shop 17,5
 building: houseRed 23,6
-building: houseRed 3,15
-building: gym 17,15
+building: houseRed 4,14
+building: gym 18,14
 door: 4,10 -> tc-town-house-1 주민 집
 door: 10,10 -> tc-town-center 센터
 door: 18,10 -> tc-town-shop 상점
 door: 24,10 -> tc-town-house-2 주민 집
-door: 4,19 -> tc-town-house-3 주민 집
-door: 21,20 -> tc-town-gym 체육관(바위)
+door: 5,18 -> tc-town-house-3 주민 집
+door: 22,19 -> tc-town-gym 체육관(바위)
 connect: up 12-17 -> tc-1 -4
-sign: 13,9 태초마을. 모험이 시작되는 조용한 들판.
-sign: 23,21 바위 체육관. 단단한 마음으로 도전하라.
-sign: 2,11 태초 ② 숲으로 가는 길. 아직 길이 막혀 있다.
+connect: left 12-13 -> tc-2 +2
+sign: 13,6 태초마을. 모험이 시작되는 조용한 들판.
+sign: 26,20 바위 체육관. 단단한 마음으로 도전하라.
+sign: 8,11 서쪽 샛길은 태초 ② 숲으로 이어진다.
 ground:
-CCCCCCCCCCTT..==..TTTTTTTTCCCC
-CCCCCCCCCCTT..==..TTTTTTTTCCCC
-CCCCCCCCCCTT'.==..TTTTTTTTCCCC
-CCCCCCCCCCTT..==..TTTTTTTTCCCC
-TT............==............TT
-TT............==......".....TT
-TT............==............TT
-TT............==............TT
-TT............==............TT
-TT...........S==......".....TT
-TT......'.....==............TT
-TTS.=.....=...==..=.....=...TT
-f===========================TT
-f===========================TT
-CC......=.....==............CC
-CC......=.....=='.........TTCC
-CC......=~~~~.==..........TTCC
-CC......=~~~~.==..........TTCC
-CC".....=~~~~.==..........TTCC
-CC......=~~~~+==..........TTCC
-CC..=====*....==..........TTCC
-CC...........'=========S.'..CC
-CCssssssssssssssssssssssssssCC
-CCssssssssssssssssssssssssssCC
+TTTTTTTTTTTT..==..TTTTTTTTTTTT
+TTTTTTTTTTTT..==..TTTTTTTTTTTT
+TTTTTTTTTTTT..==..TTTTTTTTTTTT
+TTTTTTTTTTTT......TTTTTTTTTTTT
+TT..'...................."..TT
+TT..........................TT
+TT...........S..............TT
+TT..........................TT
+TT..........................TT
+TT..........................TT
+TT..........................TT
+TT..*...S..........+........TT
+===...................'.....TT
+===.........................TT
+ff........ffffff............TT
+ff........f+*+*f............TT
+TT........f*+*+f............TT
+TT........f+*+*f............TT
+TT........ff..ff............TT
+TT........................."TT
+TTssssssssss'sssss........S.TT
+TTssssssssssssssssssss......TT
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -215,7 +215,7 @@ describe("연결", () => {
 describe("실제 지도 3장", () => {
   const colOf = (id: string) => buildCollision(mapToScene(byId(id)));
   it("광장·입구 풀숲·태초마을이 있다", () => {
-    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-town"]);
+    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-3", "tc-town"]);
   });
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);
@@ -225,7 +225,7 @@ describe("실제 지도 3장", () => {
     const to = (m: GridMap) => m.connects.map((c) => c.target).sort();
     expect(to(byId("plaza"))).toEqual(["tc-1"]);
     expect(to(byId("tc-1"))).toEqual(["plaza", "tc-town"]);
-    expect(to(byId("tc-town"))).toEqual(["tc-1"]);
+    expect(to(byId("tc-town"))).toEqual(["tc-1", "tc-2"]);
     const layout = layoutWorld(real);
     expect(layout.errors).toEqual([]);
     expect(layout.origins.get("tc-1")).toEqual({ x: 0, y: 30 });
@@ -252,16 +252,16 @@ describe("실제 지도 3장", () => {
   });
   it("막는 경계가 다양하다: 절벽·물·바위·울타리", () => {
     const all = (id: string) => byId(id).rows.join("");
-    for (const id of ["plaza", "tc-1", "tc-town"]) expect(all(id), id).toContain("C");
+    for (const id of ["plaza", "tc-1"]) expect(all(id), id).toContain("C");
     expect(all("plaza")).toMatch(/~/);
     expect(all("plaza")).toMatch(/o/);
     expect(all("plaza")).toMatch(/f/);
     expect(all("tc-town")).toMatch(/~/);
   });
-  it("태초 ① 에는 턱이 있다(가로 줄 2개, 세로 1개)", () => {
+  it("태초 ① 에는 가로 턱 줄이 3개 있다", () => {
     const c = colOf("tc-1").join("");
-    expect([...c].filter((ch) => ch === "v").length).toBe(7 + 7);
-    expect([...c].filter((ch) => ch === "<").length).toBe(3);
+    expect([...c].filter((ch) => ch === "v").length).toBe(13 + 11 + 7);
+    expect([...c].filter((ch) => ch === "<").length).toBe(0);
   });
   /** 태초 ① 에서 from 칸에서 걸어 갈 수 있는 칸(턱은 한 방향, 풀숲 통과 여부 선택) */
   function walkSet(from: { x: number; y: number }, grass: boolean): Set<string> {
@@ -281,15 +281,14 @@ describe("실제 지도 3장", () => {
   }
   it("태초 ① 지름길: 내려갈 땐 턱으로 건너뛰고, 올라올 땐 돌아가야 한다", () => {
     const col = colOf("tc-1");
-    expect(stepOnGrid(col, 9, 16, "down")).toEqual({ x: 9, y: 18 }); // 턱 (9,17)을 건너 내려섬
-    expect(stepOnGrid(col, 9, 18, "up")).toBeNull();
+    expect(stepOnGrid(col, 9, 12, "down")).toEqual({ x: 9, y: 14 }); // 턱 (9,13)을 건너 내려섬
+    expect(stepOnGrid(col, 9, 14, "up")).toBeNull();
     expect(walkSet({ x: 9, y: 0 }, true).has("10,39")).toBe(true);
     expect(walkSet({ x: 10, y: 39 }, true).has("9,0")).toBe(true);
   });
-  it("태초 ① 풀숲을 지나야만 가는 막다른 공간이 있다", () => {
-    expect(walkSet({ x: 9, y: 0 }, true).has("15,35")).toBe(true);
-    expect(walkSet({ x: 9, y: 0 }, false).has("15,35")).toBe(false);
-    expect(walkSet({ x: 9, y: 0 }, false).has("10,39")).toBe(true); // 풀숲 없이 길로 태초마을 입구까지
+  it("태초 ① 풀숲을 밟지 않고도 길로 끝까지 갈 수 있다", () => {
+    expect(walkSet({ x: 9, y: 0 }, false).has("10,39")).toBe(true);
+    expect(walkSet({ x: 10, y: 39 }, false).has("9,0")).toBe(true);
   });
   it("연결 면 어느 칸에서든 이웃 지도의 걸을 수 있는 칸으로 간다", () => {
     for (const m of real)

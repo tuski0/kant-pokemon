@@ -1,0 +1,55 @@
+# 태초 지역 구간 2: 숲. 원작 4세대 상록숲처럼 나무가 빽빽하고, 걷는 곳은 폭 1~2칸 샛길뿐이라 미로처럼 갈라진다.
+# 오른쪽(동쪽) 면이 태초마을 서쪽에, 위 면이 태초 ③ 산기슭에 끊김 없이 이어진다. 샛길 대부분이 풀숲(야생)이고 막다른 빈터가 네 곳 있다.
+id: tc-2
+name: 태초 ② 숲
+region: tc
+section: 2
+start: 30,14
+connect: right 14-15 -> tc-town -2
+connect: up 10-11 -> tc-3 +0
+sign: 10,4 숲 속 샛길. 이 길을 따라 북쪽으로 올라가면 산기슭이 나온다.
+sign: 25,3 빈터 표지판. 나무가 빽빽해서 길을 벗어나면 헤매기 쉽다.
+sign: 13,20 막다른 샛길. 풀숲 근처는 야생 크리처의 쉼터다.
+sign: 16,33 숲 속 쉼터. 갈림길마다 풀숲이 이어진다.
+ground:
+TTTTTTTTTT==TTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTT==TTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTT==TTTTTTTTTT..*...*.TT
+TTTTTTTTTT==TTTTTTTTTT...S.+..TT
+TTTTTTTTTTS.TTTTTTTTTT........TT
+TTTTTTTTTT..TTTTTTTTTT........TT
+TTTTTTTTTT,,,,,,,,,,,,,,TTTTTTTT
+TTTTTTTTTT,,,,,,,,,,,,,,TTTTTTTT
+TTTTTTTTTT,,,,,,,,,,,,,,TTTTTTTT
+TTTTTTTTTT,,,,,,,,,,,,,,TTTTTTTT
+TTTTTTTTTT,,TTTTTTTTTT,,TTTTTTTT
+TTTTTTTTTT,,TTTTTTTTTT,,TTTTTTTT
+TTTTTTTTTT,,TTTTTTTTTT,,TTTTTTTT
+TTTTTTTTTT,,TTTTTTTTTT,,TTTTTTTT
+TTTTTTTTTT,,,,,,,,,,,,==========
+TTTTTTTTTT,,,,,,,,,,,,==========
+TTTTTTTTTT,,,,,,TTTTTT,,,,,,,,TT
+TTTTTTTTTT,,,,,,TTTTTT,,,,,,,,TT
+TTTTTTTTTT,,TTTTTTTTTTTTTTTT,,TT
+TTTTTTTTTT,,TTTTTTTTTTTTTTTT,,TT
+TTTTTTTTTT,,.S..TTTTTTTTTTTT,,TT
+TTTTTTTTTT,,....TTTTTTTTTTTT,,TT
+TTTT,,,,,,,,....TTTTTTTTTTTT,,TT
+TTTT,,,,,,,,....TTTTTTTTTTTT,,TT
+TTTT,,,,,,,,TTTT,,,,,,,,,,,,,,TT
+TTTT,,,,,,,,TTTT,,,,,,,,,,,,,,TT
+TTTT,,TT,,TTTTTT,,,,,,,,,,,,,,TT
+TTTT,,TT,,TTTTTT,,,,,,,,,,,,,,TT
+TTTT,,TT,,TTTTTT,,TT,,TTTT,TT,TT
+TTTT,,TT,,TTTTTT,,TT,,TTTT,TT,TT
+TTTT..*...TTTTTT,,TT,,TTTT,TT,TT
+TTTT....+.TTTTTT,,TT,,TTTT,TT,TT
+TTTT......TT.*........TTTT,TT,TT
+TTTT......TT....S.....TTTT,TT,TT
+TTTTTTTTTTTT.......+..,,,,,,,,TT
+TTTTTTTTTTTT..*.......,,,,,,,,TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+end

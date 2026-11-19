@@ -68,14 +68,15 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 - Windows에서 자기 창이 전경이면 키보드 훅에 키가 안 온다 → 게임 창·대표 창의 키는 웹뷰 keydown으로 센다(`keycount.ts`, Windows만, 맥은 원래 방식). 진단: `KANT_INPUT_DEBUG=1`(횟수만 출력).
 - 채팅 서버 CH-1: 전체 채팅(100개·24시간) + 1:1 귓속말(7일·200개), 실시간 WebSocket(`chat_global`, `chat_dm`), 읽지 않은 수, API는 `packages/shared/src/chat.ts`·`apps/server/src/chat.ts`. **같은 맵 말풍선은 넣지 않는다.**
 - 필드 F-1·F-2·F-2b(`packages/field`): 타일 팔레트(주 타일셋 public-gen4, 오토타일, 절벽·턱), 글자 격자 지도 형식(`maps/*.map`, 형식은 `docs/field-assets.md`), 검증(겹침·문·연결 짝·BFS·턱 한 방향), 지도 사이 **끊김 없는 연결**(`connect:` 줄, `layoutWorld` 등 걷기용 함수), 지도 3장(`plaza`, `tc-1` 입구 풀숲, `tc-town` 태초마을). 미리보기 `corepack pnpm field:maps`(`data/generated/maps-preview/world-tc-24.png`).
+- 지도 다시 짜기(2026-11-20, 브랜치 `feat/tc-region-maps`): 지도 5장(`plaza` 축복시티식, `tc-1` HGSS 1번도로식, `tc-town` HGSS 태초마을식, `tc-2` 상록숲식 미로, `tc-3` 3번도로식 갈색 바위산)을 원작을 본떠 다시 짰다. 지도 형식에 **높이층**(`height:` 블록, 계단 `^`, 바위 바닥 `:`, 벽면 자동)을 넣었다. 광장은 분수·가로등·아스팔트 그림이 없어 원작 느낌이 약하다(사용자 수용).
 - 배포 손질: `deploy/update.sh`가 `pnpm data:fetch`도 실행, 데스크톱 CSP `img-src`에 `http:` 허용(같은 와이파이 다른 PC 서버).
 
 ### 다음에 할 일 (2026-11-21~)
-- 작업 브랜치 `feat/menus-party-box`(GitHub에 올림, main에 아직 안 합침). 맥에서 시작하면: `git pull` → `pnpm install` → **`pnpm data:fetch`**(그림·경험치표 새 형식) → `pnpm typecheck && pnpm test`.
+- `feat/menus-party-box`는 main에 합침(PR #4). 맥에서 시작하면: `git pull` → `pnpm install` → **`pnpm data:fetch`**(그림·경험치표 새 형식) → `pnpm typecheck && pnpm test`.
 - **CH-2 채팅 화면**(점심 목표): 메뉴에 채팅, 위 화면 = 대화 내용, 아래 화면 = 탭(전체 + 1:1 상대별, 읽지 않음 표시)과 입력칸, 귓속말 상대 고르기(`/chat/players`, 접속 중 표시), 채팅 중에는 숫자키 단축키 끔. 서버 API·이벤트는 CH-1 그대로. 시험은 Windows PC 서버에 맥이 같은 와이파이로 접속(`HOST=0.0.0.0`, `KANT_SERVER_URL=http://<PC IP>:3001`)해서 계정 두 개로.
 - **F-3 걷기**: 위 화면에 지도를 칸 24px(1.5배)로 그리고, 트레이너 4방향 걷기 그림(`data/assets/overworld`, 256×256 = 4방향×4프레임, 칸 64px를 절반으로), 카메라 따라가기, 충돌·턱 점프(`stepOnGrid`), 끊김 없이 이웃 지도 그리기(`layoutWorld`), 걸어서 지역에 들어가면 현재 마을·타운맵 위치 갱신. 타일셋 투명 보정(`TILE_FIXES`)을 게임 쪽에도 적용. 시작 전에 걷는 속도·카메라 느낌을 사용자와 먼저 정해 고치는 횟수를 줄인다.
 - **F-4 트레이너 고르기**: 첫 실행 때 스타팅 전에 한 번(이후 변경 불가), 1~5세대 주인공 9명(리프·크리스·3세대 주인공은 그림 없음).
-- **태초 ②~⑤ 지도는 코덱스가 맡는다**: 지시서 `docs/handoff/codex-tc-region.md`(1차 ②③, 2차 ④⑤, 브랜치 `feat/tc-region-maps`). 결과를 받으면 리드가 검증·그림 확인 후 합친다.
+- **태초 ④⑤ 지도**: ②③은 리드+구현 담당이 원작을 본떠 끝냄. ④⑤도 같은 방식으로 진행(코덱스 지시서 `docs/handoff/codex-tc-region.md`는 지난 방식이라 참고만).
 - 남은 작은 숙제: 광장 소품 타일(분수·벤치·가로등) 없음, 상점이 일반 집과 모양이 같음(간판 필요), 지역별 체육관 건물, 큰 동굴 입구, 실내 타일 없음.
 
 ### 남은 큰 순서
@@ -84,7 +85,7 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 - 디자인 시안: 아티팩트 캔버스 "KANT Poké 디자인 시안"(2배 DS 창, 세계 배치 · 타운맵 쪽).
 
 ### 사용자 취향 (작업할 때 지킬 것)
-- **원작(4세대·5세대) 느낌을 최대한**. 단 원작 지도·문장은 옮기지 않고 새로 설계한다.
+- **원작(4세대·5세대) 느낌을 최대한**. 지도는 구간마다 원작 도로 하나를 본떠 변형한다(2026-11-20 결정, 턱·바위가 맥락 없이 놓이면 어색함). 문장은 새로 쓴다.
 - UI는 단순하게: 타운맵은 "지역 6칸 고르기"(커서 탐색 방식은 두 번 다 불편했음), 큰 버튼보다 작은 "✕ 돌아가기", 정보 과다 금지.
 - **한도 절약**: 결정을 시안·질문 단계에서 모아서 하고 구현은 한 번에. 구현 담당은 필요할 때만, 동시에 여러 개 돌리지 않기. 긴 대화보다 새 세션.
 - 결정이 애매하면 추천안을 먼저 제시하고, 사용자가 "알아서 해"라고 하면 추천안으로 진행.

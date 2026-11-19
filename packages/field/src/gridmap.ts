@@ -19,9 +19,22 @@
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
+//   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~3. 없으면 모두 0. 끝은 end.
+//   end
+//
+// ---- 높이층(갈색 바위산 같은 계단식 단) ----
+//   - 높이가 다른 이웃 칸(상하좌우) 사이는 걸어서 못 지나간다. 예외 셋: 계단 '^', 턱(v < >), 건물 문 칸.
+//   - 벽면: 높은 단의 남쪽 가장자리. 아래 칸이 더 낮은 칸이 발치(foot), 그 위 같은 높이 칸이 윗줄(top)이라 벽면은 2칸 높이이고 막힌다.
+//     그 줄무늬 바위 벽은 자동으로 그려진다(벽 글자를 따로 쓰지 않는다). 위·왼쪽·오른쪽 가장자리는 테두리 조각만 그리고 걸을 수 있는 칸 그대로다.
+//   - 계단 '^': 위아래 방향으로만 높이 1 차이를 오르내린다. 칸 높이는 위쪽 단 높이로 적는다(계단 두 줄이면 둘 다 위쪽 높이).
+//     계단 칸으로(에서) 가는 가로 이동은 높이가 같아야 하고, 세로 이동은 높이 차가 1 이하면 된다. 계단 칸에는 벽면이 생기지 않는다.
+//   - 턱: 같은 높이에서 들어가 같거나 낮은 칸으로만 내려선다(높은 칸으로는 못 올라간다).
+//   - 건물 문 칸(D): 높이와 상관없이 들어가고 나온다(동굴 문 앞이 한 단 아래여도 된다).
+//   - 높이가 1 이상인 칸 위의 물체·나무·장식 글자는 바닥이 흙바닥(rockFloor)으로 깔린다.
 //
 // ---- 기본 글자 ----
 //   .  짧은 풀(바닥)          s  모래              #  포장(광장 돌바닥)
+//   :  갈색 바위 바닥(바위산 위 흙바닥)       ^  계단(높이층 사이, 위아래로만 오르내림)
 //   =  흙길(오토타일)         ,  풀숲(야생, 오토타일)   ~  물(직사각형 덩어리만, 2x2 이상)
 //   T  나무: 반드시 2x2 덩어리 하나가 나무 한 그루(막히는 칸). 그림은 왼쪽 위로 반 칸·두 줄 튀어나옴
 //   C  절벽(막힘): 직사각형 덩어리(2x2 이상, 서로 붙지 않게). 갈색 테두리 언덕
@@ -30,7 +43,7 @@
 //   o  바위   f  울타리(이웃에 따라 가로·세로)   S  표지판   *  분홍 꽃   +  흰 꽃   '  풀 조각   "  진한 풀 조각
 // 건물·출구·문은 글자가 아니라 위 목록으로 놓는다. 건물 칸의 바닥 글자는 '.' 이어야 한다.
 import { PALETTE, type LedgeDef, type ObjectDef, type PaletteId } from "./palette.js";
-import { buildCollision, type Placed, type StretchPlaced, type TownScene } from "./town.js";
+import { buildCollision, heightAt, type Placed, type StretchPlaced, type TownScene } from "./town.js";
 
 export interface Pt {
   x: number;
@@ -76,6 +89,8 @@ export interface GridMap {
   start: Pt;
   legend: Record<string, string>;
   rows: string[];
+  /** 높이층 격자(줄마다 숫자 0~3). 없으면 빈 배열 */
+  heights: string[];
   buildings: BuildingDef[];
   doors: DoorDef[];
   exits: ExitDef[];
@@ -91,6 +106,8 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   ",": "tallGrass",
   "~": "pond",
   C: "cliff",
+  ":": "rockFloor",
+  "^": "stair",
   v: "ledgeDown",
   "<": "ledgeLeft",
   ">": "ledgeRight",
@@ -124,6 +141,7 @@ export function parseMap(text: string): GridMap {
     start: { x: -1, y: -1 },
     legend: {},
     rows: [],
+    heights: [],
     buildings: [],
     doors: [],
     exits: [],
@@ -198,6 +216,15 @@ export function parseMap(text: string): GridMap {
         }
         break;
       }
+      case "height": {
+        for (;;) {
+          if (i >= lines.length) throw new MapSyntaxError("height 블록에 end 가 없다");
+          const g = lines[i++]!;
+          if (g.trim() === "end") break;
+          map.heights.push(g.trim());
+        }
+        break;
+      }
       default:
         throw new MapSyntaxError(`알 수 없는 키 "${key}"`);
     }
@@ -245,7 +272,20 @@ export function compileMap(map: GridMap): Compiled {
 
   for (let y = 0; y < H; y++)
     if (map.rows[y]!.length !== W) err(`줄 ${y}: 길이 ${map.rows[y]!.length} (첫 줄은 ${W})`);
+  if (map.heights.length > 0) {
+    if (map.heights.length !== H) err(`height 줄 수 ${map.heights.length} 가 ground 줄 수 ${H} 와 다르다`);
+    for (let y = 0; y < map.heights.length; y++) {
+      const hr = map.heights[y]!;
+      if (hr.length !== W) err(`height 줄 ${y}: 길이 ${hr.length} (ground 는 ${W})`);
+      else if (!/^[0-3]+$/.test(hr)) err(`height 줄 ${y}: 0~3 숫자만 쓸 수 있다`);
+    }
+  }
   if (errors.length > 0) return { scene, errors };
+  if (map.heights.length > 0) scene.heights = map.heights.map((r) => r.split("").map(Number));
+  // 높이 1 이상인 칸 위의 물체·나무·장식은 바닥이 흙바닥이다(풀색이 비치지 않게)
+  const rockUnder = (x: number, y: number) => {
+    if ((scene.heights?.[y]?.[x] ?? 0) > 0) scene.ground[y]![x] = "rockFloor";
+  };
 
   const isFence = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && legend[map.rows[y]![x]!] === "fence";
   const treeCells = new Set<string>();
@@ -264,9 +304,11 @@ export function compileMap(map: GridMap): Compiled {
       }
       if (id === "tree") {
         treeCells.add(cellOf(x, y));
+        rockUnder(x, y);
         continue;
       }
       if (id === "fence") {
+        rockUnder(x, y);
         const horiz = isFence(x - 1, y) || isFence(x + 1, y);
         const vert = isFence(x, y - 1) || isFence(x, y + 1);
         scene.objects.push({ id: !horiz && vert ? "fenceV" : "fenceH", x, y });
@@ -275,9 +317,11 @@ export function compileMap(map: GridMap): Compiled {
       const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[id];
       if (!d) continue; // 위에서 이미 오류
       switch (d.type) {
-        case "ground": scene.ground[y]![x] = id as PaletteId; break;
+        case "ground":
+        case "rockFloor":
+        case "stair": scene.ground[y]![x] = id as PaletteId; break;
         case "autotile": scene.auto[y]![x] = id as PaletteId; break;
-        case "decal": scene.decals.push({ id: id as PaletteId, x, y }); break;
+        case "decal": scene.decals.push({ id: id as PaletteId, x, y }); rockUnder(x, y); break;
         case "stretch": {
           let set = stretchCells.get(id);
           if (!set) stretchCells.set(id, (set = new Set()));
@@ -287,6 +331,7 @@ export function compileMap(map: GridMap): Compiled {
         case "ledge": ledgeCells.set(cellOf(x, y), id); break;
         case "object":
           scene.objects.push({ id: id as PaletteId, x, y });
+          rockUnder(x, y);
           if (id === "sign") signCells.add(cellOf(x, y));
           break;
       }
@@ -309,7 +354,7 @@ export function compileMap(map: GridMap): Compiled {
       scene.objects.push({ id: "tree", x: x - 1, y: y - 2 });
     }
 
-  // 물·절벽: 직사각형 덩어리(2x2 이상)만 -> stretch
+  // 물·절벽·바위산: 직사각형 덩어리(2x2 이상)만 -> stretch
   for (const [sid, cells] of stretchCells) {
     const label = sid === "pond" ? "물 '~'" : "절벽 'C'";
     const seen = new Set<string>();
@@ -402,7 +447,7 @@ export function compileMap(map: GridMap): Compiled {
         const x = b.x + i2;
         const y = b.y + j;
         const ch = map.rows[y]![x]!;
-        if (ch !== ".") err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이어야 함)`);
+        if (ch !== "." && ch !== ":") err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
         const k = cellOf(x, y);
         if (occupied.has(k)) err(`building ${b.id} 가 ${occupied.get(k)} 와 겹친다 (${x},${y})`);
         occupied.set(k, `${b.id}(${b.x},${b.y})`);
@@ -462,7 +507,7 @@ export function exitArrivals(e: ExitDef): Pt[] {
   return Array.from({ length: n }, (_, k) => ({ x: e.arrival!.x + dx * k, y: e.arrival!.y + dy * k }));
 }
 
-const WALKABLE = new Set([".", "g", "D"]);
+const WALKABLE = new Set([".", "g", "D", "^"]);
 const LEDGE_DIR: Record<string, Pt> = { v: { x: 0, y: 1 }, "<": { x: -1, y: 0 }, ">": { x: 1, y: 0 } };
 export const DIR_VEC: Record<Dir, Pt> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
 export const OPPOSITE: Record<Dir, Dir> = { up: "down", down: "up", left: "right", right: "left" };
@@ -482,23 +527,42 @@ export function connectionCells(c: ConnectDef, W: number, H: number): Pt[] {
 /**
  * 걷기 규칙(순수 함수): (x,y)에서 dir 로 한 걸음 가면 어디에 서는가.
  * 충돌 지도 col 의 문자로 판정한다. 막혀 있으면 null, 턱이면 한 칸 건너 내려선 칸(걸을 수 있을 때만).
+ * heights(높이층, 선택)가 있으면 높이도 지킨다:
+ *   - 평범한 칸 사이 이동은 높이가 같아야 한다.
+ *   - 계단('^')이 낀 이동: 세로(위·아래)는 높이 차 1 이하, 가로는 높이가 같아야 한다.
+ *   - 건물 문 칸('D')으로 들어가거나 나오는 이동은 높이를 보지 않는다.
+ *   - 턱은 같은 높이에서 들어가 같거나 낮은 칸으로만 내려선다.
  * 지도 가장자리·연결은 여기서 다루지 않는다(stepAcross).
  */
-export function stepOnGrid(col: string[], x: number, y: number, dir: Dir): Pt | null {
+export function stepOnGrid(col: string[], x: number, y: number, dir: Dir, heights?: number[][]): Pt | null {
   const v = DIR_VEC[dir];
   const nx = x + v.x;
   const ny = y + v.y;
   const ch = col[ny]?.[nx];
   if (ch === undefined) return null;
+  const hAt = (px: number, py: number) => heights?.[py]?.[px] ?? 0;
   const ld = LEDGE_DIR[ch];
   if (ld) {
     if (ld.x !== v.x || ld.y !== v.y) return null;
     const lx = nx + v.x;
     const ly = ny + v.y;
     const lc = col[ly]?.[lx];
-    return lc !== undefined && WALKABLE.has(lc) ? { x: lx, y: ly } : null;
+    if (lc === undefined || !WALKABLE.has(lc)) return null;
+    if (heights && (hAt(x, y) !== hAt(nx, ny) || hAt(lx, ly) > hAt(nx, ny))) return null;
+    return { x: lx, y: ly };
   }
-  return WALKABLE.has(ch) ? { x: nx, y: ny } : null;
+  if (!WALKABLE.has(ch)) return null;
+  if (heights) {
+    const here = col[y]?.[x];
+    if (ch !== "D" && here !== "D") {
+      const diff = Math.abs(hAt(x, y) - hAt(nx, ny));
+      const stair = ch === "^" || here === "^";
+      if (stair && v.y !== 0) {
+        if (diff > 1) return null;
+      } else if (diff !== 0) return null;
+    }
+  }
+  return { x: nx, y: ny };
 }
 
 export function validateMap(map: GridMap): string[] {
@@ -587,6 +651,28 @@ export function validateMap(map: GridMap): string[] {
       if (!ld) continue;
       if (!walk(x - ld.x, y - ld.y)) err(`턱 (${x},${y}) 위쪽(들어가는 쪽) 칸을 걸을 수 없다`);
       if (!walk(x + ld.x, y + ld.y)) err(`턱 (${x},${y}) 내려설 칸 (${x + ld.x},${y + ld.y}) 을 걸을 수 없다`);
+      if (scene.heights) {
+        const hl = heightAt(scene, x, y);
+        if (heightAt(scene, x - ld.x, y - ld.y) !== hl) err(`턱 (${x},${y}) 은 들어가는 쪽 칸과 높이가 같아야 한다`);
+        if (heightAt(scene, x + ld.x, y + ld.y) > hl) err(`턱 (${x},${y}) 내려설 칸이 턱보다 높다`);
+      }
+    }
+
+  // 계단: 세로로 이어진 한 줄이고, 위쪽 끝 바로 위·아래쪽 끝 바로 아래가 걸을 수 있으며 높이가 1 차이여야 한다. 계단 칸의 높이는 위쪽 단 높이.
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (at(x, y) !== "^" || at(x, y - 1) === "^") continue; // 줄 맨 위 칸에서 한 번만 본다
+      let yb = y;
+      while (at(x, yb + 1) === "^") yb++;
+      const up = { x, y: y - 1 };
+      const down = { x, y: yb + 1 };
+      const where = `계단 (${x},${y}~${yb})`;
+      if (!walk(up.x, up.y)) err(`${where}: 위쪽 끝 바로 위 칸 (${up.x},${up.y}) 을 걸을 수 없다`);
+      if (!walk(down.x, down.y)) err(`${where}: 아래쪽 끝 바로 아래 칸 (${down.x},${down.y}) 을 걸을 수 없다`);
+      const hu = heightAt(scene, up.x, up.y);
+      const hd = heightAt(scene, down.x, down.y);
+      if (Math.abs(hu - hd) !== 1) err(`${where}: 위(${hu})·아래(${hd}) 높이가 1 차이여야 한다`);
+      for (let yy = y; yy <= yb; yy++) if (heightAt(scene, x, yy) !== Math.max(hu, hd)) err(`${where}: 계단 칸 (${x},${yy}) 높이는 위쪽 단 높이 ${Math.max(hu, hd)} 여야 한다`);
     }
 
   // 도달 가능성(BFS, 턱은 한 방향으로만 통과): 시작 칸과 각 연결 입구에서 모든 출구·문·연결 칸에 갈 수 있어야 한다
@@ -596,7 +682,7 @@ export function validateMap(map: GridMap): string[] {
     while (queue.length > 0) {
       const c = queue.shift()!;
       for (const d of ["right", "left", "down", "up"] as const) {
-        const n = stepOnGrid(col, c.x, c.y, d);
+        const n = stepOnGrid(col, c.x, c.y, d, scene.heights);
         if (!n) continue;
         const k = cellOf(n.x, n.y);
         if (seen.has(k)) continue;
@@ -815,6 +901,7 @@ export function mergeScenes(placements: { scene: TownScene; origin: Pt }[]): { s
     stretches: [],
     objects: [],
     ledges: [],
+    heights: Array.from({ length: H }, () => Array<number>(W).fill(0)),
   };
   const covered = Array.from({ length: H }, () => Array<boolean>(W).fill(false));
   for (const { scene: s, origin } of placements) {
@@ -824,6 +911,7 @@ export function mergeScenes(placements: { scene: TownScene; origin: Pt }[]): { s
       for (let x = 0; x < s.w; x++) {
         scene.ground[oy + y]![ox + x] = s.ground[y]![x]!;
         scene.auto[oy + y]![ox + x] = s.auto[y]![x] ?? null;
+        scene.heights![oy + y]![ox + x] = s.heights?.[y]?.[x] ?? 0;
         covered[oy + y]![ox + x] = true;
       }
     for (const d of s.decals) scene.decals.push({ ...d, x: d.x + ox, y: d.y + oy });

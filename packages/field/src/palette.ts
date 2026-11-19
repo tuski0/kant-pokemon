@@ -2,8 +2,8 @@
 // 원본 타일 그림은 2배 크기(칸 32px)라 모든 좌표는 32px 칸 기준이다. 게임에서는 절반으로 줄여 쓴다.
 // 그림 파일은 data/assets/tiles/ 아래(커밋돼 있음, 비공개 저장소 전제). 이 파일은 좌표만 담는다.
 
-/** ledgeDown/Left/Right: 턱. 그 방향으로 들어갈 때만 한 칸 건너 뛰어내리고(도착 = 턱 칸 + 방향), 다른 방향은 막힌다. */
-export type Collision = "walk" | "block" | "grass" | "water" | "ledgeDown" | "ledgeLeft" | "ledgeRight";
+/** stair: 계단(높이 1 차이를 위아래로만 오르내린다). ledgeDown/Left/Right: 턱. 그 방향으로 들어갈 때만 한 칸 건너 뛰어내리고(도착 = 턱 칸 + 방향), 다른 방향은 막힌다. */
+export type Collision = "walk" | "block" | "grass" | "water" | "ledgeDown" | "ledgeLeft" | "ledgeRight" | "stair";
 
 /** 그림 파일 이름표 -> data/assets/tiles/ 기준 경로. */
 export const SHEETS = {
@@ -13,6 +13,8 @@ export const SHEETS = {
   autoSnowGrass: "public-gen4/Gen 4 Pack/Autotiles/snow grass.png",
   overlayFlowers: "public-gen4/Gen 4 Pack/Autotiles/Flowers1.png",
   overlayWaterShine: "public-gen4/Gen 4 Pack/Autotiles/water shine.png",
+  /** HGSS 자연 타일(갈색 바위산 23~26열, 회색 28~31열, 갈색 동굴 입구 41~43열). 분홍(240,91,161)·노랑(255,245,104) 칸이 빈 칸 표시다(NATURE_KEYS). */
+  nature: "hgss/NatureRMXP.png",
 } as const;
 export type SheetId = keyof typeof SHEETS;
 
@@ -90,7 +92,19 @@ export interface LedgeDef {
   flip: boolean;
 }
 
-export type PaletteEntry = GroundDef | AutotileDef | DecalDef | ObjectDef | StretchDef | LedgeDef;
+/** 갈색 바위 바닥(바위산 위 걷는 흙바닥). 그림은 NatureRMXP 갈색 묶음 가운데 조각(ROCK.floors)이고 그리는 쪽(render.ts)이 칸마다 그린다. */
+export interface RockFloorDef {
+  type: "rockFloor";
+  collision: Collision;
+}
+
+/** 계단 칸(그림은 render.ts 의 drawStair). 높이층 사이를 오르내린다. */
+export interface StairDef {
+  type: "stair";
+  collision: Collision;
+}
+
+export type PaletteEntry = GroundDef | AutotileDef | DecalDef | ObjectDef | StretchDef | RockFloorDef | StairDef | LedgeDef;
 
 const o = (col: number, row: number): { sheet: SheetId; col: number; row: number } => ({ sheet: "outside", col, row });
 const reg = (col: number, row: number, cols: number, rows: number): Region => ({ sheet: "outside", col, row, cols, rows });
@@ -187,11 +201,23 @@ export const PALETTE = {
     footprint: { x: 0, y: 1, w: 3, h: 2 },
     door: { x: 1, y: 2 },
   },
+  // 갈색 동굴 입구(HGSS NatureRMXP 41~43열 줄 4~5). 가장 높은 벽면 안에 박는다: 벽 2칸(2칸 너비)을 덮고 문은 아래 오른쪽 칸(입구 그림이 두 칸에 걸쳐 있다)
+  caveBrown: {
+    type: "object",
+    kind: "cave",
+    region: { sheet: "nature", col: 41, row: 4, cols: 2, rows: 2 },
+    footprint: { x: 0, y: 0, w: 2, h: 2 },
+    door: { x: 1, y: 1 },
+  },
 
   // ---- 물: 가장자리가 있는 3x3 연못을 늘려서 쓴다 ----
   pond: { type: "stretch", region: reg(5, 189, 3, 3), collision: "water" },
   // ---- 절벽(막힘): 갈색 테두리 언덕 3x3(줄 15~17)을 늘려서 쓴다 ----
   cliff: { type: "stretch", region: reg(0, 15, 3, 3), collision: "block" },
+
+  // ---- 갈색 바위산: 바닥과 계단(벽·테두리는 높이층에서 자동으로 그린다) ----
+  rockFloor: { type: "rockFloor", collision: "walk" },
+  stair: { type: "stair", collision: "stair" },
 
   // ---- 턱: 가로 3조각(줄 31 열 3~5), 세로 3조각(열 4 줄 20~22, 가운데는 반복) ----
   ledgeDown: { type: "ledge", dir: "down", collision: "ledgeDown", flip: false, tiles: [o(3, 31), o(4, 31), o(5, 31)] },
@@ -200,6 +226,52 @@ export const PALETTE = {
 } as const satisfies Record<string, PaletteEntry>;
 
 export type PaletteId = keyof typeof PALETTE;
+
+/** nature 시트에서 빈 칸으로 쓰는 색(분홍·노랑). 읽은 직후 투명으로 바꾼다. */
+export const NATURE_KEYS: [number, number, number][] = [
+  [240, 91, 161],
+  [255, 245, 104],
+];
+export const NATURE_KEY_TOLERANCE = 40;
+
+/**
+ * 갈색 바위산 조각 좌표(nature 시트, 픽셀 x·y·너비·높이. 갈색 묶음은 x 736~863).
+ * 그림 조각은 칸(32px)에 맞지 않아서 픽셀 사각형으로 적는다(만든 눈금은 scripts/ 의 도구로 확인).
+ * - floors: 큰 바위 덩어리 안쪽 32x32 두 조각(x752, x816 / y16)을 좌우·상하 반전과 함께 칸 좌표 의사 난수로 섞어 깐다.
+ * - rim: 같은 덩어리의 테두리 조각(16x16). 모서리 4개와 위·왼쪽·오른쪽 가장자리, 위 가장자리는 두 종류를 번갈아 쓴다.
+ * - wall: 벽면 2칸(64px) = 줄무늬(strata, 22px) 두 번 + 발치(foot, 20px). 줄무늬는 x 784~847 두 칸을 번갈아 쓴다.
+ *   발치는 x 736~863(128px): 왼쪽 끝 16px = footCapLeft, 오른쪽 끝 16px = footCapRight, 사이 x 752~847 은 3칸 번갈아.
+ * - stair: public-gen4 Custom Outside 열 3 줄 56 의 갈색 계단 조각(ROCK.stairTile).
+ */
+export const ROCK = {
+  floors: [
+    { x: 752, y: 16, w: 32, h: 32 },
+    { x: 816, y: 16, w: 32, h: 32 },
+  ],
+  rimTopLeft: { x: 736, y: 12, w: 16, h: 16 },
+  rimTopRight: { x: 784, y: 12, w: 16, h: 16 },
+  rimTop: [
+    { x: 752, y: 12, w: 16, h: 16 },
+    { x: 768, y: 12, w: 16, h: 16 },
+  ],
+  rimLeft: { x: 736, y: 28, w: 16, h: 16 },
+  rimRight: { x: 784, y: 28, w: 16, h: 16 },
+  strata: [
+    { x: 784, y: 250, w: 32, h: 22 },
+    { x: 816, y: 250, w: 32, h: 22 },
+  ],
+  footY: 284,
+  footH: 20,
+  footCapLeft: { x: 736, w: 16 },
+  footCapRight: { x: 848, w: 16 },
+  footInterior: [752, 784, 816],
+  /** 벽면 줄무늬·발치를 흙바닥과 구분되게 어둡게(곱하는 비율) */
+  wallShadeTop: 0.8,
+  wallShadeFoot: 0.62,
+  footShade: 0.82,
+  /** 계단: public-gen4 Custom Outside 의 갈색 바위 계단 한 칸(열 3 줄 56). 흙바닥 위에 얹는다. */
+  stairTile: { col: 3, row: 56 },
+} as const;
 
 /**
  * 타일셋 그림 보정(읽은 직후 적용). 원본 그대로 쓰면 연못 가장자리에 분홍·연두 점이 보인다.

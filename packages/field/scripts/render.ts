@@ -2,9 +2,9 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeImg, readPng, blit, scaleNearest, type Img } from "../src/png.js";
-import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type SheetId } from "../src/palette.js";
+import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type SheetId, ROCK, NATURE_KEYS, NATURE_KEY_TOLERANCE } from "../src/palette.js";
 import { autotileQuarters, neighborsFrom, quarterCell } from "../src/autotile.js";
-import type { TownScene } from "../src/town.js";
+import { heightAt, wallKinds, type TownScene, type WallKind } from "../src/town.js";
 
 const T = 32;
 const ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../data/assets/tiles");
@@ -22,6 +22,11 @@ function fixSheet(id: SheetId, img: Img): Img {
   for (let i = 0; i < d.length; i += 4) {
     const near = Math.abs(d[i]! - k.r) <= k.tolerance && Math.abs(d[i + 1]! - k.g) <= k.tolerance && Math.abs(d[i + 2]! - k.b) <= k.tolerance;
     if (near || d[i + 3] === 0) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+  }
+  if (id === "nature") {
+    for (let i = 0; i < d.length; i += 4)
+      for (const [kr, kg, kb] of NATURE_KEYS)
+        if (Math.abs(d[i]! - kr) + Math.abs(d[i + 1]! - kg) + Math.abs(d[i + 2]! - kb) < NATURE_KEY_TOLERANCE) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
   }
   const p = TILE_FIXES.pondRegion;
   if (id === p.sheet) {
@@ -42,6 +47,108 @@ function fixSheet(id: SheetId, img: Img): Img {
 
 function drawTile(dst: Img, sheetId: SheetId, col: number, row: number, cx: number, cy: number): void {
   blit(dst, sheet(sheetId), col * T, row * T, T, T, cx * T, cy * T);
+}
+
+type Rect16 = { x: number; y: number; w: number; h: number };
+
+/** nature 시트 사각형 복사(좌우 반전 선택). */
+function blitRock(dst: Img, r: Rect16, dx: number, dy: number, flip: boolean | "y" | "xy" = false, h = r.h, w = r.w, shade = 1): void {
+  const src = sheet("nature");
+  if (!flip && shade === 1) {
+    blit(dst, src, r.x, r.y, w, h, dx, dy);
+    return;
+  }
+  const tmp = makeImg(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const fx = flip === true || flip === "xy";
+      const fy = flip === "y" || flip === "xy";
+      const si = ((r.y + (fy ? h - 1 - y : y)) * src.w + r.x + (fx ? w - 1 - x : x)) * 4;
+      const di = (y * w + x) * 4;
+      for (let k = 0; k < 4; k++) tmp.data[di + k] = src.data[si + k]!;
+      if (shade !== 1) for (let k = 0; k < 3; k++) tmp.data[di + k] = Math.round(tmp.data[di + k]! * shade);
+    }
+  blit(dst, tmp, 0, 0, w, h, dx, dy);
+}
+
+/** 칸 좌표로 정해지는 의사 난수(0~15). 같은 지도면 항상 같은 그림이 나온다. */
+function cellHash(x: number, y: number): number {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) & 15;
+}
+
+/** 갈색 흙바닥 한 칸. 조각 둘(ROCK.floors)과 좌우·상하 반전을 칸마다 섞어 이어 붙인 자국을 줄인다. 무늬가 다른 조각은 드물게 쓴다. */
+function drawRockFloor(dst: Img, cx: number, cy: number): void {
+  const k = cellHash(cx, cy);
+  const [main, alt] = ROCK.floors;
+  const pick = k < 8 ? [main, false] : k < 11 ? [main, true] : k < 13 ? [main, "y"] : k < 15 ? [alt, false] : [alt, "xy"];
+  blitRock(dst, pick[0] as Rect16, cx * T, cy * T, pick[1] as boolean | "y" | "xy");
+}
+
+/** 계단 한 칸: 흙바닥 위에 public-gen4 의 갈색 바위 계단 조각(ROCK.stairTile)을 얹는다. */
+function drawStair(dst: Img, cx: number, cy: number): void {
+  drawRockFloor(dst, cx, cy);
+  drawTile(dst, "outside", ROCK.stairTile.col, ROCK.stairTile.row, cx, cy);
+}
+
+/** 벽면 한 칸(윗줄 top 또는 발치 foot). 줄무늬 22 + 22 + 발치 20 = 64px 를 두 칸에 나눠 그린다. 벽 끝(옆 칸이 같은 벽이 아님)에는 테두리·발치 끝을 덧그린다. */
+function drawWallCell(dst: Img, kind: WallKind, x: number, y: number, westEnd: boolean, eastEnd: boolean): void {
+  const px = x * T;
+  const py = y * T;
+  const st = ROCK.strata[x % 2]!;
+  const sh = kind === "top" ? ROCK.wallShadeTop : ROCK.wallShadeFoot;
+  if (kind === "top") {
+    blitRock(dst, st, px, py, false, st.h, st.w, sh);
+    blitRock(dst, st, px, py + 22, false, 10, st.w, sh);
+    if (westEnd) {
+      blitRock(dst, ROCK.rimLeft, px, py);
+      blitRock(dst, ROCK.rimLeft, px, py + 16);
+    }
+    if (eastEnd) {
+      blitRock(dst, ROCK.rimRight, px + 16, py);
+      blitRock(dst, ROCK.rimRight, px + 16, py + 16);
+    }
+    return;
+  }
+  blitRock(dst, { ...st, y: st.y + 10 }, px, py, false, 12, st.w, sh);
+  const fi = ROCK.footInterior[x % 3]!;
+  const half = (sx: number, dx: number) => blitRock(dst, { x: sx, y: ROCK.footY, w: 16, h: ROCK.footH }, px + dx, py + 12, false, ROCK.footH, 16, ROCK.footShade);
+  half(westEnd ? ROCK.footCapLeft.x : fi, 0);
+  half(eastEnd ? ROCK.footCapRight.x : fi + 16, 16);
+  if (westEnd) blitRock(dst, ROCK.rimLeft, px, py, false, 12);
+  if (eastEnd) blitRock(dst, ROCK.rimRight, px + 16, py, false, 12);
+}
+
+/** 높이층: 벽면·계단·테두리를 그린다(바닥 위, 연못·물체 아래). */
+function drawRock(dst: Img, scene: TownScene): void {
+  const walls = wallKinds(scene);
+  for (let y = 0; y < scene.h; y++)
+    for (let x = 0; x < scene.w; x++) {
+      const kind = walls[y]![x];
+      if (kind) {
+        drawWallCell(dst, kind, x, y, walls[y]![x - 1] !== kind, walls[y]![x + 1] !== kind);
+        continue;
+      }
+      if (PALETTE[scene.ground[y]![x]!].type === "stair") {
+        drawStair(dst, x, y);
+        continue;
+      }
+      const h = heightAt(scene, x, y);
+      if (h === 0) continue;
+      const lower = (dx: number, dy: number) => x + dx >= 0 && y + dy >= 0 && x + dx < scene.w && y + dy < scene.h && heightAt(scene, x + dx, y + dy) < h;
+      const n = lower(0, -1);
+      const wl = lower(-1, 0);
+      const e = lower(1, 0);
+      const px = x * T;
+      const py = y * T;
+      if (n) blitRock(dst, wl ? ROCK.rimTopLeft : ROCK.rimTop[x % 2]!, px, py);
+      else if (wl) blitRock(dst, ROCK.rimLeft, px, py);
+      if (n) blitRock(dst, e ? ROCK.rimTopRight : ROCK.rimTop[(x + 1) % 2]!, px + 16, py);
+      else if (e) blitRock(dst, ROCK.rimRight, px + 16, py);
+      if (wl) blitRock(dst, ROCK.rimLeft, px, py + 16);
+      if (e) blitRock(dst, ROCK.rimRight, px + 16, py + 16);
+    }
 }
 
 function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: number): void {
@@ -80,6 +187,7 @@ export function renderTown(scene: TownScene): Img {
     for (let x = 0; x < scene.w; x++) {
       const g = PALETTE[scene.ground[y]![x]!];
       if (g.type === "ground") drawTile(out, g.tile.sheet, g.tile.col, g.tile.row, x, y);
+      else if (g.type === "rockFloor" || g.type === "stair") drawRockFloor(out, x, y);
     }
   // 2) 오토타일(길, 풀숲)
   for (let y = 0; y < scene.h; y++)
@@ -96,7 +204,8 @@ export function renderTown(scene: TownScene): Img {
       };
       drawAutotile(out, d.sheet, autotileQuarters(neighborsFrom(same)), x, y);
     }
-  // 3) 연못(3x3을 늘림)
+  // 3) 연못(3x3을 늘림), 바위산
+  drawRock(out, scene); // 2-b) 높이층: 벽면·계단·테두리
   for (const s of scene.stretches) {
     const d = PALETTE[s.id];
     if (d.type !== "stretch") continue;
