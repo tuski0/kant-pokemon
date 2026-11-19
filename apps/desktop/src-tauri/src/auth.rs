@@ -231,7 +231,7 @@ pub(crate) fn session_ended(app: &AppHandle, token: &str, message: &str) {
     }
     crate::input::deactivate(app, true);
     shared.set_state(app, AuthState::logged_out(Some(message)));
-    crate::tray::show_main(app);
+    crate::mainwin::show(app);
 }
 
 #[tauri::command]

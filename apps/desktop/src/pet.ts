@@ -91,3 +91,8 @@ invoke<string>("get_server_url").then((u) => {
   serverUrl = u;
   invoke<number | null>("get_representative").then(showSpecies).catch(() => {});
 });
+
+// ≡ 버튼: 게임 창을 보이거나 숨긴다.
+document.getElementById("menu")!.addEventListener("click", () => {
+  invoke("toggle_main").catch(() => {});
+});

@@ -1,9 +1,9 @@
-//! 개발용 창 배치: `KANT_DEV_DISPLAY=builtin` 이면 macOS 내장 디스플레이에 창을 띄운다.
+//! 개발용 창 배치: `KANT_DEV_DISPLAY=builtin` 이면 macOS 내장 디스플레이를 기준 모니터로 쓴다.
 //! 값이 없거나 내장 디스플레이가 없거나 macOS 가 아니면 아무것도 하지 않는다(기존 동작).
 
 use std::sync::OnceLock;
 
-use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
+use tauri::AppHandle;
 
 /// 대상 모니터 영역(물리 픽셀)과 배율.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,30 +81,6 @@ pub fn contains(t: &Target, x: i32, y: i32, margin: i32) -> bool {
     x >= t.x && y >= t.y && x < t.x + t.w - margin && y < t.y + t.h - margin
 }
 
-/// 창(물리 크기 w×h)을 영역 가운데에 두는 좌상단 좌표.
-pub fn centered(t: &Target, w: i32, h: i32) -> (i32, i32) {
-    (t.x + (t.w - w) / 2, t.y + (t.h - h) / 2)
-}
-
-/// 관리 창을 대상 모니터 가운데로 옮긴다. `only_if_outside` 이면 이미 안에 있을 땐 그대로 둔다.
-pub fn place_main(window: &WebviewWindow, only_if_outside: bool) {
-    let Some(t) = target() else { return };
-    let (Ok(size), Ok(pos)) = (window.outer_size(), window.outer_position()) else { return };
-    if only_if_outside && contains(&t, pos.x, pos.y, 0) {
-        return;
-    }
-    let (x, y) = centered(&t, size.width as i32, size.height as i32);
-    let _ = window.set_position(PhysicalPosition::new(x, y));
-}
-
-/// 시작할 때 관리 창을 위치를 정한 뒤 보인다(설정 파일에서 숨김으로 만들어 두었다).
-pub fn show_main_at_start(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        place_main(&w, false);
-        let _ = w.show();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,11 +106,5 @@ mod tests {
         assert!(contains(&m, 1079, 779, 20));
         assert!(!contains(&m, 1080, 100, 20));
         assert!(!contains(&m, 500, 780, 20));
-    }
-
-    #[test]
-    fn centers_window() {
-        let m = t(-3024, 0, 3024, 1964, 2.0);
-        assert_eq!(centered(&m, 1600, 1200), (-3024 + 712, 382));
     }
 }

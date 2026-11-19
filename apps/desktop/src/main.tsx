@@ -1,9 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { Frame } from "./Frame";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Frame />
   </StrictMode>,
 );

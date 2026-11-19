@@ -13,7 +13,7 @@
   "app": {
     "macOSPrivateApi": true,
     "windows": [
-      { "title": "KANT Poké", "width": 800, "height": 600, "visible": false }
+      { "title": "KANT Poké", "width": 384, "height": 576, "decorations": false, "resizable": false, "visible": false }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:3001 http://127.0.0.1:3001; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http://127.0.0.1:3001 http://localhost:3001"
