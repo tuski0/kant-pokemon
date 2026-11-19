@@ -56,6 +56,8 @@ pnpm install
 
 데스크톱 환경 변수 예: `KANT_SERVER_URL=http://127.0.0.1:3002 pnpm dev:desktop`
 
+게임 창은 테두리 없는 384x576(위·아래 두 화면) 창이다. 제목 줄을 끌어 옮기면 위치를 앱 설정 폴더의 `main-position.json`에 기억하고, 대표 캐릭터의 ≡ 버튼이나 트레이 "게임 창 열기"로 보이고 숨긴다.
+
 배포 빌드(참가자는 환경 변수를 설정하지 않으므로 기본 서버 주소를 빌드에 넣는다): `KANT_DEFAULT_SERVER_URL=https://… pnpm --filter @kant/desktop tauri build`. 주소 우선순위는 실행 시 `KANT_SERVER_URL` → 빌드 시 값 → 로컬 개발 서버.
 
 포트 정리: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420(고정).

@@ -7,6 +7,7 @@ mod connection;
 mod creature;
 mod display;
 mod input;
+mod mainwin;
 mod pet;
 mod town;
 mod tray;
@@ -39,7 +40,9 @@ pub fn run() {
             boxopen::open_box,
             boxopen::get_inventory,
             town::get_towns,
-            town::set_town
+            town::set_town,
+            mainwin::hide_main,
+            mainwin::toggle_main
         ])
         .setup(|app| {
             app.manage(std::sync::Arc::new(creature::Representative::default()));
@@ -48,7 +51,7 @@ pub fn run() {
             display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;
-            display::show_main_at_start(app.handle());
+            mainwin::show_at_start(app.handle());
             input::start(app.handle());
             connection::start(app.handle());
             auth::start(app.handle());

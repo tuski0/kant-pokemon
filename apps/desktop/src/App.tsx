@@ -209,7 +209,7 @@ function RewardModal({ reward, onClose }: { reward: BoxReward; onClose: () => vo
   );
 }
 
-function Dashboard({ onOpened }: { onOpened: () => void }) {
+function Dashboard({ onOpened, onTownName }: { onOpened: () => void; onTownName?: (name: string) => void }) {
   const serverUrl = useServerUrl();
   const [townName, setTownName] = useState("");
   const [opening, setOpening] = useState(false);
@@ -288,7 +288,7 @@ function Dashboard({ onOpened }: { onOpened: () => void }) {
         </p>
       )}
       {reward && <RewardModal reward={reward} onClose={() => setReward(null)} />}
-      <TownPicker onTownName={setTownName} />
+      <TownPicker onTownName={(n) => { setTownName(n); onTownName?.(n); }} />
       {input && (
         <p style={{ fontSize: 14, color: "#555" }}>
           서버 잔액 {input.serverBalance.toLocaleString()} + 전송 중 {input.inFlight.toLocaleString()} + 로컬 대기{" "}
@@ -377,7 +377,7 @@ function Field(props: {
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
-        style={{ width: 260, padding: 4 }}
+        style={{ width: 240, padding: 4 }}
       />
     </label>
   );
@@ -614,7 +614,7 @@ function CreatureSummary({ version }: { version: number }) {
 }
 
 /** 로그인 후: 스타팅을 아직 안 골랐으면 선택 화면, 골랐으면 대시보드. */
-function LoggedInContent() {
+function LoggedInContent({ onTownName }: { onTownName?: (name: string) => void }) {
   const [starter, setStarter] = useState<StarterState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [listVersion, setListVersion] = useState(0);
@@ -631,12 +631,12 @@ function LoggedInContent() {
   return (
     <>
       <CreatureSummary version={listVersion} />
-      <Dashboard onOpened={() => setListVersion((v) => v + 1)} />
+      <Dashboard onOpened={() => setListVersion((v) => v + 1)} onTownName={onTownName} />
     </>
   );
 }
 
-export function App() {
+export function App({ onTownName }: { onTownName?: (name: string) => void } = {}) {
   const auth = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const logout = () => {
@@ -647,8 +647,8 @@ export function App() {
   };
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: 24 }}>
-      <h1>데스크톱 앱</h1>
+    <main style={{ padding: 12 }}>
+      <h1 style={{ fontSize: 18, margin: "0 0 8px" }}>데스크톱 앱</h1>
       {(!auth || auth.status === "checking") && <p>로그인 확인 중...</p>}
       {auth?.status === "loggedOut" && <LoggedOutView initialMessage={auth.message} />}
       {auth?.status === "loggedIn" && (
@@ -659,7 +659,7 @@ export function App() {
               로그아웃
             </button>
           </p>
-          <LoggedInContent key={auth.loginId} />
+          <LoggedInContent key={auth.loginId} onTownName={onTownName} />
         </>
       )}
     </main>
