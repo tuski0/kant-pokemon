@@ -5,10 +5,9 @@
 ## 역할 분담: 리드(Opus)와 구현 담당(Sonnet)
 
 - **리드 = 이 세션(Opus 5.5)**: 사용자와 의논하고, 작업을 잘게 나누고, 구현 담당에게 지시서를 쓰고, 결과를 검토한다. 구현 코드는 직접 쓰지 않는다. 한두 줄 수정이나 문서 수정처럼 지시서를 쓰는 비용이 더 큰 일만 직접 한다.
-- **구현 담당 = `implementer`**(Sonnet 5.5, medium). 정의는 [.claude/agents/implementer.md](.claude/agents/implementer.md).
-  - 사용자가 작업 과정을 볼 수 있게 herdr 우측 분할 창에서 실행한다: `herdr pane split --current --direction right --cwd "$PWD" --no-focus` → `herdr agent start <이름> --kind claude --pane <창ID> -- --agent implementer --model sonnet --effort medium --permission-mode auto` → `herdr agent prompt <이름> "<지시서>" --wait`.
-  - 띄우기 전에 사용자에게 모델·effort를 먼저 알린다. herdr 밖(`HERDR_ENV`가 없을 때)에서는 Agent 도구 `subagent_type: "implementer"`로 부른다.
-  - 작업이 끝나고 결과를 확인하면 리드가 만든 창은 닫는다.
+- **구현 담당 = `implementer` 서브에이전트**(Sonnet 5.5, medium): Agent 도구에서 `subagent_type: "implementer"`로 부른다. 정의는 [.claude/agents/implementer.md](.claude/agents/implementer.md).
+  - 띄우기 전에 사용자에게 모델·effort를 먼저 알린다.
+  - herdr 우측 창에서 별도 세션으로 띄우는 방식은 쓰지 않는다. MCP·스킬 목록을 모두 불러와 토큰을 더 쓴다(사용자 결정, 2026-11-19).
 - 사용자가 "의견만", "구현하지 마"라고 하면 에이전트도 띄우지 않는다.
 
 ### 작업을 나누는 기준

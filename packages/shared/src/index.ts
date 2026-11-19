@@ -68,3 +68,47 @@ export interface LoginResponse {
 export interface MeResponse {
   account: AccountInfo;
 }
+
+// ---- 초대 코드·가입·비밀번호 재설정 ----
+export const AUTH_SIGNUP_PATH = "/auth/signup";
+export const AUTH_RESET_PASSWORD_PATH = "/auth/reset-password";
+export const ADMIN_INVITES_PATH = "/admin/invites";
+export const ADMIN_ACCOUNTS_PATH = "/admin/accounts";
+/** 계정 id 를 넣어 경로를 만든다. 서버 라우트는 `/admin/accounts/:id/reset-code`. */
+export const adminResetCodePath = (accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}/reset-code`;
+
+export interface SignupRequest {
+  inviteCode: string;
+  loginId: string;
+  password: string;
+}
+
+export interface ResetPasswordRequest {
+  loginId: string;
+  resetCode: string;
+  newPassword: string;
+}
+
+export interface InviteCreateResponse {
+  /** 표시 형식 `ABCD-EFGH` */
+  code: string;
+  createdAt: number;
+}
+
+export interface InviteListItem {
+  code: string;
+  createdAt: number;
+  usedAt: number | null;
+  usedByLoginId: string | null;
+}
+
+export interface AdminAccountItem {
+  id: string;
+  loginId: string;
+  role: AccountRole;
+  createdAt: number;
+}
+
+export interface ResetCodeResponse {
+  code: string;
+}

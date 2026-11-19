@@ -1,14 +1,24 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import type Database from "better-sqlite3";
 import {
+  ADMIN_ACCOUNTS_PATH,
+  ADMIN_INVITES_PATH,
   AUTH_LOGIN_PATH,
+  AUTH_RESET_PASSWORD_PATH,
+  AUTH_SIGNUP_PATH,
   AUTH_LOGOUT_PATH,
   AUTH_ME_PATH,
   DEV_PLAYER_ID,
   HEALTH_PATH,
   INPUT_BALANCE_PATH,
   INPUT_SYNC_PATH,
+  type AdminAccountItem,
   type HealthResponse,
+  type InviteCreateResponse,
+  type InviteListItem,
+  type ResetCodeResponse,
+  type ResetPasswordRequest,
+  type SignupRequest,
   type InputBalanceResponse,
   type LoginRequest,
   type LoginResponse,
@@ -17,7 +27,8 @@ import {
   type InputSyncResponse,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
-import { authenticate, login, logout, readBearer } from "./accounts.js";
+import { authenticate, login, logout, readBearer, requireRole } from "./accounts.js";
+import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
 
 export function buildApp(db: Database.Database): FastifyInstance {
@@ -86,6 +97,53 @@ export function buildApp(db: Database.Database): FastifyInstance {
       return { error: "session_invalid" };
     }
     return { account };
+  });
+
+  app.post(AUTH_SIGNUP_PATH, async (req, reply): Promise<LoginResponse | { error: string }> => {
+    const b = (req.body ?? {}) as Partial<SignupRequest>;
+    const r = await signup(db, b.inviteCode, b.loginId, b.password);
+    if (!r.ok) {
+      reply.code(r.error === "login_id_taken" ? 409 : 400);
+      return { error: r.error };
+    }
+    return r.response;
+  });
+
+  app.post(AUTH_RESET_PASSWORD_PATH, async (req, reply) => {
+    const b = (req.body ?? {}) as Partial<ResetPasswordRequest>;
+    const r = await resetPassword(db, b.loginId, b.resetCode, b.newPassword);
+    if (!r.ok) {
+      reply.code(400);
+      return { error: r.error };
+    }
+    reply.code(204);
+  });
+
+  // ---- 운영자 API ----
+  app.post(ADMIN_INVITES_PATH, async (req, reply): Promise<InviteCreateResponse | FastifyReply> => {
+    const admin = requireRole(db, req, reply, "admin");
+    if (!admin) return reply;
+    return createInvite(db, admin.id);
+  });
+
+  app.get(ADMIN_INVITES_PATH, async (req, reply): Promise<InviteListItem[] | FastifyReply> => {
+    if (!requireRole(db, req, reply, "admin")) return reply;
+    return listInvites(db);
+  });
+
+  app.get(ADMIN_ACCOUNTS_PATH, async (req, reply): Promise<AdminAccountItem[] | FastifyReply> => {
+    if (!requireRole(db, req, reply, "admin")) return reply;
+    return listAccounts(db);
+  });
+
+  app.post(`${ADMIN_ACCOUNTS_PATH}/:id/reset-code`, async (req, reply): Promise<ResetCodeResponse | FastifyReply | { error: string }> => {
+    if (!requireRole(db, req, reply, "admin")) return reply;
+    const code = issueResetCode(db, (req.params as { id: string }).id);
+    if (!code) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    return { code };
   });
 
   return app;

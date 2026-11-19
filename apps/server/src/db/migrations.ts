@@ -58,4 +58,25 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 4,
+    name: "invites_resets",
+    up(db) {
+      // 운영자가 목록에서 다시 볼 수 있어야 하므로 초대 코드는 원문(정규화 8자)으로 저장한다.
+      db.exec(`CREATE TABLE invite_codes (
+        code TEXT PRIMARY KEY,
+        created_by TEXT NOT NULL REFERENCES accounts(id),
+        created_at_ms INTEGER NOT NULL,
+        used_by TEXT REFERENCES accounts(id),
+        used_at_ms INTEGER
+      )`);
+      // 계정당 유효 재설정 코드 1개. 원문은 저장하지 않고 SHA-256 해시만 둔다.
+      db.exec(`CREATE TABLE password_reset_codes (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        code_hash TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        used_at_ms INTEGER
+      )`);
+    },
+  },
 ];
