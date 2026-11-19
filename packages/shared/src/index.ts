@@ -41,3 +41,30 @@ export interface InputSyncResponse {
 export interface InputBalanceResponse {
   balance: number;
 }
+
+// ---- 계정과 세션 ----
+export const AUTH_LOGIN_PATH = "/auth/login";
+export const AUTH_LOGOUT_PATH = "/auth/logout";
+export const AUTH_ME_PATH = "/auth/me";
+
+export type AccountRole = "player" | "admin";
+
+export interface AccountInfo {
+  id: string;
+  loginId: string;
+  role: AccountRole;
+}
+
+export interface LoginRequest {
+  loginId: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  account: AccountInfo;
+}
+
+export interface MeResponse {
+  account: AccountInfo;
+}

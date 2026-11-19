@@ -38,4 +38,24 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 3,
+    name: "accounts_sessions",
+    up(db) {
+      db.exec(`CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        login_id TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('player','admin')),
+        created_at_ms INTEGER NOT NULL
+      )`);
+      // 계정당 세션 1개를 UNIQUE 로 보장한다. token_hash 는 토큰 원문이 아니라 SHA-256 해시.
+      db.exec(`CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL UNIQUE REFERENCES accounts(id),
+        created_at_ms INTEGER NOT NULL,
+        last_seen_ms INTEGER NOT NULL
+      )`);
+    },
+  },
 ];

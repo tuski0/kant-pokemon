@@ -1,16 +1,23 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import type Database from "better-sqlite3";
 import {
+  AUTH_LOGIN_PATH,
+  AUTH_LOGOUT_PATH,
+  AUTH_ME_PATH,
   DEV_PLAYER_ID,
   HEALTH_PATH,
   INPUT_BALANCE_PATH,
   INPUT_SYNC_PATH,
   type HealthResponse,
   type InputBalanceResponse,
+  type LoginRequest,
+  type LoginResponse,
+  type MeResponse,
   type InputSyncRequest,
   type InputSyncResponse,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
+import { authenticate, login, logout, readBearer } from "./accounts.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
 
 export function buildApp(db: Database.Database): FastifyInstance {
@@ -54,6 +61,31 @@ export function buildApp(db: Database.Database): FastifyInstance {
       return { error: "invalid_request" };
     }
     return applyInputBatch(db, DEV_PLAYER_ID, batchId, delta);
+  });
+
+  // ---- 계정·세션 ----
+  app.post(AUTH_LOGIN_PATH, async (req, reply): Promise<LoginResponse | { error: string }> => {
+    const body = (req.body ?? {}) as Partial<LoginRequest>;
+    const result = await login(db, body.loginId as string, body.password as string);
+    if (!result) {
+      reply.code(401);
+      return { error: "invalid_credentials" };
+    }
+    return result;
+  });
+
+  app.post(AUTH_LOGOUT_PATH, async (req, reply) => {
+    logout(db, readBearer(req));
+    reply.code(204);
+  });
+
+  app.get(AUTH_ME_PATH, async (req, reply): Promise<MeResponse | { error: string }> => {
+    const account = authenticate(db, req);
+    if (!account) {
+      reply.code(401);
+      return { error: "session_invalid" };
+    }
+    return { account };
   });
 
   return app;
