@@ -14,12 +14,11 @@ export const HEALTH_PATH = "/health";
 export const DEFAULT_SERVER_PORT = 3001;
 export const DEFAULT_API_BASE_URL = `http://localhost:${DEFAULT_SERVER_PORT}`;
 
-// ---- 입력 횟수 동기화 (임시 개발용: 3단계에서 로그인 계정으로 교체) ----
-export const DEV_PLAYER_ID = "dev-player";
+// ---- 입력 횟수 동기화 (Authorization: Bearer 토큰의 계정 기준) ----
 /** 보유할 수 있는 입력 횟수 상한 */
 export const MAX_INPUT_BALANCE = 60_000;
-export const INPUT_SYNC_PATH = "/dev/input/sync";
-export const INPUT_BALANCE_PATH = "/dev/input/balance";
+export const INPUT_SYNC_PATH = "/input/sync";
+export const INPUT_BALANCE_PATH = "/input/balance";
 
 /** 로컬에서 센 증가분을 묶어 보낸다. batchId 가 같으면 서버는 한 번만 더한다. */
 export interface InputSyncRequest {
@@ -112,3 +111,22 @@ export interface AdminAccountItem {
 export interface ResetCodeResponse {
   code: string;
 }
+
+// ---- WebSocket (/ws) ----
+export const WS_PATH = "/ws";
+/** 같은 계정이 다른 곳에서 로그인했다. 이 접속은 끊긴다. */
+export const WS_CLOSE_SESSION_REPLACED = 4001;
+/** 토큰 무효, 인증 시간 초과, 로그아웃, 비밀번호 재설정. */
+export const WS_CLOSE_SESSION_INVALID = 4002;
+/** 연결 후 첫 메시지를 이 시간 안에 보내야 한다. */
+export const WS_AUTH_TIMEOUT_MS = 5000;
+/** 서버가 ping 프레임을 보내는 간격. */
+export const WS_PING_INTERVAL_MS = 30_000;
+
+export type WsClientMessage = { type: "auth"; token: string } | { type: "ping" };
+
+export type WsServerMessage =
+  | { type: "ready"; account: AccountInfo }
+  | { type: "session_replaced" }
+  | { type: "session_invalid" }
+  | { type: "pong" };

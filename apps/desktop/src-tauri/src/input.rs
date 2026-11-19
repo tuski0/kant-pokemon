@@ -3,7 +3,7 @@
 //! - OS 이벤트로 받아 **횟수만** 센다. 키 내용·문자열은 읽지도 저장하지도 않는다.
 //! - 입력마다 화면 갱신·네트워크·디스크 쓰기를 하지 않는다. 횟수는 원자 카운터에만 쌓는다.
 //!   디스크에는 2초마다(바뀌었을 때만), 화면에는 1초마다(바뀌었을 때만) 반영한다.
-//! - 서버에는 필요할 때만 보낸다: 앱 시작, 5분마다, 앱 종료, 그리고 `sync_input_now`(상자 개봉·전투 시작 전 호출 예정).
+//! - 서버에는 쓸 때만 보낸다: 로그인 직후, 직접 로그아웃, 앱 종료, 그리고 `sync_input_now`(상자 개봉 등 입력 소모 직전 호출 예정). 주기 동기화는 없다.
 //!   전송은 묶음 번호(batch_id)를 붙여 재전송해도 서버가 한 번만 더한다.
 
 use std::{
@@ -26,10 +26,9 @@ use tauri::{AppHandle, Emitter, Manager};
 const PULSE_MIN_INTERVAL_MS: u64 = 60;
 const REPORT_INTERVAL: Duration = Duration::from_secs(1);
 const SAVE_INTERVAL: Duration = Duration::from_secs(2);
-const PERIODIC_SYNC_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const MAX_BALANCE: u64 = 60_000;
-const SYNC_PATH: &str = "/dev/input/sync";
-const BALANCE_PATH: &str = "/dev/input/balance";
+const SYNC_PATH: &str = "/input/sync";
+const BALANCE_PATH: &str = "/input/balance";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Batch {
@@ -60,11 +59,16 @@ pub struct InputState {
     listening: AtomicBool,
     /// 서버 연결 확인 중에는 적립을 보류한다(입력을 세지 않는다).
     paused: AtomicBool,
+    /// 로그인한 계정이 있을 때만 true. false 면 입력을 세지 않는다.
+    active: AtomicBool,
+    /// 지금 적립 중인 계정 id.
+    account: Mutex<Option<String>>,
     last_pulse_ms: AtomicU64,
     sync: Mutex<SyncData>,
     /// 동기화를 한 번에 하나만 실행한다.
     gate: Mutex<()>,
-    file: Option<PathBuf>,
+    /// 지금 계정의 저장 파일(계정마다 다르다). 로그인 전에는 None.
+    file: Mutex<Option<PathBuf>>,
     server_url: String,
 }
 
@@ -86,30 +90,77 @@ struct SyncResponse {
 }
 
 impl InputState {
-    fn new(file: Option<PathBuf>, server_url: String) -> Self {
-        let state = InputState {
+    fn new(server_url: String) -> Self {
+        InputState {
             pending: AtomicU64::new(0),
             dirty: AtomicBool::new(false),
             listening: AtomicBool::new(false),
             paused: AtomicBool::new(true), // 첫 연결이 확인될 때까지 보류
+            active: AtomicBool::new(false),
+            account: Mutex::new(None),
             last_pulse_ms: AtomicU64::new(0),
             sync: Mutex::new(SyncData {
-                last_status: "아직 동기화 안 함".into(),
+                last_status: "로그인 필요".into(),
                 ..Default::default()
             }),
             gate: Mutex::new(()),
-            file,
+            file: Mutex::new(None),
             server_url,
-        };
-        if let Some(saved) = state.file.as_ref().and_then(|f| fs::read_to_string(f).ok()) {
-            if let Ok(p) = serde_json::from_str::<Persist>(&saved) {
-                state.pending.store(p.pending, Ordering::Relaxed);
-                let mut s = state.sync.lock().unwrap();
-                s.in_flight = p.in_flight;
-                s.server_balance = p.server_balance;
+        }
+    }
+
+    /// 로그인한 계정으로 적립을 시작한다. 그 계정의 저장 파일을 읽는다.
+    fn activate(&self, account_id: &str, file: Option<PathBuf>) {
+        let _gate = self.gate.lock().unwrap();
+        let mut file_guard = self.file.lock().unwrap();
+        let persist = file
+            .as_ref()
+            .and_then(|f| fs::read_to_string(f).ok())
+            .and_then(|t| serde_json::from_str::<Persist>(&t).ok())
+            .unwrap_or_default();
+        self.pending.store(persist.pending, Ordering::Relaxed);
+        {
+            let mut s = self.sync.lock().unwrap();
+            s.in_flight = persist.in_flight;
+            s.server_balance = persist.server_balance;
+            s.last_status = "아직 동기화 안 함".into();
+        }
+        *file_guard = file;
+        *self.account.lock().unwrap() = Some(account_id.to_string());
+        self.dirty.store(true, Ordering::Relaxed);
+        self.active.store(true, Ordering::Relaxed);
+    }
+
+    /// 적립을 멈추고 메모리 카운터를 비운다. `discard` 면 미전송 입력과 계정 파일을 버린다.
+    fn deactivate(&self, discard: bool) {
+        self.active.store(false, Ordering::Relaxed);
+        let _gate = self.gate.lock().unwrap();
+        if !discard {
+            self.save();
+        }
+        let mut file_guard = self.file.lock().unwrap();
+        if discard {
+            if let Some(f) = file_guard.as_ref() {
+                let _ = fs::remove_file(f);
             }
         }
-        state
+        *file_guard = None;
+        self.pending.store(0, Ordering::Relaxed);
+        {
+            let mut s = self.sync.lock().unwrap();
+            *s = SyncData { last_status: "로그인 필요".into(), ..Default::default() };
+        }
+        *self.account.lock().unwrap() = None;
+        self.dirty.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_active(&self) -> bool {
+        self.active.load(Ordering::Relaxed)
+    }
+
+    /// 입력을 세어도 되는지(로그인 상태이고 서버 연결이 확인된 때).
+    fn accepting(&self) -> bool {
+        should_accept(self.active.load(Ordering::Relaxed), self.paused.load(Ordering::Relaxed))
     }
 
     pub(crate) fn is_paused(&self) -> bool {
@@ -136,7 +187,8 @@ impl InputState {
 
     /// 임시 파일에 쓴 뒤 바꿔치기해서 쓰는 도중 종료돼도 파일이 깨지지 않게 한다.
     fn save(&self) {
-        let Some(path) = &self.file else { return };
+        let file_guard = self.file.lock().unwrap();
+        let Some(path) = file_guard.as_ref() else { return };
         let persist = {
             let s = self.sync.lock().unwrap();
             Persist {
@@ -157,8 +209,12 @@ impl InputState {
 
     /// 서버와 동기화한다. 전송 중이던 묶음이 있으면 같은 번호로 다시 보낸다.
     /// 보낼 것이 없으면 잔액만 읽어 온다.
-    fn sync_now(&self, timeout: Duration) -> Result<(), String> {
+    fn sync_now(&self, session: &(String, String), timeout: Duration) -> Result<(), SyncError> {
         let _gate = self.gate.lock().unwrap();
+        if self.account.lock().unwrap().as_deref() != Some(session.0.as_str()) {
+            return Err(SyncError::Other("로그인 필요".into()));
+        }
+        let bearer = format!("Bearer {}", session.1);
         let agent = ureq::AgentBuilder::new().timeout(timeout).build();
 
         // 보낼 묶음 결정: 기존 전송 중 묶음 > 새 묶음 > 없음
@@ -177,13 +233,20 @@ impl InputState {
         let result = match &batch {
             Some(b) => agent
                 .post(&format!("{}{}", self.server_url, SYNC_PATH))
+                .set("Authorization", &bearer)
                 .send_json(serde_json::json!({ "batchId": b.id, "delta": b.delta })),
-            None => agent.get(&format!("{}{}", self.server_url, BALANCE_PATH)).call(),
+            None => agent
+                .get(&format!("{}{}", self.server_url, BALANCE_PATH))
+                .set("Authorization", &bearer)
+                .call(),
         };
 
         let outcome = result
-            .map_err(|e| e.to_string())
-            .and_then(|r| r.into_json::<SyncResponse>().map_err(|e| e.to_string()));
+            .map_err(|e| match e {
+                ureq::Error::Status(401, _) => SyncError::Unauthorized,
+                other => SyncError::Other(other.to_string()),
+            })
+            .and_then(|r| r.into_json::<SyncResponse>().map_err(|e| SyncError::Other(e.to_string())));
         {
             let mut s = self.sync.lock().unwrap();
             match &outcome {
@@ -195,12 +258,47 @@ impl InputState {
                         None => "동기화 완료".into(),
                     };
                 }
-                Err(e) => s.last_status = format!("동기화 실패: {e}"),
+                Err(SyncError::Unauthorized) => s.last_status = "세션이 끊겼습니다".into(),
+                Err(SyncError::Other(e)) => s.last_status = format!("동기화 실패: {e}"),
             }
         }
         self.dirty.store(true, Ordering::Relaxed);
         outcome.map(|_| ())
     }
+}
+
+pub(crate) enum SyncError {
+    /// 서버가 401 session_invalid 를 줬다.
+    Unauthorized,
+    Other(String),
+}
+
+impl std::fmt::Display for SyncError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SyncError::Unauthorized => write!(f, "세션이 끊겼습니다"),
+            SyncError::Other(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+/// 입력을 세어도 되는지: 로그인 상태이고 연결 확인 중이 아닐 때만.
+fn should_accept(active: bool, paused: bool) -> bool {
+    active && !paused
+}
+
+/// 계정별 저장 파일 경로. 계정 id 에서 파일명에 쓸 수 없는 글자는 `_` 로 바꾼다.
+fn account_file(dir: &std::path::Path, account_id: &str) -> PathBuf {
+    let safe: String = account_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    dir.join(format!("input-{safe}.json"))
+}
+
+/// 401 이면 세션이 끊긴 것이므로 미전송 입력을 버려야 한다.
+fn should_discard_on(err: &SyncError) -> bool {
+    matches!(err, SyncError::Unauthorized)
 }
 
 fn new_batch_id() -> String {
@@ -221,6 +319,22 @@ pub fn get_input_state(state: tauri::State<'_, Arc<InputState>>) -> InputSnapsho
     state.snapshot()
 }
 
+/// 현재 로그인 세션으로 동기화한다. 401 이면 세션 끊김 처리(미전송 폐기·로그아웃 상태)를 한다.
+fn sync_with_session(app: &AppHandle, state: &InputState, timeout: Duration) -> Result<(), String> {
+    let Some(session) = crate::auth::current_session(app) else {
+        return Err("로그인 필요".into());
+    };
+    match state.sync_now(&session, timeout) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            if should_discard_on(&e) {
+                crate::auth::session_invalid(app, &session.1);
+            }
+            Err(e.to_string())
+        }
+    }
+}
+
 /// 상자 개봉·전투 시작 직전에 호출한다(지금은 관리 창의 버튼에서 호출).
 #[tauri::command]
 pub async fn sync_input_now(
@@ -229,7 +343,8 @@ pub async fn sync_input_now(
 ) -> Result<InputSnapshot, String> {
     let state = Arc::clone(&state);
     let worker = Arc::clone(&state);
-    let result = tauri::async_runtime::spawn_blocking(move || worker.sync_now(Duration::from_secs(5)))
+    let app2 = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || sync_with_session(&app2, &worker, Duration::from_secs(5)))
         .await
         .map_err(|e| e.to_string())?;
     let snap = state.snapshot();
@@ -238,26 +353,52 @@ pub async fn sync_input_now(
 }
 
 pub fn start(app: &AppHandle) {
-    let file = app.path().app_data_dir().ok().map(|d| d.join("input-state.json"));
-    let state = Arc::new(InputState::new(file, server_url()));
+    let state = Arc::new(InputState::new(server_url()));
+    // 예전의 계정 구분 없는 입력 파일은 더 이상 읽지 않는다.
+    if let Ok(dir) = app.path().app_data_dir() {
+        let _ = fs::remove_file(dir.join("input-state.json"));
+    }
     app.manage(Arc::clone(&state));
     spawn_saver(Arc::clone(&state));
-    spawn_syncer(Arc::clone(&state));
     spawn_reporter(app.clone(), Arc::clone(&state));
     spawn_listener(app.clone(), state);
 }
 
-/// 앱 종료 직전: 남은 입력을 서버로 보내고 저장한다. 서버가 안 되면 로컬 파일에 남는다.
+/// 로그인 직후: 그 계정의 파일을 읽고, 남은 전송분 재전송·서버 잔액 조회를 백그라운드에서 한다.
+pub fn activate(app: &AppHandle, account_id: &str) {
+    let Some(state) = app.try_state::<Arc<InputState>>().map(|s| Arc::clone(&*s)) else { return };
+    let file = app.path().app_data_dir().ok().map(|d| account_file(&d, account_id));
+    state.activate(account_id, file);
+    spawn_syncer(app.clone(), state, account_id.to_string());
+}
+
+/// 로그아웃·세션 끊김: 적립을 멈추고 메모리를 비운다. `discard` 면 미전송 입력을 버린다.
+pub fn deactivate(app: &AppHandle, discard: bool) {
+    if let Some(state) = app.try_state::<Arc<InputState>>() {
+        state.deactivate(discard);
+    }
+}
+
+/// 직접 로그아웃 직전: 남은 입력을 그 계정으로 보낸다(실패해도 진행).
+pub fn flush_before_logout(app: &AppHandle) {
+    if let Some(state) = app.try_state::<Arc<InputState>>() {
+        let _ = sync_with_session(app, &state, Duration::from_secs(3));
+    }
+}
+
+/// 앱 종료 직전: 로그인 상태면 남은 입력을 서버로 보내고 저장한다. 서버가 안 되면 로컬 파일에 남는다.
 pub fn flush_on_exit(app: &AppHandle) {
     if let Some(state) = app.try_state::<Arc<InputState>>() {
-        let _ = state.sync_now(Duration::from_secs(2));
+        if let Some(session) = crate::auth::current_session(app) {
+            let _ = state.sync_now(&session, Duration::from_secs(2));
+        }
         state.save();
     }
 }
 
 /// 입력 한 번을 기록한다. 호출 빈도가 높으므로 원자 연산과 가벼운 간격 검사만 한다.
 fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
-    if state.paused.load(Ordering::Relaxed) {
+    if !state.accepting() {
         return;
     }
     state.pending.fetch_add(1, Ordering::Relaxed);
@@ -285,13 +426,12 @@ fn spawn_saver(state: Arc<InputState>) {
     });
 }
 
-/// 시작 직후 한 번(남은 전송분 재전송·잔액 읽기), 이후 5분마다 느슨하게 동기화한다.
-fn spawn_syncer(state: Arc<InputState>) {
+/// 로그인 직후 한 번만 동기화한다(남은 전송분 재전송·잔액 읽기). 주기 동기화는 하지 않는다.
+fn spawn_syncer(app: AppHandle, state: Arc<InputState>, account_id: String) {
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(1));
-        loop {
-            let _ = state.sync_now(Duration::from_secs(5));
-            thread::sleep(PERIODIC_SYNC_INTERVAL);
+        thread::sleep(Duration::from_millis(300));
+        if state.account.lock().unwrap().as_deref() == Some(account_id.as_str()) {
+            let _ = sync_with_session(&app, &state, Duration::from_secs(5));
         }
     });
 }
@@ -392,3 +532,61 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
 /// Windows 는 2단계 후반(실기기 검증 단계)에서 구현한다.
 #[cfg(not(target_os = "macos"))]
 fn spawn_listener(_app: AppHandle, _state: Arc<InputState>) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn file_is_per_account() {
+        let dir = Path::new("/data");
+        assert_ne!(account_file(dir, "a1"), account_file(dir, "b2"));
+        assert_eq!(account_file(dir, "a1"), Path::new("/data/input-a1.json"));
+        // 경로 구분자 등은 파일명에 들어가지 않는다.
+        assert_eq!(account_file(dir, "../x/y"), Path::new("/data/input-___x_y.json"));
+    }
+
+    #[test]
+    fn unauthorized_discards_pending() {
+        assert!(should_discard_on(&SyncError::Unauthorized));
+        assert!(!should_discard_on(&SyncError::Other("timeout".into())));
+    }
+
+    #[test]
+    fn no_accrual_before_login_or_while_paused() {
+        assert!(!should_accept(false, false));
+        assert!(!should_accept(false, true));
+        assert!(!should_accept(true, true));
+        assert!(should_accept(true, false));
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("kant-input-test-{}-{name}", std::process::id()))
+    }
+
+    #[test]
+    fn activate_switches_files_and_deactivate_clears() {
+        let dir = temp_dir("switch");
+        let st = InputState::new("http://127.0.0.1:1".into());
+        st.activate("a", Some(account_file(&dir, "a")));
+        assert!(st.is_active());
+        st.pending.store(5, Ordering::Relaxed);
+        st.deactivate(false); // 보존: 계정 a 파일에 남는다
+        assert!(!st.is_active());
+        assert_eq!(st.snapshot().count, 0);
+
+        st.activate("b", Some(account_file(&dir, "b")));
+        assert_eq!(st.snapshot().count, 0); // 다른 계정은 a 의 입력을 보지 않는다
+        st.deactivate(false);
+
+        st.activate("a", Some(account_file(&dir, "a")));
+        assert_eq!(st.pending.load(Ordering::Relaxed), 5);
+        st.deactivate(true); // 세션 끊김: 버린다
+        assert!(!account_file(&dir, "a").exists());
+        st.activate("a", Some(account_file(&dir, "a")));
+        assert_eq!(st.pending.load(Ordering::Relaxed), 0);
+        st.deactivate(false);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

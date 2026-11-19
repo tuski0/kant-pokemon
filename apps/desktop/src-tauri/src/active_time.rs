@@ -26,6 +26,8 @@ pub enum Status {
     DisplayAsleep,
     /// 서버 연결 확인 중
     Connecting,
+    /// 로그인 전(또는 세션 끊김)
+    LoggedOut,
 }
 
 impl Status {
@@ -35,6 +37,7 @@ impl Status {
             Status::ScreenLocked => "locked",
             Status::DisplayAsleep => "displayAsleep",
             Status::Connecting => "connecting",
+            Status::LoggedOut => "loggedOut",
         }
     }
 }
@@ -96,7 +99,9 @@ pub fn start(app: &AppHandle) {
         let mut last_sent: Option<ActiveTimeSnapshot> = None;
         loop {
             thread::sleep(TICK);
-            let status = if sys::screen_locked() {
+            let status = if !input.as_ref().is_some_and(|i| i.is_active()) {
+                Status::LoggedOut
+            } else if sys::screen_locked() {
                 Status::ScreenLocked
             } else if sys::display_asleep() {
                 Status::DisplayAsleep
@@ -223,6 +228,17 @@ mod tests {
         a.tick(4_000, true);
         a.tick(5_000, true);
         assert_eq!(a.total_ms(), 2_000);
+    }
+
+    #[test]
+    fn logged_out_does_not_accrue() {
+        assert_eq!(Status::LoggedOut.as_str(), "loggedOut");
+        let mut a = Accumulator::default();
+        a.tick(0, true);
+        a.tick(1_000, true);
+        a.tick(2_000, false); // 로그아웃
+        a.tick(3_000, false);
+        assert_eq!(a.total_ms(), 1_000);
     }
 
     #[test]

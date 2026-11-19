@@ -101,7 +101,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     macos_overlay(&window);
 
-    window.show()?;
+    // 로그인되기 전에는 숨겨 둔다. 로그인하면 auth 가 set_visible 로 보인다.
 
     // 이동이 멈춘 뒤 마지막 위치만 저장한다.
     let generation = Arc::new(AtomicU64::new(0));
@@ -142,4 +142,11 @@ fn macos_overlay(window: &WebviewWindow) {
     );
     // NSStatusWindowLevel(25): 일반 항상-위(3)보다 높아 전체화면 앱 위에도 올라온다.
     ns_window.setLevel(25);
+}
+
+/// 대표 캐릭터 창을 보이거나 숨긴다(로그인 상태에 따라).
+pub fn set_visible(app: &AppHandle, visible: bool) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = if visible { w.show() } else { w.hide() };
+    }
 }

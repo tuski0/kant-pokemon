@@ -137,7 +137,7 @@ export async function signup(
   return { ok: true, response: { token, account } };
 }
 
-export type ResetResult = { ok: true } | { ok: false; error: "reset_invalid" | "invalid_password" };
+export type ResetResult = { ok: true; accountId: string } | { ok: false; error: "reset_invalid" | "invalid_password" };
 
 export async function resetPassword(
   db: Database.Database,
@@ -151,6 +151,7 @@ export async function resetPassword(
   const hash = await hashPassword(newPassword as string); // 트랜잭션 밖에서 계산
   const code = normalizeCode(resetCode);
   if (typeof loginId !== "string" || !code) return { ok: false, error: "reset_invalid" };
+  let accountId = "";
   try {
     db.transaction(() => {
       const acct = db.prepare(`SELECT id FROM accounts WHERE login_id = ?`).get(loginId) as { id: string } | undefined;
@@ -163,10 +164,11 @@ export async function resetPassword(
       if (used.changes !== 1) throw new Abort("reset_invalid");
       db.prepare(`UPDATE accounts SET password_hash = ? WHERE id = ?`).run(hash, acct.id);
       db.prepare(`DELETE FROM sessions WHERE account_id = ?`).run(acct.id);
+      accountId = acct.id;
     })();
   } catch (e) {
     if (e instanceof Abort) return { ok: false, error: "reset_invalid" };
     throw e;
   }
-  return { ok: true };
+  return { ok: true, accountId };
 }

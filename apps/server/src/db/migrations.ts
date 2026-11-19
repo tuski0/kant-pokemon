@@ -79,4 +79,13 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 5,
+    name: "drop_dev_player",
+    up(db) {
+      // 임시 플레이어(dev-player)의 시험 데이터를 지운다. 입력은 이제 계정 id 기준이다.
+      db.prepare(`DELETE FROM input_batches WHERE player_id = ?`).run("dev-player");
+      db.prepare(`DELETE FROM players WHERE id = ?`).run("dev-player");
+    },
+  },
 ];

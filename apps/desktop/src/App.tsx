@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 type ConnectionSnapshot = { state: "checking" | "connected"; secondsLeft: number | null };
 type ActiveTimeSnapshot = {
   activeMs: number;
-  status: "active" | "locked" | "displayAsleep" | "connecting";
+  status: "active" | "locked" | "displayAsleep" | "connecting" | "loggedOut";
 };
 type InputSnapshot = {
   count: number;
@@ -45,6 +45,7 @@ const STATUS_TEXT: Record<ActiveTimeSnapshot["status"], string> = {
   locked: "화면 잠금 - 적립 멈춤",
   displayAsleep: "화면 꺼짐 - 적립 멈춤",
   connecting: "서버 연결 확인 중 - 적립 멈춤",
+  loggedOut: "로그인 전 - 적립 멈춤",
 };
 
 function formatDuration(ms: number): string {

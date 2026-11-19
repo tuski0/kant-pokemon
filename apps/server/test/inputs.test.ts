@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { MAX_INPUT_BALANCE, type InputSyncResponse } from "@kant/shared";
+import { MAX_INPUT_BALANCE, type InputSyncResponse, type LoginResponse } from "@kant/shared";
 import { buildApp } from "../src/app.js";
+import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { applyInputBatch, getBalance, MAX_INPUTS_PER_SEC, SYNC_SLACK } from "../src/inputs.js";
 
@@ -63,23 +64,53 @@ describe("applyInputBatch", () => {
 });
 
 describe("input sync HTTP API", () => {
-  it("POST /dev/input/sync then GET /dev/input/balance", async () => {
+  const login = async (app: ReturnType<typeof buildApp>, loginId: string) => {
+    await createAccount(db, loginId, "password123", "player");
+    return ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId, password: "password123" } })).json() as LoginResponse).token;
+  };
+  const auth = (t: string) => ({ authorization: `Bearer ${t}` });
+
+  it("POST /input/sync then GET /input/balance", async () => {
     const app = buildApp(db);
-    const res = await app.inject({ method: "POST", url: "/dev/input/sync", payload: { batchId: "x1", delta: 42 } });
+    const t = await login(app, "alice");
+    const res = await app.inject({ method: "POST", url: "/input/sync", headers: auth(t), payload: { batchId: "x1", delta: 42 } });
     expect(res.statusCode).toBe(200);
     expect((res.json() as InputSyncResponse).balance).toBe(42);
 
-    const retry = await app.inject({ method: "POST", url: "/dev/input/sync", payload: { batchId: "x1", delta: 42 } });
+    const retry = await app.inject({ method: "POST", url: "/input/sync", headers: auth(t), payload: { batchId: "x1", delta: 42 } });
     expect((retry.json() as InputSyncResponse).duplicate).toBe(true);
 
-    const bal = await app.inject({ method: "GET", url: "/dev/input/balance" });
+    const bal = await app.inject({ method: "GET", url: "/input/balance", headers: auth(t) });
     expect(bal.json()).toEqual({ balance: 42 });
+  });
+
+  it("returns 401 session_invalid without a valid token", async () => {
+    const app = buildApp(db);
+    for (const headers of [{}, auth("nope")]) {
+      const s = await app.inject({ method: "POST", url: "/input/sync", headers, payload: { batchId: "a", delta: 1 } });
+      expect(s.statusCode).toBe(401);
+      expect(s.json()).toEqual({ error: "session_invalid" });
+      const b = await app.inject({ method: "GET", url: "/input/balance", headers });
+      expect(b.statusCode).toBe(401);
+      expect(b.json()).toEqual({ error: "session_invalid" });
+    }
+  });
+
+  it("keeps balances of two accounts separate", async () => {
+    const app = buildApp(db);
+    const a = await login(app, "alice");
+    const b = await login(app, "bobby");
+    await app.inject({ method: "POST", url: "/input/sync", headers: auth(a), payload: { batchId: "x", delta: 10 } });
+    await app.inject({ method: "POST", url: "/input/sync", headers: auth(b), payload: { batchId: "x", delta: 99 } });
+    expect((await app.inject({ method: "GET", url: "/input/balance", headers: auth(a) })).json()).toEqual({ balance: 10 });
+    expect((await app.inject({ method: "GET", url: "/input/balance", headers: auth(b) })).json()).toEqual({ balance: 99 });
   });
 
   it("rejects invalid bodies", async () => {
     const app = buildApp(db);
+    const t = await login(app, "alice");
     for (const payload of [{}, { batchId: "a" }, { batchId: "a", delta: -1 }, { batchId: "a", delta: 1.5 }, { batchId: "", delta: 1 }]) {
-      const res = await app.inject({ method: "POST", url: "/dev/input/sync", payload });
+      const res = await app.inject({ method: "POST", url: "/input/sync", headers: auth(t), payload });
       expect(res.statusCode).toBe(400);
     }
   });

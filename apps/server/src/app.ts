@@ -1,3 +1,4 @@
+import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import type Database from "better-sqlite3";
 import {
@@ -8,10 +9,14 @@ import {
   AUTH_SIGNUP_PATH,
   AUTH_LOGOUT_PATH,
   AUTH_ME_PATH,
-  DEV_PLAYER_ID,
   HEALTH_PATH,
   INPUT_BALANCE_PATH,
   INPUT_SYNC_PATH,
+  WS_AUTH_TIMEOUT_MS,
+  WS_CLOSE_SESSION_INVALID,
+  WS_PATH,
+  WS_PING_INTERVAL_MS,
+  type WsClientMessage,
   type AdminAccountItem,
   type HealthResponse,
   type InviteCreateResponse,
@@ -27,12 +32,29 @@ import {
   type InputSyncResponse,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
-import { authenticate, login, logout, readBearer, requireRole } from "./accounts.js";
+import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
+import { WsRegistry } from "./ws-registry.js";
 
-export function buildApp(db: Database.Database): FastifyInstance {
-  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
+export interface BuildAppOptions {
+  /** WebSocket 연결 후 auth 메시지를 기다리는 시간(테스트에서 줄인다). */
+  wsAuthTimeoutMs?: number;
+  /** 서버가 ping 프레임을 보내는 간격(테스트에서 줄인다). */
+  wsPingIntervalMs?: number;
+}
+
+export interface BuiltApp extends FastifyInstance {
+  wsRegistry: WsRegistry;
+}
+
+export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
+  const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
+  const pingIntervalMs = opts.wsPingIntervalMs ?? WS_PING_INTERVAL_MS;
+  const wsRegistry = new WsRegistry();
+  const app = Fastify({ logger: process.env.NODE_ENV !== "test" }) as unknown as BuiltApp;
+  app.wsRegistry = wsRegistry;
+  app.register(websocket);
 
   // 로컬 개발용 CORS: 운영자 웹(Vite)과 Tauri 웹뷰가 다른 출처에서 호출한다. 배포 단계에서 허용 출처를 좁힌다.
   app.addHook("onSend", async (_req, reply) => {
@@ -51,12 +73,22 @@ export function buildApp(db: Database.Database): FastifyInstance {
     return body;
   });
 
-  // ---- 입력 횟수 동기화 (임시 개발용: 고정 플레이어. 3단계에서 로그인 세션으로 교체) ----
-  app.get(INPUT_BALANCE_PATH, async (): Promise<InputBalanceResponse> => ({
-    balance: getBalance(db, DEV_PLAYER_ID),
-  }));
+  // ---- 입력 횟수 동기화 (Bearer 토큰의 계정 기준) ----
+  app.get(INPUT_BALANCE_PATH, async (req, reply): Promise<InputBalanceResponse | { error: string }> => {
+    const account = authenticate(db, req);
+    if (!account) {
+      reply.code(401);
+      return { error: "session_invalid" };
+    }
+    return { balance: getBalance(db, account.id) };
+  });
 
   app.post(INPUT_SYNC_PATH, async (req, reply): Promise<InputSyncResponse | { error: string }> => {
+    const account = authenticate(db, req);
+    if (!account) {
+      reply.code(401);
+      return { error: "session_invalid" };
+    }
     const body = req.body as Partial<InputSyncRequest> | null;
     const { batchId, delta } = body ?? {};
     if (
@@ -71,7 +103,63 @@ export function buildApp(db: Database.Database): FastifyInstance {
       reply.code(400);
       return { error: "invalid_request" };
     }
-    return applyInputBatch(db, DEV_PLAYER_ID, batchId, delta);
+    return applyInputBatch(db, account.id, batchId, delta);
+  });
+
+  // ---- WebSocket: 첫 메시지로 토큰 인증, 계정당 하나만 유지 ----
+  app.register(async (scope) => {
+    scope.get(WS_PATH, { websocket: true }, (ws) => {
+      let accountId: string | null = null;
+      let alive = true;
+      const authTimer = setTimeout(() => {
+        if (!accountId) wsRegistry.closeSocket(ws, { type: "session_invalid" }, WS_CLOSE_SESSION_INVALID);
+      }, authTimeoutMs);
+      const pingTimer = setInterval(() => {
+        if (!alive) {
+          ws.terminate();
+          return;
+        }
+        alive = false;
+        try {
+          ws.ping();
+        } catch {
+          /* 닫히는 중 */
+        }
+      }, pingIntervalMs);
+      ws.on("pong", () => {
+        alive = true;
+      });
+      ws.on("close", () => {
+        clearTimeout(authTimer);
+        clearInterval(pingTimer);
+        if (accountId) wsRegistry.unregister(accountId, ws);
+      });
+      ws.on("error", () => ws.terminate());
+      ws.on("message", (raw: Buffer) => {
+        alive = true;
+        let msg: Partial<WsClientMessage> | null = null;
+        try {
+          msg = JSON.parse(raw.toString()) as Partial<WsClientMessage>;
+        } catch {
+          msg = null;
+        }
+        if (!accountId) {
+          // 인증 전에는 auth 메시지만 받는다.
+          const account =
+            msg?.type === "auth" && typeof msg.token === "string" ? authenticateToken(db, msg.token) : null;
+          if (!account) {
+            wsRegistry.closeSocket(ws, { type: "session_invalid" }, WS_CLOSE_SESSION_INVALID);
+            return;
+          }
+          clearTimeout(authTimer);
+          accountId = account.id;
+          wsRegistry.register(account.id, ws);
+          wsRegistry.sendTo(ws, { type: "ready", account });
+          return;
+        }
+        if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });
+      });
+    });
   });
 
   // ---- 계정·세션 ----
@@ -82,11 +170,13 @@ export function buildApp(db: Database.Database): FastifyInstance {
       reply.code(401);
       return { error: "invalid_credentials" };
     }
+    wsRegistry.notifySessionReplaced(result.account.id);
     return result;
   });
 
   app.post(AUTH_LOGOUT_PATH, async (req, reply) => {
-    logout(db, readBearer(req));
+    const accountId = logout(db, readBearer(req));
+    if (accountId) wsRegistry.notifySessionInvalid(accountId);
     reply.code(204);
   });
 
@@ -116,6 +206,7 @@ export function buildApp(db: Database.Database): FastifyInstance {
       reply.code(400);
       return { error: r.error };
     }
+    wsRegistry.notifySessionInvalid(r.accountId);
     reply.code(204);
   });
 

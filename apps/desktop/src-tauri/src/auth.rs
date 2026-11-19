@@ -21,6 +21,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_secs(2);
 const ADMIN_MESSAGE: &str = "운영자 계정은 운영자 웹에서 사용하세요";
 const RELOGIN_MESSAGE: &str = "다시 로그인해 주세요";
+const KICKED_MESSAGE: &str = "다른 곳에서 같은 계정으로 로그인해 접속이 끊겼습니다. 다시 로그인해 주세요.";
 
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -56,6 +57,7 @@ struct Session {
 
 #[derive(Deserialize)]
 struct AccountInfo {
+    id: String,
     #[serde(rename = "loginId")]
     login_id: String,
     role: String,
@@ -74,7 +76,8 @@ struct MeResponse {
 
 pub struct AuthShared {
     state: Mutex<AuthState>,
-    token: Mutex<Option<String>>,
+    /// (계정 id, 토큰). 웹뷰로는 넘기지 않는다.
+    session: Mutex<Option<(String, String)>>,
     file: Option<PathBuf>,
     server_url: String,
 }
@@ -160,6 +163,8 @@ impl AuthShared {
             *cur = next.clone();
         }
         let _ = app.emit("auth-state", next.clone());
+        // 로그인된 동안에만 대표 캐릭터를 보인다.
+        crate::pet::set_visible(app, next.status == "loggedIn");
         next
     }
 
@@ -180,7 +185,8 @@ impl AuthShared {
         if let Some(file) = &self.file {
             let _ = save_session(file, &Session { token: resp.token.clone(), login_id: resp.account.login_id.clone() });
         }
-        *self.token.lock().unwrap() = Some(resp.token);
+        *self.session.lock().unwrap() = Some((resp.account.id.clone(), resp.token));
+        crate::input::activate(app, &resp.account.id);
         self.set_state(app, AuthState::logged_in(resp.account.login_id, resp.account.role))
     }
 
@@ -192,6 +198,30 @@ impl AuthShared {
             .into_json::<LoginResponse>()
             .map_err(|_| "network".to_string())
     }
+}
+
+/// 지금 로그인한 계정의 (계정 id, 토큰). 로그인 상태가 아니면 None.
+pub(crate) fn current_session(app: &AppHandle) -> Option<(String, String)> {
+    app.try_state::<Arc<AuthShared>>()?.session.lock().unwrap().clone()
+}
+
+/// 서버가 토큰을 거부했다(다른 곳에서 로그인 등). 미전송 입력을 버리고 로그인 전 상태로 돌린다.
+/// `token` 이 지금 세션의 토큰이 아니면(이미 바뀜) 무시한다.
+pub(crate) fn session_invalid(app: &AppHandle, token: &str) {
+    let Some(shared) = app.try_state::<Arc<AuthShared>>().map(|s| Arc::clone(&*s)) else { return };
+    {
+        let mut cur = shared.session.lock().unwrap();
+        if cur.as_ref().map(|c| c.1.as_str()) != Some(token) {
+            return;
+        }
+        *cur = None;
+    }
+    if let Some(f) = &shared.file {
+        delete_session(f);
+    }
+    crate::input::deactivate(app, true);
+    shared.set_state(app, AuthState::logged_out(Some(KICKED_MESSAGE)));
+    crate::tray::show_main(app);
 }
 
 #[tauri::command]
@@ -259,13 +289,16 @@ pub async fn reset_password(
 pub async fn logout(app: AppHandle, shared: tauri::State<'_, Arc<AuthShared>>) -> Result<AuthState, String> {
     let s = Arc::clone(&shared);
     tauri::async_runtime::spawn_blocking(move || {
-        let token = s.token.lock().unwrap().take();
-        if let Some(t) = token {
+        // 남은 입력을 먼저 그 계정으로 보낸다(실패해도 진행).
+        crate::input::flush_before_logout(&app);
+        let session = s.session.lock().unwrap().take();
+        if let Some((_, t)) = session {
             s.post_logout(&t); // 실패해도 진행
         }
         if let Some(f) = &s.file {
             delete_session(f);
         }
+        crate::input::deactivate(&app, false);
         s.set_state(&app, AuthState::logged_out(None))
     })
     .await
@@ -279,7 +312,7 @@ pub fn start(app: &AppHandle) {
     let initial = if saved.is_some() { AuthState::checking() } else { AuthState::logged_out(None) };
     let shared = Arc::new(AuthShared {
         state: Mutex::new(initial),
-        token: Mutex::new(None),
+        session: Mutex::new(None),
         file,
         server_url: server_url(),
     });
@@ -297,7 +330,8 @@ pub fn start(app: &AppHandle) {
             .and_then(|r| r.into_json::<MeResponse>().map_err(|_| CallError::Network));
         match result {
             Ok(me) if !is_rejected_role(&me.account.role) => {
-                *shared.token.lock().unwrap() = Some(session.token.clone());
+                *shared.session.lock().unwrap() = Some((me.account.id.clone(), session.token.clone()));
+                crate::input::activate(&app, &me.account.id);
                 shared.set_state(&app, AuthState::logged_in(me.account.login_id, me.account.role));
                 return;
             }

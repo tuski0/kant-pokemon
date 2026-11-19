@@ -69,7 +69,7 @@ cd apps/desktop/src-tauri && cargo test --lib   # 데스크톱 Rust 단위 테�
 ## 구조 메모
 
 - `packages/shared`: `HealthResponse` 등 공유 계약. 빌드 없이 TS 소스를 직접 export하며 서버·운영자 웹·데스크톱이 import한다.
-- Tauri 번들 식별자: `dev.kant.desktop`. 서버 호출(연결 확인 `/health`, 입력 동기화 `/dev/input/*`)은 Rust 쪽에서 `ureq`로 한다. 웹뷰는 Tauri IPC(`invoke`·`listen`)만 쓴다. CSP `connect-src`에는 1단계에서 넣은 localhost:3001 항목이 남아 있다.
+- Tauri 번들 식별자: `dev.kant.desktop`. 서버 호출(연결 확인 `/health`, 입력 동기화 `/input/*`, 로그인 `/auth/*`)은 Rust 쪽에서 `ureq`로 한다. 웹뷰는 Tauri IPC(`invoke`·`listen`)만 쓴다. CSP `connect-src`에는 1단계에서 넣은 localhost:3001 항목이 남아 있다.
 - 서버 CORS는 개발 편의상 `*`를 허용한다. 배포 단계에서 좁힌다.
 
 ## 1단계 검증 결과 (기록)

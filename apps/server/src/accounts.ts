@@ -80,20 +80,31 @@ export function readBearer(req: FastifyRequest): string | null {
   return m ? m[1]! : null;
 }
 
-export function logout(db: Database.Database, token: string | null): void {
-  if (token) db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(sha256(token));
+/** 세션을 지우고, 지워진 세션의 계정 id 를 돌려준다(없으면 null). */
+export function logout(db: Database.Database, token: string | null): string | null {
+  if (!token) return null;
+  const row = db.prepare(`SELECT account_id FROM sessions WHERE token_hash = ?`).get(sha256(token)) as
+    | { account_id: string }
+    | undefined;
+  if (!row) return null;
+  db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(sha256(token));
+  return row.account_id;
 }
 
-/** 요청의 Bearer 토큰으로 계정을 찾는다. 무효면 null. (DB 쓰기 없음) */
-export function authenticate(db: Database.Database, req: FastifyRequest): AccountInfo | null {
-  const token = readBearer(req);
-  if (!token) return null;
+/** 토큰 문자열로 계정을 찾는다. 무효면 null. (WebSocket 인증용) */
+export function authenticateToken(db: Database.Database, token: string): AccountInfo | null {
   const row = db
     .prepare(
       `SELECT a.id, a.login_id, a.password_hash, a.role FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?`,
     )
     .get(sha256(token)) as AccountRow | undefined;
   return row ? toInfo(row) : null;
+}
+
+/** 요청의 Bearer 토큰으로 계정을 찾는다. 무효면 null. (DB 쓰기 없음) */
+export function authenticate(db: Database.Database, req: FastifyRequest): AccountInfo | null {
+  const token = readBearer(req);
+  return token ? authenticateToken(db, token) : null;
 }
 
 /**
