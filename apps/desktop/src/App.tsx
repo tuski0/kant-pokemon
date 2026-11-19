@@ -3,6 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 type ConnectionSnapshot = { state: "checking" | "connected"; secondsLeft: number | null };
+type ActiveTimeSnapshot = {
+  activeMs: number;
+  status: "active" | "locked" | "displayAsleep" | "connecting";
+};
 type InputSnapshot = {
   count: number;
   serverBalance: number;
@@ -24,6 +28,35 @@ function useInputSnapshot(): InputSnapshot | null {
   return snap;
 }
 
+/** 유효 실행 시간. 보일 때만 Rust 가 1초마다 보내 준다(잠금·절전·연결 확인 중에는 늘지 않는다). */
+function useActiveTime(): ActiveTimeSnapshot | null {
+  const [t, setT] = useState<ActiveTimeSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<ActiveTimeSnapshot>("get_active_time").then(setT).catch(() => {});
+    listen<ActiveTimeSnapshot>("active-time", (e) => setT(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return t;
+}
+
+const STATUS_TEXT: Record<ActiveTimeSnapshot["status"], string> = {
+  active: "적립 중",
+  locked: "화면 잠금 - 적립 멈춤",
+  displayAsleep: "화면 꺼짐 - 적립 멈춤",
+  connecting: "서버 연결 확인 중 - 적립 멈춤",
+};
+
+function formatDuration(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(sec).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 /** 서버 연결 상태는 Rust 가 감시해서 바뀔 때만 보내 준다. */
 function useConnection(): ConnectionSnapshot | null {
   const [conn, setConn] = useState<ConnectionSnapshot | null>(null);
@@ -39,6 +72,7 @@ function useConnection(): ConnectionSnapshot | null {
 export function App() {
   const conn = useConnection();
   const input = useInputSnapshot();
+  const active = useActiveTime();
   const [syncing, setSyncing] = useState(false);
   const syncNow = () => {
     setSyncing(true);
@@ -61,6 +95,13 @@ export function App() {
       </p>
       <p>
         입력 횟수: <strong style={{ fontSize: 28 }}>{input ? input.count.toLocaleString() : "-"}</strong>
+      </p>
+      <p>
+        유효 실행 시간: <strong style={{ fontSize: 28 }}>{active ? formatDuration(active.activeMs) : "-"}</strong>
+        <br />
+        <span style={{ fontSize: 14, color: active?.status === "active" ? "#2e7d32" : "#b3261e" }}>
+          {active ? STATUS_TEXT[active.status] : ""}
+        </span>
       </p>
       {input && (
         <p style={{ fontSize: 14, color: "#555" }}>

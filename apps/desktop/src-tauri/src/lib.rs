@@ -1,3 +1,4 @@
+mod active_time;
 mod connection;
 mod input;
 mod pet;
@@ -10,13 +11,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             input::get_input_state,
             input::sync_input_now,
-            connection::get_connection_state
+            connection::get_connection_state,
+            active_time::get_active_time
         ])
         .setup(|app| {
             pet::create(app.handle())?;
             tray::create(app.handle())?;
             input::start(app.handle());
             connection::start(app.handle());
+            active_time::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
