@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       { "title": "Desktop App", "width": 800, "height": 600 }
     ],

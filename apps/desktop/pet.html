@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>대표 캐릭터</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #drag {
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+      }
+      #drag:active {
+        cursor: grabbing;
+      }
+      img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        pointer-events: none;
+        -webkit-user-drag: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- data-tauri-drag-region 은 클릭된 요소 자체에 있어야 하므로 img 는 클릭을 통과시킨다 -->
+    <div id="drag" data-tauri-drag-region>
+      <img src="/pet-placeholder.svg" alt="" draggable="false" />
+    </div>
+  </body>
+</html>
