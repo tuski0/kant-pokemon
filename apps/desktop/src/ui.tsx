@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { BoxReward, Creature } from "./hooks";
+import type { WorldFocus } from "./WorldMap";
 
 /** 위 화면(Frame)과 아래 화면(Game)이 같이 쓰는 상태. */
 export type UiState = {
@@ -13,6 +14,9 @@ export type UiState = {
   /** 요약 쪽: 0 정보, 1 능력치, 2 기술. */
   summaryPage: number;
   setSummaryPage: (p: number) => void;
+  /** 타운맵: 위 화면에 세계 지도를 보인다. null 이면 필드. */
+  worldFocus: WorldFocus | null;
+  setWorldFocus: (f: WorldFocus | null) => void;
 };
 
 export const UiContext = createContext<UiState>({
@@ -24,6 +28,8 @@ export const UiContext = createContext<UiState>({
   setSummary: () => {},
   summaryPage: 0,
   setSummaryPage: () => {},
+  worldFocus: null,
+  setWorldFocus: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

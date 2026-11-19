@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type CreaturesState,
@@ -15,6 +15,10 @@ import {
   useServerUrl,
 } from "./hooks";
 import { useUi } from "./ui";
+import {
+  type Pick, PICKS, PICK_COLS, PLAZA,
+  getRegion, regionByGeneration, sectionOrderText, stepPick, townCell,
+} from "@kant/shared";
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import "./game.css";
 
@@ -80,8 +84,8 @@ function SubScreen({ title, onBack, children }: { title: string; onBack: () => v
   return (
     <div className="sub">
       <div className="sub-head">
-        <button className="btn back" onClick={onBack}>뒤로</button>
         <h2>{title}</h2>
+        <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
       <div className="sub-body">{children}</div>
     </div>
@@ -143,18 +147,70 @@ function BoxScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** 타운맵: 현재 마을을 크게, 9개 마을 목록에서 현재 마을만 강조한다(보기 전용). */
+/** 타운맵: 위 화면은 세계 지도(고른 지역만 밝게), 아래 화면은 지역 버튼 6개와 고른 곳의 소개. */
 function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void }) {
+  const { setWorldFocus } = useUi();
+  const [pick, setPick] = useState<Pick>("plaza");
+  const curGen = towns.cur?.generation;
+  const curRegion = curGen === undefined ? undefined : regionByGeneration(curGen);
+  const placed = useRef(false);
+  // 현재 마을이 정해지면 트레이너가 있는 지역을 고른다(처음 한 번).
+  useEffect(() => {
+    if (!placed.current && curRegion) {
+      placed.current = true;
+      setPick(curRegion.id);
+    }
+  }, [curRegion]);
+  const townNameOf = useCallback(
+    (gen: number) => towns.data?.towns.find((t) => t.generation === gen)?.nameKo || `${gen}세대`,
+    [towns.data],
+  );
+  const nameOf = useCallback((p: Pick) => (p === "plaza" ? PLAZA.name : townNameOf(getRegion(p).generation)), [townNameOf]);
+
+  const pos = curRegion ? townCell(curRegion.id) : null;
+  useEffect(() => {
+    setWorldFocus({ position: pos, pick, onPick: setPick, nameOf });
+  }, [pos?.x, pos?.y, pick, nameOf, setWorldFocus]);
+  useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
+
+  const keys = useRef({ onBack });
+  keys.current = { onBack };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      const dir = e.key === "ArrowUp" ? "up" : e.key === "ArrowDown" ? "down" : e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : null;
+      if (dir) setPick((p) => stepPick(p, dir));
+      else if (e.key === "x" || e.key === "X" || e.key === "Escape") keys.current.onBack();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const region = pick === "plaza" ? null : getRegion(pick);
+  const mood = region ? region.mood : PLAZA.mood;
+  const facilities = region
+    ? `체육관(${region.gymType} 타입) · 포켓몬센터 · 상점`
+    : `포켓몬센터 · 상점 · 챔피언로드(뱃지 ${PLAZA.championRoadBadges}개)`;
+  const here = curRegion?.id;
   return (
     <SubScreen title="타운맵" onBack={onBack}>
-      <div className="town-name town-current">{towns.cur?.nameKo ?? "-"}</div>
-      <ul className="town-list town-map">
-        {towns.data?.towns.map((t) => (
-          <li key={t.generation} className={t.generation === towns.data?.selected ? "town-chip on" : "town-chip"}>
-            {t.nameKo}
-          </li>
+      <div className="tm-picks" role="group" aria-label="지역 고르기" style={{ gridTemplateColumns: `repeat(${PICK_COLS}, 1fr)` }}>
+        {PICKS.map((p) => (
+          <button key={p} className={p === pick ? "btn tm-pick sel" : "btn tm-pick"} onClick={() => setPick(p)} aria-pressed={p === pick}>
+            {nameOf(p)}
+            {here === p && <span className="tm-dot" aria-label="지금 여기"> ●</span>}
+          </button>
         ))}
-      </ul>
+      </div>
+      <div className="tm-card">
+        <p className="tm-title">{nameOf(pick)}{here === pick && <span className="tm-here">지금 여기</span>}</p>
+        <p className="tm-row">{mood}</p>
+        <p className="tm-row">{facilities}</p>
+        {region && <p className="tm-order">{sectionOrderText(region)}</p>}
+      </div>
+      <p className="hint">방향키·클릭으로 지역 고르기 · x 돌아가기</p>
       {towns.error && (
         <p className="warn">{towns.error} <button className="btn" onClick={towns.reload}>다시 시도</button></p>
       )}

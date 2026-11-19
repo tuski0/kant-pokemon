@@ -6,6 +6,7 @@ import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "
 import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
 import { UiContext } from "./ui";
+import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
 
 function isTyping(t: EventTarget | null): boolean {
@@ -56,6 +57,7 @@ export function Frame() {
   const [reward, setReward] = useState<BoxReward | null>(null);
   const [summary, setSummary] = useState<Creature | null>(null);
   const [summaryPage, setSummaryPage] = useState(0);
+  const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -70,7 +72,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -83,6 +85,8 @@ export function Frame() {
             <ResultScene reward={reward} onClose={() => setReward(null)} />
           ) : summary ? (
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
+          ) : worldFocus ? (
+            <WorldMapView focus={worldFocus} />
           ) : (
             <div className="sign">{townName || "필드 준비 중"}</div>
           )}

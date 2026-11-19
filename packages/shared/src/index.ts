@@ -285,3 +285,4 @@ export interface BoxOpenResponse {
 export interface InventoryResponse {
   eggs: number;
 }
+export * from "./world.js";
