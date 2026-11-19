@@ -210,6 +210,8 @@ export interface Creature {
   ability: { id: number; nameKo: string; hidden: boolean };
   ivs: StatValues;
   evs: StatValues;
+  /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
+  stats: StatValues;
   acquiredVia: "starter" | "box";
   createdAt: number;
 }

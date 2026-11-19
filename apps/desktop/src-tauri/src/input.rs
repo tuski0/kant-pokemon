@@ -2,7 +2,7 @@
 //!
 //! - OS 이벤트로 받아 **횟수만** 센다. 키 내용·문자열은 읽지도 저장하지도 않는다.
 //! - 입력마다 화면 갱신·네트워크·디스크 쓰기를 하지 않는다. 횟수는 원자 카운터에만 쌓는다.
-//!   디스크에는 2초마다(바뀌었을 때만), 화면에는 1초마다(바뀌었을 때만) 반영한다.
+//!   디스크에는 2초마다(바뀌었을 때만) 반영한다. 화면에는 입력이 들어오면 리포터를 깨워 바로 보내되, 최대 50ms 간격으로 묶는다(바뀌었을 때만).
 //! - 서버에는 쓸 때만 보낸다: 로그인 직후, 직접 로그아웃, 앱 종료, 그리고 `sync_input_now`(상자 개봉 등 입력 소모 직전 호출 예정). 주기 동기화는 없다.
 //!   전송은 묶음 번호(batch_id)를 붙여 재전송해도 서버가 한 번만 더한다.
 
@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -24,7 +24,10 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// 대표 캐릭터 반응 이벤트의 최소 간격.
 const PULSE_MIN_INTERVAL_MS: u64 = 60;
-const REPORT_INTERVAL: Duration = Duration::from_secs(1);
+/// 화면 갱신 최소 간격(초당 최대 20번).
+const REPORT_MIN_INTERVAL: Duration = Duration::from_millis(50);
+/// 입력 신호 없이 값이 바뀐 경우(동기화 결과 등)를 놓치지 않기 위한 느린 확인 주기.
+const REPORT_FALLBACK: Duration = Duration::from_secs(1);
 const SAVE_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_BALANCE: u64 = 60_000;
 const SYNC_PATH: &str = "/input/sync";
@@ -70,6 +73,8 @@ pub struct InputState {
     /// 지금 계정의 저장 파일(계정마다 다르다). 로그인 전에는 None.
     file: Mutex<Option<PathBuf>>,
     server_url: String,
+    /// 화면 리포터 스레드. 입력이 들어오면 깨운다.
+    reporter: OnceLock<thread::Thread>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Eq)]
@@ -106,6 +111,14 @@ impl InputState {
             gate: Mutex::new(()),
             file: Mutex::new(None),
             server_url,
+            reporter: OnceLock::new(),
+        }
+    }
+
+    /// 화면 리포터를 깨운다(입력 스레드를 막지 않는 unpark 한 번).
+    fn wake_reporter(&self) {
+        if let Some(t) = self.reporter.get() {
+            t.unpark();
         }
     }
 
@@ -428,6 +441,7 @@ fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
     }
     state.pending.fetch_add(1, Ordering::Relaxed);
     state.dirty.store(true, Ordering::Relaxed);
+    state.wake_reporter();
 
     let now = epoch.elapsed().as_millis() as u64;
     let last = state.last_pulse_ms.load(Ordering::Relaxed);
@@ -461,32 +475,56 @@ fn spawn_syncer(app: AppHandle, state: Arc<InputState>, account_id: String) {
     });
 }
 
-/// 1초마다, 값이 바뀌었을 때만 보낸다. 게임 창은 보일 때만, 대표 창은 상자 칸이 열려 있을 때만(숨겨진 동안은 갱신하지 않음).
+/// 마지막으로 보낸 뒤 50ms 안이면 남은 시간을, 아니면 0(지금 보냄)을 돌려준다.
+fn report_delay(since_last_send: Option<Duration>) -> Duration {
+    match since_last_send {
+        Some(e) if e < REPORT_MIN_INTERVAL => REPORT_MIN_INTERVAL - e,
+        _ => Duration::ZERO,
+    }
+}
+
+/// 입력이 들어오면 깨어나 바로(최대 50ms 간격으로 묶어) 보낸다. 값이 바뀌었을 때만 보낸다.
+/// 게임 창은 보일 때만, 대표 창은 상자 칸이 열려 있을 때만. 입력이 없으면 1초 확인 외에는 잠든다.
 fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
-    thread::spawn(move || {
-        let mut last_main: Option<InputSnapshot> = None;
-        let mut last_pet: Option<InputSnapshot> = None;
-        loop {
-            thread::sleep(REPORT_INTERVAL);
-            let main_visible = app
-                .get_webview_window("main")
-                .and_then(|w| w.is_visible().ok())
-                .unwrap_or(false);
-            let pet_wants = crate::pet::wants_count();
-            if !main_visible && !pet_wants {
-                continue;
-            }
-            let snap = state.snapshot();
-            if main_visible && last_main.as_ref() != Some(&snap) {
-                let _ = app.emit_to("main", "input-count", snap.clone());
-                last_main = Some(snap.clone());
-            }
-            if pet_wants && last_pet.as_ref() != Some(&snap) {
-                let _ = app.emit_to("pet", "input-count", snap.clone());
-                last_pet = Some(snap);
+    let handle = thread::spawn({
+        let state = Arc::clone(&state);
+        move || {
+            let mut last_main: Option<InputSnapshot> = None;
+            let mut last_pet: Option<InputSnapshot> = None;
+            let mut last_send: Option<Instant> = None;
+            loop {
+                thread::park_timeout(REPORT_FALLBACK);
+                let wait = report_delay(last_send.map(|t| t.elapsed()));
+                if !wait.is_zero() {
+                    thread::sleep(wait);
+                }
+                let main_visible = app
+                    .get_webview_window("main")
+                    .and_then(|w| w.is_visible().ok())
+                    .unwrap_or(false);
+                let pet_wants = crate::pet::wants_count();
+                if !main_visible && !pet_wants {
+                    continue;
+                }
+                let snap = state.snapshot();
+                let mut sent = false;
+                if main_visible && last_main.as_ref() != Some(&snap) {
+                    let _ = app.emit_to("main", "input-count", snap.clone());
+                    last_main = Some(snap.clone());
+                    sent = true;
+                }
+                if pet_wants && last_pet.as_ref() != Some(&snap) {
+                    let _ = app.emit_to("pet", "input-count", snap.clone());
+                    last_pet = Some(snap);
+                    sent = true;
+                }
+                if sent {
+                    last_send = Some(Instant::now());
+                }
             }
         }
     });
+    let _ = state.reporter.set(handle.thread().clone());
 }
 
 #[cfg(target_os = "macos")]
@@ -595,6 +633,15 @@ mod tests {
 
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn report_delay_coalesces_to_50ms() {
+        assert_eq!(report_delay(None), Duration::ZERO);
+        assert_eq!(report_delay(Some(Duration::from_millis(50))), Duration::ZERO);
+        assert_eq!(report_delay(Some(Duration::from_millis(80))), Duration::ZERO);
+        assert_eq!(report_delay(Some(Duration::from_millis(0))), Duration::from_millis(50));
+        assert_eq!(report_delay(Some(Duration::from_millis(20))), Duration::from_millis(30));
+    }
 
     #[test]
     fn file_is_per_account() {

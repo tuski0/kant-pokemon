@@ -36,6 +36,8 @@ pub fn run() {
             creature::reroll_starter,
             creature::choose_starter,
             creature::get_creatures,
+            creature::move_creature,
+            creature::set_representative_creature,
             boxtimer::get_box_state,
             boxopen::open_box,
             boxopen::open_box_from_pet,

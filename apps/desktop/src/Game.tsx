@@ -2,8 +2,9 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type CreaturesState,
+  type Creature,
   type TownsState,
-  Sprite,
+  CropSprite,
   ItemImage,
   formatDuration,
   useActiveTime,
@@ -14,6 +15,7 @@ import {
   useServerUrl,
 } from "./hooks";
 import { useUi } from "./ui";
+import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -160,32 +162,188 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
   );
 }
 
+function PartyPanel({ c, index, url, state, hasStats, onClick }: {
+  c: Creature | null; index: number; url: string; state: "" | "sel" | "moving"; hasStats: boolean; onClick: () => void;
+}) {
+  const cls = ["panel", index === 0 ? "lead" : "", c ? "" : "empty", state === "sel" ? "sel" : "", state === "moving" ? "moving" : ""].filter(Boolean).join(" ");
+  if (!c) return <button className={cls} onClick={onClick} aria-label="빈 칸" />;
+  const hp = c.stats?.hp;
+  return (
+    <button className={cls} onClick={onClick}>
+      <span className="p-sprite"><CropSprite url={url} speciesId={c.speciesId} size={144} box={58} /></span>
+      <span className="p-name">{index === 0 ? "★ " : ""}{c.nameKo}</span>
+      <span className="p-lv">Lv.{c.level}</span>
+      <span className="p-hp">
+        <span className="p-hp-bar"><i /></span>
+        {hasStats && hp !== undefined ? `${hp}/${hp}` : ""}
+      </span>
+    </button>
+  );
+}
+
+/** 4세대식 파티 화면: 아래에 패널 6개, 강점 보기는 위 화면에 요약으로 보인다. */
 function CreaturesScreen({ version, onBack }: { version: number; onBack: () => void }) {
   const url = useServerUrl();
+  const { setSummary, setSummaryPage } = useUi();
   const [data, setData] = useState<CreaturesState | null>(null);
-  const [eggs, setEggs] = useState(0);
+  const [sel, setSel] = useState(0);
+  const [mode, setMode] = useState<PartyMode>("panels");
+  const [menuIdx, setMenuIdx] = useState(0);
+  const [from, setFrom] = useState(0);
+  const [showing, setShowing] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { summaryPage, summary } = useUi();
+
   useEffect(() => {
-    invoke<CreaturesState>("get_creatures").then(setData).catch(() => {});
-    invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
+    invoke<CreaturesState>("get_creatures").then(setData).catch((e) => setMsg({ text: partyErrorText(e), err: true }));
   }, [version]);
-  const rep = data?.creatures.find((c) => c.id === data.representativeId);
+
+  const slots: (Creature | null)[] = Array.from({ length: PARTY_SLOTS }, (_, i) => {
+    if (!data) return null;
+    const id = data.party?.[i];
+    if (data.party) return (id && data.creatures.find((c) => c.id === id)) || null;
+    return data.creatures[i] ?? null;
+  });
+  const count = slots.filter(Boolean).length;
+  const cur = slots[sel] ?? null;
+  const hasStats = slots.some((c) => c?.stats);
+
+  // 요약을 보는 중이면 고른 포켓몬으로 위 화면을 맞춘다.
+  useEffect(() => {
+    if (showing && cur) setSummary(cur);
+  }, [showing, cur, setSummary]);
+  // 위 화면의 닫기 버튼으로 요약이 닫히면 아래 화면도 패널 상태로 돌아간다.
+  useEffect(() => {
+    if (!summary && mode === "summary") {
+      setShowing(false);
+      setMode("panels");
+    }
+  }, [summary, mode]);
+  // 화면을 나가면 위 화면은 필드로 돌아간다.
+  useEffect(
+    () => () => {
+      setSummary(null);
+      setSummaryPage(0);
+    },
+    [setSummary, setSummaryPage],
+  );
+
+  const apply = (p: Promise<CreaturesState>, nextSel: number, ok: string) => {
+    setBusy(true);
+    p.then((d) => { setData(d); setSel(nextSel); setMsg({ text: ok, err: false }); })
+      .catch((e) => setMsg({ text: partyErrorText(e), err: true }))
+      .finally(() => { setBusy(false); setMode("panels"); });
+  };
+  const swapTo = (to: number) => {
+    const a = slots[from];
+    if (!a || to === from) { setMode("panels"); return; }
+    if (!slots[to]) { setMsg({ text: "빈 칸으로는 옮길 수 없습니다", err: true }); return; }
+    apply(invoke<CreaturesState>("move_creature", { creatureId: a.id, to: { kind: "party", slot: to } }), to, "순서를 바꿨습니다");
+  };
+  const runAction = (action: PanelAction) => {
+    if (!cur) return;
+    if (action === "summary") {
+      setShowing(true);
+      setSummary(cur);
+      setMode("summary");
+    } else if (action === "swap") {
+      setFrom(sel);
+      setMode("swap");
+      setMsg({ text: "바꿀 자리를 고르세요", err: false });
+    } else if (action === "leader") {
+      apply(invoke<CreaturesState>("set_representative_creature", { creatureId: cur.id }), 0, `${cur.nameKo}가 대표가 되었습니다`);
+    } else {
+      setMode("panels");
+    }
+  };
+  const items = menuItems(sel);
+
+  const clickPanel = (i: number) => {
+    if (busy) return;
+    if (mode === "swap") return swapTo(i);
+    if (!slots[i]) return;
+    setSel(i);
+    if (mode === "summary") return;
+    setMenuIdx(0);
+    setMode("menu");
+    setMsg(null);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy) return;
+      const k = e.key;
+      const isArrow = k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown";
+      const ok = k === "Enter" || k === "z" || k === "Z";
+      const back = k === "Escape" || k === "Backspace" || k === "x" || k === "X";
+      let handled = true;
+      if (mode === "menu") {
+        if (k === "ArrowUp" || k === "ArrowDown") setMenuIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length);
+        else if (ok) runAction(items[menuIdx]!.action);
+        else if (back) setMode(backStep("menu").mode);
+        else handled = false;
+      } else if (mode === "summary") {
+        if (k === "ArrowLeft" || k === "ArrowRight") setSummaryPage(wrapPage(summaryPage, k === "ArrowRight" ? 1 : -1));
+        else if (k === "ArrowUp") setSel((s) => Math.max(0, s - 1));
+        else if (k === "ArrowDown") setSel((s) => Math.min(count - 1, s + 1));
+        else if (back) {
+          const r = backStep("summary");
+          setShowing(false);
+          setSummary(null);
+          setSummaryPage(0);
+          setMode(r.mode);
+        }
+        else handled = false;
+      } else if (mode === "swap") {
+        if (isArrow) setSel((s) => movePanel(s, k));
+        else if (ok) swapTo(sel);
+        else if (back) { setMode("panels"); setMsg(null); }
+        else handled = false;
+      } else {
+        if (isArrow) setSel((s) => movePanel(s, k));
+        else if (ok) { if (cur) { setMenuIdx(0); setMode("menu"); setMsg(null); } }
+        else if (back) onBack();
+        else handled = false;
+      }
+      if (handled) e.preventDefault();
+    };
+    // 캡처 단계: Game 의 전역 Esc(홈으로)보다 먼저 받아서, 메뉴·교환 중 Esc 는 한 단계만 뒤로 간다.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   return (
-    <SubScreen title="포켓몬" onBack={onBack}>
-      {rep && (
-        <p style={{ margin: "0 0 6px" }}>
-          대표: <strong>{rep.nameKo}</strong> Lv.{rep.level}
-        </p>
-      )}
-      <ul className="creature-list">
-        {data?.creatures.map((c) => (
-          <li key={c.id}>
-            <Sprite url={url} speciesId={c.speciesId} size={48} />
-            <span>{c.nameKo} Lv.{c.level}</span>
-          </li>
+    <div className="party">
+      <div className="party-grid">
+        {slots.map((c, i) => (
+          <PartyPanel
+            key={i}
+            c={c}
+            index={i}
+            url={url}
+            hasStats={hasStats}
+            state={mode === "swap" && i === from ? "moving" : i === sel ? "sel" : ""}
+            onClick={() => clickPanel(i)}
+          />
         ))}
-      </ul>
-      {eggs > 0 && <p style={{ margin: "4px 0" }}>알 {eggs}개</p>}
-    </SubScreen>
+      </div>
+      <div className="party-foot">
+        <p className={mode !== "summary" && msg?.err ? "party-msg err" : "party-msg"} style={mode === "summary" ? { color: "#2f5f9a" } : undefined}>
+          {mode === "summary" ? "강점 보기 중 · x 닫기" : msg?.text ?? ""}
+        </p>
+        <button className="btn party-quit" onClick={onBack}>그만두기</button>
+      </div>
+      {mode === "menu" && cur && (
+        <div className="party-menu" role="menu">
+          {items.map((m, i) => (
+            <button key={m.action} role="menuitem" className={i === menuIdx ? "on" : ""} onClick={() => runAction(m.action)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -305,7 +463,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
       } else if (e.key >= "1" && e.key <= "6") {

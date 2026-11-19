@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
 import { MAX_STARTER_REROLLS, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
 import { NEW_PLAYER_GRACE_MS } from "./inputs.js";
+import { calcStats } from "./stats.js";
 import { getLayout, placeNewCreature } from "./party.js";
 
 /** 0 이상 maxExclusive 미만의 정수. 운영에서는 crypto.randomInt, 테스트에서는 결정적 값을 주입한다. */
@@ -125,6 +126,8 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
   const sp = data.speciesById.get(r.species_id)!;
   const stats = (prefix: "iv" | "ev"): StatValues =>
     Object.fromEntries(STAT_KEYS.map((k) => [k, r[`${prefix}_${k}`] as number])) as unknown as StatValues;
+  const ivs = stats("iv");
+  const evs = stats("ev");
   return {
     id: r.id,
     speciesId: r.species_id,
@@ -134,8 +137,9 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
     types: typeRefs(data, sp),
     nature: { id: r.nature_id, nameKo: data.natureById.get(r.nature_id)?.nameKo ?? "" },
     ability: { id: r.ability_id, nameKo: data.abilityById.get(r.ability_id)?.nameKo ?? "", hidden: r.ability_hidden === 1 },
-    ivs: stats("iv"),
-    evs: stats("ev"),
+    ivs,
+    evs,
+    stats: calcStats(sp.baseStats, ivs, evs, r.level, data.natureById.get(r.nature_id)),
     acquiredVia: r.acquired_via,
     createdAt: r.created_at_ms,
   };

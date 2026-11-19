@@ -115,11 +115,24 @@ export type Creature = {
   types: TypeInfo[];
   nature: { id: number; nameKo: string };
   ability: { id: number; nameKo: string; hidden: boolean };
+  exp?: number;
+  ivs?: StatValues;
+  evs?: StatValues;
+  /** 서버가 계산한 실제 능력치(아직 없을 수 있다). */
+  stats?: StatValues;
+  acquiredVia?: "starter" | "box";
 };
+export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =
   | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
   | { status: "done" };
-export type CreaturesState = { representativeId: string | null; creatures: Creature[] };
+export type CreaturesState = {
+  representativeId: string | null;
+  creatures: Creature[];
+  /** 파티 순서대로 개체 id (party[0] = 대표). */
+  party?: string[];
+  boxes?: { box: number; slots: (string | null)[] }[];
+};
 
 export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
 export type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
@@ -146,6 +159,22 @@ export function useServerUrl(): string {
     invoke<string>("get_server_url").then(setUrl).catch(() => {});
   }, []);
   return url;
+}
+
+/** 투명 여백을 잘라 크게 보이는 그림: box 크기 칸 가운데에 size 로 확대한 그림을 놓는다. */
+export function CropSprite({ url, speciesId, size, box }: { url: string; speciesId: number; size: number; box: number }) {
+  if (!url) return <div style={{ width: box, height: box }} />;
+  return (
+    <div style={{ width: box, height: box, overflow: "hidden", position: "relative" }}>
+      <img
+        src={`${url}/sprites/${speciesId}.png`}
+        width={size}
+        height={size}
+        alt=""
+        style={{ imageRendering: "pixelated", position: "absolute", left: (box - size) / 2, top: (box - size) / 2 + 4 }}
+      />
+    </div>
+  );
 }
 
 export function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {

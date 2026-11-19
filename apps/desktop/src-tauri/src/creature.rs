@@ -142,6 +142,35 @@ pub async fn get_creatures(app: AppHandle) -> Result<Value, String> {
     Ok(v)
 }
 
+/// 파티·박스 사이 이동(빈칸이면 이동, 차 있으면 교환). 응답은 `/creatures` 와 같은 전체 상태.
+#[tauri::command]
+pub async fn move_creature(app: AppHandle, creature_id: String, to: Value) -> Result<Value, String> {
+    let body = serde_json::json!({ "creatureId": creature_id, "to": to });
+    let v = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || request(&app, "PUT", "/creatures/move", Some(body))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    // 1번 자리가 바뀌면 대표도 바뀐다.
+    set_representative(&app, representative_species(&v));
+    Ok(v)
+}
+
+/// 대표 지정(파티 1번으로 올린다). 대표 창이 새 그림으로 바뀐다.
+#[tauri::command]
+pub async fn set_representative_creature(app: AppHandle, creature_id: String) -> Result<Value, String> {
+    let body = serde_json::json!({ "creatureId": creature_id });
+    let v = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || request(&app, "PUT", "/creatures/representative", Some(body))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    set_representative(&app, representative_species(&v));
+    Ok(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

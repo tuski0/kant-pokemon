@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { BoxReward } from "./hooks";
+import type { BoxReward, Creature } from "./hooks";
 
 /** 위 화면(Frame)과 아래 화면(Game)이 같이 쓰는 상태. */
 export type UiState = {
@@ -7,6 +7,12 @@ export type UiState = {
   setTownName: (name: string) => void;
   reward: BoxReward | null;
   setReward: (r: BoxReward | null) => void;
+  /** 포켓몬 화면의 "강점 보기": 위 화면에 요약을 보인다. null 이면 필드. */
+  summary: Creature | null;
+  setSummary: (c: Creature | null) => void;
+  /** 요약 쪽: 0 정보, 1 능력치, 2 기술. */
+  summaryPage: number;
+  setSummaryPage: (p: number) => void;
 };
 
 export const UiContext = createContext<UiState>({
@@ -14,6 +20,10 @@ export const UiContext = createContext<UiState>({
   setTownName: () => {},
   reward: null,
   setReward: () => {},
+  summary: null,
+  setSummary: () => {},
+  summaryPage: 0,
+  setSummaryPage: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

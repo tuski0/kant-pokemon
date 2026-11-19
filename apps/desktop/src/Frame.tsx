@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { App } from "./App";
-import { type BoxReward, ItemImage, Sprite, useServerUrl } from "./hooks";
+import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "./hooks";
 import { withObjectParticle } from "./josa";
+import { SummaryView } from "./Summary";
 import { UiContext } from "./ui";
 import "./frame.css";
 
@@ -53,6 +54,8 @@ function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => vo
 export function Frame() {
   const [townName, setTownName] = useState("");
   const [reward, setReward] = useState<BoxReward | null>(null);
+  const [summary, setSummary] = useState<Creature | null>(null);
+  const [summaryPage, setSummaryPage] = useState(0);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -67,7 +70,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -78,6 +81,8 @@ export function Frame() {
         <div className={reward ? "screen screen-top screen-result" : "screen screen-top"}>
           {reward ? (
             <ResultScene reward={reward} onClose={() => setReward(null)} />
+          ) : summary ? (
+            <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
           ) : (
             <div className="sign">{townName || "필드 준비 중"}</div>
           )}
