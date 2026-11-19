@@ -24,6 +24,18 @@ if [ ! -f "$APP_DIR/package.json" ]; then
 fi
 as_build() { sudo -u "$BUILD_USER" -H bash -lc "cd $APP_DIR && $*"; }
 
+echo "[0/10] 메모리가 2GB 미만이면 스왑 2GB 만들기(micro 인스턴스의 설치·빌드용)"
+MEM_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+if [ "$MEM_KB" -lt 2000000 ] && ! swapon --show=NAME --noheadings | grep -q '^/swapfile$'; then
+  if [ ! -f /swapfile ]; then
+    fallocate -l 2G /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile
+  fi
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 echo "[1/10] 패키지 목록 갱신과 업그레이드"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
