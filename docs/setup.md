@@ -46,31 +46,35 @@ pnpm install
 | `HOST` | 서버 | 127.0.0.1 | 바인딩 주소 |
 | `DB_PATH` | 서버 | `data/game.db` | SQLite 파일. 상대 경로는 저장소 루트 기준, `:memory:` 가능 |
 | `VITE_API_BASE_URL` | 운영자 웹 | (비움 = `/api` 프록시) | 서버 주소를 직접 지정할 때 |
-| `VITE_API_BASE_URL` | 데스크톱 | `http://localhost:3001` | 변경하면 `apps/desktop/src-tauri/tauri.conf.json`의 CSP `connect-src`도 맞춰야 한다 |
+| `KANT_SERVER_URL` | 데스크톱(Rust) | `http://127.0.0.1:3001` | 서버 주소. `.env` 파일을 읽지 않으므로 실행할 때 셸에서 지정한다 |
+| `KANT_DISCONNECT_LIMIT_SECS` | 데스크톱(Rust) | 30 | 연결이 끊긴 뒤 안내 후 종료하기까지의 시간(초) |
+
+데스크톱 환경 변수 예: `KANT_SERVER_URL=http://127.0.0.1:3002 pnpm dev:desktop`
 
 포트 정리: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420(고정).
 
 ## DB 위치와 마이그레이션
 
 - 파일: `data/game.db` (WAL 모드라 `-wal`, `-shm` 파일이 함께 생긴다). `*.db*` 패턴이 `.gitignore`에 있어 커밋되지 않는다.
-- 마이그레이션: `apps/server/src/db/migrations.ts`에 버전 순서대로 추가한다. 서버 시작 시 `schema_migrations`에 없는 항목만 각각 한 트랜잭션으로 적용한다. 이미 적용한 항목은 수정하지 않는다. 현재 1번 `init_meta`(메타 테이블)만 있다.
+- 마이그레이션: `apps/server/src/db/migrations.ts`에 버전 순서대로 추가한다. 서버 시작 시 `schema_migrations`에 없는 항목만 각각 한 트랜잭션으로 적용한다. 이미 적용한 항목은 수정하지 않는다. 현재 항목은 1번 `init_meta`(메타 테이블)와 2번 `players_input_balance`(임시 플레이어의 입력 잔액, 재전송 방지용 묶음 기록)다.
 - DB를 초기화하려면 서버를 멈추고 `data/game.db*`를 지운다.
 
 ## 테스트
 
 ```bash
-pnpm test    # 서버 Vitest: /health, 마이그레이션 재실행 안전성 (메모리 DB 사용)
+pnpm test    # 서버 Vitest (메모리 DB 사용): /health, 마이그레이션 재실행, 입력 동기화(중복 묶음, 60,000 상한 등)
+cd apps/desktop/src-tauri && cargo test --lib   # 데스크톱 Rust 단위 테스트
 ```
 
 ## 구조 메모
 
 - `packages/shared`: `HealthResponse` 등 공유 계약. 빌드 없이 TS 소스를 직접 export하며 서버·운영자 웹·데스크톱이 import한다.
-- Tauri 번들 식별자: `dev.kant.desktop`. 웹뷰의 서버 호출은 `fetch`와 CSP `connect-src`(localhost:3001, 127.0.0.1:3001)로 허용하며 별도 플러그인 권한은 없다(`capabilities/default.json`은 `core:default`).
+- Tauri 번들 식별자: `dev.kant.desktop`. 서버 호출(연결 확인 `/health`, 입력 동기화 `/dev/input/*`)은 Rust 쪽에서 `ureq`로 한다. 웹뷰는 Tauri IPC(`invoke`·`listen`)만 쓴다. CSP `connect-src`에는 1단계에서 넣은 localhost:3001 항목이 남아 있다.
 - 서버 CORS는 개발 편의상 `*`를 허용한다. 배포 단계에서 좁힌다.
 
-## 검증 결과
+## 1단계 검증 결과 (기록)
 
-(아래 항목은 실제로 실행해 확인한 결과다.)
+(아래 항목은 1단계 완료 시점에 실제로 실행해 확인한 결과다. 이후 단계의 변경은 반영하지 않는다.)
 
 확인한 것 (macOS, 이 Mac에서 실행):
 
