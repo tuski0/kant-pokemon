@@ -1,5 +1,6 @@
-// 대표 캐릭터 반응 연출. 임시 이미지에 변형 애니메이션만 적용한다(실제 스프라이트로 교체 예정).
+// 대표 캐릭터: 대표 개체의 스프라이트를 보이고 입력에 반응하는 변형 애니메이션을 적용한다.
 // 갱신은 이벤트가 올 때만 한다. 입력이 없으면 타이머 하나(특수 동작 예약)만 남는다.
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 const img = document.querySelector<HTMLImageElement>("#drag img")!;
@@ -77,4 +78,16 @@ if (MODE === "input") {
 // 서버 연결을 확인하는 동안에는 반투명으로 보여 적립이 보류됨을 알린다.
 listen<{ state: string }>("connection-state", (e) => {
   img.style.opacity = e.payload.state === "connected" ? "1" : "0.45";
+});
+
+// 대표 개체의 스프라이트. 서버 주소는 Rust 가 알려 주고, 그림은 이미지 주소로 직접 불러온다.
+let serverUrl = "";
+function showSpecies(speciesId: number | null) {
+  if (speciesId == null || !serverUrl) return;
+  img.src = `${serverUrl}/sprites/${speciesId}.png`;
+}
+listen<{ speciesId: number | null }>("representative-changed", (e) => showSpecies(e.payload.speciesId));
+invoke<string>("get_server_url").then((u) => {
+  serverUrl = u;
+  invoke<number | null>("get_representative").then(showSpecies).catch(() => {});
 });

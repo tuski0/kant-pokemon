@@ -286,6 +286,151 @@ function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
   );
 }
 
+// ---- 스타팅 선택과 대표 개체 ----
+
+type TypeInfo = { id: number; nameKo: string };
+type Candidate = { speciesId: number; nameKo: string; types: TypeInfo[] };
+type Creature = { id: string; speciesId: number; nameKo: string; level: number; types: TypeInfo[] };
+type StarterState =
+  | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
+  | { status: "done" };
+type CreaturesState = { representativeId: string | null; creatures: Creature[] };
+
+const STARTER_ERROR_TEXT: Record<string, string> = {
+  no_rerolls_left: "더 이상 다시 뽑을 수 없습니다",
+  already_chosen: "이미 스타팅을 골랐습니다",
+  gamedata_missing: "서버에 게임 데이터가 없습니다. 운영자에게 알려 주세요",
+  not_in_offer: "후보에 없는 포켓몬입니다. 화면을 새로 고칩니다",
+  network: "서버에 연결할 수 없습니다",
+};
+
+function starterErrorText(e: unknown): string {
+  return STARTER_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다";
+}
+
+function useServerUrl(): string {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    invoke<string>("get_server_url").then(setUrl).catch(() => {});
+  }, []);
+  return url;
+}
+
+function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {
+  if (!url) return <div style={{ width: size, height: size }} />;
+  return (
+    <img
+      src={`${url}/sprites/${speciesId}.png`}
+      width={size}
+      height={size}
+      alt=""
+      style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
+    />
+  );
+}
+
+function StarterPicker({ state, onChange }: { state: Extract<StarterState, { status: "choosing" }>; onChange: () => void }) {
+  const url = useServerUrl();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(starterErrorText(e));
+      if (String(e) === "already_chosen" || String(e) === "not_in_offer") onChange();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reroll = () => run(async () => { await invoke("reroll_starter"); onChange(); });
+  const choose = (c: Candidate) => {
+    if (!confirm(`${c.nameKo}(으)로 시작할까요? 한 번 고르면 바꿀 수 없습니다.`)) return;
+    run(async () => { await invoke("choose_starter", { speciesId: c.speciesId }); onChange(); });
+  };
+
+  return (
+    <section>
+      <h2>첫 포켓몬을 고르세요</h2>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+        {state.candidates.map((c) => (
+          <div key={c.speciesId} style={{ border: "1px solid #ccc", borderRadius: 8, padding: 12, width: 200, textAlign: "center" }}>
+            <Sprite url={url} speciesId={c.speciesId} size={192} />
+            <div style={{ fontSize: 18, fontWeight: "bold", margin: "8px 0" }}>{c.nameKo}</div>
+            <div style={{ marginBottom: 8 }}>
+              {c.types.map((t) => (
+                <span key={t.id} style={{ background: "#eee", borderRadius: 10, padding: "2px 8px", marginRight: 4, fontSize: 13 }}>
+                  {t.nameKo}
+                </span>
+              ))}
+            </div>
+            <button onClick={() => choose(c)} disabled={busy}>이 포켓몬으로 시작</button>
+          </div>
+        ))}
+      </div>
+      <p>
+        <button onClick={reroll} disabled={busy || state.rerollsLeft <= 0}>
+          다시 뽑기 (남은 횟수 {state.rerollsLeft})
+        </button>
+      </p>
+      {error && <p style={{ color: "#b3261e" }}>{error}</p>}
+    </section>
+  );
+}
+
+function CreatureSummary() {
+  const url = useServerUrl();
+  const [data, setData] = useState<CreaturesState | null>(null);
+  useEffect(() => {
+    invoke<CreaturesState>("get_creatures").then(setData).catch(() => {});
+  }, []);
+  if (!data) return null;
+  const rep = data.creatures.find((c) => c.id === data.representativeId);
+  return (
+    <section style={{ marginBottom: 12 }}>
+      {rep && (
+        <p style={{ fontSize: 18 }}>
+          대표: <strong>{rep.nameKo}</strong> Lv.{rep.level}
+        </p>
+      )}
+      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {data.creatures.map((c) => (
+          <li key={c.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Sprite url={url} speciesId={c.speciesId} size={48} />
+            <span>{c.nameKo} Lv.{c.level}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** 로그인 후: 스타팅을 아직 안 골랐으면 선택 화면, 골랐으면 대시보드. */
+function LoggedInContent() {
+  const [starter, setStarter] = useState<StarterState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = () => {
+    invoke<StarterState>("get_starter")
+      .then((s) => { setStarter(s); setError(null); })
+      .catch((e) => setError(starterErrorText(e)));
+  };
+  useEffect(refresh, []);
+
+  if (error) return <p style={{ color: "#b3261e" }}>{error} <button onClick={refresh}>다시 시도</button></p>;
+  if (!starter) return <p>불러오는 중...</p>;
+  if (starter.status === "choosing") return <StarterPicker state={starter} onChange={refresh} />;
+  return (
+    <>
+      <CreatureSummary />
+      <Dashboard />
+    </>
+  );
+}
+
 export function App() {
   const auth = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -309,7 +454,7 @@ export function App() {
               로그아웃
             </button>
           </p>
-          <Dashboard />
+          <LoggedInContent key={auth.loginId} />
         </>
       )}
     </main>

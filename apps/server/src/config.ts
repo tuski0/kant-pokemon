@@ -10,13 +10,16 @@ export interface Config {
   port: number;
   host: string;
   dbPath: string;
+  gamedataPath: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const rawDb = env.DB_PATH ?? "data/game.db";
+  const rawGd = env.GAMEDATA_PATH ?? "data/generated/gamedata.json";
   return {
     port: Number(env.PORT ?? DEFAULT_SERVER_PORT),
     host: env.HOST ?? "127.0.0.1",
     dbPath: rawDb === ":memory:" || path.isAbsolute(rawDb) ? rawDb : path.resolve(REPO_ROOT, rawDb),
+    gamedataPath: path.isAbsolute(rawGd) ? rawGd : path.resolve(REPO_ROOT, rawGd),
   };
 }

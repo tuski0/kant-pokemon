@@ -29,13 +29,14 @@
         display: block;
         pointer-events: none;
         -webkit-user-drag: none;
+        image-rendering: pixelated;
       }
     </style>
   </head>
   <body>
     <!-- data-tauri-drag-region 은 클릭된 요소 자체에 있어야 하므로 img 는 클릭을 통과시킨다 -->
     <div id="drag" data-tauri-drag-region>
-      <img src="/pet-placeholder.svg" alt="" draggable="false" />
+      <img alt="" draggable="false" />
     </div>
     <script type="module" src="/src/pet.ts"></script>
   </body>

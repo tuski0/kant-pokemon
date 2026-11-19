@@ -88,4 +88,37 @@ export const migrations: Migration[] = [
       db.prepare(`DELETE FROM players WHERE id = ?`).run("dev-player");
     },
   },
+  {
+    version: 6,
+    name: "starter_creatures",
+    up(db) {
+      db.exec(`CREATE TABLE creatures (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        species_id INTEGER NOT NULL,
+        level INTEGER NOT NULL DEFAULT 1,
+        exp INTEGER NOT NULL DEFAULT 0,
+        nature_id INTEGER NOT NULL,
+        ability_id INTEGER NOT NULL,
+        ability_hidden INTEGER NOT NULL,
+        iv_hp INTEGER NOT NULL, iv_atk INTEGER NOT NULL, iv_def INTEGER NOT NULL,
+        iv_spa INTEGER NOT NULL, iv_spd INTEGER NOT NULL, iv_spe INTEGER NOT NULL,
+        ev_hp INTEGER NOT NULL DEFAULT 0, ev_atk INTEGER NOT NULL DEFAULT 0, ev_def INTEGER NOT NULL DEFAULT 0,
+        ev_spa INTEGER NOT NULL DEFAULT 0, ev_spd INTEGER NOT NULL DEFAULT 0, ev_spe INTEGER NOT NULL DEFAULT 0,
+        acquired_via TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL
+      )`);
+      db.exec(`CREATE INDEX creatures_account ON creatures(account_id)`);
+      // 계정당 스타팅 후보 한 벌. 저장해 두어 재접속·재요청에도 같은 후보를 돌려준다.
+      db.exec(`CREATE TABLE starter_offers (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        candidates TEXT NOT NULL,
+        rerolls_used INTEGER NOT NULL DEFAULT 0,
+        chosen_creature_id TEXT REFERENCES creatures(id),
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )`);
+      db.exec(`ALTER TABLE players ADD COLUMN representative_creature_id TEXT`);
+    },
+  },
 ];

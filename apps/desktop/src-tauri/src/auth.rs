@@ -119,13 +119,13 @@ fn parse_error_code(body: &str) -> Option<String> {
         .map(String::from)
 }
 
-enum CallError {
+pub(crate) enum CallError {
     /// 서버가 준 오류 코드(없으면 "unknown")
     Server(u16, String),
     Network,
 }
 
-fn classify(err: ureq::Error) -> CallError {
+pub(crate) fn classify(err: ureq::Error) -> CallError {
     match err {
         ureq::Error::Status(status, resp) => {
             let body = resp.into_string().unwrap_or_default();
@@ -136,7 +136,7 @@ fn classify(err: ureq::Error) -> CallError {
 }
 
 /// 프런트로 넘기는 오류 문자열: 서버 코드 또는 "network".
-fn to_code(e: CallError) -> String {
+pub(crate) fn to_code(e: CallError) -> String {
     match e {
         CallError::Server(_, code) => code,
         CallError::Network => "network".into(),
@@ -164,8 +164,8 @@ impl AuthShared {
             *cur = next.clone();
         }
         let _ = app.emit("auth-state", next.clone());
-        // 로그인된 동안에만 대표 캐릭터를 보인다.
-        crate::pet::set_visible(app, next.status == "loggedIn");
+        // 로그인된 동안, 대표 개체가 있을 때만 대표 캐릭터를 보인다(creature 가 판단).
+        crate::creature::on_auth_changed(app, next.status == "loggedIn");
         next
     }
 

@@ -246,6 +246,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.7
         version: 11.3.7
+      '@kant/gamedata':
+        specifier: workspace:*
+        version: link:../../packages/gamedata
       '@kant/shared':
         specifier: workspace:*
         version: link:../../packages/shared

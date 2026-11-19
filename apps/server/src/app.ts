@@ -1,6 +1,9 @@
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
+import type { LoadedGameData } from "@kant/gamedata";
 import {
   ADMIN_ACCOUNTS_PATH,
   ADMIN_INVITES_PATH,
@@ -9,7 +12,15 @@ import {
   AUTH_SIGNUP_PATH,
   AUTH_LOGOUT_PATH,
   AUTH_ME_PATH,
+  CREATURES_PATH,
   HEALTH_PATH,
+  STARTER_CHOOSE_PATH,
+  STARTER_PATH,
+  STARTER_REROLL_PATH,
+  type CreaturesResponse,
+  type StarterChooseRequest,
+  type StarterChooseResponse,
+  type StarterResponse,
   INPUT_BALANCE_PATH,
   INPUT_SYNC_PATH,
   WS_AUTH_TIMEOUT_MS,
@@ -35,6 +46,7 @@ import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
+import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { WsRegistry } from "./ws-registry.js";
 
 export interface BuildAppOptions {
@@ -42,6 +54,12 @@ export interface BuildAppOptions {
   wsAuthTimeoutMs?: number;
   /** 서버가 ping 프레임을 보내는 간격(테스트에서 줄인다). */
   wsPingIntervalMs?: number;
+  /** 게임 데이터. 없으면(null/생략) 스타팅·보유 API 는 503 gamedata_missing. */
+  gameData?: LoadedGameData | null;
+  /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
+  spritesDir?: string | null;
+  /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
+  rng?: RandomInt;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -51,6 +69,9 @@ export interface BuiltApp extends FastifyInstance {
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
   const pingIntervalMs = opts.wsPingIntervalMs ?? WS_PING_INTERVAL_MS;
+  const gameData = opts.gameData ?? null;
+  const spritesDir = opts.spritesDir ?? null;
+  const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
@@ -104,6 +125,68 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return { error: "invalid_request" };
     }
     return applyInputBatch(db, account.id, batchId, delta);
+  });
+
+  // ---- 스프라이트 (인증 없음) ----
+  app.get("/sprites/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+
+  // ---- 스타팅 선택·보유 개체 (참가자 전용) ----
+  const playerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    if (!gameData) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, data: gameData };
+  };
+  const starterErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof StarterError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+
+  app.get(STARTER_PATH, async (req, reply): Promise<StarterResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return getStarter(db, g.data, g.account.id, rng);
+  });
+
+  app.post(STARTER_REROLL_PATH, async (req, reply): Promise<StarterResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    try {
+      return rerollStarter(db, g.data, g.account.id, rng);
+    } catch (e) {
+      return starterErr(e, reply);
+    }
+  });
+
+  app.post(STARTER_CHOOSE_PATH, async (req, reply): Promise<StarterChooseResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
+    if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
+    try {
+      return { creature: chooseStarter(db, g.data, g.account.id, speciesId, rng) };
+    } catch (e) {
+      return starterErr(e, reply);
+    }
+  });
+
+  app.get(CREATURES_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return listCreatures(db, g.data, g.account.id);
   });
 
   // ---- WebSocket: 첫 메시지로 토큰 인증, 계정당 하나만 유지 ----

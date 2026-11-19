@@ -130,3 +130,64 @@ export type WsServerMessage =
   | { type: "session_replaced" }
   | { type: "session_invalid" }
   | { type: "pong" };
+
+// ---- 스타팅 선택과 보유 개체 (참가자 전용, Authorization: Bearer) ----
+export const STARTER_PATH = "/starter";
+export const STARTER_REROLL_PATH = "/starter/reroll";
+export const STARTER_CHOOSE_PATH = "/starter/choose";
+export const CREATURES_PATH = "/creatures";
+/** 스프라이트 경로. 인증 없음. id 는 1~1025 정수. */
+export const spritePath = (speciesId: number) => `/sprites/${speciesId}.png`;
+export const MAX_STARTER_REROLLS = 2;
+
+export interface TypeRef {
+  id: number;
+  nameKo: string;
+}
+
+export interface StatValues {
+  hp: number;
+  atk: number;
+  def: number;
+  spa: number;
+  spd: number;
+  spe: number;
+}
+
+export interface Candidate {
+  speciesId: number;
+  nameKo: string;
+  types: TypeRef[];
+}
+
+export interface Creature {
+  id: string;
+  speciesId: number;
+  nameKo: string;
+  level: number;
+  exp: number;
+  types: TypeRef[];
+  nature: { id: number; nameKo: string };
+  ability: { id: number; nameKo: string; hidden: boolean };
+  ivs: StatValues;
+  evs: StatValues;
+  acquiredVia: "starter";
+  createdAt: number;
+}
+
+export type StarterResponse =
+  | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
+  | { status: "done" };
+
+export interface StarterChooseRequest {
+  speciesId: number;
+}
+
+export interface StarterChooseResponse {
+  creature: Creature;
+}
+
+export interface CreaturesResponse {
+  representativeId: string | null;
+  creatures: Creature[];
+}

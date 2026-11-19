@@ -19,7 +19,7 @@ use tauri::{
 
 const LABEL: &str = "pet";
 /// 창 크기(논리 픽셀)
-const SIZE: f64 = 160.0;
+const SIZE: f64 = 192.0;
 /// 위치 저장 디바운스. 드래그 중에는 쓰지 않고 멈춘 뒤 한 번만 쓴다.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 

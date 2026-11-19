@@ -6,7 +6,7 @@ export const MAX_INPUTS_PER_SEC = 20;
 /** 경과 시간과 무관하게 한 번에 더 받아 주는 여유분. */
 export const SYNC_SLACK = 200;
 /** 새 플레이어의 첫 동기화에 인정하는 경과 시간(앱을 켜기 전 로컬 집계분). */
-const NEW_PLAYER_GRACE_MS = 60 * 60 * 1000;
+export const NEW_PLAYER_GRACE_MS = 60 * 60 * 1000;
 
 interface PlayerRow {
   input_balance: number;

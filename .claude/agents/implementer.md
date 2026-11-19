@@ -24,6 +24,7 @@ effort: medium
 ## 끝내기 전에 직접 실행한다
 - 바꾼 곳에 해당하는 검사를 실제로 돌리고 출력을 확인한다: `pnpm typecheck`, `pnpm test`, `pnpm --filter <패키지> build`, Rust는 `cargo check`·`cargo test --lib`.
 - 서버·앱을 띄웠다면 **네가 띄운 프로세스는 모두 종료**한다. 리드나 사용자가 이미 띄워 둔 서버(포트 3001)와 앱은 건드리지 않는다. 시험이 필요하면 다른 포트와 임시 폴더를 써서 분리한다.
+- 시험 서버는 `tsx watch`(`pnpm dev:server`)가 아니라 `pnpm --filter @kant/server start` 같은 **감시 없는 실행**으로 띄운다. watch 부모 프로세스가 남으면 파일이 바뀔 때마다 서버가 되살아난다. 끝나면 `lsof -iTCP:<포트> -sTCP:LISTEN`이 비었는지 확인한다.
 - 통과하지 못한 것을 통과했다고 쓰지 않는다. 직접 확인하지 못한 것은 확인하지 못했다고 쓴다.
 
 ## 보고 형식

@@ -1,6 +1,8 @@
+use tauri::Manager;
 mod active_time;
 mod auth;
 mod connection;
+mod creature;
 mod display;
 mod input;
 mod pet;
@@ -20,9 +22,16 @@ pub fn run() {
             auth::login,
             auth::signup,
             auth::reset_password,
-            auth::logout
+            auth::logout,
+            creature::get_server_url,
+            creature::get_representative,
+            creature::get_starter,
+            creature::reroll_starter,
+            creature::choose_starter,
+            creature::get_creatures
         ])
         .setup(|app| {
+            app.manage(std::sync::Arc::new(creature::Representative::default()));
             display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;

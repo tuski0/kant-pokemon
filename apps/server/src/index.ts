@@ -1,3 +1,5 @@
+import path from "node:path";
+import { loadGameData, type LoadedGameData } from "@kant/gamedata";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb, runMigrations } from "./db/index.js";
@@ -5,7 +7,14 @@ import { openDb, runMigrations } from "./db/index.js";
 const config = loadConfig();
 const db = openDb(config.dbPath);
 const ran = runMigrations(db);
-const app = buildApp(db);
+let gameData: LoadedGameData | null = null;
+try {
+  gameData = loadGameData(config.gamedataPath);
+} catch {
+  gameData = null;
+}
+const app = buildApp(db, { gameData, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites") });
+if (!gameData) app.log.warn({ gamedataPath: config.gamedataPath }, "게임 데이터가 없습니다. pnpm data:fetch를 실행하세요");
 
 app.log.info({ dbPath: config.dbPath, migrationsApplied: ran }, "database ready");
 
