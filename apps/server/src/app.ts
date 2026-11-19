@@ -60,6 +60,7 @@ import { authenticate, authenticateToken, login, logout, readBearer, requireRole
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
+import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
 import { BoxOpenError, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
@@ -79,6 +80,8 @@ export interface BuildAppOptions {
   boxIntervalMs?: number;
   /** 시간 원천·타이머 주입(테스트용). 기본은 실제 시계. */
   clock?: Clock;
+  /** true 면 X-Forwarded-For 의 IP 를 쓴다(리버스 프록시 뒤). 기본 꺼짐. */
+  trustProxy?: boolean;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -95,7 +98,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const spritesDir = opts.spritesDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
-  const app = Fastify({ logger: process.env.NODE_ENV !== "test" }) as unknown as BuiltApp;
+  const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
     db,
@@ -377,8 +380,15 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
 
   app.post(AUTH_SIGNUP_PATH, async (req, reply): Promise<LoginResponse | { error: string }> => {
     const b = (req.body ?? {}) as Partial<SignupRequest>;
-    const r = await signup(db, b.inviteCode, b.loginId, b.password);
+    const nowMs = (opts.clock ?? realClock).now();
+    const wait = checkAttemptLimit(db, "signup", req.ip, nowMs);
+    if (wait !== null) {
+      reply.code(429).header("retry-after", String(wait));
+      return { error: "too_many_attempts", retryAfterSec: wait } as unknown as { error: string };
+    }
+    const r = await signup(db, b.inviteCode, b.loginId, b.password, nowMs);
     if (!r.ok) {
+      recordAttemptFailure(db, "signup", req.ip, nowMs);
       reply.code(r.error === "login_id_taken" ? 409 : 400);
       return { error: r.error };
     }
@@ -387,8 +397,16 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
 
   app.post(AUTH_RESET_PASSWORD_PATH, async (req, reply) => {
     const b = (req.body ?? {}) as Partial<ResetPasswordRequest>;
-    const r = await resetPassword(db, b.loginId, b.resetCode, b.newPassword);
+    const nowMs = (opts.clock ?? realClock).now();
+    const key = typeof b.loginId === "string" ? b.loginId : "";
+    const wait = checkAttemptLimit(db, "reset", key, nowMs);
+    if (wait !== null) {
+      reply.code(429).header("retry-after", String(wait));
+      return { error: "too_many_attempts", retryAfterSec: wait };
+    }
+    const r = await resetPassword(db, b.loginId, b.resetCode, b.newPassword, nowMs);
     if (!r.ok) {
+      recordAttemptFailure(db, "reset", key, nowMs);
       reply.code(400);
       return { error: r.error };
     }

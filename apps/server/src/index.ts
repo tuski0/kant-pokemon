@@ -13,7 +13,7 @@ try {
 } catch {
   gameData = null;
 }
-const app = buildApp(db, { gameData, boxIntervalMs: config.boxIntervalMs, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites") });
+const app = buildApp(db, { gameData, boxIntervalMs: config.boxIntervalMs, trustProxy: config.trustProxy, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites") });
 if (!gameData) app.log.warn({ gamedataPath: config.gamedataPath }, "게임 데이터가 없습니다. pnpm data:fetch를 실행하세요");
 
 app.log.info({ dbPath: config.dbPath, migrationsApplied: ran }, "database ready");

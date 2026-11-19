@@ -348,6 +348,13 @@ const ERROR_TEXT: Record<string, string> = {
 
 function errorText(e: unknown): string {
   const code = String(e);
+  if (code.startsWith("too_many_attempts")) {
+    const sec = Number(code.split(":")[1]);
+    if (!Number.isFinite(sec) || sec <= 0) return "시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.";
+    const min = Math.ceil(sec / 60);
+    const when = min < 60 ? `${min}분` : `${Math.ceil(sec / 3600)}시간`;
+    return `시도 횟수를 초과했습니다. 약 ${when} 후 다시 시도해 주세요.`;
+  }
   return ERROR_TEXT[code] ?? "서버에 연결할 수 없습니다";
 }
 

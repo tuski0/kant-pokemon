@@ -46,6 +46,7 @@ pnpm install
 | `HOST` | 서버 | 127.0.0.1 | 바인딩 주소 |
 | `DB_PATH` | 서버 | `data/game.db` | SQLite 파일. 상대 경로는 저장소 루트 기준, `:memory:` 가능 |
 | `BOX_INTERVAL_MS` | 서버 | 1200000 (20분) | 상자 지급 간격(ms, 1000 이상). 개발 중 `BOX_INTERVAL_MS=60000 pnpm dev:server`로 줄여 시험 |
+| `TRUST_PROXY` | 서버 | 꺼짐 | `1`이면 `X-Forwarded-For`의 IP를 접속 IP로 쓴다(리버스 프록시 뒤에서만). 가입 시도 횟수 제한의 IP 기준에 쓰인다 |
 | `VITE_API_BASE_URL` | 운영자 웹 | (비움 = `/api` 프록시) | 서버 주소를 직접 지정할 때 |
 | `KANT_SERVER_URL` | 데스크톱(Rust) | `http://127.0.0.1:3001` | 서버 주소. `.env` 파일을 읽지 않으므로 실행할 때 셸에서 지정한다 |
 | `KANT_DISCONNECT_LIMIT_SECS` | 데스크톱(Rust) | 30 | 연결이 끊긴 뒤 안내 후 종료하기까지의 시간(초) |

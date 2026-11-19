@@ -111,12 +111,16 @@ fn delete_session(path: &Path) {
 // ---- 오류 변환 ----
 
 /// 서버 오류 응답 본문 `{error: "..."}` 에서 코드를 꺼낸다.
+/// `too_many_attempts` 는 대기 초를 붙여 `too_many_attempts:<초>` 로 넘긴다.
 fn parse_error_code(body: &str) -> Option<String> {
-    serde_json::from_str::<serde_json::Value>(body)
-        .ok()?
-        .get("error")?
-        .as_str()
-        .map(String::from)
+    let v = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let code = v.get("error")?.as_str()?;
+    if code == "too_many_attempts" {
+        if let Some(sec) = v.get("retryAfterSec").and_then(|x| x.as_u64()) {
+            return Some(format!("{code}:{sec}"));
+        }
+    }
+    Some(code.to_string())
 }
 
 pub(crate) enum CallError {
@@ -392,6 +396,11 @@ mod tests {
     #[test]
     fn error_body_to_code() {
         assert_eq!(parse_error_code(r#"{"error":"invite_invalid"}"#).as_deref(), Some("invite_invalid"));
+        assert_eq!(
+            parse_error_code(r#"{"error":"too_many_attempts","retryAfterSec":5400}"#).as_deref(),
+            Some("too_many_attempts:5400")
+        );
+        assert_eq!(parse_error_code(r#"{"error":"too_many_attempts"}"#).as_deref(), Some("too_many_attempts"));
         assert_eq!(parse_error_code("oops"), None);
         assert_eq!(parse_error_code(r#"{"x":1}"#), None);
     }

@@ -147,4 +147,17 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 9,
+    name: "auth_attempts",
+    up(db) {
+      // 가입(IP 해시)·재설정(아이디 해시) 실패 기록. 원문은 저장하지 않는다.
+      db.exec(`CREATE TABLE auth_attempts (
+        kind TEXT NOT NULL,
+        key_hash TEXT NOT NULL,
+        at_ms INTEGER NOT NULL
+      )`);
+      db.exec(`CREATE INDEX auth_attempts_key ON auth_attempts(kind, key_hash, at_ms)`);
+    },
+  },
 ];

@@ -181,3 +181,106 @@ describe("admin API access", () => {
     expect(accounts.map((a) => a.loginId)).toEqual(["admin", "user1"]);
   });
 });
+
+describe("attempt limits", () => {
+  const H = 3600_000;
+  let t = 1_000_000_000_000;
+  const clock = {
+    now: () => t,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+  };
+  let a2: ReturnType<typeof buildApp>;
+  const badSignup = (ip?: string, loginId = "u1", app_ = a2) =>
+    app_.inject({
+      method: "POST",
+      url: "/auth/signup",
+      remoteAddress: ip,
+      payload: { inviteCode: "AAAA-BBBB", loginId, password: "password123" },
+    });
+  const badReset = (loginId: string, ip?: string) =>
+    a2.inject({
+      method: "POST",
+      url: "/auth/reset-password",
+      remoteAddress: ip,
+      payload: { loginId, resetCode: "AAAA-BBBB", newPassword: "password123" },
+    });
+
+  beforeEach(() => {
+    t = 1_000_000_000_000;
+    a2 = buildApp(db, { clock });
+  });
+
+  it("blocks the 6th failed signup from the same IP with retryAfterSec", async () => {
+    for (let i = 0; i < 5; i++) expect((await badSignup("10.0.0.1", "u1", a2)).statusCode).toBe(400);
+    const res = await badSignup("10.0.0.1", "u1", a2);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toEqual({ error: "too_many_attempts", retryAfterSec: 24 * 3600 });
+    expect(res.headers["retry-after"]).toBe(String(24 * 3600));
+    // 다른 IP는 영향 없음
+    expect((await badSignup("10.0.0.2", "u1", a2)).statusCode).toBe(400);
+    // 막힌 요청은 횟수를 늘리지 않는다: 1시간 뒤 남은 시간은 23시간
+    t += H;
+    expect((await badSignup("10.0.0.1", "u1", a2)).json()).toEqual({ error: "too_many_attempts", retryAfterSec: 23 * 3600 });
+    // 24시간 지나면 다시 허용
+    t += 23 * H;
+    expect((await badSignup("10.0.0.1", "u1", a2)).statusCode).toBe(400);
+  });
+
+  it("does not count successes", async () => {
+    for (let i = 0; i < 4; i++) await badSignup("10.0.0.1", "u1", a2);
+    const code = await newInvite(admin);
+    const ok = await a2.inject({
+      method: "POST",
+      url: "/auth/signup",
+      remoteAddress: "10.0.0.1",
+      payload: { inviteCode: code, loginId: "good", password: "password123" },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect((await badSignup("10.0.0.1", "u1", a2)).statusCode).toBe(400);
+    expect((await badSignup("10.0.0.1", "u1", a2)).statusCode).toBe(429);
+  });
+
+  it("limits reset by login id regardless of IP", async () => {
+    for (let i = 0; i < 5; i++) expect((await badReset("victim", `10.0.0.${i + 1}`)).statusCode).toBe(400);
+    const res = await badReset("victim", "10.9.9.9");
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ error: "too_many_attempts" });
+    expect((await badReset("other", "10.9.9.9")).statusCode).toBe(400);
+  });
+
+  it("stores only hashes", async () => {
+    await badSignup("10.1.2.3", "u1", a2);
+    await badReset("secretname", "10.1.2.3");
+    const rows = db.prepare(`SELECT kind, key_hash FROM auth_attempts`).all() as { kind: string; key_hash: string }[];
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r.key_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(rows)).not.toContain("10.1.2.3");
+    expect(JSON.stringify(rows)).not.toContain("secretname");
+  });
+
+  it("uses X-Forwarded-For when trustProxy is on", async () => {
+    const a3 = buildApp(db, { clock, trustProxy: true });
+    const send = (xff: string) =>
+      a3.inject({
+        method: "POST",
+        url: "/auth/signup",
+        headers: { "x-forwarded-for": xff },
+        payload: { inviteCode: "AAAA-BBBB", loginId: "u1", password: "password123" },
+      });
+    for (let i = 0; i < 5; i++) await send("203.0.113.7");
+    expect((await send("203.0.113.7")).statusCode).toBe(429);
+    expect((await send("203.0.113.8")).statusCode).toBe(400);
+    // 프록시를 믿지 않으면 헤더는 무시된다
+    const a4 = buildApp(db, { clock });
+    const r = await a4.inject({
+      method: "POST",
+      url: "/auth/signup",
+      headers: { "x-forwarded-for": "198.51.100.1" },
+      payload: { inviteCode: "AAAA-BBBB", loginId: "u1", password: "password123" },
+    });
+    expect(r.statusCode).toBe(400);
+  });
+});

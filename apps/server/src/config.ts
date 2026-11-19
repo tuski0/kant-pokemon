@@ -12,6 +12,7 @@ export interface Config {
   dbPath: string;
   gamedataPath: string;
   boxIntervalMs: number;
+  trustProxy: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -23,6 +24,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST ?? "127.0.0.1",
     dbPath: rawDb === ":memory:" || path.isAbsolute(rawDb) ? rawDb : path.resolve(REPO_ROOT, rawDb),
     gamedataPath: path.isAbsolute(rawGd) ? rawGd : path.resolve(REPO_ROOT, rawGd),
+    trustProxy: env.TRUST_PROXY === "1",
     boxIntervalMs: Number.isFinite(rawBox) && rawBox >= 1000 ? Math.floor(rawBox) : DEFAULT_BOX_INTERVAL_MS,
   };
 }
