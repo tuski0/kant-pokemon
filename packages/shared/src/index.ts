@@ -210,7 +210,7 @@ export interface Creature {
   ability: { id: number; nameKo: string; hidden: boolean };
   ivs: StatValues;
   evs: StatValues;
-  acquiredVia: "starter";
+  acquiredVia: "starter" | "box";
   createdAt: number;
 }
 
@@ -229,4 +229,25 @@ export interface StarterChooseResponse {
 export interface CreaturesResponse {
   representativeId: string | null;
   creatures: Creature[];
+}
+
+// ---- 상자 개봉 ----
+export const BOX_OPEN_PATH = "/box/open";
+export const INVENTORY_PATH = "/inventory";
+/** 상자 한 개를 여는 데 드는 입력 횟수. */
+export const BOX_OPEN_COST = 1000;
+/** 개봉 보상이 알일 확률(%). */
+export const EGG_REWARD_PERCENT = 5;
+
+export interface BoxOpenRequest {
+  requestId: string;
+}
+export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+export interface BoxOpenResponse {
+  reward: BoxReward;
+  inputBalance: number;
+  eggs: number;
+}
+export interface InventoryResponse {
+  eggs: number;
 }

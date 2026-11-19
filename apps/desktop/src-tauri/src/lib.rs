@@ -1,6 +1,7 @@
 use tauri::Manager;
 mod active_time;
 mod auth;
+mod boxopen;
 mod boxtimer;
 mod connection;
 mod creature;
@@ -32,12 +33,15 @@ pub fn run() {
             creature::choose_starter,
             creature::get_creatures,
             boxtimer::get_box_state,
+            boxopen::open_box,
+            boxopen::get_inventory,
             town::get_towns,
             town::set_town
         ])
         .setup(|app| {
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
+            boxopen::manage(app.handle());
             display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;

@@ -237,4 +237,18 @@ describe("sprites", () => {
       expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
     }
   });
+  it("serves item sprites from allowlist only", async () => {
+    const { app } = await setup();
+    fs.mkdirSync(path.join(spritesDir, "items"), { recursive: true });
+    fs.writeFileSync(path.join(spritesDir, "items", "poke-ball.png"), Buffer.from([1, 2, 3]));
+    fs.writeFileSync(path.join(spritesDir, "items", "other.png"), "x");
+    const r = await app.inject({ method: "GET", url: "/sprites/items/poke-ball.png" });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/png");
+    expect(r.headers["cache-control"]).toBe("public, max-age=86400");
+    expect(r.rawPayload.length).toBe(3);
+    for (const u of ["/sprites/items/other.png", "/sprites/items/master-ball.png", "/sprites/items/..%2F1.png", "/sprites/items/poke-ball.jpg"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
+    }
+  });
 });

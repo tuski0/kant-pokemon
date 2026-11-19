@@ -131,4 +131,20 @@ export const migrations: Migration[] = [
       db.exec(`ALTER TABLE players ADD COLUMN selected_town INTEGER NOT NULL DEFAULT 1`);
     },
   },
+  {
+    version: 8,
+    name: "box_open",
+    up(db) {
+      // 알 보유 수(부화는 7단계). 단순하게 players 의 열로 둔다.
+      db.exec(`ALTER TABLE players ADD COLUMN eggs INTEGER NOT NULL DEFAULT 0`);
+      // 개봉 기록: 같은 (계정, requestId) 재요청에 처음 결과를 그대로 돌려준다.
+      db.exec(`CREATE TABLE box_opens (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        request_id TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, request_id)
+      )`);
+    },
+  },
 ];

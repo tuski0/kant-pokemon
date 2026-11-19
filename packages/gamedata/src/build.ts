@@ -44,7 +44,7 @@ export const TOWN_NAME_KO_OVERRIDES: Partial<Record<(typeof TOWN_IDENTIFIERS)[nu
   "new-bark-town": "연두마을",
   "twinleaf-town": "떡잎마을",
   "nuvema-town": "마름꽃마을",
-  "postwick": "포스트윅",
+  "postwick": "펄롱마을",
   "cabo-poco": "티스푼 타운",
 };
 

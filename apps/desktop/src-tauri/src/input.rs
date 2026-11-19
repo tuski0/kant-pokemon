@@ -171,6 +171,13 @@ impl InputState {
         self.paused.store(paused, Ordering::Relaxed);
     }
 
+    /// 서버가 알려 준 잔액으로 맞춘다(상자 개봉 후).
+    pub(crate) fn set_server_balance(&self, balance: u64) -> InputSnapshot {
+        self.sync.lock().unwrap().server_balance = balance;
+        self.dirty.store(true, Ordering::Relaxed);
+        self.snapshot()
+    }
+
     fn snapshot(&self) -> InputSnapshot {
         let pending = self.pending.load(Ordering::Relaxed);
         let s = self.sync.lock().unwrap();
@@ -301,7 +308,7 @@ fn should_discard_on(err: &SyncError) -> bool {
     matches!(err, SyncError::Unauthorized)
 }
 
-fn new_batch_id() -> String {
+pub(crate) fn new_batch_id() -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let random = RandomState::new().build_hasher().finish();
     format!("{nanos:x}-{random:x}")

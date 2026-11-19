@@ -14,6 +14,11 @@ import {
   AUTH_ME_PATH,
   CREATURES_PATH,
   BOX_PATH,
+  BOX_OPEN_PATH,
+  INVENTORY_PATH,
+  type BoxOpenRequest,
+  type BoxOpenResponse,
+  type InventoryResponse,
   HEALTH_PATH,
   TOWN_PATH,
   TOWNS_PATH,
@@ -56,6 +61,7 @@ import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword,
 import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { WsRegistry } from "./ws-registry.js";
+import { BoxOpenError, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 
 export interface BuildAppOptions {
@@ -79,6 +85,8 @@ export interface BuiltApp extends FastifyInstance {
   wsRegistry: WsRegistry;
   boxTimer: BoxTimer;
 }
+
+const ITEM_SPRITES = new Set(["poke-ball", "master-ball"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -150,6 +158,17 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
 
   // ---- 스프라이트 (인증 없음) ----
+  app.get("/sprites/items/:file", async (req, reply) => {
+    const m = /^([a-z-]+)\.png$/.exec((req.params as { file: string }).file);
+    const name = m && ITEM_SPRITES.has(m[1]!) ? m[1]! : null;
+    const file = spritesDir && name ? path.join(spritesDir, "items", `${name}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/:file", async (req, reply) => {
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;
@@ -218,6 +237,29 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     return boxTimer.state(g.account.id);
+  });
+
+  app.post(BOX_OPEN_PATH, async (req, reply): Promise<BoxOpenResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const requestId = ((req.body ?? {}) as Partial<BoxOpenRequest>).requestId;
+    if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > 64)
+      return reply.code(400).send({ error: "invalid_request" });
+    try {
+      const result = openBox(db, g.data, g.account.id, requestId, rng);
+      boxTimer.refresh(g.account.id); // DB 저장 뒤: 상자 없음·진행 0에서 다음 간격이 다시 흐른다.
+      return result;
+    } catch (e) {
+      if (e instanceof BoxOpenError)
+        return reply.code(e.status).send(e.inputBalance === undefined ? { error: e.code } : { error: e.code, inputBalance: e.inputBalance });
+      throw e;
+    }
+  });
+
+  app.get(INVENTORY_PATH, async (req, reply): Promise<InventoryResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return { eggs: getEggs(db, g.account.id) };
   });
 
   const hasStarter = (accountId: string) =>

@@ -111,7 +111,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-function TownPicker() {
+function TownPicker({ onTownName }: { onTownName?: (name: string) => void }) {
   const [data, setData] = useState<TownsState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,6 +120,10 @@ function TownPicker() {
       .then((d) => { setData(d); setError(null); })
       .catch((e) => setError(TOWN_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다"));
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const cur = data?.towns.find((t) => t.generation === data.selected);
+    if (cur) onTownName?.(cur.nameKo);
+  }, [data]);
 
   const change = async (generation: number) => {
     setBusy(true);
@@ -152,7 +156,78 @@ function TownPicker() {
   );
 }
 
-function Dashboard() {
+const BOX_COST = 1000;
+const BOX_ERROR_TEXT: Record<string, string> = {
+  not_enough_input: "입력이 1,000회 이상 필요합니다",
+  no_box: "열 수 있는 상자가 없습니다",
+  invalid_request: "요청이 올바르지 않습니다",
+  network: "서버에 연결할 수 없습니다. 다시 시도하면 같은 상자로 이어서 처리합니다",
+};
+
+type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
+
+function ItemImage({ url, name, size = 96 }: { url: string; name: string; size?: number }) {
+  if (!url) return <div style={{ width: size, height: size }} />;
+  return (
+    <img
+      src={`${url}/sprites/items/${name}.png`}
+      width={size}
+      height={size}
+      alt=""
+      style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
+    />
+  );
+}
+
+function RewardModal({ reward, onClose }: { reward: BoxReward; onClose: () => void }) {
+  const url = useServerUrl();
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "#fff", borderRadius: 8, padding: 24, minWidth: 260, textAlign: "center" }}>
+        {reward.kind === "creature" ? (
+          <>
+            <Sprite url={url} speciesId={reward.creature.speciesId} size={192} />
+            <div style={{ fontSize: 20, fontWeight: "bold", margin: "8px 0" }}>
+              {reward.creature.nameKo} Lv.{reward.creature.level}
+            </div>
+            <div>성격: {reward.creature.nature.nameKo}</div>
+            <div>
+              특성: {reward.creature.ability.nameKo}
+              {reward.creature.ability.hidden ? " (숨겨진 특성)" : ""}
+            </div>
+          </>
+        ) : (
+          <>
+            <ItemImage url={url} name="master-ball" />
+            <div style={{ fontSize: 18, margin: "16px 0" }}>전설·환상 포켓몬의 알을 얻었습니다! (부화는 이후 업데이트)</div>
+          </>
+        )}
+        <p><button onClick={onClose}>닫기</button></p>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard({ onOpened }: { onOpened: () => void }) {
+  const serverUrl = useServerUrl();
+  const [townName, setTownName] = useState("");
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [reward, setReward] = useState<BoxReward | null>(null);
+  const openBox = async () => {
+    setOpening(true);
+    setOpenError(null);
+    try {
+      const r = await invoke<BoxOpenResponse>("open_box");
+      setReward(r.reward);
+      onOpened();
+    } catch (e) {
+      setOpenError(BOX_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다. 다시 시도하면 같은 상자로 이어서 처리합니다");
+    } finally {
+      setOpening(false);
+    }
+  };
   const conn = useConnection();
   const input = useInputSnapshot();
   const active = useActiveTime();
@@ -199,8 +274,21 @@ function Dashboard() {
           {box ? (stopReason || "진행 중") : ""}
         </span>
       </p>
-      {box?.hasBox && <p style={{ fontWeight: "bold" }}>상자 1개 도착! (열기는 다음 업데이트)</p>}
-      <TownPicker />
+      {box?.hasBox && (
+        <p>
+          <ItemImage url={serverUrl} name="poke-ball" size={72} />
+          <strong>상자 1개 도착!</strong>{" "}
+          <button onClick={openBox} disabled={opening || !input || input.count < BOX_COST}>
+            {opening ? "여는 중..." : `${townName ? `${townName}에서 ` : ""}상자 열기`}
+          </button>
+          {input && input.count < BOX_COST && (
+            <span style={{ fontSize: 14, color: "#555" }}> 입력 1,000회가 필요합니다 (현재 {input.count.toLocaleString()})</span>
+          )}
+          {openError && <span style={{ color: "#b3261e" }}> {openError}</span>}
+        </p>
+      )}
+      {reward && <RewardModal reward={reward} onClose={() => setReward(null)} />}
+      <TownPicker onTownName={setTownName} />
       {input && (
         <p style={{ fontSize: 14, color: "#555" }}>
           서버 잔액 {input.serverBalance.toLocaleString()} + 전송 중 {input.inFlight.toLocaleString()} + 로컬 대기{" "}
@@ -388,7 +476,15 @@ function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
 
 type TypeInfo = { id: number; nameKo: string };
 type Candidate = { speciesId: number; nameKo: string; types: TypeInfo[] };
-type Creature = { id: string; speciesId: number; nameKo: string; level: number; types: TypeInfo[] };
+type Creature = {
+  id: string;
+  speciesId: number;
+  nameKo: string;
+  level: number;
+  types: TypeInfo[];
+  nature: { id: number; nameKo: string };
+  ability: { id: number; nameKo: string; hidden: boolean };
+};
 type StarterState =
   | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
   | { status: "done" };
@@ -480,12 +576,14 @@ function StarterPicker({ state, onChange }: { state: Extract<StarterState, { sta
   );
 }
 
-function CreatureSummary() {
+function CreatureSummary({ version }: { version: number }) {
   const url = useServerUrl();
   const [data, setData] = useState<CreaturesState | null>(null);
+  const [eggs, setEggs] = useState(0);
   useEffect(() => {
     invoke<CreaturesState>("get_creatures").then(setData).catch(() => {});
-  }, []);
+    invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
+  }, [version]);
   if (!data) return null;
   const rep = data.creatures.find((c) => c.id === data.representativeId);
   return (
@@ -503,6 +601,7 @@ function CreatureSummary() {
           </li>
         ))}
       </ul>
+      {eggs > 0 && <p style={{ margin: "4px 0" }}>알 {eggs}개</p>}
     </section>
   );
 }
@@ -511,6 +610,7 @@ function CreatureSummary() {
 function LoggedInContent() {
   const [starter, setStarter] = useState<StarterState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [listVersion, setListVersion] = useState(0);
   const refresh = () => {
     invoke<StarterState>("get_starter")
       .then((s) => { setStarter(s); setError(null); })
@@ -523,8 +623,8 @@ function LoggedInContent() {
   if (starter.status === "choosing") return <StarterPicker state={starter} onChange={refresh} />;
   return (
     <>
-      <CreatureSummary />
-      <Dashboard />
+      <CreatureSummary version={listVersion} />
+      <Dashboard onOpened={() => setListVersion((v) => v + 1)} />
     </>
   );
 }

@@ -110,8 +110,27 @@ async function main() {
     }
   };
   await Promise.all(Array.from({ length: 8 }, worker));
+  const itemDir = join(spDir, "items");
+  mkdirSync(itemDir, { recursive: true });
+  let itemOk = 0;
+  let itemSkipped = 0;
+  const itemFailed: string[] = [];
+  for (const name of ["poke-ball", "master-ball"]) {
+    const p = join(itemDir, `${name}.png`);
+    if (existsSync(p)) {
+      itemSkipped++;
+      continue;
+    }
+    try {
+      writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${name}.png`));
+      itemOk++;
+    } catch {
+      itemFailed.push(name);
+    }
+  }
   console.log(`스프라이트: 성공 ${ok}, 기존 ${skipped}, 실패 ${failed.length}${failed.length ? " -> " + failed.sort((a, b) => a - b).join(",") : ""}`);
-  if (failed.length > 0) process.exitCode = 1;
+  console.log(`아이템 이미지: 성공 ${itemOk}, 기존 ${itemSkipped}, 실패 ${itemFailed.length}${itemFailed.length ? " -> " + itemFailed.join(",") : ""}`);
+  if (failed.length > 0 || itemFailed.length > 0) process.exitCode = 1;
 }
 
 main().catch((e) => {

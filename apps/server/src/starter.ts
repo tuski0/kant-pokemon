@@ -61,7 +61,7 @@ interface CreatureRow {
   ability_id: number;
   ability_hidden: number;
   created_at_ms: number;
-  acquired_via: "starter";
+  acquired_via: "starter" | "box";
   [k: string]: unknown;
 }
 
@@ -120,7 +120,7 @@ export function rerollStarter(
   })();
 }
 
-function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
+export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
   const sp = data.speciesById.get(r.species_id)!;
   const stats = (prefix: "iv" | "ev"): StatValues =>
     Object.fromEntries(STAT_KEYS.map((k) => [k, r[`${prefix}_${k}`] as number])) as unknown as StatValues;
@@ -158,16 +158,7 @@ export function chooseStarter(
     }
     if (!(JSON.parse(offer.candidates) as number[]).includes(speciesId)) throw new StarterError("not_in_offer", 400);
 
-    const sp = data.speciesById.get(speciesId)!;
-    const nature = data.natures[rng(data.natures.length)]!;
-    const ability = rollAbility(sp, rng);
-    const ivs = STAT_KEYS.map(() => rng(32));
-    const id = randomUUID();
-    db.prepare(
-      `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden,
-         iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
-       VALUES (?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starter', ?)`,
-    ).run(id, accountId, speciesId, nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, nowMs);
+    const id = insertCreature(db, data, accountId, speciesId, "starter", rng, nowMs);
     const r = db
       .prepare(`UPDATE starter_offers SET chosen_creature_id = ?, updated_at_ms = ? WHERE account_id = ? AND chosen_creature_id IS NULL`)
       .run(id, nowMs, accountId);
@@ -179,6 +170,29 @@ export function chooseStarter(
     db.prepare(`UPDATE players SET representative_creature_id = ? WHERE id = ?`).run(id, accountId);
     return toCreature(data, db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as CreatureRow);
   })();
+}
+
+/** 개체 한 마리를 만든다(레벨 1, 성격·개체값·특성 추첨, 노력값 0). 호출자의 트랜잭션 안에서 쓴다. */
+export function insertCreature(
+  db: Database.Database,
+  data: LoadedGameData,
+  accountId: string,
+  speciesId: number,
+  via: "starter" | "box",
+  rng: RandomInt,
+  nowMs: number,
+): string {
+  const sp = data.speciesById.get(speciesId)!;
+  const nature = data.natures[rng(data.natures.length)]!;
+  const ability = rollAbility(sp, rng);
+  const ivs = STAT_KEYS.map(() => rng(32));
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden,
+       iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
+     VALUES (?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, accountId, speciesId, nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs);
+  return id;
 }
 
 export function listCreatures(
