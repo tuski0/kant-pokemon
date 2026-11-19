@@ -23,6 +23,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             input::get_input_state,
             input::sync_input_now,
+            input::count_own_keys,
             connection::get_connection_state,
             active_time::get_active_time,
             auth::get_auth_state,

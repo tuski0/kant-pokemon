@@ -35,24 +35,71 @@ pub fn classify_key(msg: u32) -> KeyMsg {
     }
 }
 
-/// 키 반복 거르개. 저수준 훅에는 반복 표시가 없으므로, 눌려 있는 키를 256비트 표시로만 메모리에 둔다.
-/// 이미 눌린 키의 다시 누름은 반복이라 세지 않고, 뗌에서 표시를 끈다. 그 외 기록은 남기지 않는다.
-#[derive(Debug, Default)]
+/// 같은 키의 누름이 이 시간(ms) 안에 다시 오면 반복으로 본다(실제 키 반복 간격 30~500ms 보다 길게).
+pub const REPEAT_WINDOW_MS: u64 = 500;
+/// IME 가 가로챈 키(VK_PROCESSKEY). 실제 키와 섞이므로 눌림 표시를 쓰지 않고 이 간격(ms)보다 가까운 중복만 거른다.
+pub const VK_PROCESSKEY: u32 = 0xE5;
+pub const PROCESSKEY_DEDUP_MS: u64 = 35;
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum DownResult {
+    /// 새 누름(셈)
+    Counted,
+    /// 반복이라 버림
+    Repeat,
+    /// 뗌을 놓친 것으로 보고 새 누름으로 셈(시간 만료)
+    Expired,
+}
+
+impl DownResult {
+    pub fn counted(self) -> bool {
+        self != DownResult::Repeat
+    }
+}
+
+/// 키 반복 거르개. 저수준 훅에는 반복 표시가 없으므로, 눌려 있는 키를 256비트 표시와 키별 마지막 누름 시각으로만
+/// 메모리에 둔다. 뗌에서 표시를 끈다. 뗌을 놓쳐도 마지막 누름 후 `REPEAT_WINDOW_MS` 가 지나면 새 누름으로 센다.
+/// 시각은 호출자가 넣는 단조 증가 ms 값이다. 그 외 기록은 남기지 않는다.
+#[derive(Debug)]
 pub struct KeyRepeatFilter {
     pressed: [u64; 4],
+    last_down: [u64; 256],
+}
+
+impl Default for KeyRepeatFilter {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl KeyRepeatFilter {
     pub const fn new() -> Self {
-        Self { pressed: [0; 4] }
+        Self { pressed: [0; 4], last_down: [0; 256] }
     }
 
-    /// 누름. 새로 눌린 키면 true(1회 셈), 반복이면 false.
-    pub fn on_down(&mut self, vk: u32) -> bool {
+    /// 누름. `now_ms` 는 단조 증가 시각(ms).
+    pub fn on_down(&mut self, vk: u32, now_ms: u64) -> DownResult {
+        let v = (vk & 0xFF) as usize;
+        let t = now_ms + 1; // 0 은 '기록 없음'
+        let prev = self.last_down[v];
+        self.last_down[v] = t;
+        if vk == VK_PROCESSKEY {
+            return if prev != 0 && t.saturating_sub(prev) < PROCESSKEY_DEDUP_MS {
+                DownResult::Repeat
+            } else {
+                DownResult::Counted
+            };
+        }
         let (i, m) = Self::pos(vk);
-        let fresh = self.pressed[i] & m == 0;
+        let was_pressed = self.pressed[i] & m != 0;
         self.pressed[i] |= m;
-        fresh
+        if !was_pressed {
+            DownResult::Counted
+        } else if t.saturating_sub(prev) <= REPEAT_WINDOW_MS {
+            DownResult::Repeat
+        } else {
+            DownResult::Expired
+        }
     }
 
     pub fn on_up(&mut self, vk: u32) {
@@ -62,6 +109,12 @@ impl KeyRepeatFilter {
 
     pub fn clear(&mut self) {
         self.pressed = [0; 4];
+        self.last_down = [0; 256];
+    }
+
+    /// 지금 눌림 표시가 켜진 키 개수(진단용 횟수).
+    pub fn pressed_count(&self) -> u32 {
+        self.pressed.iter().map(|w| w.count_ones()).sum()
     }
 
     fn pos(vk: u32) -> (usize, u64) {
@@ -92,9 +145,23 @@ pub fn display_off_from(data: u8) -> bool {
     data == 0
 }
 
+/// 이벤트의 대상 프로세스가 이 프로세스인가(macOS 탭에서 자기 앱 키를 거르는 데 쓴다). 0 은 "모름".
+#[allow(dead_code)] // macOS 탭에서만 쓴다
+pub fn is_own_pid(target: i64, own: u32) -> bool {
+    target > 0 && target == own as i64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_pid_match() {
+        assert!(is_own_pid(42, 42));
+        assert!(!is_own_pid(0, 0));
+        assert!(!is_own_pid(7, 42));
+        assert!(!is_own_pid(-1, 42));
+    }
 
     #[test]
     fn classify_key_messages() {
@@ -105,12 +172,12 @@ mod tests {
         assert_eq!(classify_key(0x0102), KeyMsg::Other);
     }
 
-    fn count(f: &mut KeyRepeatFilter, ev: &[(bool, u32)]) -> usize {
-        // (true=down, vk)
+    /// (true=down, vk, 시각ms)
+    fn count(f: &mut KeyRepeatFilter, ev: &[(bool, u32, u64)]) -> usize {
         let mut n = 0;
-        for &(down, vk) in ev {
+        for &(down, vk, t) in ev {
             if down {
-                if f.on_down(vk) {
+                if f.on_down(vk, t).counted() {
                     n += 1;
                 }
             } else {
@@ -123,53 +190,86 @@ mod tests {
     #[test]
     fn held_key_counts_once() {
         let mut f = KeyRepeatFilter::new();
-        let mut ev = vec![(true, 0x41); 5];
-        ev.push((false, 0x41));
+        let mut ev: Vec<_> = (0..5).map(|i| (true, 0x41, i * 33)).collect();
+        ev.push((false, 0x41, 200));
         assert_eq!(count(&mut f, &ev), 1);
+    }
+
+    #[test]
+    fn repeat_100ms_counts_once() {
+        let mut f = KeyRepeatFilter::new();
+        let ev: Vec<_> = (0..10).map(|i| (true, 0x41, i * 100)).collect();
+        assert_eq!(count(&mut f, &ev), 1);
+    }
+
+    #[test]
+    fn missed_up_recounts_after_window() {
+        let mut f = KeyRepeatFilter::new();
+        assert_eq!(f.on_down(0x41, 0), DownResult::Counted);
+        assert_eq!(f.on_down(0x41, 600), DownResult::Expired);
+        // 시각이 갱신되므로 이어지는 반복은 다시 버린다
+        assert_eq!(f.on_down(0x41, 700), DownResult::Repeat);
+    }
+
+    #[test]
+    fn down_only_taps_all_count() {
+        let mut f = KeyRepeatFilter::new();
+        let ev: Vec<_> = (0..5).map(|i| (true, 0x41, i * 600)).collect();
+        assert_eq!(count(&mut f, &ev), 5);
+    }
+
+    #[test]
+    fn up_then_immediate_down_counts() {
+        let mut f = KeyRepeatFilter::new();
+        let ev = [(true, 0x41, 0), (false, 0x41, 10), (true, 0x41, 20), (false, 0x41, 30)];
+        assert_eq!(count(&mut f, &ev), 2);
+    }
+
+    #[test]
+    fn processkey_mixed_with_real_keys() {
+        let mut f = KeyRepeatFilter::new();
+        // 뗌 없이 0xE5 가 150ms 간격으로 오면 모두 센다, 35ms 안의 중복은 거른다
+        let ev = [(true, 0xE5, 0), (true, 0xE5, 150), (true, 0xE5, 160), (true, 0x41, 170), (true, 0xE5, 400)];
+        assert_eq!(count(&mut f, &ev), 4);
+        // 0xE5 는 다른 키의 눌림 표시에 영향을 주지 않는다
+        assert_eq!(f.pressed_count(), 1);
     }
 
     #[test]
     fn rollover_counts_both() {
         let mut f = KeyRepeatFilter::new();
-        let ev = [(true, 0x41), (true, 0x42), (false, 0x41), (false, 0x42)];
+        let ev = [(true, 0x41, 0), (true, 0x42, 5), (false, 0x41, 50), (false, 0x42, 60)];
         assert_eq!(count(&mut f, &ev), 2);
     }
 
     #[test]
     fn rollover_with_repeat_of_first_key() {
         let mut f = KeyRepeatFilter::new();
-        // A 누른 채 B 누름, A 반복 -> A 반복은 세지 않음
-        let ev = [(true, 0x41), (true, 0x42), (true, 0x41)];
-        assert_eq!(count(&mut f, &ev), 2);
-    }
-
-    #[test]
-    fn rapid_same_key_taps_count_each() {
-        let mut f = KeyRepeatFilter::new();
-        let ev = [(true, 0x41), (false, 0x41), (true, 0x41), (false, 0x41)];
+        let ev = [(true, 0x41, 0), (true, 0x42, 10), (true, 0x41, 40)];
         assert_eq!(count(&mut f, &ev), 2);
     }
 
     #[test]
     fn clear_forgets_pressed_keys() {
         let mut f = KeyRepeatFilter::new();
-        assert!(f.on_down(0x41));
-        assert!(!f.on_down(0x41));
+        assert!(f.on_down(0x41, 0).counted());
+        assert!(!f.on_down(0x41, 10).counted());
         f.clear();
-        assert!(f.on_down(0x41));
+        assert_eq!(f.pressed_count(), 0);
+        assert!(f.on_down(0x41, 20).counted());
     }
 
     #[test]
     fn boundary_codes() {
         let mut f = KeyRepeatFilter::new();
         for vk in [0u32, 63, 64, 127, 128, 191, 192, 255] {
-            assert!(f.on_down(vk), "{vk}");
-            assert!(!f.on_down(vk), "{vk}");
+            assert!(f.on_down(vk, 0).counted(), "{vk}");
+            assert!(!f.on_down(vk, 1).counted(), "{vk}");
         }
         f.on_up(255);
-        assert!(f.on_down(255));
-        assert!(!f.on_down(0)); // 0 은 아직 눌림
-        assert!(f.on_down(254)); // 인접 키는 영향 없음
+        assert!(f.on_down(255, 2).counted());
+        assert!(!f.on_down(0, 3).counted()); // 0 은 아직 눌림
+        assert!(f.on_down(254, 4).counted()); // 인접 키는 영향 없음
     }
 
     #[test]

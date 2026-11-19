@@ -2,6 +2,9 @@
 // 갱신은 이벤트가 올 때만 한다. 입력이 없으면 타이머 하나(특수 동작 예약)만 남는다.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { installKeyCounter } from "./keycount";
+
+installKeyCounter();
 
 const img = document.querySelector<HTMLImageElement>("#drag img")!;
 

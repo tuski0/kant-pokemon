@@ -75,6 +75,9 @@ pub struct InputState {
     server_url: String,
     /// 화면 리포터 스레드. 입력이 들어오면 깨운다.
     reporter: OnceLock<thread::Thread>,
+    /// 대표 캐릭터 반응 신호 스레드. 훅 콜백이 창 IPC 로 막히지 않도록 신호만 넘긴다.
+    pulser: OnceLock<thread::Thread>,
+    pulse_pending: AtomicBool,
 }
 
 #[derive(Serialize, Clone, PartialEq, Eq)]
@@ -112,6 +115,8 @@ impl InputState {
             file: Mutex::new(None),
             server_url,
             reporter: OnceLock::new(),
+            pulser: OnceLock::new(),
+            pulse_pending: AtomicBool::new(false),
         }
     }
 
@@ -399,6 +404,7 @@ pub fn start(app: &AppHandle) {
     app.manage(Arc::clone(&state));
     spawn_saver(Arc::clone(&state));
     spawn_reporter(app.clone(), Arc::clone(&state));
+    spawn_pulser(app.clone(), Arc::clone(&state));
     spawn_listener(app.clone(), state);
 }
 
@@ -435,11 +441,37 @@ pub fn flush_on_exit(app: &AppHandle) {
 }
 
 /// 입력 한 번을 기록한다. 호출 빈도가 높으므로 원자 연산과 가벼운 간격 검사만 한다.
-fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
+fn record(_app: &AppHandle, state: &InputState, epoch: Instant) {
+    record_n(state, epoch, 1);
+}
+
+/// 프런트가 한 번에 보내는 키 횟수의 상한.
+const MAX_OWN_KEYS_PER_CALL: u64 = 50;
+
+fn clamp_own_keys(n: u64) -> u64 {
+    n.min(MAX_OWN_KEYS_PER_CALL)
+}
+
+static EPOCH: OnceLock<Instant> = OnceLock::new();
+
+/// 자기 창(게임 창·대표 창)에서 센 키 횟수를 받는다. 키 내용은 받지 않는다(횟수만).
+/// 훅이 자기 창 키를 못 받으므로 화면이 센다. 프런트가 최대 50ms 마다 묶어서 보낸다.
+#[tauri::command]
+pub fn count_own_keys(state: tauri::State<'_, Arc<InputState>>, n: u64) {
+    let n = clamp_own_keys(n);
+    if n == 0 {
+        return;
+    }
+    #[cfg(windows)]
+    crate::win::note_ui_keys(n);
+    record_n(&state, *EPOCH.get_or_init(Instant::now), n);
+}
+
+fn record_n(state: &InputState, epoch: Instant, n: u64) {
     if !state.accepting() {
         return;
     }
-    state.pending.fetch_add(1, Ordering::Relaxed);
+    state.pending.fetch_add(n, Ordering::Relaxed);
     state.dirty.store(true, Ordering::Relaxed);
     state.wake_reporter();
 
@@ -451,8 +483,26 @@ fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
             .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok()
     {
-        let _ = app.emit_to("pet", "input-pulse", ());
+        // 훅 콜백(입력 스레드)에서 창 IPC 를 하지 않는다: 웹뷰가 바쁠 때 콜백이 늦으면 Windows 가 훅을 떼거나 입력을 놓칠 수 있다.
+        state.pulse_pending.store(true, Ordering::Relaxed);
+        if let Some(t) = state.pulser.get() {
+            t.unpark();
+        }
     }
+}
+
+/// 반응 신호를 입력 스레드 밖에서 대표 창으로 보낸다.
+fn spawn_pulser(app: AppHandle, state: Arc<InputState>) {
+    let handle = thread::spawn({
+        let state = Arc::clone(&state);
+        move || loop {
+            thread::park_timeout(REPORT_FALLBACK);
+            if state.pulse_pending.swap(false, Ordering::Relaxed) {
+                let _ = app.emit_to("pet", "input-pulse", ());
+            }
+        }
+    });
+    let _ = state.pulser.set(handle.thread().clone());
 }
 
 /// 바뀐 값만 2초마다 디스크에 저장한다.
@@ -542,7 +592,7 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
     }
 
     thread::spawn(move || {
-        let epoch = Instant::now();
+        let epoch = *EPOCH.get_or_init(Instant::now);
         let mut asked = false;
         loop {
             // 입력 모니터링 권한이 없으면 한 번 요청하고, 허용될 때까지 3초마다 다시 확인한다.
@@ -575,9 +625,8 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
                         }
                         CGEventType::KeyDown => {
                             // 키를 누르고 있어서 반복되는 이벤트는 1회로만 센다. 키 값은 읽지 않는다.
-                            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT)
-                                == 0
-                            {
+                            // macOS 탭은 자기 앱 키도 받으므로 화면 쪽 세기(count_own_keys)는 Windows 에서만 켠다.
+                            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) == 0 {
                                 record(&app_cb, &state_cb, epoch);
                             }
                         }
@@ -601,7 +650,7 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
 /// Windows: 저수준 훅(`win.rs`). 콜백은 `record`(원자 카운터와 반응 신호)만 부른다.
 #[cfg(windows)]
 fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
-    let epoch = Instant::now();
+    let epoch = *EPOCH.get_or_init(Instant::now);
     let (app_cb, state_cb, state_l) = (app, Arc::clone(&state), state);
     crate::win::spawn_input_hook(
         move || record(&app_cb, &state_cb, epoch),
@@ -621,6 +670,15 @@ mod tests {
     fn live_https_get() {
         let res = ureq::get("https://example.com").timeout(Duration::from_secs(10)).call().unwrap();
         assert_eq!(res.status(), 200);
+    }
+
+    #[test]
+    fn own_keys_are_clamped() {
+        assert_eq!(clamp_own_keys(0), 0);
+        assert_eq!(clamp_own_keys(7), 7);
+        assert_eq!(clamp_own_keys(50), 50);
+        assert_eq!(clamp_own_keys(51), 50);
+        assert_eq!(clamp_own_keys(u64::MAX), 50);
     }
 
     #[test]
