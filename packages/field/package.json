@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "preview": "tsx scripts/preview.ts"
+    "preview": "tsx scripts/preview.ts",
+    "maps": "tsx scripts/maps.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

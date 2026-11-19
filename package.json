@@ -14,7 +14,8 @@
     "test": "pnpm -r --if-present test",
     "build": "pnpm -r --if-present build",
     "data:fetch": "pnpm --filter @kant/gamedata run fetch",
-    "field:preview": "pnpm --filter @kant/field run preview"
+    "field:preview": "pnpm --filter @kant/field run preview",
+    "field:maps": "pnpm --filter @kant/field run maps"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

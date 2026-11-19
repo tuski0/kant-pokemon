@@ -179,3 +179,18 @@ export const PALETTE = {
 } as const satisfies Record<string, PaletteEntry>;
 
 export type PaletteId = keyof typeof PALETTE;
+
+/**
+ * 타일셋 그림 보정(읽은 직후 적용). 원본 그대로 쓰면 연못 가장자리에 분홍·연두 점이 보인다.
+ * - colorKey: 이 색에 가까운 칸은 투명으로(RMXP 투명색 #FF00FF 계열).
+ * - pondRecolor: 연못 3x3(pondRegion)의 가장자리 색을 물색 계열로 바꾸거나(to) 투명으로(to: null).
+ */
+export const TILE_FIXES = {
+  colorKey: { r: 255, g: 0, b: 255, tolerance: 40 },
+  pondRegion: { sheet: "outside", col: 5, row: 189, cols: 3, rows: 3 } as Region,
+  pondRecolor: [
+    { from: [132, 199, 123], to: null },
+    { from: [189, 134, 132], to: [74, 124, 181] },
+    { from: [165, 105, 123], to: [52, 92, 148] },
+  ] as { from: [number, number, number]; to: [number, number, number] | null }[],
+};

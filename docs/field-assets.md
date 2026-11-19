@@ -55,3 +55,12 @@ data/assets/
 - 확인: `corepack pnpm field:preview` -> `data/generated/tiles-preview/sample-town-16.png`(칸 16px, 원본의 정확히 절반)와 `sample-town-24.png`(칸 24px, 16px 그림을 1.5배)가 생긴다. 타일 번호 목록 이미지는 `corepack pnpm field:preview -- --sheets`로 같은 폴더에 `main-NN.png`.
 - 개발용 도구: `packages/field/scripts/{sheet,crop,bbox,comps,occ}.ts`(타일 탐색용).
 - 막힌 것: 연구소 건물은 그림이 타일셋 폭(8칸)을 넘어 두 곳에 나뉘어 있어 쓰지 않았다. 눈·동굴 바닥·절벽·실내는 팔레트에 일부만 있거나 없다.
+
+## 글자 격자 지도 (`packages/field/maps/*.map`)
+- 사람이 텍스트로 쓰는 지도. 형식 설명은 `packages/field/src/gridmap.ts` 머리 주석(글자표, building/door/exit/sign 줄, ground 블록). 한 글자 = 한 칸(16px 원본 기준).
+- 지금 있는 지도: `plaza`(광장 40x30), `tc-1`(태초 ① 입구 풀숲 20x40), `tc-town`(태초마을 30x28). id 는 world.ts 의 지역(`tc`)·구간 번호와 `region:`·`section:` 으로 잇는다.
+- 건물 위치는 막히는 영역(footprint) 왼쪽 위 칸이고 지붕 그림은 그 위로 그려진다. 문 칸은 팔레트에서 계산하며 `door:` 줄에 실내 지도 id(아직 없음)와 이름을 적는다.
+- 출구는 가장자리 칸 범위. 도착 칸은 상대 지도 출구의 **안쪽 한 칸**(검증이 짝을 확인). `pending` 은 아직 없는 지도.
+- 검증: `validateMap`(줄 길이, 모르는 글자, 건물 겹침·지도 밖, 문 목록, 문 앞 칸, 출구 위치, 시작 칸에서 모든 출구·문까지 BFS), `validateWorld`(출구 짝).
+- 그림: `corepack pnpm field:maps` -> `data/generated/maps-preview/<id>-24.png`. `-- --debug` 를 붙이면 출구(초록=연결, 주황=준비 중)·문(노랑)·시작 칸(파랑)·들어올 때 서는 칸(보라)이 `<id>-24-debug.png` 로 나온다.
+- 타일셋 보정(`TILE_FIXES`, palette.ts): 투명색 #FF00FF 계열과 연못 가장자리의 분홍·연두 점을 읽을 때 고친다. 게임 쪽 그림 읽기에서도 같은 보정을 적용해야 한다.

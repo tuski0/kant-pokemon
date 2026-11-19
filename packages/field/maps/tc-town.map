@@ -1,0 +1,52 @@
+# 태초마을: 모험이 시작되는 조용한 들판. 작은 마을.
+id: tc-town
+name: 태초마을
+region: tc
+section: town
+start: 14,12
+building: houseRed 3,6
+building: center 9,6
+building: shop 17,5
+building: houseRed 23,6
+building: houseRed 3,15
+building: gym 17,15
+door: 4,10 -> tc-town-house-1 주민 집
+door: 10,10 -> tc-town-center 센터
+door: 18,10 -> tc-town-shop 상점
+door: 24,10 -> tc-town-house-2 주민 집
+door: 4,19 -> tc-town-house-3 주민 집
+door: 21,20 -> tc-town-gym 체육관(바위)
+exit: 14,0-15,0 -> tc-1 @10,38 입구 풀숲
+exit: 0,12-0,13 -> pending 태초 ② 숲
+sign: 13,9 태초마을. 모험이 시작되는 조용한 들판.
+sign: 16,21 바위 체육관. 단단한 마음으로 도전하라.
+ground:
+..............==..............
+..............==..............
+TTTTTTTTTTTTTT==TTTTTTTTTTTTTT
+TTTTTTTTTTTTTT==TTTTTTTTTTTTTT
+TT..........*.==.+........*.TT
+TT......+.....==...........*TT
+TT...........*==............TT
+TT............==............TT
+TT*...........==............TT
+TT...........S==............TT
+TT............==............TT
+TT.+=.'...=...==..=...+.=...TT
+============================TT
+============================TT
+TT......=....'......'....=='TT
+TT......=...TT...........==.TT
+TT......=..*TT..+........==.TT
+TT*.....=.......'........==.TT
+TT......=~~~~~~~.........==.TT
+TT+.....=~~~~~~~.........==.TT
+TT..=====~~~~~~~.........==*TT
+TT.......~~~~~~~S==========.TT
+TTf****f'~~~~~~~.==========.TT
+TTffffff............+.....TTTT
+TT........................TTTT
+TT..........................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+end

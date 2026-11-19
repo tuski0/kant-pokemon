@@ -2,7 +2,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeImg, readPng, blit, scaleNearest, type Img } from "../src/png.js";
-import { PALETTE, SHEETS, type ObjectDef, type SheetId } from "../src/palette.js";
+import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type SheetId } from "../src/palette.js";
 import { autotileQuarters, neighborsFrom, quarterCell } from "../src/autotile.js";
 import type { TownScene } from "../src/town.js";
 
@@ -11,8 +11,33 @@ const ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../data/
 const cache = new Map<SheetId, Img>();
 function sheet(id: SheetId): Img {
   let s = cache.get(id);
-  if (!s) cache.set(id, (s = readPng(join(ASSET_ROOT, SHEETS[id]))));
+  if (!s) cache.set(id, (s = fixSheet(id, readPng(join(ASSET_ROOT, SHEETS[id])))));
   return s;
+}
+
+/** 투명색 처리와 연못 가장자리 색 보정(TILE_FIXES). */
+function fixSheet(id: SheetId, img: Img): Img {
+  const k = TILE_FIXES.colorKey;
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const near = Math.abs(d[i]! - k.r) <= k.tolerance && Math.abs(d[i + 1]! - k.g) <= k.tolerance && Math.abs(d[i + 2]! - k.b) <= k.tolerance;
+    if (near || d[i + 3] === 0) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+  }
+  const p = TILE_FIXES.pondRegion;
+  if (id === p.sheet) {
+    for (let y = p.row * T; y < (p.row + p.rows) * T; y++)
+      for (let x = p.col * T; x < (p.col + p.cols) * T; x++) {
+        const i = (y * img.w + x) * 4;
+        if (d[i + 3] === 0) continue;
+        for (const r of TILE_FIXES.pondRecolor) {
+          if (d[i] === r.from[0] && d[i + 1] === r.from[1] && d[i + 2] === r.from[2]) {
+            if (r.to) [d[i], d[i + 1], d[i + 2]] = r.to;
+            else d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+          }
+        }
+      }
+  }
+  return img;
 }
 
 function drawTile(dst: Img, sheetId: SheetId, col: number, row: number, cx: number, cy: number): void {
