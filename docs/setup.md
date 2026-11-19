@@ -108,3 +108,9 @@ pnpm data:fetch --no-sprites # 이미지는 건너뛰기
 ```
 
 결과는 `data/generated/gamedata.json`과 `data/generated/sprites/<id>.png`. 받은 CSV는 `data/generated/cache/<커밋 SHA>/`에 캐시된다. 끝에 종 수, 스타팅 검증, 세대별 마을 후보 수 요약이 출력된다.
+
+## Windows 빌드 메모
+- 개발·빌드 PC에 Rust MSVC 툴체인(Visual Studio Build Tools의 "C++를 사용한 데스크톱 개발")과 WebView2 런타임이 필요하다. 개발(`dev:desktop`)은 Mac 기준이며 Windows에서는 스크립트 호환을 보장하지 않는다.
+- Windows 전용 코드는 `apps/desktop/src-tauri/src/win.rs`(입력 훅, 잠금·절전 감지, 대표 창 비활성)에 있고, 판정 규칙은 `wincore.rs`(Mac에서도 `cargo test --lib`로 시험)에 있다. 의존 crate는 `windows-sys`뿐이다.
+- Mac에서 `cargo check --target x86_64-pc-windows-msvc`는 `ring`(C 코드) 빌드에서 실패한다. Windows 분기 검증은 Windows PC에서 한다.
+- 참가자 시험 절차: [docs/windows-test.md](windows-test.md)

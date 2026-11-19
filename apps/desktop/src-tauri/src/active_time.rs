@@ -183,8 +183,12 @@ mod sys {
     }
 }
 
-/// Windows 는 2단계 후반(실기기 검증 단계)에서 구현한다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod sys {
+    pub use crate::win::{display_asleep, screen_locked};
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod sys {
     pub fn screen_locked() -> bool {
         false

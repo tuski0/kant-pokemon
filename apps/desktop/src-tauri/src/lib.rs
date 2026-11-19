@@ -11,6 +11,9 @@ mod pet;
 mod town;
 mod tray;
 mod ws;
+#[cfg(windows)]
+mod win;
+mod wincore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

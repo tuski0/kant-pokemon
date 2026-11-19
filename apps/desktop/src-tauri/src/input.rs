@@ -543,8 +543,19 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
     });
 }
 
-/// Windows 는 2단계 후반(실기기 검증 단계)에서 구현한다.
-#[cfg(not(target_os = "macos"))]
+/// Windows: 저수준 훅(`win.rs`). 콜백은 `record`(원자 카운터와 반응 신호)만 부른다.
+#[cfg(windows)]
+fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
+    let epoch = Instant::now();
+    let (app_cb, state_cb, state_l) = (app, Arc::clone(&state), state);
+    crate::win::spawn_input_hook(
+        move || record(&app_cb, &state_cb, epoch),
+        move |on| state_l.listening.store(on, Ordering::Relaxed),
+    );
+}
+
+/// macOS·Windows 외(개발용 Linux 등)는 지원하지 않는다.
+#[cfg(not(any(target_os = "macos", windows)))]
 fn spawn_listener(_app: AppHandle, _state: Arc<InputState>) {}
 
 #[cfg(test)]

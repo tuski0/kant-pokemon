@@ -110,6 +110,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 
     #[cfg(target_os = "macos")]
     macos_overlay(&window);
+    // Windows: 클릭해도 포커스를 가져가지 않게 한다(항상 위·투명·작업 표시줄 제외는 빌더 옵션).
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        crate::win::make_no_activate(hwnd.0 as isize);
+    }
 
     // 로그인되기 전에는 숨겨 둔다. 로그인하면 auth 가 set_visible 로 보인다.
 
