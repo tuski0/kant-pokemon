@@ -10,8 +10,12 @@
 //   legend: x = paletteId         글자 추가·바꾸기(바닥·오토타일·장식·한 칸 소품·나무·울타리만)
 //   building: center 7,5          건물 id(palette.ts)와 막히는 영역(footprint) 왼쪽 위 칸. 지붕은 그 위로 그려짐
 //   door: 8,9 -> plaza-center 센터   건물 문 칸 -> 실내 지도 id, 이름(실내는 아직 없음). 건물마다 하나씩 모두 적는다
-//   exit: 10,29-11,29 -> tc-1 @10,1 입구 풀숲   가장자리 칸 범위 -> 다른 지도 id, 도착 칸(범위 첫 칸 기준, 둘째 칸부터 같은 방향으로 이동)
-//   exit: 0,12-0,13 -> pending 숲   아직 없는 지도(준비 중)
+//   connect: down 7-12 -> tc-1 +0   끊김 없는 연결: 이 지도의 한 면(up/down/left/right)의 칸 범위(위·아래 면은 x, 왼쪽·오른쪽 면은 y)가
+//                                  다른 지도의 맞은편 면에 그대로 이어 붙는다. 마지막 수는 오프셋: 상대 지도의 같은 축 좌표 = 내 좌표 + 오프셋.
+//                                  양쪽 지도에 서로 짝(반대 방향, 오프셋 부호 반대, 같은 칸 범위)을 적는다. 연결 범위의 가장자리 칸은 걸을 수 있어야 하고
+//                                  양쪽이 이어 걸을 수 있어야 한다. 연결 밖 가장자리 칸은 막혀 있어야 한다(나무·절벽·물·울타리·바위 등).
+//   exit: 10,29-11,29 -> tc-1 @10,1 입구 풀숲   (순간 이동) 가장자리 칸 범위 -> 다른 지도 id, 도착 칸. 건물 문·동굴처럼 이동이 필요한 곳에만 쓴다
+//   exit: 0,12-0,13 -> pending 숲   아직 없는 지도(준비 중). 연결 대신 울타리+표지판으로 막는 것을 권장
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
@@ -20,9 +24,12 @@
 //   .  짧은 풀(바닥)          s  모래              #  포장(광장 돌바닥)
 //   =  흙길(오토타일)         ,  풀숲(야생, 오토타일)   ~  물(직사각형 덩어리만, 2x2 이상)
 //   T  나무: 반드시 2x2 덩어리 하나가 나무 한 그루(막히는 칸). 그림은 왼쪽 위로 반 칸·두 줄 튀어나옴
+//   C  절벽(막힘): 직사각형 덩어리(2x2 이상, 서로 붙지 않게). 갈색 테두리 언덕
+//   v  턱(아래로만): 가로 줄(2칸 이상). 위 칸에서 아래로 들어가면 턱 칸을 건너 아래 칸에 내려선다. 반대·옆에서는 막힘
+//   <  턱(왼쪽으로만) / >  턱(오른쪽으로만): 세로 줄(3칸 이상). 그 방향으로 들어가면 한 칸 건너 내려선다
 //   o  바위   f  울타리(이웃에 따라 가로·세로)   S  표지판   *  분홍 꽃   +  흰 꽃   '  풀 조각   "  진한 풀 조각
 // 건물·출구·문은 글자가 아니라 위 목록으로 놓는다. 건물 칸의 바닥 글자는 '.' 이어야 한다.
-import { PALETTE, type Collision, type ObjectDef, type PaletteId } from "./palette.js";
+import { PALETTE, type LedgeDef, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type Placed, type StretchPlaced, type TownScene } from "./town.js";
 
 export interface Pt {
@@ -48,6 +55,16 @@ export interface ExitDef {
   arrival?: Pt;
   label: string;
 }
+export type Dir = "up" | "down" | "left" | "right";
+export interface ConnectDef {
+  dir: Dir;
+  /** 이 지도의 면을 따라 칸 범위(위·아래 면은 x, 왼쪽·오른쪽 면은 y) */
+  from: number;
+  to: number;
+  target: string;
+  /** 상대 지도의 같은 축 좌표 = 내 좌표 + offset */
+  offset: number;
+}
 export interface SignDef extends Pt {
   text: string;
 }
@@ -62,6 +79,7 @@ export interface GridMap {
   buildings: BuildingDef[];
   doors: DoorDef[];
   exits: ExitDef[];
+  connects: ConnectDef[];
   signs: SignDef[];
 }
 
@@ -72,6 +90,10 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   "=": "dirtPath",
   ",": "tallGrass",
   "~": "pond",
+  C: "cliff",
+  v: "ledgeDown",
+  "<": "ledgeLeft",
+  ">": "ledgeRight",
   T: "tree",
   o: "boulder",
   f: "fence",
@@ -105,6 +127,7 @@ export function parseMap(text: string): GridMap {
     buildings: [],
     doors: [],
     exits: [],
+    connects: [],
     signs: [],
   };
   let i = 0;
@@ -151,6 +174,12 @@ export function parseMap(text: string): GridMap {
           arrival: em[4] ? pt(em[4], line) : undefined,
           label: em[5]!,
         });
+        break;
+      }
+      case "connect": {
+        const cm = /^(up|down|left|right)\s+(\d+)-(\d+)\s*->\s*(\S+)\s+([+-]?\d+)$/.exec(val);
+        if (!cm) throw new MapSyntaxError(`connect 형식 오류: ${line}`);
+        map.connects.push({ dir: cm[1] as Dir, from: Number(cm[2]), to: Number(cm[3]), target: cm[4]!, offset: Number(cm[5]) });
         break;
       }
       case "sign": {
@@ -201,6 +230,7 @@ export function compileMap(map: GridMap): Compiled {
     decals: [],
     stretches: [],
     objects: [],
+    ledges: [],
   };
 
   // legend 항목 확인
@@ -210,7 +240,7 @@ export function compileMap(map: GridMap): Compiled {
     if (!d) err(`legend '${ch}' = ${id}: 팔레트에 없는 이름`);
     else if (d.type === "object" && !(d.footprint.w === 1 && d.footprint.h === 1 && d.region.cols === 1 && d.region.rows === 1))
       err(`legend '${ch}' = ${id}: 여러 칸 물체는 글자로 못 쓴다(building 으로 놓는다)`);
-    else if (d.type === "stretch") err(`legend '${ch}' = ${id}: stretch 는 '~' 기본 글자만`);
+    else if (d.type === "stretch" || d.type === "ledge") err(`legend '${ch}' = ${id}: ${d.type} 는 기본 글자(~ C v < >)만`);
   }
 
   for (let y = 0; y < H; y++)
@@ -219,7 +249,8 @@ export function compileMap(map: GridMap): Compiled {
 
   const isFence = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && legend[map.rows[y]![x]!] === "fence";
   const treeCells = new Set<string>();
-  const waterCells = new Set<string>();
+  const stretchCells = new Map<string, Set<string>>();
+  const ledgeCells = new Map<string, string>(); // 칸 -> 팔레트 id
   const signCells = new Set<string>();
   const unknown = new Set<string>();
 
@@ -247,7 +278,13 @@ export function compileMap(map: GridMap): Compiled {
         case "ground": scene.ground[y]![x] = id as PaletteId; break;
         case "autotile": scene.auto[y]![x] = id as PaletteId; break;
         case "decal": scene.decals.push({ id: id as PaletteId, x, y }); break;
-        case "stretch": waterCells.add(cellOf(x, y)); break;
+        case "stretch": {
+          let set = stretchCells.get(id);
+          if (!set) stretchCells.set(id, (set = new Set()));
+          set.add(cellOf(x, y));
+          break;
+        }
+        case "ledge": ledgeCells.set(cellOf(x, y), id); break;
         case "object":
           scene.objects.push({ id: id as PaletteId, x, y });
           if (id === "sign") signCells.add(cellOf(x, y));
@@ -272,34 +309,73 @@ export function compileMap(map: GridMap): Compiled {
       scene.objects.push({ id: "tree", x: x - 1, y: y - 2 });
     }
 
-  // 물: 직사각형 덩어리(2x2 이상)만 -> stretch
-  const seen = new Set<string>();
-  for (const k of waterCells) {
-    if (seen.has(k)) continue;
-    const comp: Pt[] = [];
-    const stack = [k];
-    seen.add(k);
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      const [cx, cy] = cur.split(",").map(Number) as [number, number];
-      comp.push({ x: cx, y: cy });
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const nk = cellOf(cx + dx, cy + dy);
-        if (waterCells.has(nk) && !seen.has(nk)) {
-          seen.add(nk);
-          stack.push(nk);
+  // 물·절벽: 직사각형 덩어리(2x2 이상)만 -> stretch
+  for (const [sid, cells] of stretchCells) {
+    const label = sid === "pond" ? "물 '~'" : "절벽 'C'";
+    const seen = new Set<string>();
+    for (const k of cells) {
+      if (seen.has(k)) continue;
+      const comp: Pt[] = [];
+      const stack = [k];
+      seen.add(k);
+      while (stack.length > 0) {
+        const cur = stack.pop()!;
+        const [cx, cy] = cur.split(",").map(Number) as [number, number];
+        comp.push({ x: cx, y: cy });
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const nk = cellOf(cx + dx, cy + dy);
+          if (cells.has(nk) && !seen.has(nk)) {
+            seen.add(nk);
+            stack.push(nk);
+          }
         }
       }
+      const x0 = Math.min(...comp.map((p) => p.x));
+      const x1 = Math.max(...comp.map((p) => p.x));
+      const y0 = Math.min(...comp.map((p) => p.y));
+      const y1 = Math.max(...comp.map((p) => p.y));
+      const w = x1 - x0 + 1;
+      const h = y1 - y0 + 1;
+      if (w * h !== comp.length) err(`${label} 덩어리는 직사각형이어야 한다 (${x0},${y0} 부근)`);
+      else if (w < 2 || h < 2) err(`${label} 덩어리는 2x2 이상이어야 한다 (${x0},${y0} 부근)`);
+      else scene.stretches.push({ id: sid as PaletteId, x: x0, y: y0, w, h } satisfies StretchPlaced);
     }
-    const x0 = Math.min(...comp.map((p) => p.x));
-    const x1 = Math.max(...comp.map((p) => p.x));
-    const y0 = Math.min(...comp.map((p) => p.y));
-    const y1 = Math.max(...comp.map((p) => p.y));
-    const w = x1 - x0 + 1;
-    const h = y1 - y0 + 1;
-    if (w * h !== comp.length) err(`물 '~' 덩어리는 직사각형이어야 한다 (${x0},${y0} 부근)`);
-    else if (w < 2 || h < 2) err(`물 '~' 덩어리는 2x2 이상이어야 한다 (${x0},${y0} 부근)`);
-    else scene.stretches.push({ id: "pond", x: x0, y: y0, w, h } satisfies StretchPlaced);
+  }
+
+  // 턱: 같은 글자가 이어진 한 줄. 가로(down)는 왼쪽 끝·가운데·오른쪽 끝, 세로(left/right)는 위 끝·가운데·아래 끝 조각을 고른다.
+  for (const [k, id] of ledgeCells) {
+    const [x, y] = k.split(",").map(Number) as [number, number];
+    const d = PALETTE[id as PaletteId] as LedgeDef;
+    const same = (dx: number, dy: number) => ledgeCells.get(cellOf(x + dx, y + dy)) === id;
+    const horiz = d.dir === "down";
+    // 줄 방향: 가로 턱은 좌우, 세로 턱은 위아래로만 이어진다
+    if (horiz ? same(0, -1) || same(0, 1) : same(-1, 0) || same(1, 0)) {
+      err(`턱 '${map.rows[y]![x]}' (${x},${y}) 는 ${horiz ? "가로" : "세로"} 한 줄이어야 한다`);
+      continue;
+    }
+    const before = horiz ? same(-1, 0) : same(0, -1);
+    const after = horiz ? same(1, 0) : same(0, 1);
+    if (!before && !after) {
+      err(`턱 '${map.rows[y]![x]}' (${x},${y}) 는 2칸 이상 이어져야 한다`);
+      continue;
+    }
+    if (!horiz && !before) {
+      let n = 1;
+      while (same(0, n)) n++;
+      if (n < 3) {
+        err(`세로 턱 '${map.rows[y]![x]}' (${x},${y}) 는 3칸 이상이어야 한다`);
+        continue;
+      }
+    }
+    let tile: { col: number; row: number };
+    if (horiz) tile = !before ? d.tiles[0]! : !after ? d.tiles[2]! : d.tiles[1]!;
+    else {
+      // 줄 안 순번(0부터)에 따라 가운데 조각 두 개를 번갈아 쓴다
+      let idx = 0;
+      while (same(0, -(idx + 1))) idx++;
+      tile = !before ? d.tiles[0]! : !after ? d.tiles[3]! : idx % 2 === 1 ? d.tiles[1]! : d.tiles[2]!;
+    }
+    scene.ledges!.push({ id: id as PaletteId, x, y, col: tile.col, row: tile.row, flip: d.flip });
   }
 
   // 표지판 글과 S 칸이 서로 맞는지
@@ -387,6 +463,43 @@ export function exitArrivals(e: ExitDef): Pt[] {
 }
 
 const WALKABLE = new Set([".", "g", "D"]);
+const LEDGE_DIR: Record<string, Pt> = { v: { x: 0, y: 1 }, "<": { x: -1, y: 0 }, ">": { x: 1, y: 0 } };
+export const DIR_VEC: Record<Dir, Pt> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+export const OPPOSITE: Record<Dir, Dir> = { up: "down", down: "up", left: "right", right: "left" };
+
+/** 연결이 붙는 가장자리 칸 목록(지도 크기 W x H 기준). 범위가 지도를 벗어나면 벗어난 칸도 그대로 돌려준다. */
+export function connectionCells(c: ConnectDef, W: number, H: number): Pt[] {
+  const out: Pt[] = [];
+  for (let k = c.from; k <= c.to; k++) {
+    if (c.dir === "up") out.push({ x: k, y: 0 });
+    else if (c.dir === "down") out.push({ x: k, y: H - 1 });
+    else if (c.dir === "left") out.push({ x: 0, y: k });
+    else out.push({ x: W - 1, y: k });
+  }
+  return out;
+}
+
+/**
+ * 걷기 규칙(순수 함수): (x,y)에서 dir 로 한 걸음 가면 어디에 서는가.
+ * 충돌 지도 col 의 문자로 판정한다. 막혀 있으면 null, 턱이면 한 칸 건너 내려선 칸(걸을 수 있을 때만).
+ * 지도 가장자리·연결은 여기서 다루지 않는다(stepAcross).
+ */
+export function stepOnGrid(col: string[], x: number, y: number, dir: Dir): Pt | null {
+  const v = DIR_VEC[dir];
+  const nx = x + v.x;
+  const ny = y + v.y;
+  const ch = col[ny]?.[nx];
+  if (ch === undefined) return null;
+  const ld = LEDGE_DIR[ch];
+  if (ld) {
+    if (ld.x !== v.x || ld.y !== v.y) return null;
+    const lx = nx + v.x;
+    const ly = ny + v.y;
+    const lc = col[ly]?.[lx];
+    return lc !== undefined && WALKABLE.has(lc) ? { x: lx, y: ly } : null;
+  }
+  return WALKABLE.has(ch) ? { x: nx, y: ny } : null;
+}
 
 export function validateMap(map: GridMap): string[] {
   const { scene, errors } = compileMap(map);
@@ -440,23 +553,73 @@ export function validateMap(map: GridMap): string[] {
     }
   }
 
-  // 시작 칸에서 모든 출구·문까지 걸어서 갈 수 있는지(BFS)
-  if (walk(map.start.x, map.start.y)) {
-    const seen = new Set<string>([cellOf(map.start.x, map.start.y)]);
-    const queue: Pt[] = [map.start];
+  // 연결(끊김 없는 이어짐)
+  const connCells: Pt[] = [];
+  const connKeys = new Set<string>();
+  for (const c of map.connects) {
+    const label = `connect ${c.dir} ${c.from}-${c.to} -> ${c.target}`;
+    const len = c.dir === "up" || c.dir === "down" ? W : H;
+    if (c.from > c.to || c.from < 0 || c.to >= len) {
+      err(`${label}: 칸 범위가 면 안에 없다 (0~${len - 1})`);
+      continue;
+    }
+    if (c.target === map.id) err(`${label}: 자기 자신에 연결할 수 없다`);
+    for (const p of connectionCells(c, W, H)) {
+      connCells.push(p);
+      connKeys.add(cellOf(p.x, p.y));
+      if (!walk(p.x, p.y)) err(`${label}: 가장자리 칸 (${p.x},${p.y}) 을 걸을 수 없다 ('${at(p.x, p.y)}')`);
+    }
+  }
+
+  // 가장자리 칸이 걸을 수 있다면 연결이나 출구여야 한다(밖으로 걸어 나가 버리는 틈 방지)
+  const exitKeys = new Set(map.exits.flatMap((e) => exitCells(e).map((p) => cellOf(p.x, p.y))));
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (x !== 0 && y !== 0 && x !== W - 1 && y !== H - 1) continue;
+      const k = cellOf(x, y);
+      if (walk(x, y) && !connKeys.has(k) && !exitKeys.has(k)) err(`가장자리 칸 (${x},${y}) 이 걸을 수 있는데 연결·출구가 아니다 ('${at(x, y)}')`);
+    }
+
+  // 턱: 들어가는 쪽 칸과 내려설 칸이 걸을 수 있어야 한다
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const ld = LEDGE_DIR[at(x, y)];
+      if (!ld) continue;
+      if (!walk(x - ld.x, y - ld.y)) err(`턱 (${x},${y}) 위쪽(들어가는 쪽) 칸을 걸을 수 없다`);
+      if (!walk(x + ld.x, y + ld.y)) err(`턱 (${x},${y}) 내려설 칸 (${x + ld.x},${y + ld.y}) 을 걸을 수 없다`);
+    }
+
+  // 도달 가능성(BFS, 턱은 한 방향으로만 통과): 시작 칸과 각 연결 입구에서 모든 출구·문·연결 칸에 갈 수 있어야 한다
+  const reach = (from: Pt): Set<string> => {
+    const seen = new Set<string>([cellOf(from.x, from.y)]);
+    const queue: Pt[] = [from];
     while (queue.length > 0) {
       const c = queue.shift()!;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const nx = c.x + dx;
-        const ny = c.y + dy;
-        const k = cellOf(nx, ny);
-        if (seen.has(k) || !walk(nx, ny)) continue;
+      for (const d of ["right", "left", "down", "up"] as const) {
+        const n = stepOnGrid(col, c.x, c.y, d);
+        if (!n) continue;
+        const k = cellOf(n.x, n.y);
+        if (seen.has(k)) continue;
         seen.add(k);
-        queue.push({ x: nx, y: ny });
+        queue.push(n);
       }
     }
-    for (const e of map.exits) for (const c of exitCells(e)) if (!seen.has(cellOf(c.x, c.y)) && walk(c.x, c.y)) err(`시작 칸에서 출구 칸 (${c.x},${c.y}) 에 갈 수 없다`);
-    for (const dc of doorCells) if (!seen.has(cellOf(dc.x, dc.y))) err(`시작 칸에서 ${dc.building} 의 문 (${dc.x},${dc.y}) 에 갈 수 없다`);
+    return seen;
+  };
+  const targets: { p: Pt; what: string }[] = [
+    ...map.exits.flatMap((e) => exitCells(e).filter((c) => walk(c.x, c.y)).map((c) => ({ p: c, what: `출구 칸 (${c.x},${c.y})` }))),
+    ...doorCells.map((dc) => ({ p: dc, what: `${dc.building} 의 문 (${dc.x},${dc.y})` })),
+    ...connCells.filter((c) => walk(c.x, c.y)).map((c) => ({ p: c, what: `연결 칸 (${c.x},${c.y})` })),
+  ];
+  const sources: { p: Pt; name: string }[] = [{ p: map.start, name: "시작 칸" }];
+  for (const c of map.connects) {
+    const first = connectionCells(c, W, H).find((p) => walk(p.x, p.y));
+    if (first) sources.push({ p: first, name: `연결(${c.dir} ${c.from}-${c.to}) 입구 (${first.x},${first.y})` });
+  }
+  for (const s of sources) {
+    if (!walk(s.p.x, s.p.y)) continue;
+    const seen = reach(s.p);
+    for (const t of targets) if (!seen.has(cellOf(t.p.x, t.p.y))) err(`${s.name} 에서 ${t.what} 에 갈 수 없다`);
   }
   return errors;
 }
@@ -502,5 +665,226 @@ export function validateWorld(maps: GridMap[]): string[] {
       if (!matched) errors.push(`${label}: 도착 칸이 상대 출구의 안쪽 칸과 맞지 않는다`);
     }
   }
+  errors.push(...validateConnections(maps));
+  return errors;
+}
+
+// ---- 연결로 이어진 월드(순수 함수) ----
+
+export interface WorldLayout {
+  /** 지도 id -> 월드 좌표에서의 왼쪽 위 칸 */
+  origins: Map<string, Pt>;
+  /** 지도 id -> 이어진 덩어리 번호(서로 연결로 이어진 지도끼리 같은 번호) */
+  groups: Map<string, number>;
+  errors: string[];
+}
+
+const sizeOf = (m: GridMap) => ({ w: m.rows[0]?.length ?? 0, h: m.rows.length });
+
+/**
+ * 연결(connect)을 따라 지도들을 한 좌표계에 배치한다. 덩어리마다 첫 지도(maps 순서)가 (0,0).
+ * 한 지도가 두 길로 다른 자리에 놓이거나, 놓인 지도끼리 겹치면 errors 에 적는다.
+ */
+export function layoutWorld(maps: GridMap[]): WorldLayout {
+  const byId = new Map(maps.map((m) => [m.id, m]));
+  const origins = new Map<string, Pt>();
+  const groups = new Map<string, number>();
+  const errors: string[] = [];
+  // 한쪽에만 적힌 연결도 반대쪽에서 따라갈 수 있게 역방향을 더한다
+  const conns = new Map<string, ConnectDef[]>(maps.map((m) => [m.id, [...m.connects]]));
+  for (const m of maps)
+    for (const c of m.connects) {
+      const t = byId.get(c.target);
+      if (t) conns.get(t.id)!.push({ dir: OPPOSITE[c.dir], from: c.from + c.offset, to: c.to + c.offset, target: m.id, offset: -c.offset });
+    }
+  let group = 0;
+  for (const root of maps) {
+    if (origins.has(root.id)) continue;
+    origins.set(root.id, { x: 0, y: 0 });
+    groups.set(root.id, group);
+    const queue = [root];
+    while (queue.length > 0) {
+      const m = queue.shift()!;
+      const o = origins.get(m.id)!;
+      const { w, h } = sizeOf(m);
+      for (const c of conns.get(m.id)!) {
+        const t = byId.get(c.target);
+        if (!t) continue; // 상대 지도 없음은 validateWorld 가 알린다
+        const ts = sizeOf(t);
+        let to: Pt;
+        if (c.dir === "up") to = { x: o.x - c.offset, y: o.y - ts.h };
+        else if (c.dir === "down") to = { x: o.x - c.offset, y: o.y + h };
+        else if (c.dir === "left") to = { x: o.x - ts.w, y: o.y - c.offset };
+        else to = { x: o.x + w, y: o.y - c.offset };
+        const prev = origins.get(t.id);
+        if (!prev) {
+          origins.set(t.id, to);
+          groups.set(t.id, group);
+          queue.push(t);
+        } else if (prev.x !== to.x || prev.y !== to.y) {
+          errors.push(`지도 ${t.id} 가 연결에 따라 두 자리에 놓인다: (${prev.x},${prev.y}) 와 (${to.x},${to.y}) ([${m.id}] connect ${c.dir})`);
+        }
+      }
+    }
+    group++;
+  }
+  // 같은 덩어리 안에서 겹침 검사
+  const placed = maps.filter((m) => origins.has(m.id));
+  for (let i = 0; i < placed.length; i++)
+    for (let j = i + 1; j < placed.length; j++) {
+      const a = placed[i]!;
+      const b = placed[j]!;
+      if (groups.get(a.id) !== groups.get(b.id)) continue;
+      const oa = origins.get(a.id)!;
+      const ob = origins.get(b.id)!;
+      const sa = sizeOf(a);
+      const sb = sizeOf(b);
+      if (oa.x < ob.x + sb.w && ob.x < oa.x + sa.w && oa.y < ob.y + sb.h && ob.y < oa.y + sa.h) errors.push(`지도 ${a.id} 와 ${b.id} 가 월드에서 겹친다`);
+    }
+  return { origins, groups, errors };
+}
+
+/** 지도 안 칸 -> 월드 좌표. */
+export function localToWorld(layout: WorldLayout, mapId: string, p: Pt): Pt | null {
+  const o = layout.origins.get(mapId);
+  return o ? { x: o.x + p.x, y: o.y + p.y } : null;
+}
+
+/** 월드 좌표 -> (어느 지도, 지도 안 좌표). 어느 지도에도 없으면 null. */
+export function worldToLocal(layout: WorldLayout, maps: GridMap[], p: Pt): { mapId: string; x: number; y: number } | null {
+  for (const m of maps) {
+    const o = layout.origins.get(m.id);
+    if (!o) continue;
+    const { w, h } = sizeOf(m);
+    if (p.x >= o.x && p.y >= o.y && p.x < o.x + w && p.y < o.y + h) return { mapId: m.id, x: p.x - o.x, y: p.y - o.y };
+  }
+  return null;
+}
+
+/**
+ * 연결을 따라 이웃 찾기: (mapId, x, y)에서 dir 로 한 칸 옮긴 자리.
+ * 지도 안이면 같은 지도, 가장자리를 넘어가면 연결 범위 안일 때 이웃 지도의 맞은편 칸. 연결이 없으면 null.
+ * 충돌(막힘·턱)은 판단하지 않는다.
+ */
+export function stepAcross(maps: GridMap[], mapId: string, p: Pt, dir: Dir): { mapId: string; x: number; y: number } | null {
+  const m = maps.find((q) => q.id === mapId);
+  if (!m) return null;
+  const { w, h } = sizeOf(m);
+  const v = DIR_VEC[dir];
+  const nx = p.x + v.x;
+  const ny = p.y + v.y;
+  if (nx >= 0 && ny >= 0 && nx < w && ny < h) return { mapId, x: nx, y: ny };
+  if (dir === "up" && ny >= 0) return null;
+  const along = dir === "up" || dir === "down" ? p.x : p.y;
+  for (const c of m.connects) {
+    if (c.dir !== dir || along < c.from || along > c.to) continue;
+    const t = maps.find((q) => q.id === c.target);
+    if (!t) return null;
+    const ts = sizeOf(t);
+    const a = along + c.offset;
+    if (dir === "up") return { mapId: t.id, x: a, y: ts.h - 1 };
+    if (dir === "down") return { mapId: t.id, x: a, y: 0 };
+    if (dir === "left") return { mapId: t.id, x: ts.w - 1, y: a };
+    return { mapId: t.id, x: 0, y: a };
+  }
+  return null;
+}
+
+/** 이 지도에 연결로 붙은 이웃 지도 id(중복 없이). */
+export function connectedNeighbors(map: GridMap): string[] {
+  return [...new Set(map.connects.map((c) => c.target))];
+}
+
+/**
+ * 여러 지도 장면을 월드 배치대로 한 장면으로 합친다(이어 붙인 큰 그림용).
+ * covered[y][x] 는 어느 지도가 덮은 칸인지. 덮이지 않은 칸은 기본 풀이다.
+ */
+export function mergeScenes(placements: { scene: TownScene; origin: Pt }[]): { scene: TownScene; covered: boolean[][]; offset: Pt } {
+  const minX = Math.min(...placements.map((p) => p.origin.x));
+  const minY = Math.min(...placements.map((p) => p.origin.y));
+  const maxX = Math.max(...placements.map((p) => p.origin.x + p.scene.w));
+  const maxY = Math.max(...placements.map((p) => p.origin.y + p.scene.h));
+  const W = maxX - minX;
+  const H = maxY - minY;
+  const scene: TownScene = {
+    w: W,
+    h: H,
+    ground: Array.from({ length: H }, () => Array<PaletteId>(W).fill("grass")),
+    auto: Array.from({ length: H }, () => Array<PaletteId | null>(W).fill(null)),
+    decals: [],
+    stretches: [],
+    objects: [],
+    ledges: [],
+  };
+  const covered = Array.from({ length: H }, () => Array<boolean>(W).fill(false));
+  for (const { scene: s, origin } of placements) {
+    const ox = origin.x - minX;
+    const oy = origin.y - minY;
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++) {
+        scene.ground[oy + y]![ox + x] = s.ground[y]![x]!;
+        scene.auto[oy + y]![ox + x] = s.auto[y]![x] ?? null;
+        covered[oy + y]![ox + x] = true;
+      }
+    for (const d of s.decals) scene.decals.push({ ...d, x: d.x + ox, y: d.y + oy });
+    for (const t of s.stretches) scene.stretches.push({ ...t, x: t.x + ox, y: t.y + oy });
+    for (const o of s.objects) scene.objects.push({ ...o, x: o.x + ox, y: o.y + oy });
+    for (const l of s.ledges ?? []) scene.ledges!.push({ ...l, x: l.x + ox, y: l.y + oy });
+  }
+  return { scene, covered, offset: { x: minX, y: minY } };
+}
+
+/** 연결 짝(상대 지도·반대 방향·같은 칸 범위·오프셋 부호 반대)과 경계 칸 대응, 월드 배치. */
+export function validateConnections(maps: GridMap[]): string[] {
+  const errors: string[] = [];
+  const byId = new Map(maps.map((m) => [m.id, m]));
+  const okGrid = (m: GridMap) => m.rows.length > 0 && m.rows.every((r) => r.length === m.rows[0]!.length);
+  const cols = new Map<string, string[]>();
+  const colOf = (m: GridMap): string[] | null => {
+    if (!okGrid(m)) return null;
+    let c = cols.get(m.id);
+    if (!c) {
+      try {
+        c = buildCollision(mapToScene(m));
+      } catch {
+        return null; // 장면 오류는 validateMap 이 알린다
+      }
+      cols.set(m.id, c);
+    }
+    return c;
+  };
+  for (const m of maps) {
+    if (!okGrid(m)) continue;
+    const { w, h } = sizeOf(m);
+    for (const c of m.connects) {
+      const label = `[${m.id}] connect ${c.dir} ${c.from}-${c.to} -> ${c.target}`;
+      const t = byId.get(c.target);
+      if (!t) {
+        errors.push(`${label}: 상대 지도가 없다`);
+        continue;
+      }
+      if (!okGrid(t)) continue;
+      const back = t.connects.find((b) => b.target === m.id && b.dir === OPPOSITE[c.dir] && b.from === c.from + c.offset && b.to === c.to + c.offset);
+      if (!back) {
+        errors.push(`${label}: 상대 지도 ${t.id} 에 짝(connect ${OPPOSITE[c.dir]} ${c.from + c.offset}-${c.to + c.offset} -> ${m.id} ${c.offset === 0 ? "0" : -c.offset > 0 ? "+" + -c.offset : -c.offset})이 없다`);
+        continue;
+      }
+      if (back.offset !== -c.offset) errors.push(`${label}: 상대 지도의 오프셋이 ${back.offset} 인데 ${-c.offset} 이어야 한다`);
+      const a = colOf(m);
+      const b = colOf(t);
+      if (!a || !b) continue;
+      const { w: tw, h: th } = sizeOf(t);
+      const mine = connectionCells(c, w, h);
+      const theirs = connectionCells(back, tw, th);
+      for (let k = 0; k < mine.length; k++) {
+        const p = mine[k]!;
+        const q = theirs[k];
+        if (!q) break;
+        if (q.x < 0 || q.y < 0 || q.x >= tw || q.y >= th || p.x < 0 || p.y < 0 || p.x >= w || p.y >= h) continue; // 범위 오류는 validateMap
+        if (!WALKABLE.has(a[p.y]![p.x]!) || !WALKABLE.has(b[q.y]![q.x]!)) errors.push(`${label}: 경계 칸 (${p.x},${p.y}) <-> ${t.id} (${q.x},${q.y}) 이 이어 걸을 수 없다 ('${a[p.y]![p.x]}' / '${b[q.y]![q.x]}')`);
+      }
+    }
+  }
+  errors.push(...layoutWorld(maps.filter(okGrid)).errors);
   return errors;
 }

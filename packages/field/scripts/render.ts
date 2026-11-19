@@ -112,6 +112,22 @@ export function renderTown(scene: TownScene): Img {
     const d = PALETTE[p.id];
     if (d.type === "decal") drawTile(out, d.tile.sheet, d.tile.col, d.tile.row, p.x, p.y);
   }
+  // 4-2) 턱(바닥 위에 얹는 조각, right 는 좌우 반전)
+  for (const l of scene.ledges ?? []) {
+    if (!l.flip) {
+      drawTile(out, "outside", l.col, l.row, l.x, l.y);
+      continue;
+    }
+    const src = sheet("outside");
+    const tmp = makeImg(T, T);
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) {
+        const si = ((l.row * T + y) * src.w + l.col * T + (T - 1 - x)) * 4;
+        const di = (y * T + x) * 4;
+        for (let k = 0; k < 4; k++) tmp.data[di + k] = src.data[si + k]!;
+      }
+    blit(out, tmp, 0, 0, T, T, l.x * T, l.y * T);
+  }
   // 5) 오브젝트: 발밑(footprint 아래쪽)이 아래일수록 나중에 그린다
   const bottom = (p: { id: keyof typeof PALETTE; y: number }) => {
     const d = PALETTE[p.id] as ObjectDef;

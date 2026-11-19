@@ -24,6 +24,17 @@ export interface TownScene {
   decals: { id: PaletteId; x: number; y: number }[];
   stretches: StretchPlaced[];
   objects: Placed[];
+  /** 턱 칸(그림 조각까지 정해진 것). 없으면 빈 배열 */
+  ledges?: LedgePlaced[];
+}
+export interface LedgePlaced {
+  id: PaletteId;
+  x: number;
+  y: number;
+  /** 타일셋(outside) 칸 */
+  col: number;
+  row: number;
+  flip: boolean;
 }
 
 export function sampleTown(): TownScene {
@@ -79,10 +90,11 @@ export function sampleTown(): TownScene {
   return { w: W, h: H, ground, auto, decals, stretches, objects };
 }
 
-/** 충돌 문자: . 걷기, # 막힘, g 풀숲, ~ 물, D 건물 문(들어가는 칸) */
+/** 충돌 문자: . 걷기, # 막힘, g 풀숲, ~ 물, D 건물 문(들어가는 칸), v 턱(아래로만), < 턱(왼쪽으로만), > 턱(오른쪽으로만) */
 export function buildCollision(scene: TownScene): string[] {
   const grid: string[][] = Array.from({ length: scene.h }, () => Array<string>(scene.w).fill("."));
-  const ch = (c: Collision) => (c === "walk" ? "." : c === "block" ? "#" : c === "grass" ? "g" : "~");
+  const ch = (c: Collision) =>
+    c === "walk" ? "." : c === "block" ? "#" : c === "grass" ? "g" : c === "ledgeDown" ? "v" : c === "ledgeLeft" ? "<" : c === "ledgeRight" ? ">" : "~";
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < scene.w && y < scene.h;
   const set = (x: number, y: number, c: string) => {
     if (inside(x, y)) grid[y]![x] = c;
@@ -101,6 +113,10 @@ export function buildCollision(scene: TownScene): string[] {
     const d = PALETTE[s.id];
     if (d.type !== "stretch") continue;
     for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) set(s.x + i, s.y + j, ch(d.collision));
+  }
+  for (const l of scene.ledges ?? []) {
+    const d = PALETTE[l.id];
+    if (d.type === "ledge") set(l.x, l.y, ch(d.collision));
   }
   for (const p of scene.objects) {
     const d = PALETTE[p.id] as ObjectDef;

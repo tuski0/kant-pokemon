@@ -2,7 +2,8 @@
 // 원본 타일 그림은 2배 크기(칸 32px)라 모든 좌표는 32px 칸 기준이다. 게임에서는 절반으로 줄여 쓴다.
 // 그림 파일은 data/assets/tiles/ 아래(커밋돼 있음, 비공개 저장소 전제). 이 파일은 좌표만 담는다.
 
-export type Collision = "walk" | "block" | "grass" | "water";
+/** ledgeDown/Left/Right: 턱. 그 방향으로 들어갈 때만 한 칸 건너 뛰어내리고(도착 = 턱 칸 + 방향), 다른 방향은 막힌다. */
+export type Collision = "walk" | "block" | "grass" | "water" | "ledgeDown" | "ledgeLeft" | "ledgeRight";
 
 /** 그림 파일 이름표 -> data/assets/tiles/ 기준 경로. */
 export const SHEETS = {
@@ -76,7 +77,20 @@ export interface StretchDef {
   collision: Collision;
 }
 
-export type PaletteEntry = GroundDef | AutotileDef | DecalDef | ObjectDef | StretchDef;
+/**
+ * 턱(한쪽으로만 뛰어내리는 낮은 절벽). 같은 글자가 이어진 줄(가로 또는 세로)로 그린다.
+ * 가로 턱(dir down): 줄 왼쪽 끝·가운데·오른쪽 끝 조각. 세로 턱(left/right): 위 끝·가운데·아래 끝 조각(right 는 좌우 반전).
+ */
+export interface LedgeDef {
+  type: "ledge";
+  dir: "down" | "left" | "right";
+  collision: Collision;
+  /** down: [시작, 가운데, 끝] 칸 / left·right: [위, 가운데, 가운데(번갈아 쓰는 같은 조각), 아래] 칸 */
+  tiles: { sheet: SheetId; col: number; row: number }[];
+  flip: boolean;
+}
+
+export type PaletteEntry = GroundDef | AutotileDef | DecalDef | ObjectDef | StretchDef | LedgeDef;
 
 const o = (col: number, row: number): { sheet: SheetId; col: number; row: number } => ({ sheet: "outside", col, row });
 const reg = (col: number, row: number, cols: number, rows: number): Region => ({ sheet: "outside", col, row, cols, rows });
@@ -176,6 +190,13 @@ export const PALETTE = {
 
   // ---- 물: 가장자리가 있는 3x3 연못을 늘려서 쓴다 ----
   pond: { type: "stretch", region: reg(5, 189, 3, 3), collision: "water" },
+  // ---- 절벽(막힘): 갈색 테두리 언덕 3x3(줄 15~17)을 늘려서 쓴다 ----
+  cliff: { type: "stretch", region: reg(0, 15, 3, 3), collision: "block" },
+
+  // ---- 턱: 가로 3조각(줄 31 열 3~5), 세로 3조각(열 4 줄 20~22, 가운데는 반복) ----
+  ledgeDown: { type: "ledge", dir: "down", collision: "ledgeDown", flip: false, tiles: [o(3, 31), o(4, 31), o(5, 31)] },
+  ledgeLeft: { type: "ledge", dir: "left", collision: "ledgeLeft", flip: false, tiles: [o(4, 20), o(4, 21), o(4, 21), o(4, 22)] },
+  ledgeRight: { type: "ledge", dir: "right", collision: "ledgeRight", flip: true, tiles: [o(4, 20), o(4, 21), o(4, 21), o(4, 22)] },
 } as const satisfies Record<string, PaletteEntry>;
 
 export type PaletteId = keyof typeof PALETTE;
