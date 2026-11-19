@@ -1,3 +1,4 @@
+mod connection;
 mod input;
 mod pet;
 mod tray;
@@ -5,14 +6,17 @@ mod tray;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             input::get_input_state,
-            input::sync_input_now
+            input::sync_input_now,
+            connection::get_connection_state
         ])
         .setup(|app| {
             pet::create(app.handle())?;
             tray::create(app.handle())?;
             input::start(app.handle());
+            connection::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

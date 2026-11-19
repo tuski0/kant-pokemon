@@ -58,6 +58,8 @@ pub struct InputState {
     pending: AtomicU64,
     dirty: AtomicBool,
     listening: AtomicBool,
+    /// 서버 연결 확인 중에는 적립을 보류한다(입력을 세지 않는다).
+    paused: AtomicBool,
     last_pulse_ms: AtomicU64,
     sync: Mutex<SyncData>,
     /// 동기화를 한 번에 하나만 실행한다.
@@ -89,6 +91,7 @@ impl InputState {
             pending: AtomicU64::new(0),
             dirty: AtomicBool::new(false),
             listening: AtomicBool::new(false),
+            paused: AtomicBool::new(true), // 첫 연결이 확인될 때까지 보류
             last_pulse_ms: AtomicU64::new(0),
             sync: Mutex::new(SyncData {
                 last_status: "아직 동기화 안 함".into(),
@@ -107,6 +110,10 @@ impl InputState {
             }
         }
         state
+    }
+
+    pub(crate) fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Relaxed);
     }
 
     fn snapshot(&self) -> InputSnapshot {
@@ -198,7 +205,7 @@ fn new_batch_id() -> String {
     format!("{nanos:x}-{random:x}")
 }
 
-fn server_url() -> String {
+pub(crate) fn server_url() -> String {
     std::env::var("KANT_SERVER_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:3001".into())
         .trim_end_matches('/')
@@ -246,6 +253,9 @@ pub fn flush_on_exit(app: &AppHandle) {
 
 /// 입력 한 번을 기록한다. 호출 빈도가 높으므로 원자 연산과 가벼운 간격 검사만 한다.
 fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
+    if state.paused.load(Ordering::Relaxed) {
+        return;
+    }
     state.pending.fetch_add(1, Ordering::Relaxed);
     state.dirty.store(true, Ordering::Relaxed);
 

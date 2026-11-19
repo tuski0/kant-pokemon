@@ -73,3 +73,8 @@ if (MODE === "input") {
 } else {
   scheduleSpecial();
 }
+
+// 서버 연결을 확인하는 동안에는 반투명으로 보여 적립이 보류됨을 알린다.
+listen<{ state: string }>("connection-state", (e) => {
+  img.style.opacity = e.payload.state === "connected" ? "1" : "0.45";
+});

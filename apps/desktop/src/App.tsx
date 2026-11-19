@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_API_BASE_URL, HEALTH_PATH, type HealthResponse } from "@kant/shared";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
-
-type State = { kind: "checking" } | { kind: "connected"; health: HealthResponse } | { kind: "disconnected"; reason: string };
+type ConnectionSnapshot = { state: "checking" | "connected"; secondsLeft: number | null };
 type InputSnapshot = {
   count: number;
   serverBalance: number;
@@ -27,8 +24,20 @@ function useInputSnapshot(): InputSnapshot | null {
   return snap;
 }
 
+/** 서버 연결 상태는 Rust 가 감시해서 바뀔 때만 보내 준다. */
+function useConnection(): ConnectionSnapshot | null {
+  const [conn, setConn] = useState<ConnectionSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<ConnectionSnapshot>("get_connection_state").then(setConn).catch(() => {});
+    listen<ConnectionSnapshot>("connection-state", (e) => setConn(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return conn;
+}
+
 export function App() {
-  const [state, setState] = useState<State>({ kind: "checking" });
+  const conn = useConnection();
   const input = useInputSnapshot();
   const [syncing, setSyncing] = useState(false);
   const syncNow = () => {
@@ -38,27 +47,17 @@ export function App() {
       .finally(() => setSyncing(false));
   };
 
-  useEffect(() => {
-    let alive = true;
-    const check = () =>
-      fetch(`${API_BASE}${HEALTH_PATH}`)
-        .then((r) => r.json() as Promise<HealthResponse>)
-        .then((health) => alive && setState(health.status === "ok" ? { kind: "connected", health } : { kind: "disconnected", reason: "서버 오류" }))
-        .catch((e: unknown) => alive && setState({ kind: "disconnected", reason: String(e) }));
-    check();
-    const id = setInterval(check, 5000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
 
   return (
     <main style={{ fontFamily: "sans-serif", padding: 24 }}>
       <h1>데스크톱 앱</h1>
       <p>
         서버:{" "}
-        {state.kind === "checking" ? "확인 중..." : state.kind === "connected" ? "연결됨" : "연결 끊김"}
+        {!conn
+          ? "확인 중..."
+          : conn.state === "connected"
+            ? "연결됨"
+            : `연결 확인 중 (${conn.secondsLeft ?? 0}초 안에 복구되지 않으면 종료)`}
       </p>
       <p>
         입력 횟수: <strong style={{ fontSize: 28 }}>{input ? input.count.toLocaleString() : "-"}</strong>
@@ -80,8 +79,9 @@ export function App() {
           실행한 프로그램(터미널 등)을 허용한 뒤 앱을 다시 실행하세요.
         </p>
       )}
-      {state.kind === "connected" && <pre>{JSON.stringify(state.health, null, 2)}</pre>}
-      {state.kind === "disconnected" && <pre>{state.reason}</pre>}
+      {conn && conn.state !== "connected" && (
+        <p style={{ color: "#b3261e" }}>연결을 확인하는 동안에는 입력 적립이 보류됩니다.</p>
+      )}
     </main>
   );
 }
