@@ -31,6 +31,10 @@ import {
   STARTER_PATH,
   STARTER_REROLL_PATH,
   type CreaturesResponse,
+  type CreatureMoveRequest,
+  type CreatureRepresentativeRequest,
+  CREATURES_MOVE_PATH,
+  CREATURES_REPRESENTATIVE_PATH,
   type StarterChooseRequest,
   type StarterChooseResponse,
   type StarterResponse,
@@ -62,6 +66,7 @@ import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
+import { moveCreature, PartyError, setRepresentative } from "./party.js";
 import { BoxOpenError, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 
@@ -91,7 +96,7 @@ export interface BuiltApp extends FastifyInstance {
   boxTimer: BoxTimer;
 }
 
-const ITEM_SPRITES = new Set(["poke-ball", "master-ball"]);
+const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -239,6 +244,34 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     return listCreatures(db, g.data, g.account.id);
+  });
+
+  const partyErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof PartyError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+
+  app.put(CREATURES_MOVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const body = (req.body ?? {}) as Partial<CreatureMoveRequest>;
+    try {
+      moveCreature(db, g.account.id, body.creatureId, body.to);
+      return listCreatures(db, g.data, g.account.id);
+    } catch (e) {
+      return partyErr(e, reply);
+    }
+  });
+
+  app.put(CREATURES_REPRESENTATIVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    try {
+      setRepresentative(db, g.account.id, ((req.body ?? {}) as Partial<CreatureRepresentativeRequest>).creatureId);
+      return listCreatures(db, g.data, g.account.id);
+    } catch (e) {
+      return partyErr(e, reply);
+    }
   });
 
   // ---- 상자 시간, 마을 (참가자 전용) ----

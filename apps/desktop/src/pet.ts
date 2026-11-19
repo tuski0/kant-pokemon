@@ -89,10 +89,100 @@ function showSpecies(speciesId: number | null) {
 listen<{ speciesId: number | null }>("representative-changed", (e) => showSpecies(e.payload.speciesId));
 invoke<string>("get_server_url").then((u) => {
   serverUrl = u;
+  ballImg.src = `${u}/sprites/items/poke-ball.png`;
   invoke<number | null>("get_representative").then(showSpecies).catch(() => {});
 });
 
 // ≡ 버튼: 게임 창을 보이거나 숨긴다.
 document.getElementById("menu")!.addEventListener("click", () => {
   invoke("toggle_main").catch(() => {});
+});
+
+// ── 대표 옆 상자 ──────────────────────────────────────────────────────────────
+// 상자가 있을 때만 창을 오른쪽으로 64px 늘리고 몬스터볼을 보인다. 입력 수는 표시 값이 바뀔 때만 다시 그린다.
+const BOX_COST = 1000;
+const BOX_ERROR_SHORT: Record<string, string> = {
+  not_enough_input: "입력 부족",
+  no_box: "상자 없음",
+  network: "연결 실패",
+};
+const slot = document.getElementById("slot")!;
+const ball = document.getElementById("ball") as HTMLButtonElement;
+const ballImg = ball.querySelector("img")!;
+const note = document.getElementById("ballnote")!;
+
+let hasBox = false;
+let count = 0;
+let opening = false;
+let openError: string | null = null;
+let errorTimer: ReturnType<typeof setTimeout> | undefined;
+let lastNote = "";
+let lastReady = false;
+
+function renderBall() {
+  const ready = hasBox && count >= BOX_COST;
+  if (ready !== lastReady) {
+    lastReady = ready;
+    ball.classList.toggle("ready", ready);
+  }
+  const text = opening ? "여는 중" : (openError ?? (ready ? "" : `${Math.max(0, BOX_COST - count).toLocaleString()}회 더`));
+  if (text !== lastNote) {
+    lastNote = text;
+    note.textContent = text;
+  }
+}
+
+function setHasBox(next: boolean) {
+  if (next === hasBox) return;
+  hasBox = next;
+  if (next) {
+    // 창을 먼저 늘린 뒤 칸을 보인다. 입력 수는 한 번 새로 읽는다.
+    invoke("set_pet_box_slot", { on: true })
+      .then(() => {
+        if (hasBox) slot.classList.add("on");
+      })
+      .catch(() => {});
+    invoke<{ count: number }>("get_input_state")
+      .then((s) => {
+        count = s.count;
+        renderBall();
+      })
+      .catch(() => {});
+  } else {
+    slot.classList.remove("on");
+    invoke("set_pet_box_slot", { on: false }).catch(() => {});
+  }
+  renderBall();
+}
+
+listen<{ hasBox: boolean } | null>("box-state", (e) => setHasBox(!!e.payload?.hasBox));
+listen<{ count: number }>("input-count", (e) => {
+  if (e.payload.count !== count) {
+    count = e.payload.count;
+    if (hasBox) renderBall();
+  }
+});
+invoke<{ hasBox: boolean } | null>("get_box_state")
+  .then((s) => setHasBox(!!s?.hasBox))
+  .catch(() => {});
+
+ball.addEventListener("click", async () => {
+  if (opening || !hasBox || count < BOX_COST) return;
+  opening = true;
+  openError = null;
+  clearTimeout(errorTimer);
+  renderBall();
+  try {
+    await invoke("open_box_from_pet");
+  } catch (e) {
+    const code = String(e);
+    openError = BOX_ERROR_SHORT[code] ?? "열 수 없음";
+    errorTimer = setTimeout(() => {
+      openError = null;
+      renderBall();
+    }, 4000);
+  } finally {
+    opening = false;
+    renderBall();
+  }
 });

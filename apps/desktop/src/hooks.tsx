@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export type ConnectionSnapshot = { state: "checking" | "connected"; secondsLeft: number | null };
+export type ActiveTimeSnapshot = {
+  activeMs: number;
+  status: "active" | "locked" | "displayAsleep" | "connecting" | "loggedOut";
+};
+export type InputSnapshot = {
+  count: number;
+  serverBalance: number;
+  pending: number;
+  inFlight: number;
+  listening: boolean;
+  lastStatus: string;
+};
+
+/** 입력 횟수는 Rust 가 1초마다(값이 바뀔 때만) 보내 준다. 입력마다 갱신하지 않는다. */
+export function useInputSnapshot(): InputSnapshot | null {
+  const [snap, setSnap] = useState<InputSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<InputSnapshot>("get_input_state").then(setSnap).catch(() => {});
+    listen<InputSnapshot>("input-count", (e) => setSnap(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return snap;
+}
+
+/** 유효 실행 시간. 보일 때만 Rust 가 1초마다 보내 준다(잠금·절전·연결 확인 중에는 늘지 않는다). */
+export function useActiveTime(): ActiveTimeSnapshot | null {
+  const [t, setT] = useState<ActiveTimeSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<ActiveTimeSnapshot>("get_active_time").then(setT).catch(() => {});
+    listen<ActiveTimeSnapshot>("active-time", (e) => setT(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return t;
+}
+
+export function formatDuration(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(sec).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** 서버 연결 상태는 Rust 가 감시해서 바뀔 때만 보내 준다. */
+export function useConnection(): ConnectionSnapshot | null {
+  const [conn, setConn] = useState<ConnectionSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<ConnectionSnapshot>("get_connection_state").then(setConn).catch(() => {});
+    listen<ConnectionSnapshot>("connection-state", (e) => setConn(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return conn;
+}
+
+export type BoxState = {
+  hasBox: boolean;
+  progressMs: number;
+  intervalMs: number;
+  running: boolean;
+  receivedAtMs: number;
+} | null;
+
+/** 서버가 보내는 상자 타이머 상태(바뀔 때만 온다). */
+export function useBoxState(): BoxState | undefined {
+  const [box, setBox] = useState<BoxState | undefined>(undefined);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<BoxState>("get_box_state").then(setBox).catch(() => {});
+    listen<BoxState>("box-state", (e) => setBox(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return box;
+}
+
+/** 남은 시간(ms). 서버 메시지를 받은 시각부터 1초마다 줄이고, 멈춘 동안은 마지막 값을 유지한다. 0 이 되어도 스스로 상자를 만들지 않는다. */
+export function useRemainingMs(box: BoxState | undefined, ticking: boolean): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  const frozenAt = useRef<number>(Date.now());
+  useEffect(() => {
+    if (!box || !box.running || !ticking) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [box, ticking]);
+  if (!box) return null;
+  const base = Math.max(0, box.intervalMs - box.progressMs);
+  if (box.running && ticking) {
+    frozenAt.current = now;
+  } else if (!box.running) {
+    return base;
+  }
+  return Math.max(0, base - Math.max(0, frozenAt.current - box.receivedAtMs));
+}
+
+export type Town = { generation: number; nameKo: string };
+export type TownsState = { towns: Town[]; selected: number };
+
+export type TypeInfo = { id: number; nameKo: string };
+export type Candidate = { speciesId: number; nameKo: string; types: TypeInfo[] };
+export type Creature = {
+  id: string;
+  speciesId: number;
+  nameKo: string;
+  level: number;
+  types: TypeInfo[];
+  nature: { id: number; nameKo: string };
+  ability: { id: number; nameKo: string; hidden: boolean };
+};
+export type StarterState =
+  | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
+  | { status: "done" };
+export type CreaturesState = { representativeId: string | null; creatures: Creature[] };
+
+export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+export type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
+
+export function ItemImage({ url, name, size = 96 }: { url: string; name: string; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  // 그림을 못 불러오면(아직 없는 그림 등) 그림 없이 둔다.
+  if (!url || failed) return <div style={{ width: size, height: size }} />;
+  return (
+    <img
+      src={`${url}/sprites/items/${name}.png`}
+      onError={() => setFailed(true)}
+      width={size}
+      height={size}
+      alt=""
+      style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
+    />
+  );
+}
+
+export function useServerUrl(): string {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    invoke<string>("get_server_url").then(setUrl).catch(() => {});
+  }, []);
+  return url;
+}
+
+export function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {
+  if (!url) return <div style={{ width: size, height: size }} />;
+  return (
+    <img
+      src={`${url}/sprites/${speciesId}.png`}
+      width={size}
+      height={size}
+      alt=""
+      style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
+    />
+  );
+}
+
+export type AuthSnapshot = {
+  status: "checking" | "loggedOut" | "loggedIn";
+  loginId?: string;
+  role?: string;
+  message?: string;
+};
+
+export function useAuth(): AuthSnapshot | null {
+  const [auth, setAuth] = useState<AuthSnapshot | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<AuthSnapshot>("get_auth_state").then(setAuth).catch(() => {});
+    listen<AuthSnapshot>("auth-state", (e) => setAuth(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return auth;
+}

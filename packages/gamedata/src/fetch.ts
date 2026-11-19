@@ -115,14 +115,15 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["poke-ball", "master-ball"]) {
+  for (const name of ["poke-ball", "master-ball", "egg"]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;
       continue;
     }
     try {
-      writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${name}.png`));
+      const url = name === "egg" ? "sprites/pokemon/versions/generation-iv/heartgold-soulsilver/egg.png" : `sprites/items/${name}.png`;
+      writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/${url}`));
       itemOk++;
     } catch {
       itemFailed.push(name);

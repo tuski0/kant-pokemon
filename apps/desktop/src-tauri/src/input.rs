@@ -355,14 +355,25 @@ pub async fn sync_input_now(
     app: AppHandle,
     state: tauri::State<'_, Arc<InputState>>,
 ) -> Result<InputSnapshot, String> {
-    let state = Arc::clone(&state);
+    sync_input_now_inner(app, Arc::clone(&state)).await
+}
+
+/// 게임 창과(상자 칸이 열려 있으면) 대표 창에 입력 수를 보낸다.
+pub fn emit_count(app: &AppHandle, snap: &InputSnapshot) {
+    let _ = app.emit_to("main", "input-count", snap.clone());
+    if crate::pet::wants_count() {
+        let _ = app.emit_to("pet", "input-count", snap.clone());
+    }
+}
+
+pub async fn sync_input_now_inner(app: AppHandle, state: Arc<InputState>) -> Result<InputSnapshot, String> {
     let worker = Arc::clone(&state);
     let app2 = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || sync_with_session(&app2, &worker, Duration::from_secs(5)))
         .await
         .map_err(|e| e.to_string())?;
     let snap = state.snapshot();
-    let _ = app.emit_to("main", "input-count", snap.clone());
+    emit_count(&app, &snap);
     result.map(|_| snap)
 }
 
@@ -450,23 +461,29 @@ fn spawn_syncer(app: AppHandle, state: Arc<InputState>, account_id: String) {
     });
 }
 
-/// 1초마다, 값이 바뀌었고 관리 창이 보일 때만 화면에 보낸다(숨겨진 동안은 갱신하지 않음).
+/// 1초마다, 값이 바뀌었을 때만 보낸다. 게임 창은 보일 때만, 대표 창은 상자 칸이 열려 있을 때만(숨겨진 동안은 갱신하지 않음).
 fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
     thread::spawn(move || {
-        let mut last_sent: Option<InputSnapshot> = None;
+        let mut last_main: Option<InputSnapshot> = None;
+        let mut last_pet: Option<InputSnapshot> = None;
         loop {
             thread::sleep(REPORT_INTERVAL);
-            let visible = app
+            let main_visible = app
                 .get_webview_window("main")
                 .and_then(|w| w.is_visible().ok())
                 .unwrap_or(false);
-            if !visible {
+            let pet_wants = crate::pet::wants_count();
+            if !main_visible && !pet_wants {
                 continue;
             }
             let snap = state.snapshot();
-            if last_sent.as_ref() != Some(&snap) {
+            if main_visible && last_main.as_ref() != Some(&snap) {
                 let _ = app.emit_to("main", "input-count", snap.clone());
-                last_sent = Some(snap);
+                last_main = Some(snap.clone());
+            }
+            if pet_wants && last_pet.as_ref() != Some(&snap) {
+                let _ = app.emit_to("pet", "input-count", snap.clone());
+                last_pet = Some(snap);
             }
         }
     });

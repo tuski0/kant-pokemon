@@ -1,337 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-
-type ConnectionSnapshot = { state: "checking" | "connected"; secondsLeft: number | null };
-type ActiveTimeSnapshot = {
-  activeMs: number;
-  status: "active" | "locked" | "displayAsleep" | "connecting" | "loggedOut";
-};
-type InputSnapshot = {
-  count: number;
-  serverBalance: number;
-  pending: number;
-  inFlight: number;
-  listening: boolean;
-  lastStatus: string;
-};
-
-/** 입력 횟수는 Rust 가 1초마다(값이 바뀔 때만) 보내 준다. 입력마다 갱신하지 않는다. */
-function useInputSnapshot(): InputSnapshot | null {
-  const [snap, setSnap] = useState<InputSnapshot | null>(null);
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    invoke<InputSnapshot>("get_input_state").then(setSnap).catch(() => {});
-    listen<InputSnapshot>("input-count", (e) => setSnap(e.payload)).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-  return snap;
-}
-
-/** 유효 실행 시간. 보일 때만 Rust 가 1초마다 보내 준다(잠금·절전·연결 확인 중에는 늘지 않는다). */
-function useActiveTime(): ActiveTimeSnapshot | null {
-  const [t, setT] = useState<ActiveTimeSnapshot | null>(null);
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    invoke<ActiveTimeSnapshot>("get_active_time").then(setT).catch(() => {});
-    listen<ActiveTimeSnapshot>("active-time", (e) => setT(e.payload)).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-  return t;
-}
-
-function formatDuration(ms: number): string {
-  const total = Math.floor(ms / 1000);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const sec = total % 60;
-  const mm = String(m).padStart(2, "0");
-  const ss = String(sec).padStart(2, "0");
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
-/** 서버 연결 상태는 Rust 가 감시해서 바뀔 때만 보내 준다. */
-function useConnection(): ConnectionSnapshot | null {
-  const [conn, setConn] = useState<ConnectionSnapshot | null>(null);
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    invoke<ConnectionSnapshot>("get_connection_state").then(setConn).catch(() => {});
-    listen<ConnectionSnapshot>("connection-state", (e) => setConn(e.payload)).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-  return conn;
-}
-
-type BoxState = {
-  hasBox: boolean;
-  progressMs: number;
-  intervalMs: number;
-  running: boolean;
-  receivedAtMs: number;
-} | null;
-
-/** 서버가 보내는 상자 타이머 상태(바뀔 때만 온다). */
-function useBoxState(): BoxState | undefined {
-  const [box, setBox] = useState<BoxState | undefined>(undefined);
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    invoke<BoxState>("get_box_state").then(setBox).catch(() => {});
-    listen<BoxState>("box-state", (e) => setBox(e.payload)).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-  return box;
-}
-
-/** 남은 시간(ms). 서버 메시지를 받은 시각부터 1초마다 줄이고, 멈춘 동안은 마지막 값을 유지한다. 0 이 되어도 스스로 상자를 만들지 않는다. */
-function useRemainingMs(box: BoxState | undefined, ticking: boolean): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  const frozenAt = useRef<number>(Date.now());
-  useEffect(() => {
-    if (!box || !box.running || !ticking) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [box, ticking]);
-  if (!box) return null;
-  const base = Math.max(0, box.intervalMs - box.progressMs);
-  if (box.running && ticking) {
-    frozenAt.current = now;
-  } else if (!box.running) {
-    return base;
-  }
-  return Math.max(0, base - Math.max(0, frozenAt.current - box.receivedAtMs));
-}
-
-type Town = { generation: number; nameKo: string };
-type TownsState = { towns: Town[]; selected: number };
-
-const TOWN_ERROR_TEXT: Record<string, string> = {
-  starter_required: "먼저 첫 포켓몬을 골라야 합니다",
-  invalid_request: "고를 수 없는 마을입니다",
-  network: "서버에 연결할 수 없습니다",
-};
-
-function TownPicker({ onTownName }: { onTownName?: (name: string) => void }) {
-  const [data, setData] = useState<TownsState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const load = () =>
-    invoke<TownsState>("get_towns")
-      .then((d) => { setData(d); setError(null); })
-      .catch((e) => setError(TOWN_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다"));
-  useEffect(() => { load(); }, []);
-  useEffect(() => {
-    const cur = data?.towns.find((t) => t.generation === data.selected);
-    if (cur) onTownName?.(cur.nameKo);
-  }, [data]);
-
-  const change = async (generation: number) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await invoke<{ selected: number }>("set_town", { generation });
-      setData((d) => (d ? { ...d, selected: r.selected } : d));
-    } catch (e) {
-      setError(TOWN_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!data) {
-    return error ? <p style={{ color: "#b3261e" }}>{error} <button onClick={load}>다시 시도</button></p> : null;
-  }
-  const cur = data.towns.find((t) => t.generation === data.selected);
-  return (
-    <p>
-      마을:{" "}
-      <select value={data.selected} disabled={busy} onChange={(e) => change(Number(e.target.value))}>
-        {data.towns.map((t) => (
-          <option key={t.generation} value={t.generation}>{t.nameKo}</option>
-        ))}
-      </select>{" "}
-      <span style={{ fontSize: 14, color: "#555" }}>현재: {cur?.nameKo ?? "-"}</span>
-      {error && <span style={{ color: "#b3261e" }}> {error}</span>}
-    </p>
-  );
-}
-
-const BOX_COST = 1000;
-const BOX_ERROR_TEXT: Record<string, string> = {
-  not_enough_input: "입력이 1,000회 이상 필요합니다",
-  no_box: "열 수 있는 상자가 없습니다",
-  invalid_request: "요청이 올바르지 않습니다",
-  network: "서버에 연결할 수 없습니다. 다시 시도하면 같은 상자로 이어서 처리합니다",
-};
-
-type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
-type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
-
-function ItemImage({ url, name, size = 96 }: { url: string; name: string; size?: number }) {
-  if (!url) return <div style={{ width: size, height: size }} />;
-  return (
-    <img
-      src={`${url}/sprites/items/${name}.png`}
-      width={size}
-      height={size}
-      alt=""
-      style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
-    />
-  );
-}
-
-function RewardModal({ reward, onClose }: { reward: BoxReward; onClose: () => void }) {
-  const url = useServerUrl();
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "#fff", borderRadius: 8, padding: 24, minWidth: 260, textAlign: "center" }}>
-        {reward.kind === "creature" ? (
-          <>
-            <Sprite url={url} speciesId={reward.creature.speciesId} size={192} />
-            <div style={{ fontSize: 20, fontWeight: "bold", margin: "8px 0" }}>
-              {reward.creature.nameKo} Lv.{reward.creature.level}
-            </div>
-            <div>성격: {reward.creature.nature.nameKo}</div>
-            <div>
-              특성: {reward.creature.ability.nameKo}
-              {reward.creature.ability.hidden ? " (숨겨진 특성)" : ""}
-            </div>
-          </>
-        ) : (
-          <>
-            <ItemImage url={url} name="master-ball" />
-            <div style={{ fontSize: 18, margin: "16px 0" }}>전설·환상 포켓몬의 알을 얻었습니다! (부화는 이후 업데이트)</div>
-          </>
-        )}
-        <p><button onClick={onClose}>닫기</button></p>
-      </div>
-    </div>
-  );
-}
-
-function Dashboard({ onOpened, onTownName }: { onOpened: () => void; onTownName?: (name: string) => void }) {
-  const serverUrl = useServerUrl();
-  const [townName, setTownName] = useState("");
-  const [opening, setOpening] = useState(false);
-  const [openError, setOpenError] = useState<string | null>(null);
-  const [reward, setReward] = useState<BoxReward | null>(null);
-  const openBox = async () => {
-    setOpening(true);
-    setOpenError(null);
-    try {
-      const r = await invoke<BoxOpenResponse>("open_box");
-      setReward(r.reward);
-      onOpened();
-    } catch (e) {
-      setOpenError(BOX_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다. 다시 시도하면 같은 상자로 이어서 처리합니다");
-    } finally {
-      setOpening(false);
-    }
-  };
-  const conn = useConnection();
-  const input = useInputSnapshot();
-  const active = useActiveTime();
-  const box = useBoxState();
-  const stopped = conn ? conn.state !== "connected" : true;
-  const remaining = useRemainingMs(box, !stopped);
-  const stopReason =
-    stopped || !box?.running
-      ? conn && conn.state !== "connected"
-        ? "서버 연결 확인 중 - 멈춤"
-        : active?.status === "locked" || active?.status === "displayAsleep"
-          ? "화면 잠금 - 멈춤"
-          : box && !box.running
-            ? "멈춤"
-            : ""
-      : "";
-  const [syncing, setSyncing] = useState(false);
-  const syncNow = () => {
-    setSyncing(true);
-    invoke("sync_input_now")
-      .catch(() => {}) // 결과·실패 사유는 lastStatus 로 표시된다
-      .finally(() => setSyncing(false));
-  };
-
-
-  return (
-    <>
-      <p>
-        서버:{" "}
-        {!conn
-          ? "확인 중..."
-          : conn.state === "connected"
-            ? "연결됨"
-            : `연결 확인 중 (${conn.secondsLeft ?? 0}초 안에 복구되지 않으면 종료)`}
-      </p>
-      <p>
-        입력 횟수: <strong style={{ fontSize: 28 }}>{input ? input.count.toLocaleString() : "-"}</strong>
-      </p>
-      <p>
-        다음 상자까지:{" "}
-        <strong style={{ fontSize: 28 }}>{remaining === null ? "-" : formatDuration(remaining)}</strong>
-        <br />
-        <span style={{ fontSize: 14, color: stopReason ? "#b3261e" : "#2e7d32" }}>
-          {box ? (stopReason || "진행 중") : ""}
-        </span>
-      </p>
-      {box?.hasBox && (
-        <p>
-          <ItemImage url={serverUrl} name="poke-ball" size={72} />
-          <strong>상자 1개 도착!</strong>{" "}
-          <button onClick={openBox} disabled={opening || !input || input.count < BOX_COST}>
-            {opening ? "여는 중..." : `${townName ? `${townName}에서 ` : ""}상자 열기`}
-          </button>
-          {input && input.count < BOX_COST && (
-            <span style={{ fontSize: 14, color: "#555" }}> 입력 1,000회가 필요합니다 (현재 {input.count.toLocaleString()})</span>
-          )}
-          {openError && <span style={{ color: "#b3261e" }}> {openError}</span>}
-        </p>
-      )}
-      {reward && <RewardModal reward={reward} onClose={() => setReward(null)} />}
-      <TownPicker onTownName={(n) => { setTownName(n); onTownName?.(n); }} />
-      {input && (
-        <p style={{ fontSize: 14, color: "#555" }}>
-          서버 잔액 {input.serverBalance.toLocaleString()} + 전송 중 {input.inFlight.toLocaleString()} + 로컬 대기{" "}
-          {input.pending.toLocaleString()}
-          <br />
-          상태: {input.lastStatus}{" "}
-          <button onClick={syncNow} disabled={syncing}>
-            {syncing ? "동기화 중..." : "지금 동기화"}
-          </button>
-        </p>
-      )}
-      {input && !input.listening && (
-        <p style={{ color: "#b3261e" }}>
-          입력 감시가 꺼져 있습니다. 시스템 설정 → 개인정보 보호 및 보안 → <b>입력 모니터링</b>에서 이 앱을
-          실행한 프로그램(터미널 등)을 허용한 뒤 앱을 다시 실행하세요.
-        </p>
-      )}
-      {conn && conn.state !== "connected" && (
-        <p style={{ color: "#b3261e" }}>연결을 확인하는 동안에는 입력 적립이 보류됩니다.</p>
-      )}
-    </>
-  );
-}
-
-// ---- 로그인 ----
-
-type AuthSnapshot = {
-  status: "checking" | "loggedOut" | "loggedIn";
-  loginId?: string;
-  role?: string;
-  message?: string;
-};
-
-function useAuth(): AuthSnapshot | null {
-  const [auth, setAuth] = useState<AuthSnapshot | null>(null);
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    invoke<AuthSnapshot>("get_auth_state").then(setAuth).catch(() => {});
-    listen<AuthSnapshot>("auth-state", (e) => setAuth(e.payload)).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-  return auth;
-}
+import { type AuthSnapshot, type Candidate, type StarterState, Sprite, useAuth, useServerUrl } from "./hooks";
+import { Game } from "./Game";
 
 const ID_RULE = "아이디: 3~20자, 영문 소문자·숫자·_";
 const PW_RULE = "비밀번호: 8자 이상";
@@ -479,23 +149,6 @@ function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
   );
 }
 
-// ---- 스타팅 선택과 대표 개체 ----
-
-type TypeInfo = { id: number; nameKo: string };
-type Candidate = { speciesId: number; nameKo: string; types: TypeInfo[] };
-type Creature = {
-  id: string;
-  speciesId: number;
-  nameKo: string;
-  level: number;
-  types: TypeInfo[];
-  nature: { id: number; nameKo: string };
-  ability: { id: number; nameKo: string; hidden: boolean };
-};
-type StarterState =
-  | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
-  | { status: "done" };
-type CreaturesState = { representativeId: string | null; creatures: Creature[] };
 
 const STARTER_ERROR_TEXT: Record<string, string> = {
   no_rerolls_left: "더 이상 다시 뽑을 수 없습니다",
@@ -507,27 +160,6 @@ const STARTER_ERROR_TEXT: Record<string, string> = {
 
 function starterErrorText(e: unknown): string {
   return STARTER_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다";
-}
-
-function useServerUrl(): string {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    invoke<string>("get_server_url").then(setUrl).catch(() => {});
-  }, []);
-  return url;
-}
-
-function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {
-  if (!url) return <div style={{ width: size, height: size }} />;
-  return (
-    <img
-      src={`${url}/sprites/${speciesId}.png`}
-      width={size}
-      height={size}
-      alt=""
-      style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
-    />
-  );
 }
 
 function StarterPicker({ state, onChange }: { state: Extract<StarterState, { status: "choosing" }>; onChange: () => void }) {
@@ -583,41 +215,11 @@ function StarterPicker({ state, onChange }: { state: Extract<StarterState, { sta
   );
 }
 
-function CreatureSummary({ version }: { version: number }) {
-  const url = useServerUrl();
-  const [data, setData] = useState<CreaturesState | null>(null);
-  const [eggs, setEggs] = useState(0);
-  useEffect(() => {
-    invoke<CreaturesState>("get_creatures").then(setData).catch(() => {});
-    invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
-  }, [version]);
-  if (!data) return null;
-  const rep = data.creatures.find((c) => c.id === data.representativeId);
-  return (
-    <section style={{ marginBottom: 12 }}>
-      {rep && (
-        <p style={{ fontSize: 18 }}>
-          대표: <strong>{rep.nameKo}</strong> Lv.{rep.level}
-        </p>
-      )}
-      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-        {data.creatures.map((c) => (
-          <li key={c.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Sprite url={url} speciesId={c.speciesId} size={48} />
-            <span>{c.nameKo} Lv.{c.level}</span>
-          </li>
-        ))}
-      </ul>
-      {eggs > 0 && <p style={{ margin: "4px 0" }}>알 {eggs}개</p>}
-    </section>
-  );
-}
 
-/** 로그인 후: 스타팅을 아직 안 골랐으면 선택 화면, 골랐으면 대시보드. */
-function LoggedInContent({ onTownName }: { onTownName?: (name: string) => void }) {
+/** 로그인 후: 스타팅을 아직 안 골랐으면 선택 화면, 골랐으면 게임 화면(홈·상자 등). */
+function LoggedInContent({ loginId, onLogout, loggingOut }: { loginId: string; onLogout: () => void; loggingOut: boolean }) {
   const [starter, setStarter] = useState<StarterState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [listVersion, setListVersion] = useState(0);
   const refresh = () => {
     invoke<StarterState>("get_starter")
       .then((s) => { setStarter(s); setError(null); })
@@ -628,15 +230,10 @@ function LoggedInContent({ onTownName }: { onTownName?: (name: string) => void }
   if (error) return <p style={{ color: "#b3261e" }}>{error} <button onClick={refresh}>다시 시도</button></p>;
   if (!starter) return <p>불러오는 중...</p>;
   if (starter.status === "choosing") return <StarterPicker state={starter} onChange={refresh} />;
-  return (
-    <>
-      <CreatureSummary version={listVersion} />
-      <Dashboard onOpened={() => setListVersion((v) => v + 1)} onTownName={onTownName} />
-    </>
-  );
+  return <Game loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} />;
 }
 
-export function App({ onTownName }: { onTownName?: (name: string) => void } = {}) {
+export function App() {
   const auth = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const logout = () => {
@@ -645,22 +242,15 @@ export function App({ onTownName }: { onTownName?: (name: string) => void } = {}
       .catch(() => {})
       .finally(() => setLoggingOut(false));
   };
+  const loggedIn = auth?.status === "loggedIn";
 
   return (
-    <main style={{ padding: 12 }}>
-      <h1 style={{ fontSize: 18, margin: "0 0 8px" }}>데스크톱 앱</h1>
+    <main style={{ padding: loggedIn ? 8 : 12 }}>
+      {!loggedIn && <h1 style={{ fontSize: 18, margin: "0 0 8px" }}>데스크톱 앱</h1>}
       {(!auth || auth.status === "checking") && <p>로그인 확인 중...</p>}
       {auth?.status === "loggedOut" && <LoggedOutView initialMessage={auth.message} />}
       {auth?.status === "loggedIn" && (
-        <>
-          <p>
-            로그인: <strong>{auth.loginId}</strong>{" "}
-            <button onClick={logout} disabled={loggingOut}>
-              로그아웃
-            </button>
-          </p>
-          <LoggedInContent key={auth.loginId} onTownName={onTownName} />
-        </>
+        <LoggedInContent key={auth.loginId} loginId={auth.loginId ?? ""} onLogout={logout} loggingOut={loggingOut} />
       )}
     </main>
   );

@@ -226,9 +226,30 @@ export interface StarterChooseResponse {
   creature: Creature;
 }
 
+/** 파티 최대 칸 수, 박스 한 개의 칸 수, 박스 번호 상한. */
+export const PARTY_SIZE = 6;
+export const BOX_SIZE = 30;
+export const MAX_BOX_COUNT = 50;
+export const CREATURES_MOVE_PATH = "/creatures/move";
+export const CREATURES_REPRESENTATIVE_PATH = "/creatures/representative";
+
 export interface CreaturesResponse {
+  /** 대표 = 파티 1번(party[0]). */
   representativeId: string | null;
   creatures: Creature[];
+  /** 파티 순서대로 개체 id (최대 6, 빈틈 없음). */
+  party: string[];
+  /** 박스들. box 는 1부터, slots 는 30칸(빈칸 null). 마지막 박스 뒤에 빈 박스 하나가 이어질 수 있다. */
+  boxes: { box: number; slots: (string | null)[] }[];
+}
+
+export type CreaturePlace = { kind: "party"; slot: number } | { kind: "box"; box: number; slot: number };
+export interface CreatureMoveRequest {
+  creatureId: string;
+  to: CreaturePlace;
+}
+export interface CreatureRepresentativeRequest {
+  creatureId: string;
 }
 
 // ---- 상자 개봉 ----

@@ -160,4 +160,33 @@ export const migrations: Migration[] = [
       db.exec(`CREATE INDEX auth_attempts_key ON auth_attempts(kind, key_hash, at_ms)`);
     },
   },
+  {
+    version: 10,
+    name: "party_and_pc_boxes",
+    up(db) {
+      // 위치: 파티(party_slot 0~5) 또는 PC 박스(box_no 1~, box_slot 0~29). 둘 다 NULL 인 개체는 없다.
+      db.exec(`ALTER TABLE creatures ADD COLUMN party_slot INTEGER`);
+      db.exec(`ALTER TABLE creatures ADD COLUMN box_no INTEGER`);
+      db.exec(`ALTER TABLE creatures ADD COLUMN box_slot INTEGER`);
+      db.exec(`CREATE UNIQUE INDEX creatures_party_slot ON creatures(account_id, party_slot) WHERE party_slot IS NOT NULL`);
+      db.exec(`CREATE UNIQUE INDEX creatures_box_slot ON creatures(account_id, box_no, box_slot) WHERE box_no IS NOT NULL`);
+      // 기존 보유분: 대표를 파티 0번, 나머지는 획득 순서로 파티 1~5, 넘치면 박스 1의 0번 칸부터(30칸씩).
+      const accounts = db.prepare(`SELECT DISTINCT account_id FROM creatures`).all() as { account_id: string }[];
+      const upParty = db.prepare(`UPDATE creatures SET party_slot = ? WHERE id = ?`);
+      const upBox = db.prepare(`UPDATE creatures SET box_no = ?, box_slot = ? WHERE id = ?`);
+      for (const { account_id } of accounts) {
+        const rep = (
+          db.prepare(`SELECT representative_creature_id AS r FROM players WHERE id = ?`).get(account_id) as { r: string | null } | undefined
+        )?.r;
+        const ids = (
+          db.prepare(`SELECT id FROM creatures WHERE account_id = ? ORDER BY created_at_ms, id`).all(account_id) as { id: string }[]
+        ).map((r) => r.id);
+        const ordered = rep && ids.includes(rep) ? [rep, ...ids.filter((id) => id !== rep)] : ids;
+        ordered.forEach((id, i) => {
+          if (i < 6) upParty.run(i, id);
+          else upBox.run(1 + Math.floor((i - 6) / 30), (i - 6) % 30, id);
+        });
+      }
+    },
+  },
 ];

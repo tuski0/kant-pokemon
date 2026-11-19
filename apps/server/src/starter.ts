@@ -1,8 +1,9 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
-import { MAX_STARTER_REROLLS, type Candidate, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
+import { MAX_STARTER_REROLLS, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
 import { NEW_PLAYER_GRACE_MS } from "./inputs.js";
+import { getLayout, placeNewCreature } from "./party.js";
 
 /** 0 이상 maxExclusive 미만의 정수. 운영에서는 crypto.randomInt, 테스트에서는 결정적 값을 주입한다. */
 export type RandomInt = (maxExclusive: number) => number;
@@ -192,6 +193,7 @@ export function insertCreature(
        iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
      VALUES (?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, accountId, speciesId, nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs);
+  placeNewCreature(db, accountId, id); // 획득과 위치 배정은 같은 트랜잭션
   return id;
 }
 
@@ -199,12 +201,10 @@ export function listCreatures(
   db: Database.Database,
   data: LoadedGameData,
   accountId: string,
-): { representativeId: string | null; creatures: Creature[] } {
+): CreaturesResponse {
   const rows = db
     .prepare(`SELECT * FROM creatures WHERE account_id = ? ORDER BY created_at_ms, id`)
     .all(accountId) as CreatureRow[];
-  const p = db.prepare(`SELECT representative_creature_id AS r FROM players WHERE id = ?`).get(accountId) as
-    | { r: string | null }
-    | undefined;
-  return { representativeId: p?.r ?? null, creatures: rows.map((r) => toCreature(data, r)) };
+  const layout = getLayout(db, accountId);
+  return { representativeId: layout.party[0] ?? null, creatures: rows.map((r) => toCreature(data, r)), ...layout };
 }
