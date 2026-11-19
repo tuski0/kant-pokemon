@@ -1,0 +1,22 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DEFAULT_SERVER_PORT } from "@kant/shared";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+/** 저장소 루트 (apps/server/src 기준 세 단계 위) */
+export const REPO_ROOT = path.resolve(here, "../../..");
+
+export interface Config {
+  port: number;
+  host: string;
+  dbPath: string;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const rawDb = env.DB_PATH ?? "data/game.db";
+  return {
+    port: Number(env.PORT ?? DEFAULT_SERVER_PORT),
+    host: env.HOST ?? "127.0.0.1",
+    dbPath: rawDb === ":memory:" || path.isAbsolute(rawDb) ? rawDb : path.resolve(REPO_ROOT, rawDb),
+  };
+}

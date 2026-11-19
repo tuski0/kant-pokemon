@@ -1,0 +1,89 @@
+# 로컬 개발 환경 설정 (1단계)
+
+## 도구 버전 (2026-11-19 확인, macOS)
+
+| 도구 | 버전 | 비고 |
+|---|---|---|
+| Node.js | v24.21.0 | nvm 설치본 |
+| pnpm | 12.21.0 | `corepack enable pnpm`으로 PATH에 연결. 루트 `package.json`의 `packageManager`가 버전을 고정 |
+| git | 2.54.0 (Apple Git-157) | |
+| Xcode CLT | `/Applications/Xcode.app/Contents/Developer`, Apple clang 21.0.0 | |
+| rustc / cargo | 1.100.0 | 이번에 rustup(stable)으로 설치. `~/.cargo`, `~/.rustup` |
+
+## 최초 1회 설정
+
+```bash
+# Rust가 없을 때만
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+source ~/.cargo/env
+
+# pnpm이 PATH에 없을 때만
+corepack enable pnpm
+
+pnpm install
+```
+
+- pnpm은 의존성의 빌드 스크립트를 기본 차단한다. 허용 목록(`better-sqlite3`, `esbuild`)은 `pnpm-workspace.yaml`의 `allowBuilds`에 있다.
+- 서버 환경 변수가 필요하면 `cp apps/server/.env.example apps/server/.env` 후 수정한다. 없어도 기본값으로 실행된다. `.env`는 Git에서 제외된다.
+
+## 실행 명령 (저장소 루트에서)
+
+| 대상 | 명령 | 주소 |
+|---|---|---|
+| 서버 (Fastify, 파일 변경 시 재시작) | `pnpm dev:server` | http://127.0.0.1:3001 (`GET /health`) |
+| 운영자 웹 (Vite) | `pnpm dev:admin` | http://localhost:5174 (`/api/*`는 서버로 프록시) |
+| 데스크톱 앱 (Tauri) | `pnpm dev:desktop` | Vite 개발 서버 127.0.0.1:1420 + 네이티브 창 |
+
+데스크톱 앱과 운영자 웹은 서버가 떠 있어야 "연결됨"으로 표시된다. 서버를 먼저 실행한다. 첫 Tauri 실행은 Rust 의존성 컴파일 때문에 수 분 걸린다.
+
+기타: `pnpm typecheck`, `pnpm test`, `pnpm build`(운영자 웹·데스크톱 프런트 빌드, 서버는 타입 검사).
+
+## 환경 변수
+
+| 변수 | 위치 | 기본값 | 설명 |
+|---|---|---|---|
+| `PORT` | 서버 | 3001 | 서버 포트 |
+| `HOST` | 서버 | 127.0.0.1 | 바인딩 주소 |
+| `DB_PATH` | 서버 | `data/game.db` | SQLite 파일. 상대 경로는 저장소 루트 기준, `:memory:` 가능 |
+| `VITE_API_BASE_URL` | 운영자 웹 | (비움 = `/api` 프록시) | 서버 주소를 직접 지정할 때 |
+| `VITE_API_BASE_URL` | 데스크톱 | `http://localhost:3001` | 변경하면 `apps/desktop/src-tauri/tauri.conf.json`의 CSP `connect-src`도 맞춰야 한다 |
+
+포트 정리: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420(고정).
+
+## DB 위치와 마이그레이션
+
+- 파일: `data/game.db` (WAL 모드라 `-wal`, `-shm` 파일이 함께 생긴다). `*.db*` 패턴이 `.gitignore`에 있어 커밋되지 않는다.
+- 마이그레이션: `apps/server/src/db/migrations.ts`에 버전 순서대로 추가한다. 서버 시작 시 `schema_migrations`에 없는 항목만 각각 한 트랜잭션으로 적용한다. 이미 적용한 항목은 수정하지 않는다. 현재 1번 `init_meta`(메타 테이블)만 있다.
+- DB를 초기화하려면 서버를 멈추고 `data/game.db*`를 지운다.
+
+## 테스트
+
+```bash
+pnpm test    # 서버 Vitest: /health, 마이그레이션 재실행 안전성 (메모리 DB 사용)
+```
+
+## 구조 메모
+
+- `packages/shared`: `HealthResponse` 등 공유 계약. 빌드 없이 TS 소스를 직접 export하며 서버·운영자 웹·데스크톱이 import한다.
+- Tauri 번들 식별자: `dev.kant.desktop`. 웹뷰의 서버 호출은 `fetch`와 CSP `connect-src`(localhost:3001, 127.0.0.1:3001)로 허용하며 별도 플러그인 권한은 없다(`capabilities/default.json`은 `core:default`).
+- 서버 CORS는 개발 편의상 `*`를 허용한다. 배포 단계에서 좁힌다.
+
+## 검증 결과
+
+(아래 항목은 실제로 실행해 확인한 결과다.)
+
+확인한 것 (macOS, 이 Mac에서 실행):
+
+- `pnpm install`, `pnpm typecheck`, `pnpm test` 통과 (서버 Vitest 2건 통과).
+- 서버 실행 후 `curl localhost:3001/health` 응답: `{"status":"ok",...,"db":{"ok":true,"schemaVersion":1}}`. `data/game.db`(+ `-wal`, `-shm`) 생성 확인. 이후 서버 종료.
+- 운영자 웹: `pnpm --filter @kant/admin build` 성공. 개발 서버의 `/api/health` 프록시가 서버 응답을 그대로 전달하는 것 확인.
+- 데스크톱: `cargo check`(src-tauri) 성공. `pnpm dev:desktop`으로 컴파일 후 `target/debug/kant-desktop` 프로세스가 실행되고, 서버 로그에 5초 주기의 `/health` 요청이 계속 찍혀 앱 화면이 서버를 호출함을 확인. 이후 모든 프로세스 종료.
+
+사용자가 확인해야 하는 것:
+
+- 데스크톱 창이 실제로 열리고 "서버: 연결됨"이 보이는지 육안 확인 (서버를 먼저 `pnpm dev:server`로 실행). 서버를 끄면 "연결 끊김"으로 바뀌는지도 확인.
+- CSP·CORS로 웹뷰의 응답 수신이 막히지 않는지 (서버 쪽에서는 요청 도착만 확인했고 웹뷰 콘솔은 보지 못했다).
+- Windows PC에서의 설치·실행 (Rust MSVC 툴체인, WebView2 필요). 이번에 검증하지 않았다.
+- 릴리스 빌드(`tauri build`)와 번들 생성은 실행하지 않았다.
+
+설치 중 참고: 이 환경은 npm 레지스트리 응답이 매우 느려 `pnpm install`에 여러 번 재시도가 필요했다. `pnpm install --network-concurrency=4 --fetch-timeout=60000`으로 완료했다.
