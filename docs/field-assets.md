@@ -48,3 +48,10 @@ data/assets/
 - Tiles: HGSS for RMXP 작성자, moca 외 Public Gen 4 Tileset 참여 작가
 - Overworlds: PurpleZaffre, Gen 5 in Gen 4 OW 팩 작성자
 - Pokémon © Nintendo, Creatures Inc., GAME FREAK inc.
+
+## 필드 타일 팔레트와 샘플 장면 (`packages/field`)
+- `packages/field/src/palette.ts`: 의미 이름(풀·길·풀숲·나무·집·포켓몬센터·상점·체육관·연못 등) -> 타일셋 칸 좌표, 충돌 종류(walk/block/grass/water), 건물의 막힘 범위와 문 칸. 좌표는 32px 칸 기준(번호 = 줄×8+열).
+- `packages/field/src/autotile.ts`: RMXP 오토타일(길·풀숲) 모서리 조각 선택 함수(테스트 있음).
+- 확인: `corepack pnpm field:preview` -> `data/generated/tiles-preview/sample-town-16.png`(칸 16px, 원본의 정확히 절반)와 `sample-town-24.png`(칸 24px, 16px 그림을 1.5배)가 생긴다. 타일 번호 목록 이미지는 `corepack pnpm field:preview -- --sheets`로 같은 폴더에 `main-NN.png`.
+- 개발용 도구: `packages/field/scripts/{sheet,crop,bbox,comps,occ}.ts`(타일 탐색용).
+- 막힌 것: 연구소 건물은 그림이 타일셋 폭(8칸)을 넘어 두 곳에 나뉘어 있어 쓰지 않았다. 눈·동굴 바닥·절벽·실내는 팔레트에 일부만 있거나 없다.
