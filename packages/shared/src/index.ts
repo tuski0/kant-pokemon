@@ -205,11 +205,17 @@ export interface Creature {
   nameKo: string;
   level: number;
   exp: number;
+  /** 현재 레벨이 시작되는 누적 경험치(원작 성장 그룹 표). 경험치 막대의 0%. */
+  levelBaseExp: number;
+  /** 다음 레벨이 시작되는 누적 경험치. 최대 레벨이면 null. 경험치 막대의 100%. */
+  expToNext: number | null;
   types: TypeRef[];
   nature: { id: number; nameKo: string };
   ability: { id: number; nameKo: string; hidden: boolean };
   ivs: StatValues;
   evs: StatValues;
+  /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
+  stats: StatValues;
   acquiredVia: "starter" | "box";
   createdAt: number;
 }
@@ -226,9 +232,30 @@ export interface StarterChooseResponse {
   creature: Creature;
 }
 
+/** 파티 최대 칸 수, 박스 한 개의 칸 수, 박스 번호 상한. */
+export const PARTY_SIZE = 6;
+export const BOX_SIZE = 30;
+export const MAX_BOX_COUNT = 50;
+export const CREATURES_MOVE_PATH = "/creatures/move";
+export const CREATURES_REPRESENTATIVE_PATH = "/creatures/representative";
+
 export interface CreaturesResponse {
+  /** 대표 = 파티 1번(party[0]). */
   representativeId: string | null;
   creatures: Creature[];
+  /** 파티 순서대로 개체 id (최대 6, 빈틈 없음). */
+  party: string[];
+  /** 박스들. box 는 1부터, slots 는 30칸(빈칸 null). 마지막 박스 뒤에 빈 박스 하나가 이어질 수 있다. */
+  boxes: { box: number; slots: (string | null)[] }[];
+}
+
+export type CreaturePlace = { kind: "party"; slot: number } | { kind: "box"; box: number; slot: number };
+export interface CreatureMoveRequest {
+  creatureId: string;
+  to: CreaturePlace;
+}
+export interface CreatureRepresentativeRequest {
+  creatureId: string;
 }
 
 // ---- 상자 개봉 ----
@@ -238,6 +265,13 @@ export const INVENTORY_PATH = "/inventory";
 export const BOX_OPEN_COST = 1000;
 /** 개봉 보상이 알일 확률(%). */
 export const EGG_REWARD_PERCENT = 5;
+
+/** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
+export const MAX_LEVEL = 99;
+export const STARTER_LEVEL = 5;
+export const BOX_CREATURE_MIN_LEVEL = 2;
+export const BOX_CREATURE_MAX_LEVEL = 5;
+export const HATCH_LEVEL = 1;
 
 export interface BoxOpenRequest {
   requestId: string;
@@ -251,3 +285,5 @@ export interface BoxOpenResponse {
 export interface InventoryResponse {
   eggs: number;
 }
+export * from "./world.js";
+export * from "./chat.js";

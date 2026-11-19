@@ -1,12 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildGameData, CSV_FILES, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
+import { buildGameData, CSV_FILES, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
 import { loadGameData } from "./load.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const outDir = join(root, "data/generated");
 const REPO = "PokeAPI/pokeapi";
+/** 5세대(블랙·화이트) 정지 그림. #650 이후는 PokéAPI 기본 그림. */
+const SPRITES_DIR_NAME = "sprites-bw";
+const BW_LAST_ID = 649;
+const spriteUrl = (id: number) =>
+  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id <= BW_LAST_ID ? "versions/generation-v/black-white/" : ""}${id}.png`;
 const skipSprites = process.argv.includes("--no-sprites");
 
 async function getSha(): Promise<string> {
@@ -73,12 +78,13 @@ async function main() {
     "세대별 종 수: " + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => `${g}세대 ${sp.filter((s) => s.generation === g).length}`).join(", "),
   );
   console.log(
-    "세대별 마을 후보 수: " + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => `${g}세대 ${data.townCandidates[String(g)]?.length ?? 0}`).join(", "),
+    "세대별 마을 후보 수(수록 " + MAX_GENERATION + "세대까지): " + Array.from({ length: MAX_GENERATION }, (_, i) => i + 1).map((g) => `${g}세대 ${data.townCandidates[String(g)]?.length ?? 0}`).join(", "),
   );
   console.log("마을: " + data.towns.map((x) => `${x.generation}세대 ${x.identifier}=${x.nameKo}`).join(", "));
-  console.log(`알 후보 수: ${data.eggCandidates.length}`);
+  console.log(`알 후보 수(전설·환상, ${MAX_GENERATION}세대까지): ${data.eggCandidates.length}`);
+  console.log(`스타팅 ${data.starters.flat().length}마리, 마을 ${data.towns.length}곳`);
   const problems = validateStarters(sp);
-  console.log(problems.length === 0 ? "스타팅 27 검증: 통과" : `스타팅 검증 실패: ${problems.join("; ")}`);
+  console.log(problems.length === 0 ? `스타팅 ${data.starters.flat().length} 검증: 통과` : `스타팅 검증 실패: ${problems.join("; ")}`);
   console.log(`review(이전 단계가 더 나중 세대): ${data.review.length}개`);
   for (const r of data.review)
     console.log(`  #${r.id}(${r.generation}세대) <- #${r.evolvesFromId}(${r.evolvesFromGeneration}세대)`);
@@ -87,7 +93,8 @@ async function main() {
     console.log("스프라이트: --no-sprites로 건너뜀");
     return;
   }
-  const spDir = join(outDir, "sprites");
+  // 폴더 이름이 버전이다: 그림 종류를 바꾸면 이름을 바꿔 "이미 있으면 건너뜀" 규칙에 걸리지 않게 한다(서버 index.ts도 같은 이름을 읽는다).
+  const spDir = join(outDir, SPRITES_DIR_NAME);
   mkdirSync(spDir, { recursive: true });
   let ok = 0;
   let skipped = 0;
@@ -102,7 +109,7 @@ async function main() {
         continue;
       }
       try {
-        writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`));
+        writeFileSync(p, await download(spriteUrl(id)));
         ok++;
       } catch {
         failed.push(id);
@@ -115,14 +122,15 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["poke-ball", "master-ball"]) {
+  for (const name of ["poke-ball", "master-ball", "egg"]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;
       continue;
     }
     try {
-      writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${name}.png`));
+      const url = name === "egg" ? "sprites/pokemon/versions/generation-iv/heartgold-soulsilver/egg.png" : `sprites/items/${name}.png`;
+      writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/${url}`));
       itemOk++;
     } catch {
       itemFailed.push(name);

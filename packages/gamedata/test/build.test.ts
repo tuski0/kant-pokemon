@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildGameData,
   computeCandidates,
+  MAX_GENERATION,
+  STARTERS,
+  TOWN_IDENTIFIERS,
   TOWN_NAME_KO_OVERRIDES,
   validateStarters,
   type CsvTexts,
@@ -38,6 +41,35 @@ describe("computeCandidates", () => {
   });
 });
 
+describe("수록 범위(1~5세대)", () => {
+  it("스타팅 15마리, 마을 5곳, 모두 #649 이하", () => {
+    expect(MAX_GENERATION).toBe(5);
+    expect(STARTERS).toHaveLength(5);
+    expect(STARTERS.flat()).toHaveLength(15);
+    expect(STARTERS.flat().every((id) => id <= 649)).toBe(true);
+    expect(TOWN_IDENTIFIERS).toHaveLength(5);
+  });
+  it("6세대 이후 종은 마을·알 후보에서 빠진다", () => {
+    const r = computeCandidates([
+      sp(1, 1, null),
+      sp(649, 5, null),
+      sp(650, 6, null),
+      sp(700, 7, null, "L"),
+      sp(494, 5, null, "M"),
+      sp(150, 1, null, "L"),
+    ]);
+    expect(Object.keys(r.townCandidates)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(r.townCandidates["5"]).toEqual([649]);
+    expect(Object.values(r.townCandidates).flat().every((id) => id <= 649)).toBe(true);
+    expect(r.eggCandidates).toEqual([494, 150]);
+  });
+  it("상한을 올리면 다시 늘어난다", () => {
+    const r = computeCandidates([sp(650, 6, null), sp(700, 7, null, "L")], 7);
+    expect(r.townCandidates["6"]).toEqual([650]);
+    expect(r.eggCandidates).toEqual([700]);
+  });
+});
+
 describe("validateStarters", () => {
   it("세대와 첫 단계 검사", () => {
     const species = [sp(1, 1, null), sp(2, 1, 1), sp(3, 2, null)];
@@ -49,12 +81,22 @@ describe("validateStarters", () => {
   });
 });
 
+// 가짜 성장 그룹 6개, 레벨 1~100. 그룹 4(medium-slow)만 n^3 + 1000, 나머지는 n^3.
+const GROWTH_IDS = ["slow", "medium-fast", "fast", "medium-slow", "slow-then-very-fast", "fast-then-very-slow"];
+const GROWTH_CSV = "id,identifier,formula\n" + GROWTH_IDS.map((x, i) => `${i + 1},${x},f`).join("\n") + "\n";
+const EXP_CSV =
+  "growth_rate_id,level,experience\n" +
+  GROWTH_IDS.flatMap((_, g) =>
+    Array.from({ length: 100 }, (_, i) => `${g + 1},${i + 1},${(i + 1) ** 3 + (g === 3 ? 1000 : 0)}`),
+  ).join("\n") +
+  "\n";
+
 describe("buildGameData (가짜 CSV)", () => {
   it("기본 폼 기준으로 종을 만든다", () => {
     const csv = {
       languages: "id,iso639,iso3166,identifier,official,order\n1,ja,jp,ja,1,1\n3,ko,kr,ko,1,2\n9,en,us,en,1,3\n",
       pokemon_species:
-        "id,identifier,generation_id,evolves_from_species_id,evolution_chain_id,is_legendary,is_mythical\n1,sproutling,1,,1,0,0\n",
+        "id,identifier,generation_id,evolves_from_species_id,evolution_chain_id,growth_rate_id,is_legendary,is_mythical\n1,sproutling,1,,1,4,0,0\n",
       pokemon_species_names: 'pokemon_species_id,local_language_id,name,genus\n1,3,새싹이,"x, y"\n1,9,Sproutling,z\n',
       pokemon: "id,identifier,species_id,is_default\n1,sproutling,1,1\n10001,sproutling-alt,1,0\n",
       pokemon_types: "pokemon_id,type_id,slot\n1,12,1\n1,4,2\n10001,1,1\n",
@@ -71,6 +113,8 @@ describe("buildGameData (가짜 CSV)", () => {
       nature_names: "nature_id,local_language_id,name\n1,3,노력\n2,3,외로움\n",
       generations: "id,main_region_id,identifier\n1,1,generation-i\n",
       locations: "id,region_id,identifier\n"+["pallet-town","new-bark-town","littleroot-town","twinleaf-town","nuvema-town","vaniville-town","iki-town","postwick","cabo-poco"].map((x, i) => `${i + 1},1,${x}`).join("\n")+"\n",
+      growth_rates: GROWTH_CSV,
+      experience: EXP_CSV,
       location_names: "location_id,local_language_id,name,subtitle\n1,9,Fake One,\n3,3,가짜마을,\n3,9,Fake Three,\n",
     } as CsvTexts;
     // 1025종 제한을 우회하기 위해 id 1만 존재: buildGameData는 존재하는 종만 만든다.
@@ -85,17 +129,21 @@ describe("buildGameData (가짜 CSV)", () => {
       abilities: { normal: [65], hidden: 34 },
       evolvesFromId: null,
     });
+    expect(d.species[0]!.growth).toBe("medium-slow");
+    expect(d.experience["medium-fast"]).toHaveLength(100);
+    expect(d.experience["medium-fast"][4]).toBe(125);
+    expect(d.experience["medium-slow"][4]).toBe(1125);
     expect(d.types.map((t) => t.id)).toEqual([4, 12]);
     expect(d.abilities.map((a) => a.id)).toEqual([34, 65]);
     expect(d.abilities.find((a) => a.id === 34)?.nameKo).toBe("leaf-guard");
     expect(d.natures[0]).toMatchObject({ increasedStat: null, decreasedStat: null });
     expect(d.natures[1]).toMatchObject({ increasedStat: "atk", decreasedStat: "def" });
     expect(d.townCandidates["1"]).toEqual([1]);
-    expect(d.towns).toHaveLength(9);
+    expect(d.towns).toHaveLength(5);
     // 보정표가 데이터 이름(영어 "Fake One")보다 우선한다.
     expect(d.towns[0]).toEqual({ generation: 1, identifier: "pallet-town", nameKo: TOWN_NAME_KO_OVERRIDES["pallet-town"] });
     expect(d.towns[2]!.nameKo).toBe("가짜마을");
     // 보정표에 없고 이름 데이터도 없으면 identifier.
-    expect(d.towns[5]!.nameKo).toBe("vaniville-town");
+    expect(d.towns[4]!.nameKo).toBe(TOWN_NAME_KO_OVERRIDES["nuvema-town"]);
   });
 });

@@ -1,8 +1,11 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
-import { MAX_STARTER_REROLLS, type Candidate, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
+import { MAX_STARTER_REROLLS, STARTER_LEVEL, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
 import { NEW_PLAYER_GRACE_MS } from "./inputs.js";
+import { calcStats } from "./stats.js";
+import { expForLevel, expToNext } from "./experience.js";
+import { getLayout, placeNewCreature } from "./party.js";
 
 /** 0 이상 maxExclusive 미만의 정수. 운영에서는 crypto.randomInt, 테스트에서는 결정적 값을 주입한다. */
 export type RandomInt = (maxExclusive: number) => number;
@@ -124,17 +127,22 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
   const sp = data.speciesById.get(r.species_id)!;
   const stats = (prefix: "iv" | "ev"): StatValues =>
     Object.fromEntries(STAT_KEYS.map((k) => [k, r[`${prefix}_${k}`] as number])) as unknown as StatValues;
+  const ivs = stats("iv");
+  const evs = stats("ev");
   return {
     id: r.id,
     speciesId: r.species_id,
     nameKo: sp.nameKo,
     level: r.level,
     exp: r.exp,
+    levelBaseExp: expForLevel(data, sp, r.level),
+    expToNext: expToNext(data, sp, r.level),
     types: typeRefs(data, sp),
     nature: { id: r.nature_id, nameKo: data.natureById.get(r.nature_id)?.nameKo ?? "" },
     ability: { id: r.ability_id, nameKo: data.abilityById.get(r.ability_id)?.nameKo ?? "", hidden: r.ability_hidden === 1 },
-    ivs: stats("iv"),
-    evs: stats("ev"),
+    ivs,
+    evs,
+    stats: calcStats(sp.baseStats, ivs, evs, r.level, data.natureById.get(r.nature_id)),
     acquiredVia: r.acquired_via,
     createdAt: r.created_at_ms,
   };
@@ -158,7 +166,7 @@ export function chooseStarter(
     }
     if (!(JSON.parse(offer.candidates) as number[]).includes(speciesId)) throw new StarterError("not_in_offer", 400);
 
-    const id = insertCreature(db, data, accountId, speciesId, "starter", rng, nowMs);
+    const id = insertCreature(db, data, accountId, speciesId, "starter", rng, nowMs, STARTER_LEVEL);
     const r = db
       .prepare(`UPDATE starter_offers SET chosen_creature_id = ?, updated_at_ms = ? WHERE account_id = ? AND chosen_creature_id IS NULL`)
       .run(id, nowMs, accountId);
@@ -172,7 +180,7 @@ export function chooseStarter(
   })();
 }
 
-/** 개체 한 마리를 만든다(레벨 1, 성격·개체값·특성 추첨, 노력값 0). 호출자의 트랜잭션 안에서 쓴다. */
+/** 개체 한 마리를 만든다(레벨은 인자, exp는 그 레벨의 누적 경험치, 성격·개체값·특성 추첨, 노력값 0). 호출자의 트랜잭션 안에서 쓴다. */
 export function insertCreature(
   db: Database.Database,
   data: LoadedGameData,
@@ -181,6 +189,7 @@ export function insertCreature(
   via: "starter" | "box",
   rng: RandomInt,
   nowMs: number,
+  level: number,
 ): string {
   const sp = data.speciesById.get(speciesId)!;
   const nature = data.natures[rng(data.natures.length)]!;
@@ -190,8 +199,9 @@ export function insertCreature(
   db.prepare(
     `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden,
        iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
-     VALUES (?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, accountId, speciesId, nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs);
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, accountId, speciesId, level, expForLevel(data, sp, level), nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs);
+  placeNewCreature(db, accountId, id); // 획득과 위치 배정은 같은 트랜잭션
   return id;
 }
 
@@ -199,12 +209,10 @@ export function listCreatures(
   db: Database.Database,
   data: LoadedGameData,
   accountId: string,
-): { representativeId: string | null; creatures: Creature[] } {
+): CreaturesResponse {
   const rows = db
     .prepare(`SELECT * FROM creatures WHERE account_id = ? ORDER BY created_at_ms, id`)
     .all(accountId) as CreatureRow[];
-  const p = db.prepare(`SELECT representative_creature_id AS r FROM players WHERE id = ?`).get(accountId) as
-    | { r: string | null }
-    | undefined;
-  return { representativeId: p?.r ?? null, creatures: rows.map((r) => toCreature(data, r)) };
+  const layout = getLayout(db, accountId);
+  return { representativeId: layout.party[0] ?? null, creatures: rows.map((r) => toCreature(data, r)), ...layout };
 }

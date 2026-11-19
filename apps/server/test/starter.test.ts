@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { FAKE_EXPERIENCE } from "./fake-experience.js";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -18,6 +19,8 @@ function fakeData(): LoadedGameData {
     generation: Math.floor(i / 3) + 1,
     isLegendary: false,
     isMythical: false,
+
+    growth: "medium-fast" as const,
     evolvesFromId: null,
     evolutionChainId: i + 1,
     types: [1 + (i % 2)],
@@ -37,6 +40,9 @@ function fakeData(): LoadedGameData {
   return {
     source: { repo: "fake", ref: "fake", generatedAt: "2026-01-01" },
     species,
+
+    experience: FAKE_EXPERIENCE,
+
     types,
     abilities,
     natures,
@@ -116,7 +122,7 @@ describe("starter offer", () => {
     expect((await post(app, "/starter/choose", token, { speciesId: "x" })).statusCode).toBe(400);
   });
 
-  it("choose saves a level 1 creature, sets it as representative, and is retry safe", async () => {
+  it("choose saves a level 5 creature, sets it as representative, and is retry safe", async () => {
     const { app, token } = await setup();
     const a = (await get(app, "/starter", token)).json() as { candidates: Candidate[] };
     const pick = a.candidates[1]!.speciesId;
@@ -124,8 +130,13 @@ describe("starter offer", () => {
     expect(res.statusCode).toBe(200);
     const c = (res.json() as { creature: Creature }).creature;
     expect(c.speciesId).toBe(pick);
-    expect(c.level).toBe(1);
-    expect(c.exp).toBe(0);
+    expect(c.level).toBe(5);
+    expect(c.exp).toBe(125); // 시험용 곡선 n^3
+    expect(c.levelBaseExp).toBe(125);
+    expect(c.expToNext).toBe(216);
+    // 능력치는 Lv.5 로 계산된다(종족값 HP 1 인 가짜 종이라 HP 1, 나머지는 core 0 + 5)
+    expect(c.stats.hp).toBe(1);
+    expect(c.stats.atk).toBe(Math.floor(((2 + c.ivs.atk) * 5) / 100) + 5);
     expect(c.acquiredVia).toBe("starter");
     expect(c.evs).toEqual({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
     expect(Object.values(c.ivs).every((v) => Number.isInteger(v) && v >= 0 && v <= 31)).toBe(true);

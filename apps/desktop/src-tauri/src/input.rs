@@ -2,7 +2,7 @@
 //!
 //! - OS 이벤트로 받아 **횟수만** 센다. 키 내용·문자열은 읽지도 저장하지도 않는다.
 //! - 입력마다 화면 갱신·네트워크·디스크 쓰기를 하지 않는다. 횟수는 원자 카운터에만 쌓는다.
-//!   디스크에는 2초마다(바뀌었을 때만), 화면에는 1초마다(바뀌었을 때만) 반영한다.
+//!   디스크에는 2초마다(바뀌었을 때만) 반영한다. 화면에는 입력이 들어오면 리포터를 깨워 바로 보내되, 최대 50ms 간격으로 묶는다(바뀌었을 때만).
 //! - 서버에는 쓸 때만 보낸다: 로그인 직후, 직접 로그아웃, 앱 종료, 그리고 `sync_input_now`(상자 개봉 등 입력 소모 직전 호출 예정). 주기 동기화는 없다.
 //!   전송은 묶음 번호(batch_id)를 붙여 재전송해도 서버가 한 번만 더한다.
 
@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -24,7 +24,10 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// 대표 캐릭터 반응 이벤트의 최소 간격.
 const PULSE_MIN_INTERVAL_MS: u64 = 60;
-const REPORT_INTERVAL: Duration = Duration::from_secs(1);
+/// 화면 갱신 최소 간격(초당 최대 20번).
+const REPORT_MIN_INTERVAL: Duration = Duration::from_millis(50);
+/// 입력 신호 없이 값이 바뀐 경우(동기화 결과 등)를 놓치지 않기 위한 느린 확인 주기.
+const REPORT_FALLBACK: Duration = Duration::from_secs(1);
 const SAVE_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_BALANCE: u64 = 60_000;
 const SYNC_PATH: &str = "/input/sync";
@@ -70,6 +73,11 @@ pub struct InputState {
     /// 지금 계정의 저장 파일(계정마다 다르다). 로그인 전에는 None.
     file: Mutex<Option<PathBuf>>,
     server_url: String,
+    /// 화면 리포터 스레드. 입력이 들어오면 깨운다.
+    reporter: OnceLock<thread::Thread>,
+    /// 대표 캐릭터 반응 신호 스레드. 훅 콜백이 창 IPC 로 막히지 않도록 신호만 넘긴다.
+    pulser: OnceLock<thread::Thread>,
+    pulse_pending: AtomicBool,
 }
 
 #[derive(Serialize, Clone, PartialEq, Eq)]
@@ -106,6 +114,16 @@ impl InputState {
             gate: Mutex::new(()),
             file: Mutex::new(None),
             server_url,
+            reporter: OnceLock::new(),
+            pulser: OnceLock::new(),
+            pulse_pending: AtomicBool::new(false),
+        }
+    }
+
+    /// 화면 리포터를 깨운다(입력 스레드를 막지 않는 unpark 한 번).
+    fn wake_reporter(&self) {
+        if let Some(t) = self.reporter.get() {
+            t.unpark();
         }
     }
 
@@ -355,14 +373,25 @@ pub async fn sync_input_now(
     app: AppHandle,
     state: tauri::State<'_, Arc<InputState>>,
 ) -> Result<InputSnapshot, String> {
-    let state = Arc::clone(&state);
+    sync_input_now_inner(app, Arc::clone(&state)).await
+}
+
+/// 게임 창과(상자 칸이 열려 있으면) 대표 창에 입력 수를 보낸다.
+pub fn emit_count(app: &AppHandle, snap: &InputSnapshot) {
+    let _ = app.emit_to("main", "input-count", snap.clone());
+    if crate::pet::wants_count() {
+        let _ = app.emit_to("pet", "input-count", snap.clone());
+    }
+}
+
+pub async fn sync_input_now_inner(app: AppHandle, state: Arc<InputState>) -> Result<InputSnapshot, String> {
     let worker = Arc::clone(&state);
     let app2 = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || sync_with_session(&app2, &worker, Duration::from_secs(5)))
         .await
         .map_err(|e| e.to_string())?;
     let snap = state.snapshot();
-    let _ = app.emit_to("main", "input-count", snap.clone());
+    emit_count(&app, &snap);
     result.map(|_| snap)
 }
 
@@ -375,6 +404,7 @@ pub fn start(app: &AppHandle) {
     app.manage(Arc::clone(&state));
     spawn_saver(Arc::clone(&state));
     spawn_reporter(app.clone(), Arc::clone(&state));
+    spawn_pulser(app.clone(), Arc::clone(&state));
     spawn_listener(app.clone(), state);
 }
 
@@ -411,12 +441,39 @@ pub fn flush_on_exit(app: &AppHandle) {
 }
 
 /// 입력 한 번을 기록한다. 호출 빈도가 높으므로 원자 연산과 가벼운 간격 검사만 한다.
-fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
+fn record(_app: &AppHandle, state: &InputState, epoch: Instant) {
+    record_n(state, epoch, 1);
+}
+
+/// 프런트가 한 번에 보내는 키 횟수의 상한.
+const MAX_OWN_KEYS_PER_CALL: u64 = 50;
+
+fn clamp_own_keys(n: u64) -> u64 {
+    n.min(MAX_OWN_KEYS_PER_CALL)
+}
+
+static EPOCH: OnceLock<Instant> = OnceLock::new();
+
+/// 자기 창(게임 창·대표 창)에서 센 키 횟수를 받는다. 키 내용은 받지 않는다(횟수만).
+/// 훅이 자기 창 키를 못 받으므로 화면이 센다. 프런트가 최대 50ms 마다 묶어서 보낸다.
+#[tauri::command]
+pub fn count_own_keys(state: tauri::State<'_, Arc<InputState>>, n: u64) {
+    let n = clamp_own_keys(n);
+    if n == 0 {
+        return;
+    }
+    #[cfg(windows)]
+    crate::win::note_ui_keys(n);
+    record_n(&state, *EPOCH.get_or_init(Instant::now), n);
+}
+
+fn record_n(state: &InputState, epoch: Instant, n: u64) {
     if !state.accepting() {
         return;
     }
-    state.pending.fetch_add(1, Ordering::Relaxed);
+    state.pending.fetch_add(n, Ordering::Relaxed);
     state.dirty.store(true, Ordering::Relaxed);
+    state.wake_reporter();
 
     let now = epoch.elapsed().as_millis() as u64;
     let last = state.last_pulse_ms.load(Ordering::Relaxed);
@@ -426,8 +483,26 @@ fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
             .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok()
     {
-        let _ = app.emit_to("pet", "input-pulse", ());
+        // 훅 콜백(입력 스레드)에서 창 IPC 를 하지 않는다: 웹뷰가 바쁠 때 콜백이 늦으면 Windows 가 훅을 떼거나 입력을 놓칠 수 있다.
+        state.pulse_pending.store(true, Ordering::Relaxed);
+        if let Some(t) = state.pulser.get() {
+            t.unpark();
+        }
     }
+}
+
+/// 반응 신호를 입력 스레드 밖에서 대표 창으로 보낸다.
+fn spawn_pulser(app: AppHandle, state: Arc<InputState>) {
+    let handle = thread::spawn({
+        let state = Arc::clone(&state);
+        move || loop {
+            thread::park_timeout(REPORT_FALLBACK);
+            if state.pulse_pending.swap(false, Ordering::Relaxed) {
+                let _ = app.emit_to("pet", "input-pulse", ());
+            }
+        }
+    });
+    let _ = state.pulser.set(handle.thread().clone());
 }
 
 /// 바뀐 값만 2초마다 디스크에 저장한다.
@@ -450,26 +525,56 @@ fn spawn_syncer(app: AppHandle, state: Arc<InputState>, account_id: String) {
     });
 }
 
-/// 1초마다, 값이 바뀌었고 관리 창이 보일 때만 화면에 보낸다(숨겨진 동안은 갱신하지 않음).
+/// 마지막으로 보낸 뒤 50ms 안이면 남은 시간을, 아니면 0(지금 보냄)을 돌려준다.
+fn report_delay(since_last_send: Option<Duration>) -> Duration {
+    match since_last_send {
+        Some(e) if e < REPORT_MIN_INTERVAL => REPORT_MIN_INTERVAL - e,
+        _ => Duration::ZERO,
+    }
+}
+
+/// 입력이 들어오면 깨어나 바로(최대 50ms 간격으로 묶어) 보낸다. 값이 바뀌었을 때만 보낸다.
+/// 게임 창은 보일 때만, 대표 창은 상자 칸이 열려 있을 때만. 입력이 없으면 1초 확인 외에는 잠든다.
 fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
-    thread::spawn(move || {
-        let mut last_sent: Option<InputSnapshot> = None;
-        loop {
-            thread::sleep(REPORT_INTERVAL);
-            let visible = app
-                .get_webview_window("main")
-                .and_then(|w| w.is_visible().ok())
-                .unwrap_or(false);
-            if !visible {
-                continue;
-            }
-            let snap = state.snapshot();
-            if last_sent.as_ref() != Some(&snap) {
-                let _ = app.emit_to("main", "input-count", snap.clone());
-                last_sent = Some(snap);
+    let handle = thread::spawn({
+        let state = Arc::clone(&state);
+        move || {
+            let mut last_main: Option<InputSnapshot> = None;
+            let mut last_pet: Option<InputSnapshot> = None;
+            let mut last_send: Option<Instant> = None;
+            loop {
+                thread::park_timeout(REPORT_FALLBACK);
+                let wait = report_delay(last_send.map(|t| t.elapsed()));
+                if !wait.is_zero() {
+                    thread::sleep(wait);
+                }
+                let main_visible = app
+                    .get_webview_window("main")
+                    .and_then(|w| w.is_visible().ok())
+                    .unwrap_or(false);
+                let pet_wants = crate::pet::wants_count();
+                if !main_visible && !pet_wants {
+                    continue;
+                }
+                let snap = state.snapshot();
+                let mut sent = false;
+                if main_visible && last_main.as_ref() != Some(&snap) {
+                    let _ = app.emit_to("main", "input-count", snap.clone());
+                    last_main = Some(snap.clone());
+                    sent = true;
+                }
+                if pet_wants && last_pet.as_ref() != Some(&snap) {
+                    let _ = app.emit_to("pet", "input-count", snap.clone());
+                    last_pet = Some(snap);
+                    sent = true;
+                }
+                if sent {
+                    last_send = Some(Instant::now());
+                }
             }
         }
     });
+    let _ = state.reporter.set(handle.thread().clone());
 }
 
 #[cfg(target_os = "macos")]
@@ -487,7 +592,7 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
     }
 
     thread::spawn(move || {
-        let epoch = Instant::now();
+        let epoch = *EPOCH.get_or_init(Instant::now);
         let mut asked = false;
         loop {
             // 입력 모니터링 권한이 없으면 한 번 요청하고, 허용될 때까지 3초마다 다시 확인한다.
@@ -520,9 +625,8 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
                         }
                         CGEventType::KeyDown => {
                             // 키를 누르고 있어서 반복되는 이벤트는 1회로만 센다. 키 값은 읽지 않는다.
-                            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT)
-                                == 0
-                            {
+                            // macOS 탭은 자기 앱 키도 받으므로 화면 쪽 세기(count_own_keys)는 Windows 에서만 켠다.
+                            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) == 0 {
                                 record(&app_cb, &state_cb, epoch);
                             }
                         }
@@ -546,7 +650,7 @@ fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
 /// Windows: 저수준 훅(`win.rs`). 콜백은 `record`(원자 카운터와 반응 신호)만 부른다.
 #[cfg(windows)]
 fn spawn_listener(app: AppHandle, state: Arc<InputState>) {
-    let epoch = Instant::now();
+    let epoch = *EPOCH.get_or_init(Instant::now);
     let (app_cb, state_cb, state_l) = (app, Arc::clone(&state), state);
     crate::win::spawn_input_hook(
         move || record(&app_cb, &state_cb, epoch),
@@ -569,6 +673,15 @@ mod tests {
     }
 
     #[test]
+    fn own_keys_are_clamped() {
+        assert_eq!(clamp_own_keys(0), 0);
+        assert_eq!(clamp_own_keys(7), 7);
+        assert_eq!(clamp_own_keys(50), 50);
+        assert_eq!(clamp_own_keys(51), 50);
+        assert_eq!(clamp_own_keys(u64::MAX), 50);
+    }
+
+    #[test]
     fn server_url_priority() {
         assert_eq!(resolve_server_url(None, None), "http://127.0.0.1:3001");
         assert_eq!(resolve_server_url(None, Some("https://a.example/")), "https://a.example");
@@ -578,6 +691,15 @@ mod tests {
 
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn report_delay_coalesces_to_50ms() {
+        assert_eq!(report_delay(None), Duration::ZERO);
+        assert_eq!(report_delay(Some(Duration::from_millis(50))), Duration::ZERO);
+        assert_eq!(report_delay(Some(Duration::from_millis(80))), Duration::ZERO);
+        assert_eq!(report_delay(Some(Duration::from_millis(0))), Duration::from_millis(50));
+        assert_eq!(report_delay(Some(Duration::from_millis(20))), Duration::from_millis(30));
+    }
 
     #[test]
     fn file_is_per_account() {

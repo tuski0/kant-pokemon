@@ -87,3 +87,78 @@ body {
   background: #e6eef8;
   overflow-y: auto;
 }
+
+/* 위 화면: 상자 결과 장면 */
+.screen-result {
+  background: #2c3858;
+}
+.result {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.result-art {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dialog {
+  flex: 0 0 auto;
+  margin: 0 8px 8px;
+  padding: 8px 10px;
+  background: #fbfbf8;
+  color: #26324a;
+  border: 3px solid #484858;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dialog-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #5a6478;
+}
+
+/* 위 화면: 포켓몬 요약(4세대 요약 화면 느낌) */
+.screen-top:has(.summary) { background: #f6f1e4; }
+.summary { position: absolute; inset: 0; display: flex; flex-direction: column; color: #26324a; font-size: 13px; }
+.sum-band { flex: 0 0 26px; background: #3a6ea8; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+.sum-band button { background: transparent; border: 0; color: #fff; font: inherit; cursor: pointer; padding: 2px 8px; }
+.sum-title { font-weight: 700; }
+.sum-tabs { flex: 0 0 auto; display: flex; gap: 2px; padding: 4px 6px 0; }
+.sum-tabs button { flex: 1; font: inherit; font-size: 11px; padding: 2px 0; background: #dfe7d2; border: 2px solid #8fa0b8; border-bottom: 0; color: #5a6478; cursor: pointer; }
+.sum-tabs button.on { background: #fff; color: #26324a; border-color: #3a6ea8; font-weight: 700; }
+.sum-body { flex: 1 1 0; min-height: 0; padding: 6px 8px; }
+.sum-info { display: flex; gap: 8px; align-items: center; height: 100%; }
+.sum-art { flex: 0 0 148px; width: 148px; height: 148px; background: #e4ecd8; border: 2px solid #8fa0b8; box-sizing: content-box; }
+.sum-close { margin-left: 4px; font-size: 11px; border: 1px solid #fff !important; border-radius: 3px; }
+.sum-list { margin: 0; flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; }
+.sum-list dt { color: #5a6478; font-size: 11px; align-self: center; }
+.sum-list dd { margin: 0; font-weight: 700; }
+.sum-lv { font-weight: 400; font-size: 11px; }
+.sum-stats { display: flex; flex-direction: column; gap: 3px; }
+.sum-stat-head { display: grid; grid-template-columns: 52px 36px 1fr 70px; font-size: 10px; color: #5a6478; }
+.sum-stat-head span:last-child { text-align: right; }
+.sum-stat { display: grid; grid-template-columns: 52px 36px 1fr 70px; align-items: center; gap: 4px; }
+.sum-stat strong { text-align: right; }
+.sum-bar { height: 8px; background: #dcdcd0; border: 1px solid #8fa0b8; }
+.sum-bar i { display: block; height: 100%; background: #4a9a5a; }
+.sum-stat small { text-align: right; font-size: 10px; color: #5a6478; }
+.sum-moves { display: flex; flex-direction: column; gap: 6px; }
+.sum-move { background: #fff; border: 2px solid #8fa0b8; padding: 6px 8px; min-height: 22px; color: #5a6478; }
+
+/* 위 화면: 세계 지도(타운맵) */
+.screen-top:has(.worldmap) { background: #5088d0; }
+.worldmap { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.worldmap svg { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
+.wm-band {
+  flex: 0 0 24px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
+  background: #26324a; color: #fff; font-size: 12px; font-weight: 700;
+}
+.wm-now { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
+.wm-dot { width: 8px; height: 8px; background: #ffe800; border: 1px solid #26324a; animation: wm-blink 0.8s steps(1) infinite; }
+.wm-here { animation: wm-blink 0.8s steps(1) infinite; }
+@keyframes wm-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }

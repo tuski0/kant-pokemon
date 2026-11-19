@@ -1,5 +1,6 @@
 import type { WebSocket } from "@fastify/websocket";
 import {
+  type ChatWsMessage,
   WS_CLOSE_SESSION_INVALID,
   WS_CLOSE_SESSION_REPLACED,
   type WsServerMessage,
@@ -9,7 +10,7 @@ import {
 export class WsRegistry {
   private sockets = new Map<string, WebSocket>();
 
-  private send(ws: WebSocket, msg: WsServerMessage) {
+  private send(ws: WebSocket, msg: WsServerMessage | ChatWsMessage) {
     try {
       ws.send(JSON.stringify(msg));
     } catch {
@@ -42,8 +43,16 @@ export class WsRegistry {
     return [...this.sockets.keys()];
   }
 
-  sendTo(ws: WebSocket, msg: WsServerMessage) {
+  sendTo(ws: WebSocket, msg: WsServerMessage | ChatWsMessage) {
     this.send(ws, msg);
+  }
+
+  /** 접속 중이면 그 계정의 소켓으로 보낸다. 보냈으면 true. */
+  sendToAccount(accountId: string, msg: WsServerMessage | ChatWsMessage): boolean {
+    const ws = this.sockets.get(accountId);
+    if (!ws) return false;
+    this.send(ws, msg);
+    return true;
   }
 
   closeSocket(ws: WebSocket, msg: WsServerMessage, code: number) {

@@ -1,0 +1,53 @@
+# 태초 지역 구간 1: 입구 풀숲. 광장(위)에서 태초마을(아래)로 이어지는 세로로 긴 길.
+# 위·아래 면이 끊김 없이 이어진다. 턱(v, <)은 한쪽으로만 뛰어내리는 지름길이고, 오른쪽 아래 막다른 공간은 풀숲을 지나야만 갈 수 있다.
+id: tc-1
+name: 태초 ① 입구 풀숲
+region: tc
+section: 1
+start: 10,2
+connect: up 7-12 -> plaza +0
+connect: down 8-13 -> tc-town +4
+sign: 11,3 태초 지역 입구 풀숲. 풀숲에서는 야생 크리처가 튀어나온다.
+sign: 9,37 이 길 끝에 태초마을이 있다. 낮은 절벽은 아래로만 뛰어내릴 수 있다.
+ground:
+CCCCCCC..==..fTTTTTT
+CCCCCCC..==..fTTTTTT
+CCCCCCC..==..fTTTTTT
+CCCCCCC..==S.fTTTTTT
+TT.......==.+..'..TT
+TT..'.+..==..,,,,,TT
+TT,,,,,,.==..,,,,,TT
+TT,,,,,,.==..,,,,,TT
+TT,,,,,,.==..,,,,,TT
+TT,,,,,,.==.",,,,,TT
+TT,,,,,,.=="......TT
+TT,,,,,,'==.......TT
+TT......+========.TT
+TT.......========'TT
+CCCCCCC..==...<==.TT
+CCCCCCC..==...<==.TT
+CCCCCCC..==...<==.TT
+CCCCCCCvvvvvvvo==.TT
+CCCCCCC.......o==.TT
+CCCCCCC.,,,,,.o==.TT
+CCCCCCC*,,,,,.o==.TT
+CCCCCCC.......o==.TT
+TTTTTTTT.========.TT
+TTTTTTTT.========.TT
+TT.,,,,,.==.TTTTTTTT
+TT.,,,,,.==.TTTTTTTT
+TT.,,,,,.=======..oo
+TT.,,,,,.==.TTTTTTTT
+TT.......==.TTTTTTTT
+TT.========.TTTTTTTT
+~~~========.TTTTTTTT
+~~~==.......TTTTTTTT
+~~~==vvvvvvvTTTTTTTT
+~~~==.......TT....TT
+~~~==.*....*TT'..oTT
+~~~=========,,.+..TT
+TT.=========,,..*.TT
+TT.......S==ff..*.TT
+TTTTTTTT..==..TTTTTT
+TTTTTTTT..==..TTTToo
+end

@@ -50,8 +50,31 @@ pub async fn open_box(
     input: tauri::State<'_, Arc<InputState>>,
     state: tauri::State<'_, Arc<BoxOpenState>>,
 ) -> Result<Value, String> {
+    do_open(app, input.inner(), state.inner()).await
+}
+
+/// 대표 옆 몬스터볼 클릭: 같은 흐름으로 열고, 성공하면 게임 창을 보이며 결과를 게임 창으로 보낸다.
+#[tauri::command]
+pub async fn open_box_from_pet(
+    app: AppHandle,
+    input: tauri::State<'_, Arc<InputState>>,
+    state: tauri::State<'_, Arc<BoxOpenState>>,
+) -> Result<(), String> {
+    let resp = do_open(app.clone(), input.inner(), state.inner()).await?;
+    if let Some(reward) = resp.get("reward") {
+        crate::mainwin::show(&app);
+        let _ = app.emit_to("main", "box-opened", reward.clone());
+    }
+    Ok(())
+}
+
+async fn do_open(
+    app: AppHandle,
+    input: &Arc<InputState>,
+    state: &Arc<BoxOpenState>,
+) -> Result<Value, String> {
     // 1) 남은 입력을 서버에 보낸다. 실패하면 개봉하지 않는다.
-    crate::input::sync_input_now(app.clone(), input.clone())
+    crate::input::sync_input_now_inner(app.clone(), Arc::clone(input))
         .await
         .map_err(|_| "network".to_string())?;
 
@@ -77,7 +100,7 @@ pub async fn open_box(
     // 3) 서버 잔액으로 맞춘다.
     if let Some(b) = resp.get("inputBalance").and_then(Value::as_u64) {
         let snap = input.set_server_balance(b);
-        let _ = app.emit_to("main", "input-count", snap);
+        crate::input::emit_count(&app, &snap);
     }
     Ok(resp)
 }

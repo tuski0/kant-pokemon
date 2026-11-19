@@ -4,7 +4,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     thread,
@@ -13,7 +13,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
 
@@ -157,6 +157,51 @@ fn macos_overlay(window: &WebviewWindow) {
     );
     // NSStatusWindowLevel(25): 일반 항상-위(3)보다 높아 전체화면 앱 위에도 올라온다.
     ns_window.setLevel(25);
+}
+
+/// 상자 칸 너비(논리 픽셀). 상자가 있을 때만 창 오른쪽으로 이만큼 늘린다.
+const BOX_SLOT: f64 = 64.0;
+/// 상자 칸이 켜져 있는지. 켜져 있을 때만 입력 수를 대표 창으로 보낸다.
+static SLOT_ON: AtomicBool = AtomicBool::new(false);
+
+/// 대표 창이 입력 수 이벤트를 받아야 하는지(상자 칸이 열려 있을 때).
+pub fn wants_count() -> bool {
+    SLOT_ON.load(Ordering::Relaxed)
+}
+
+/// 창 너비: 상자 칸이 켜져 있으면 대표 칸 + 상자 칸.
+fn slot_width(on: bool) -> f64 {
+    if on {
+        SIZE + BOX_SLOT
+    } else {
+        SIZE
+    }
+}
+
+/// 상자 칸을 켜거나 끈다. 왼쪽 위 좌표를 그대로 두고 너비만 바꿔 대표 그림이 움직이지 않게 한다.
+#[tauri::command]
+pub fn set_pet_box_slot(app: AppHandle, on: bool) {
+    if SLOT_ON.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    let Some(w) = app.get_webview_window(LABEL) else { return };
+    let pos = w.outer_position().ok();
+    let _ = w.set_size(LogicalSize::new(slot_width(on), SIZE));
+    // 플랫폼에 따라 크기를 바꿀 때 원점이 달라질 수 있어 위치를 다시 맞춘다.
+    if let Some(p) = pos {
+        let _ = w.set_position(PhysicalPosition::new(p.x, p.y));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_width_grows_only_to_the_right_by_slot() {
+        assert_eq!(slot_width(false), SIZE);
+        assert_eq!(slot_width(true), SIZE + BOX_SLOT);
+    }
 }
 
 /// 대표 캐릭터 창을 보이거나 숨긴다(로그인 상태에 따라).

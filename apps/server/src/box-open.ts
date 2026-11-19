@@ -1,7 +1,12 @@
 import type Database from "better-sqlite3";
 import type { LoadedGameData } from "@kant/gamedata";
-import { BOX_OPEN_COST, EGG_REWARD_PERCENT, type BoxOpenResponse } from "@kant/shared";
+import { BOX_CREATURE_MAX_LEVEL, BOX_CREATURE_MIN_LEVEL, BOX_OPEN_COST, EGG_REWARD_PERCENT, type BoxOpenResponse } from "@kant/shared";
 import { insertCreature, toCreature, type RandomInt } from "./starter.js";
+
+/** 저장된 마을이 수록 범위 밖(없어진 마을)이면 첫 마을(태초마을)로 돌린다. */
+export function effectiveTown(data: Pick<LoadedGameData, "towns">, selected: number): number {
+  return data.towns.some((t) => t.generation === selected) ? selected : 1;
+}
 
 export class BoxOpenError extends Error {
   constructor(
@@ -56,7 +61,7 @@ export function openBox(
       eggs += 1;
       result = { reward: { kind: "egg" }, inputBalance: balance, eggs };
     } else {
-      const all = data.townCandidates[String(p.selected_town)] ?? [];
+      const all = data.townCandidates[String(effectiveTown(data, p.selected_town))] ?? [];
       const owned = new Set(
         (db.prepare(`SELECT species_id FROM creatures WHERE account_id = ?`).all(accountId) as { species_id: number }[]).map((r) => r.species_id),
       );
@@ -64,7 +69,8 @@ export function openBox(
       const pool = fresh.length > 0 ? fresh : all;
       if (pool.length === 0) throw new Error("마을 후보가 비어 있다");
       const speciesId = pool[rng(pool.length)]!;
-      const id = insertCreature(db, data, accountId, speciesId, "box", rng, nowMs);
+      const level = BOX_CREATURE_MIN_LEVEL + rng(BOX_CREATURE_MAX_LEVEL - BOX_CREATURE_MIN_LEVEL + 1);
+      const id = insertCreature(db, data, accountId, speciesId, "box", rng, nowMs, level);
       const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Parameters<typeof toCreature>[1];
       result = { reward: { kind: "creature", creature: toCreature(data, row) }, inputBalance: balance, eggs };
     }

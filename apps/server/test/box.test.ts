@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FAKE_EXPERIENCE } from "./fake-experience.js";
 import type { WebSocket } from "@fastify/websocket";
 import type { BoxState, LoginResponse, TownsResponse, WsServerMessage } from "@kant/shared";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
@@ -7,6 +8,7 @@ import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import type { Clock } from "../src/box.js";
 import { BOX_CHECKPOINT_MS } from "../src/box.js";
+import { effectiveTown } from "../src/box-open.js";
 
 const MIN = 60_000;
 const INTERVAL = 20 * MIN;
@@ -60,6 +62,8 @@ function fakeData(): LoadedGameData {
     generation: Math.floor(i / 3) + 1,
     isLegendary: false,
     isMythical: false,
+
+    growth: "medium-fast" as const,
     evolvesFromId: null,
     evolutionChainId: i + 1,
     types: [1],
@@ -78,6 +82,9 @@ function fakeData(): LoadedGameData {
   return {
     source: { repo: "fake", ref: "fake", generatedAt: "2026-01-01" },
     species,
+
+    experience: FAKE_EXPERIENCE,
+
     types,
     abilities,
     natures,
@@ -292,6 +299,13 @@ describe("towns", () => {
     expect(put.statusCode).toBe(200);
     expect(put.json()).toEqual({ selected: 5 });
     expect(((await app.inject({ method: "GET", url: "/towns", headers: auth(token) })).json() as TownsResponse).selected).toBe(5);
+  });
+
+  it("없어진 마을(수록 범위 밖) 저장값은 첫 마을로 보정", async () => {
+    const { token } = await setup();
+    await app.inject({ method: "PUT", url: "/town", headers: auth(token), payload: { generation: 7 } });
+    expect(effectiveTown({ towns: [1, 2, 3, 4, 5].map((g) => ({ generation: g, identifier: "x", nameKo: "x" })) }, 7)).toBe(1);
+    expect(effectiveTown({ towns: [1, 2, 3, 4, 5].map((g) => ({ generation: g, identifier: "x", nameKo: "x" })) }, 5)).toBe(5);
   });
 
   it("범위 밖·잘못된 값은 400", async () => {

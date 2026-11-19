@@ -31,6 +31,10 @@ import {
   STARTER_PATH,
   STARTER_REROLL_PATH,
   type CreaturesResponse,
+  type CreatureMoveRequest,
+  type CreatureRepresentativeRequest,
+  CREATURES_MOVE_PATH,
+  CREATURES_REPRESENTATIVE_PATH,
   type StarterChooseRequest,
   type StarterChooseResponse,
   type StarterResponse,
@@ -54,6 +58,13 @@ import {
   type MeResponse,
   type InputSyncRequest,
   type InputSyncResponse,
+  CHAT_DM_PATH,
+  CHAT_DMS_PATH,
+  CHAT_GLOBAL_PATH,
+  CHAT_GLOBAL_READ_PATH,
+  CHAT_PLAYERS_PATH,
+  type ChatReadRequest,
+  type ChatSendRequest,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
@@ -62,8 +73,22 @@ import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
-import { BoxOpenError, getEggs, openBox } from "./box-open.js";
+import { moveCreature, PartyError, setRepresentative } from "./party.js";
+import { BoxOpenError, effectiveTown, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
+import {
+  ChatError,
+  cleanupChat,
+  listChatPlayers,
+  listDm,
+  listDmConversations,
+  listGlobal,
+  markDmRead,
+  markGlobalRead,
+  onlinePlayerIds,
+  sendDm,
+  sendGlobal,
+} from "./chat.js";
 
 export interface BuildAppOptions {
   /** WebSocket 연결 후 auth 메시지를 기다리는 시간(테스트에서 줄인다). */
@@ -91,7 +116,8 @@ export interface BuiltApp extends FastifyInstance {
   boxTimer: BoxTimer;
 }
 
-const ITEM_SPRITES = new Set(["poke-ball", "master-ball"]);
+const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -110,6 +136,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   );
   app.boxTimer = boxTimer;
   app.addHook("onClose", async () => boxTimer.shutdown());
+  // 채팅 보관 정리: 글을 저장할 때와 10분마다.
+  const chatClock = opts.clock ?? realClock;
+  const chatCleanupTimer = chatClock.setInterval(() => cleanupChat(db, chatClock.now()), CHAT_CLEANUP_INTERVAL_MS);
+  (chatCleanupTimer as { unref?: () => void } | null)?.unref?.();
+  app.addHook("onClose", async () => chatClock.clearInterval(chatCleanupTimer));
   app.register(websocket);
 
   // CORS: 개발 기본은 *(운영자 웹 Vite와 Tauri 웹뷰가 다른 출처). 배포에서는 CORS_ORIGIN 으로 좁히거나(config.ts) 끈다.
@@ -241,6 +272,34 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return listCreatures(db, g.data, g.account.id);
   });
 
+  const partyErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof PartyError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+
+  app.put(CREATURES_MOVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const body = (req.body ?? {}) as Partial<CreatureMoveRequest>;
+    try {
+      moveCreature(db, g.account.id, body.creatureId, body.to);
+      return listCreatures(db, g.data, g.account.id);
+    } catch (e) {
+      return partyErr(e, reply);
+    }
+  });
+
+  app.put(CREATURES_REPRESENTATIVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    try {
+      setRepresentative(db, g.account.id, ((req.body ?? {}) as Partial<CreatureRepresentativeRequest>).creatureId);
+      return listCreatures(db, g.data, g.account.id);
+    } catch (e) {
+      return partyErr(e, reply);
+    }
+  });
+
   // ---- 상자 시간, 마을 (참가자 전용) ----
   app.get(BOX_PATH, async (req, reply): Promise<BoxResponse | FastifyReply> => {
     const g = playerGate(req, reply);
@@ -280,7 +339,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const row = db.prepare(`SELECT selected_town AS s FROM players WHERE id = ?`).get(g.account.id) as { s: number } | undefined;
     return {
       towns: g.data.towns.map((t) => ({ generation: t.generation, nameKo: t.nameKo })),
-      selected: row?.s ?? 1,
+      selected: effectiveTown(g.data, row?.s ?? 1),
     };
   });
 
@@ -288,11 +347,106 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     const generation = ((req.body ?? {}) as Partial<TownSelectRequest>).generation;
-    if (typeof generation !== "number" || !Number.isInteger(generation) || generation < 1 || generation > 9)
+    if (typeof generation !== "number" || !Number.isInteger(generation) || generation < 1 || generation > g.data.towns.length)
       return reply.code(400).send({ error: "invalid_request" });
     if (!hasStarter(g.account.id)) return reply.code(409).send({ error: "starter_required" });
     db.prepare(`UPDATE players SET selected_town = ? WHERE id = ?`).run(generation, g.account.id);
     return { selected: generation };
+  });
+
+  // ---- 채팅 (참가자 전용). 요청 본문은 로그에 남기지 않는다(Fastify 기본 로거는 본문을 찍지 않는다). ----
+  const chatErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof ChatError) {
+      if (e.retryAfterSec !== undefined) reply.header("retry-after", String(e.retryAfterSec));
+      return reply.code(e.status).send(e.retryAfterSec === undefined ? { error: e.code } : { error: e.code, retryAfterSec: e.retryAfterSec });
+    }
+    throw e;
+  };
+  const chatAccount = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
+  type ListQuery = { before?: unknown; limit?: unknown };
+
+  app.get(CHAT_GLOBAL_PATH, async (req, reply) => {
+    if (!chatAccount(req, reply)) return reply;
+    try {
+      return listGlobal(db, req.query as ListQuery);
+    } catch (e) {
+      return chatErr(e, reply);
+    }
+  });
+
+  app.post(CHAT_GLOBAL_PATH, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    const b = (req.body ?? {}) as Partial<ChatSendRequest>;
+    try {
+      const sent = sendGlobal(db, account.id, b.clientMessageId, b.body, chatClock.now());
+      if (sent.created) {
+        for (const id of onlinePlayerIds(db, wsRegistry.connectedAccountIds()))
+          wsRegistry.sendToAccount(id, { type: "chat_global", message: sent.response.message });
+      }
+      return sent.response;
+    } catch (e) {
+      return chatErr(e, reply);
+    }
+  });
+
+  app.put(CHAT_GLOBAL_READ_PATH, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    try {
+      return markGlobalRead(db, account.id, ((req.body ?? {}) as Partial<ChatReadRequest>).lastReadId);
+    } catch (e) {
+      return chatErr(e, reply);
+    }
+  });
+
+  app.get(CHAT_DMS_PATH, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    return listDmConversations(db, account.id);
+  });
+
+  app.get(CHAT_PLAYERS_PATH, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    return listChatPlayers(db, account.id, wsRegistry.connectedAccountIds());
+  });
+
+  app.get(`${CHAT_DM_PATH}/:loginId`, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    try {
+      return listDm(db, account.id, (req.params as { loginId: string }).loginId, req.query as ListQuery);
+    } catch (e) {
+      return chatErr(e, reply);
+    }
+  });
+
+  app.post(`${CHAT_DM_PATH}/:loginId`, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    const b = (req.body ?? {}) as Partial<ChatSendRequest>;
+    try {
+      const sent = sendDm(db, account.id, (req.params as { loginId: string }).loginId, b.clientMessageId, b.body, chatClock.now());
+      if (sent.created) {
+        const ev = { type: "chat_dm", message: sent.response.message } as const;
+        wsRegistry.sendToAccount(account.id, ev);
+        wsRegistry.sendToAccount(sent.recipientId, ev);
+      }
+      return sent.response;
+    } catch (e) {
+      return chatErr(e, reply);
+    }
+  });
+
+  app.put(`${CHAT_DM_PATH}/:loginId/read`, async (req, reply) => {
+    const account = chatAccount(req, reply);
+    if (!account) return reply;
+    try {
+      return markDmRead(db, account.id, (req.params as { loginId: string }).loginId, ((req.body ?? {}) as Partial<ChatReadRequest>).lastReadId);
+    } catch (e) {
+      return chatErr(e, reply);
+    }
   });
 
   // ---- WebSocket: 첫 메시지로 토큰 인증, 계정당 하나만 유지 ----

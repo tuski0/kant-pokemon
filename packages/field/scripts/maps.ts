@@ -1,0 +1,80 @@
+// pnpm field:maps [--debug] — maps/*.map 을 검증하고 data/generated/maps-preview/<id>-24.png 로 그린다.
+// 연결(connect)로 이어진 지도 덩어리마다 이어 붙인 큰 그림 world-<지역>-24.png 도 만든다.
+// --debug: 연결 칸(청록)·출구(초록=연결, 주황=준비 중)·문(노랑)·시작 칸(파랑)·도착 칸(보라)을 반투명 사각형으로 겹친다(<id>-24-debug.png).
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { scaleNearest, writePng, type Img } from "../src/png.js";
+import { buildingDoors, connectionCells, exitArrivals, exitCells, layoutWorld, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "../src/gridmap.js";
+import { renderTown } from "./render.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../../..");
+const mapsDir = join(here, "../maps");
+const outDir = join(root, "data/generated/maps-preview");
+const debug = process.argv.includes("--debug");
+const TILE = 24;
+
+export function loadAllMaps(): GridMap[] {
+  return readdirSync(mapsDir)
+    .filter((f) => f.endsWith(".map"))
+    .sort()
+    .map((f) => parseMap(readFileSync(join(mapsDir, f), "utf8")));
+}
+
+function blend(img: Img, cx: number, cy: number, rgba: [number, number, number, number]): void {
+  const a = rgba[3] / 255;
+  for (let y = cy * TILE; y < (cy + 1) * TILE; y++)
+    for (let x = cx * TILE; x < (cx + 1) * TILE; x++) {
+      if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
+      const i = (y * img.w + x) * 4;
+      for (let k = 0; k < 3; k++) img.data[i + k] = Math.round(img.data[i + k]! * (1 - a) + rgba[k]! * a);
+    }
+}
+
+function drawDebug(img: Img, m: GridMap, all: GridMap[]): void {
+  for (const c of m.connects) for (const p of connectionCells(c, m.rows[0]!.length, m.rows.length)) blend(img, p.x, p.y, [0, 200, 220, 150]);
+  for (const e of m.exits) {
+    for (const c of exitCells(e)) blend(img, c.x, c.y, e.target === "pending" ? [255, 140, 0, 150] : [0, 220, 80, 150]);
+  }
+  // 다른 지도에서 이 지도로 들어올 때 서는 칸(보라)
+  for (const o of all) for (const e of o.exits) if (e.target === m.id) for (const c of exitArrivals(e)) blend(img, c.x, c.y, [170, 60, 255, 140]);
+  for (const d of buildingDoors(m)) blend(img, d.x, d.y, [255, 230, 0, 170]);
+  blend(img, m.start.x, m.start.y, [0, 120, 255, 170]);
+}
+
+const maps = loadAllMaps();
+const errors = validateWorld(maps);
+if (errors.length > 0) {
+  console.error("지도 검증 실패:\n" + errors.map((e) => "  - " + e).join("\n"));
+  process.exit(1);
+}
+for (const m of maps) {
+  const full = renderTown(mapToScene(m)); // 칸 32px
+  const half = scaleNearest(full, full.w / 2, full.h / 2); // 칸 16px
+  const img = scaleNearest(half, Math.round(half.w * 1.5), Math.round(half.h * 1.5)); // 칸 24px
+  if (debug) drawDebug(img, m, maps);
+  const file = join(outDir, `${m.id}-24${debug ? "-debug" : ""}.png`);
+  writePng(file, img);
+  console.log(`${m.id}: ${m.rows[0]!.length}x${m.rows.length}칸 -> ${file}`);
+}
+
+// 연결로 이어진 지도 덩어리를 한 장으로(칸이 없는 자리는 어두운 회색)
+const layout = layoutWorld(maps);
+const groupIds = [...new Set(layout.groups.values())];
+for (const gi of groupIds) {
+  const members = maps.filter((m) => layout.groups.get(m.id) === gi);
+  if (members.length < 2) continue;
+  const { scene, covered } = mergeScenes(members.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
+  const full = renderTown(scene);
+  const half = scaleNearest(full, full.w / 2, full.h / 2);
+  const img = scaleNearest(half, Math.round(half.w * 1.5), Math.round(half.h * 1.5));
+  for (let y = 0; y < scene.h; y++)
+    for (let x = 0; x < scene.w; x++) if (!covered[y]![x]!) blend(img, x, y, [30, 30, 30, 230]);
+  const count = new Map<string, number>();
+  for (const m of members) count.set(m.region, (count.get(m.region) ?? 0) + (m.region === "plaza" ? 0 : 1));
+  const region = [...count.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+  const file = join(outDir, `world-${region}-24${debug ? "-debug" : ""}.png`);
+  writePng(file, img);
+  console.log(`월드 ${members.map((m) => m.id).join(" + ")}: ${scene.w}x${scene.h}칸 -> ${file}`);
+}
