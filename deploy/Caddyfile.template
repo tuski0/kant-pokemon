@@ -1,0 +1,30 @@
+# setup.sh 가 KANT_DOMAIN_PLACEHOLDER 를 실제 도메인(예: myname.duckdns.org)으로 바꿔 /etc/caddy/Caddyfile 로 설치한다.
+# 도메인만 맞으면 Caddy 가 Let's Encrypt 인증서를 자동으로 받는다(80·443 포트가 열려 있어야 한다).
+KANT_DOMAIN_PLACEHOLDER {
+	encode gzip zstd
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+
+	# 운영자 웹(정적 파일). 빌드 결과는 /opt/kant/apps/admin/dist
+	redir /admin /admin/ permanent
+	handle_path /admin/* {
+		root * /opt/kant/apps/admin/dist
+		try_files {path} /index.html
+		file_server
+	}
+
+	# 운영자 웹의 API 호출: /api 접두어를 떼고 서버로
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# 그 외 전부(데스크톱 앱의 /auth, /input, /ws(WebSocket), /sprites 등)
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
+}

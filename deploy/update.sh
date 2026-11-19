@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 새 코드 반영: sudo bash /opt/kant/deploy/update.sh
+# 소스 갱신 방식: /opt/kant 가 git 저장소면 git pull, 아니면 이미 덮어쓴 소스를 그대로 쓴다.
+set -euo pipefail
+APP_DIR=/opt/kant
+BUILD_USER="${SUDO_USER:-}"
+if [ "$(id -u)" -ne 0 ] || [ -z "$BUILD_USER" ] || [ "$BUILD_USER" = root ]; then
+  echo "일반 사용자로 로그인한 뒤 sudo bash $0 로 실행하세요." >&2
+  exit 2
+fi
+as_build() { sudo -u "$BUILD_USER" -H bash -lc "cd $APP_DIR && $*"; }
+
+echo "[1/4] 소스 갱신"
+if [ -d "$APP_DIR/.git" ]; then
+  as_build "git pull --ff-only"
+else
+  echo "  git 저장소가 아니므로 갱신을 건너뜁니다(압축본을 먼저 덮어쓰세요)."
+fi
+echo "[2/4] 의존성 설치"
+as_build "pnpm install --frozen-lockfile"
+echo "[3/4] 운영자 웹 빌드"
+as_build "pnpm --filter @kant/admin build:deploy"
+echo "[4/4] 서버 재시작(종료 시 상자 타이머가 저장된다)"
+cp "$APP_DIR/deploy/kant-server.service" /etc/systemd/system/kant-server.service
+systemctl daemon-reload
+systemctl restart kant-server
+sleep 2
+systemctl --no-pager --lines=5 status kant-server || true
+echo "완료."

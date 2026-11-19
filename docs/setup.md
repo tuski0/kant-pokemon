@@ -47,6 +47,8 @@ pnpm install
 | `DB_PATH` | 서버 | `data/game.db` | SQLite 파일. 상대 경로는 저장소 루트 기준, `:memory:` 가능 |
 | `BOX_INTERVAL_MS` | 서버 | 1200000 (20분) | 상자 지급 간격(ms, 1000 이상). 개발 중 `BOX_INTERVAL_MS=60000 pnpm dev:server`로 줄여 시험 |
 | `TRUST_PROXY` | 서버 | 꺼짐 | `1`이면 `X-Forwarded-For`의 IP를 접속 IP로 쓴다(리버스 프록시 뒤에서만). 가입 시도 횟수 제한의 IP 기준에 쓰인다 |
+| `NODE_ENV` | 서버 | 없음 | `production`이면 `CORS_ORIGIN`이 없을 때 CORS 헤더를 보내지 않는다(개발 기본은 `*`) |
+| `CORS_ORIGIN` | 서버 | 없음 | 있으면 이 출처만 허용. 배포에서는 보통 필요 없다 |
 | `VITE_API_BASE_URL` | 운영자 웹 | (비움 = `/api` 프록시) | 서버 주소를 직접 지정할 때 |
 | `KANT_SERVER_URL` | 데스크톱(Rust) | 빌드 시 `KANT_DEFAULT_SERVER_URL`, 없으면 `http://127.0.0.1:3001` | 서버 주소(`https://` 가능, 웹소켓은 자동으로 `wss://`). `.env` 파일을 읽지 않으므로 실행할 때 셸에서 지정한다 |
 | `KANT_DISCONNECT_LIMIT_SECS` | 데스크톱(Rust) | 30 | 연결이 끊긴 뒤 안내 후 종료하기까지의 시간(초) |
@@ -75,7 +77,8 @@ cd apps/desktop/src-tauri && cargo test --lib   # 데스크톱 Rust 단위 테�
 
 - `packages/shared`: `HealthResponse` 등 공유 계약. 빌드 없이 TS 소스를 직접 export하며 서버·운영자 웹·데스크톱이 import한다.
 - Tauri 번들 식별자: `dev.kant.desktop`. 서버 호출(연결 확인 `/health`, 입력 동기화 `/input/*`, 로그인 `/auth/*`)은 Rust 쪽에서 `ureq`로 한다. 웹뷰는 Tauri IPC(`invoke`·`listen`)만 쓴다. CSP `connect-src`에는 1단계에서 넣은 localhost:3001 항목이 남아 있다.
-- 서버 CORS는 개발 편의상 `*`를 허용한다. 배포 단계에서 좁힌다.
+- 서버 CORS는 개발 기본 `*`. 배포(`NODE_ENV=production`)에서는 `CORS_ORIGIN`이 없으면 헤더를 보내지 않는다.
+- 서버 배포(EC2, Caddy, systemd): [docs/deploy.md](deploy.md), 준비 파일은 `deploy/`. 운영자 웹 배포 빌드는 `pnpm --filter @kant/admin build:deploy`(자산 경로 `/admin/`).
 
 ## 1단계 검증 결과 (기록)
 

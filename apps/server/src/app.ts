@@ -82,6 +82,8 @@ export interface BuildAppOptions {
   clock?: Clock;
   /** true 면 X-Forwarded-For 의 IP 를 쓴다(리버스 프록시 뒤). 기본 꺼짐. */
   trustProxy?: boolean;
+  /** CORS 허용 출처. 기본 "*"(개발용), null 이면 CORS 헤더를 보내지 않는다. */
+  corsOrigin?: string | null;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -110,10 +112,14 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.addHook("onClose", async () => boxTimer.shutdown());
   app.register(websocket);
 
-  // 로컬 개발용 CORS: 운영자 웹(Vite)과 Tauri 웹뷰가 다른 출처에서 호출한다. 배포 단계에서 허용 출처를 좁힌다.
-  app.addHook("onSend", async (_req, reply) => {
-    reply.header("access-control-allow-origin", "*");
-  });
+  // CORS: 개발 기본은 *(운영자 웹 Vite와 Tauri 웹뷰가 다른 출처). 배포에서는 CORS_ORIGIN 으로 좁히거나(config.ts) 끈다.
+  const corsOrigin = opts.corsOrigin === undefined ? "*" : opts.corsOrigin;
+  if (corsOrigin !== null) {
+    app.addHook("onSend", async (_req, reply) => {
+      reply.header("access-control-allow-origin", corsOrigin);
+      if (corsOrigin !== "*") reply.header("vary", "Origin");
+    });
+  }
 
   app.get(HEALTH_PATH, async (_req, reply) => {
     let body: HealthResponse;

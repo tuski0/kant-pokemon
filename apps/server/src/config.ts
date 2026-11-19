@@ -13,6 +13,15 @@ export interface Config {
   gamedataPath: string;
   boxIntervalMs: number;
   trustProxy: boolean;
+  /** CORS 허용 출처. null 이면 CORS 헤더를 보내지 않는다. */
+  corsOrigin: string | null;
+}
+
+/** CORS_ORIGIN 이 있으면 그 값, 운영(NODE_ENV=production)에서 없으면 null, 개발 기본은 * */
+export function resolveCorsOrigin(env: NodeJS.ProcessEnv): string | null {
+  const v = env.CORS_ORIGIN?.trim();
+  if (v) return v;
+  return env.NODE_ENV === "production" ? null : "*";
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -25,6 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: rawDb === ":memory:" || path.isAbsolute(rawDb) ? rawDb : path.resolve(REPO_ROOT, rawDb),
     gamedataPath: path.isAbsolute(rawGd) ? rawGd : path.resolve(REPO_ROOT, rawGd),
     trustProxy: env.TRUST_PROXY === "1",
+    corsOrigin: resolveCorsOrigin(env),
     boxIntervalMs: Number.isFinite(rawBox) && rawBox >= 1000 ? Math.floor(rawBox) : DEFAULT_BOX_INTERVAL_MS,
   };
 }

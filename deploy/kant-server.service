@@ -1,0 +1,24 @@
+[Unit]
+Description=KANT game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kant
+Group=kant
+WorkingDirectory=/opt/kant/apps/server
+EnvironmentFile=/etc/kant/server.env
+ExecStart=/opt/kant/apps/server/node_modules/.bin/tsx src/index.ts
+# 서버는 SIGTERM 을 받으면 상자 타이머를 저장하고 DB 를 닫은 뒤 종료한다(index.ts).
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/kant
+
+[Install]
+WantedBy=multi-user.target
