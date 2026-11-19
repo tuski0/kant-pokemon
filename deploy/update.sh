@@ -10,17 +10,19 @@ if [ "$(id -u)" -ne 0 ] || [ -z "$BUILD_USER" ] || [ "$BUILD_USER" = root ]; the
 fi
 as_build() { sudo -u "$BUILD_USER" -H bash -lc "cd $APP_DIR && $*"; }
 
-echo "[1/4] 소스 갱신"
+echo "[1/5] 소스 갱신"
 if [ -d "$APP_DIR/.git" ]; then
   as_build "git pull --ff-only"
 else
   echo "  git 저장소가 아니므로 갱신을 건너뜁니다(압축본을 먼저 덮어쓰세요)."
 fi
-echo "[2/4] 의존성 설치"
+echo "[2/5] 의존성 설치"
 as_build "pnpm install --frozen-lockfile"
-echo "[3/4] 운영자 웹 빌드"
+echo "[3/5] 원작 게임 데이터 갱신(pnpm data:fetch, 이미 받은 파일은 건너뜀)"
+as_build "pnpm data:fetch"
+echo "[4/5] 운영자 웹 빌드"
 as_build "pnpm --filter @kant/admin build:deploy"
-echo "[4/4] 서버 재시작(종료 시 상자 타이머가 저장된다)"
+echo "[5/5] 서버 재시작(종료 시 상자 타이머가 저장된다)"
 cp "$APP_DIR/deploy/kant-server.service" /etc/systemd/system/kant-server.service
 systemctl daemon-reload
 systemctl restart kant-server

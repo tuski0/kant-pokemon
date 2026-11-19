@@ -286,3 +286,4 @@ export interface InventoryResponse {
   eggs: number;
 }
 export * from "./world.js";
+export * from "./chat.js";

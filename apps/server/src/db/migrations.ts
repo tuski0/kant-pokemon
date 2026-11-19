@@ -189,4 +189,40 @@ export const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 11,
+    name: "chat",
+    up(db) {
+      // 채팅은 일부러 보낸 글이라 보관 기간 동안만 저장한다(chat.ts 정리 함수가 지운다).
+      db.exec(`CREATE TABLE chat_global (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_id TEXT NOT NULL REFERENCES accounts(id),
+        client_message_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        UNIQUE (sender_id, client_message_id)
+      )`);
+      db.exec(`CREATE INDEX chat_global_created ON chat_global(created_at_ms)`);
+      // pair_key: 두 계정 id 를 정렬해 붙인 값(대화마다 개수를 세기 위함).
+      db.exec(`CREATE TABLE chat_dm (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_id TEXT NOT NULL REFERENCES accounts(id),
+        recipient_id TEXT NOT NULL REFERENCES accounts(id),
+        pair_key TEXT NOT NULL,
+        client_message_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        UNIQUE (sender_id, client_message_id)
+      )`);
+      db.exec(`CREATE INDEX chat_dm_pair ON chat_dm(pair_key, id)`);
+      db.exec(`CREATE INDEX chat_dm_recipient ON chat_dm(recipient_id, sender_id, id)`);
+      // conversation: global 또는 1:1 상대의 계정 id.
+      db.exec(`CREATE TABLE chat_reads (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        conversation TEXT NOT NULL,
+        last_read_id INTEGER NOT NULL,
+        PRIMARY KEY (account_id, conversation)
+      )`);
+    },
+  },
 ];
