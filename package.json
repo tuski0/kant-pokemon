@@ -10,7 +10,8 @@
     "dev:desktop": "KANT_DEV_DISPLAY=builtin pnpm --filter @kant/desktop tauri dev",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build"
+    "build": "pnpm -r --if-present build",
+    "data:fetch": "pnpm --filter @kant/gamedata run fetch"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

@@ -30,3 +30,6 @@ Thumbs.db
 
 # Tauri generated schemas
 apps/desktop/src-tauri/gen/
+
+# 원작 게임 데이터·이미지 (생성 스크립트로 받음, 커밋 금지)
+data/generated/

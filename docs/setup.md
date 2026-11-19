@@ -92,3 +92,15 @@ cd apps/desktop/src-tauri && cargo test --lib   # 데스크톱 Rust 단위 테�
 - 릴리스 빌드(`tauri build`)와 번들 생성은 실행하지 않았다.
 
 설치 중 참고: 이 환경은 npm 레지스트리 응답이 매우 느려 `pnpm install`에 여러 번 재시도가 필요했다. `pnpm install --network-concurrency=4 --fetch-timeout=60000`으로 완료했다.
+
+## 게임 데이터 생성 (4단계)
+
+원작 데이터와 이미지는 저장소에 없다(`data/generated/`, Git 제외). 처음 한 번, 이후 필요할 때 실행한다.
+
+```bash
+pnpm install
+pnpm data:fetch              # PokéAPI CSV + 스프라이트 → data/generated/
+pnpm data:fetch --no-sprites # 이미지는 건너뛰기
+```
+
+결과는 `data/generated/gamedata.json`과 `data/generated/sprites/<id>.png`. 받은 CSV는 `data/generated/cache/<커밋 SHA>/`에 캐시된다. 끝에 종 수, 스타팅 검증, 세대별 마을 후보 수 요약이 출력된다.
