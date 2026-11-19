@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FAKE_EXPERIENCE } from "./fake-experience.js";
 import type { WebSocket } from "@fastify/websocket";
 import type { BoxOpenResponse, Creature, LoginResponse, WsServerMessage } from "@kant/shared";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
@@ -59,6 +60,8 @@ function fakeData(): LoadedGameData {
     generation: Math.floor(i / 3) + 1,
     isLegendary: false,
     isMythical: false,
+
+    growth: "medium-fast" as const,
     evolvesFromId: null,
     evolutionChainId: i + 1,
     types: [1],
@@ -77,6 +80,9 @@ function fakeData(): LoadedGameData {
   return {
     source: { repo: "fake", ref: "fake", generatedAt: "2026-01-01" },
     species,
+
+    experience: FAKE_EXPERIENCE,
+
     types,
     abilities,
     natures,
@@ -147,10 +153,32 @@ describe("POST /box/open", () => {
     expect(b.eggs).toBe(0);
     expect(b.reward.kind).toBe("creature");
     const c = (b.reward as { creature: Creature }).creature;
-    expect(c).toMatchObject({ level: 1, exp: 0, acquiredVia: "box" });
+    expect(c).toMatchObject({ level: 2, exp: 8, levelBaseExp: 8, expToNext: 27, acquiredVia: "box" });
     expect(count(id)).toBe(2);
     expect(balanceOf(id)).toBe(250);
     expect(db.prepare(`SELECT has_box AS h, progress_ms AS p FROM players WHERE id = ?`).get(id)).toEqual({ h: 0, p: 0 });
+  });
+
+  it("상자 개체 레벨은 2~5 균등(난수 0~3), exp 는 그 레벨의 곡선 값", async () => {
+    for (const [p, lv] of [[0, 2], [1, 3], [2, 4], [3, 5]] as const) {
+      pick = p;
+      db = openDb(":memory:");
+      runMigrations(db);
+      const { token } = await setup();
+      const c = ((await open(token, "lv" + p)).json() as BoxOpenResponse).reward as { creature: Creature };
+      expect(c.creature.level).toBe(lv);
+      expect(c.creature.exp).toBe(lv ** 3);
+      expect(c.creature.expToNext).toBe((lv + 1) ** 3);
+    }
+  });
+
+  it("같은 requestId 재요청은 같은 레벨", async () => {
+    pick = 2;
+    const { token } = await setup();
+    const a = ((await open(token, "same-lv")).json() as BoxOpenResponse).reward as { creature: Creature };
+    const b = ((await open(token, "same-lv")).json() as BoxOpenResponse).reward as { creature: Creature };
+    expect(a.creature.level).toBe(4);
+    expect(b.creature.level).toBe(4);
   });
 
   it("잔액 999 면 400 not_enough_input, 아무것도 바뀌지 않는다", async () => {

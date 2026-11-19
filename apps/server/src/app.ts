@@ -67,7 +67,7 @@ import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarte
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
 import { moveCreature, PartyError, setRepresentative } from "./party.js";
-import { BoxOpenError, getEggs, openBox } from "./box-open.js";
+import { BoxOpenError, effectiveTown, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 
 export interface BuildAppOptions {
@@ -313,7 +313,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const row = db.prepare(`SELECT selected_town AS s FROM players WHERE id = ?`).get(g.account.id) as { s: number } | undefined;
     return {
       towns: g.data.towns.map((t) => ({ generation: t.generation, nameKo: t.nameKo })),
-      selected: row?.s ?? 1,
+      selected: effectiveTown(g.data, row?.s ?? 1),
     };
   });
 
@@ -321,7 +321,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     const generation = ((req.body ?? {}) as Partial<TownSelectRequest>).generation;
-    if (typeof generation !== "number" || !Number.isInteger(generation) || generation < 1 || generation > 9)
+    if (typeof generation !== "number" || !Number.isInteger(generation) || generation < 1 || generation > g.data.towns.length)
       return reply.code(400).send({ error: "invalid_request" });
     if (!hasStarter(g.account.id)) return reply.code(409).send({ error: "starter_required" });
     db.prepare(`UPDATE players SET selected_town = ? WHERE id = ?`).run(generation, g.account.id);

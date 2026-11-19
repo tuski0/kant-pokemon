@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { FAKE_EXPERIENCE } from "./fake-experience.js";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
 import type { CreaturesResponse, LoginResponse } from "@kant/shared";
 import { buildApp } from "../src/app.js";
@@ -15,6 +16,7 @@ function fakeData(): LoadedGameData {
     generation: 1,
     isLegendary: false,
     isMythical: false,
+    growth: "medium-fast" as const,
     evolvesFromId: null,
     evolutionChainId: id,
     types: [1],
@@ -24,6 +26,7 @@ function fakeData(): LoadedGameData {
   const natures = [{ id: 1, identifier: "n1", nameKo: "가짜성격", increasedStat: null, decreasedStat: null }];
   return {
     species,
+    experience: FAKE_EXPERIENCE,
     types: [{ id: 1, identifier: "t1", nameKo: "가짜타입" }],
     abilities: [{ id: 1, identifier: "a1", nameKo: "가짜특성" }],
     natures,
@@ -59,7 +62,7 @@ const setup = async (loginId = "alice") => {
 };
 type Ctx = Awaited<ReturnType<typeof setup>>;
 const give = (c: Ctx, n: number, t0 = 1000) =>
-  Array.from({ length: n }, (_, i) => db.transaction(() => insertCreature(db, data, c.accountId, 1 + (i % 3), "box", rng, t0 + i))());
+  Array.from({ length: n }, (_, i) => db.transaction(() => insertCreature(db, data, c.accountId, 1 + (i % 3), "box", rng, t0 + i, 1))());
 const list = async (c: Ctx) =>
   (await c.app.inject({ method: "GET", url: "/creatures", headers: auth(c.token) })).json() as CreaturesResponse;
 const move = (c: Ctx, creatureId: string, to: object) =>

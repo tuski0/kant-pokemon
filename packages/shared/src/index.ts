@@ -205,6 +205,10 @@ export interface Creature {
   nameKo: string;
   level: number;
   exp: number;
+  /** 현재 레벨이 시작되는 누적 경험치(원작 성장 그룹 표). 경험치 막대의 0%. */
+  levelBaseExp: number;
+  /** 다음 레벨이 시작되는 누적 경험치. 최대 레벨이면 null. 경험치 막대의 100%. */
+  expToNext: number | null;
   types: TypeRef[];
   nature: { id: number; nameKo: string };
   ability: { id: number; nameKo: string; hidden: boolean };
@@ -261,6 +265,13 @@ export const INVENTORY_PATH = "/inventory";
 export const BOX_OPEN_COST = 1000;
 /** 개봉 보상이 알일 확률(%). */
 export const EGG_REWARD_PERCENT = 5;
+
+/** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
+export const MAX_LEVEL = 99;
+export const STARTER_LEVEL = 5;
+export const BOX_CREATURE_MIN_LEVEL = 2;
+export const BOX_CREATURE_MAX_LEVEL = 5;
+export const HATCH_LEVEL = 1;
 
 export interface BoxOpenRequest {
   requestId: string;

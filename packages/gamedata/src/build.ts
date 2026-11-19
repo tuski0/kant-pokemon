@@ -2,6 +2,7 @@ import { parseCsv } from "./csv.js";
 import type {
   AbilityData,
   GameData,
+  GrowthGroup,
   NatureData,
   NatureStatKey,
   ReviewEntry,
@@ -11,7 +12,11 @@ import type {
   TypeData,
 } from "./types.js";
 
-export const STARTERS: [number, number, number][] = [
+/** 수록 상한 세대(2026-11-19: DS 세대까지). 올리면 스타팅·마을·후보가 다시 늘어난다. 종 데이터 자체는 전체를 유지한다. */
+export const MAX_GENERATION = 5;
+
+/** 세대별 [풀, 불, 물] 스타팅 전체(1~9세대). 실제 수록은 STARTERS. */
+const ALL_STARTERS: [number, number, number][] = [
   [1, 4, 7],
   [152, 155, 158],
   [252, 255, 258],
@@ -23,10 +28,21 @@ export const STARTERS: [number, number, number][] = [
   [906, 909, 912],
 ];
 
+export const STARTERS: [number, number, number][] = ALL_STARTERS.slice(0, MAX_GENERATION);
+
 export const SPECIES_COUNT = 1025;
 
+export const GROWTH_GROUPS: GrowthGroup[] = [
+  "slow",
+  "medium-fast",
+  "fast",
+  "medium-slow",
+  "slow-then-very-fast",
+  "fast-then-very-slow",
+];
+
 /** 세대별 대표(시작) 마을의 PokéAPI locations identifier. 인덱스 0 = 1세대. */
-export const TOWN_IDENTIFIERS = [
+const ALL_TOWN_IDENTIFIERS = [
   "pallet-town",
   "new-bark-town",
   "littleroot-town",
@@ -38,8 +54,11 @@ export const TOWN_IDENTIFIERS = [
   "cabo-poco",
 ] as const;
 
+/** 수록 마을(상한 세대까지). */
+export const TOWN_IDENTIFIERS = ALL_TOWN_IDENTIFIERS.slice(0, MAX_GENERATION);
+
 /** PokéAPI에 한국어 이름이 없는 마을의 표시 이름(사용자 지정, 2026-11-19). 데이터에 한국어 이름이 있어도 이 값이 우선한다. */
-export const TOWN_NAME_KO_OVERRIDES: Partial<Record<(typeof TOWN_IDENTIFIERS)[number], string>> = {
+export const TOWN_NAME_KO_OVERRIDES: Partial<Record<(typeof ALL_TOWN_IDENTIFIERS)[number], string>> = {
   "pallet-town": "태초마을",
   "new-bark-town": "연두마을",
   "twinleaf-town": "떡잎마을",
@@ -66,6 +85,8 @@ export const CSV_FILES = [
   "generations",
   "locations",
   "location_names",
+  "growth_rates",
+  "experience",
 ] as const;
 export type CsvName = (typeof CSV_FILES)[number];
 export type CsvTexts = Record<CsvName, string>;
@@ -82,13 +103,15 @@ export interface Candidates {
 /** 마을·알 후보와 검토 목록 계산 (종 목록만 있으면 된다). */
 export function computeCandidates(
   species: Pick<SpeciesData, "id" | "generation" | "isLegendary" | "isMythical" | "evolvesFromId">[],
+  maxGeneration: number = MAX_GENERATION,
 ): Candidates {
   const byId = new Map(species.map((s) => [s.id, s]));
   const town: Record<string, number[]> = {};
-  for (let g = 1; g <= 9; g++) town[String(g)] = [];
+  for (let g = 1; g <= maxGeneration; g++) town[String(g)] = [];
   const eggs: number[] = [];
   const review: ReviewEntry[] = [];
   for (const s of species) {
+    if (s.generation > maxGeneration) continue; // 수록 범위 밖은 새 후보에서 제외
     const special = s.isLegendary || s.isMythical;
     const from = s.evolvesFromId === null ? undefined : byId.get(s.evolvesFromId);
     // 첫 단계 판정은 그 종이 처음 나온 세대 시점 기준: 이전 단계가 나중 세대에 추가됐으면 첫 단계로 본다.
@@ -190,6 +213,24 @@ export function buildGameData(
     abByPokemon.set(k, l);
   }
 
+  const growthIdent = new Map<string, GrowthGroup>();
+  for (const r of t("growth_rates")) {
+    const ident = (r.identifier === "medium" ? "medium-fast" : r.identifier) as GrowthGroup; // PokéAPI는 "medium"
+    if (!GROWTH_GROUPS.includes(ident)) throw new Error(`알 수 없는 성장 그룹: ${r.identifier}`);
+    growthIdent.set(r.id!, ident);
+  }
+  const experience = {} as Record<GrowthGroup, number[]>;
+  for (const gname of GROWTH_GROUPS) experience[gname] = [];
+  for (const r of t("experience")) {
+    const gname = growthIdent.get(r.growth_rate_id!);
+    if (!gname) continue;
+    const level = num(r.level);
+    if (level >= 1 && level <= 100) experience[gname][level - 1] = num(r.experience);
+  }
+  for (const gname of GROWTH_GROUPS)
+    for (let i = 0; i < 100; i++)
+      if (typeof experience[gname][i] !== "number") throw new Error(`경험치표 ${gname} Lv.${i + 1} 없음`);
+
   const species: SpeciesData[] = [];
   const usedAbilities = new Set<number>();
   const usedTypes = new Set<number>();
@@ -211,8 +252,11 @@ export function buildGameData(
     normal.forEach((a) => usedAbilities.add(a));
     if (hidden !== null) usedAbilities.add(hidden);
     types.forEach((x) => usedTypes.add(x));
+    const growth = growthIdent.get(r.growth_rate_id ?? "");
+    if (!growth) throw new Error(`종 #${id}: 성장 그룹 없음`);
     species.push({
       id,
+      growth,
       nameKo: names.ko ?? nameEn,
       nameEn,
       generation: num(r.generation_id),
@@ -281,6 +325,7 @@ export function buildGameData(
   return {
     source,
     species,
+    experience,
     types,
     abilities,
     natures,
