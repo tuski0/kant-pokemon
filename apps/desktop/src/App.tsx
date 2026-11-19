@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -40,14 +40,6 @@ function useActiveTime(): ActiveTimeSnapshot | null {
   return t;
 }
 
-const STATUS_TEXT: Record<ActiveTimeSnapshot["status"], string> = {
-  active: "적립 중",
-  locked: "화면 잠금 - 적립 멈춤",
-  displayAsleep: "화면 꺼짐 - 적립 멈춤",
-  connecting: "서버 연결 확인 중 - 적립 멈춤",
-  loggedOut: "로그인 전 - 적립 멈춤",
-};
-
 function formatDuration(ms: number): string {
   const total = Math.floor(ms / 1000);
   const h = Math.floor(total / 3600);
@@ -70,10 +62,113 @@ function useConnection(): ConnectionSnapshot | null {
   return conn;
 }
 
+type BoxState = {
+  hasBox: boolean;
+  progressMs: number;
+  intervalMs: number;
+  running: boolean;
+  receivedAtMs: number;
+} | null;
+
+/** 서버가 보내는 상자 타이머 상태(바뀔 때만 온다). */
+function useBoxState(): BoxState | undefined {
+  const [box, setBox] = useState<BoxState | undefined>(undefined);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<BoxState>("get_box_state").then(setBox).catch(() => {});
+    listen<BoxState>("box-state", (e) => setBox(e.payload)).then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  }, []);
+  return box;
+}
+
+/** 남은 시간(ms). 서버 메시지를 받은 시각부터 1초마다 줄이고, 멈춘 동안은 마지막 값을 유지한다. 0 이 되어도 스스로 상자를 만들지 않는다. */
+function useRemainingMs(box: BoxState | undefined, ticking: boolean): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  const frozenAt = useRef<number>(Date.now());
+  useEffect(() => {
+    if (!box || !box.running || !ticking) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [box, ticking]);
+  if (!box) return null;
+  const base = Math.max(0, box.intervalMs - box.progressMs);
+  if (box.running && ticking) {
+    frozenAt.current = now;
+  } else if (!box.running) {
+    return base;
+  }
+  return Math.max(0, base - Math.max(0, frozenAt.current - box.receivedAtMs));
+}
+
+type Town = { generation: number; nameKo: string };
+type TownsState = { towns: Town[]; selected: number };
+
+const TOWN_ERROR_TEXT: Record<string, string> = {
+  starter_required: "먼저 첫 포켓몬을 골라야 합니다",
+  invalid_request: "고를 수 없는 마을입니다",
+  network: "서버에 연결할 수 없습니다",
+};
+
+function TownPicker() {
+  const [data, setData] = useState<TownsState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () =>
+    invoke<TownsState>("get_towns")
+      .then((d) => { setData(d); setError(null); })
+      .catch((e) => setError(TOWN_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다"));
+  useEffect(() => { load(); }, []);
+
+  const change = async (generation: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await invoke<{ selected: number }>("set_town", { generation });
+      setData((d) => (d ? { ...d, selected: r.selected } : d));
+    } catch (e) {
+      setError(TOWN_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!data) {
+    return error ? <p style={{ color: "#b3261e" }}>{error} <button onClick={load}>다시 시도</button></p> : null;
+  }
+  const cur = data.towns.find((t) => t.generation === data.selected);
+  return (
+    <p>
+      마을:{" "}
+      <select value={data.selected} disabled={busy} onChange={(e) => change(Number(e.target.value))}>
+        {data.towns.map((t) => (
+          <option key={t.generation} value={t.generation}>{t.nameKo}</option>
+        ))}
+      </select>{" "}
+      <span style={{ fontSize: 14, color: "#555" }}>현재: {cur?.nameKo ?? "-"}</span>
+      {error && <span style={{ color: "#b3261e" }}> {error}</span>}
+    </p>
+  );
+}
+
 function Dashboard() {
   const conn = useConnection();
   const input = useInputSnapshot();
   const active = useActiveTime();
+  const box = useBoxState();
+  const stopped = conn ? conn.state !== "connected" : true;
+  const remaining = useRemainingMs(box, !stopped);
+  const stopReason =
+    stopped || !box?.running
+      ? conn && conn.state !== "connected"
+        ? "서버 연결 확인 중 - 멈춤"
+        : active?.status === "locked" || active?.status === "displayAsleep"
+          ? "화면 잠금 - 멈춤"
+          : box && !box.running
+            ? "멈춤"
+            : ""
+      : "";
   const [syncing, setSyncing] = useState(false);
   const syncNow = () => {
     setSyncing(true);
@@ -97,12 +192,15 @@ function Dashboard() {
         입력 횟수: <strong style={{ fontSize: 28 }}>{input ? input.count.toLocaleString() : "-"}</strong>
       </p>
       <p>
-        유효 실행 시간: <strong style={{ fontSize: 28 }}>{active ? formatDuration(active.activeMs) : "-"}</strong>
+        다음 상자까지:{" "}
+        <strong style={{ fontSize: 28 }}>{remaining === null ? "-" : formatDuration(remaining)}</strong>
         <br />
-        <span style={{ fontSize: 14, color: active?.status === "active" ? "#2e7d32" : "#b3261e" }}>
-          {active ? STATUS_TEXT[active.status] : ""}
+        <span style={{ fontSize: 14, color: stopReason ? "#b3261e" : "#2e7d32" }}>
+          {box ? (stopReason || "진행 중") : ""}
         </span>
       </p>
+      {box?.hasBox && <p style={{ fontWeight: "bold" }}>상자 1개 도착! (열기는 다음 업데이트)</p>}
+      <TownPicker />
       {input && (
         <p style={{ fontSize: 14, color: "#555" }}>
           서버 잔액 {input.serverBalance.toLocaleString()} + 전송 중 {input.inFlight.toLocaleString()} + 로컬 대기{" "}

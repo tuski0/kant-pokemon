@@ -123,13 +123,52 @@ export const WS_AUTH_TIMEOUT_MS = 5000;
 /** 서버가 ping 프레임을 보내는 간격. */
 export const WS_PING_INTERVAL_MS = 30_000;
 
-export type WsClientMessage = { type: "auth"; token: string } | { type: "ping" };
+/** pause/resume: 화면 잠금·절전 시작/끝. 인증 직후 기본은 resume 상태다. */
+export type WsClientMessage =
+  | { type: "auth"; token: string }
+  | { type: "ping" }
+  | { type: "pause" }
+  | { type: "resume" };
 
 export type WsServerMessage =
   | { type: "ready"; account: AccountInfo }
   | { type: "session_replaced" }
   | { type: "session_invalid" }
-  | { type: "pong" };
+  | { type: "pong" }
+  | ({ type: "box" } & BoxState);
+
+// ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
+export const BOX_PATH = "/box";
+/** 상자 지급 간격 기본값(20분). 서버 환경 변수 BOX_INTERVAL_MS 로 줄일 수 있다. */
+export const DEFAULT_BOX_INTERVAL_MS = 20 * 60 * 1000;
+
+export interface BoxState {
+  hasBox: boolean;
+  /** 현재 상자를 향해 쌓인 시간(응답을 만든 순간 기준). 상자 보유 중에는 0. */
+  progressMs: number;
+  intervalMs: number;
+  /** 지금 시간이 흐르는 중인가. */
+  running: boolean;
+}
+export type BoxResponse = BoxState;
+
+// ---- 마을 ----
+export const TOWNS_PATH = "/towns";
+export const TOWN_PATH = "/town";
+export interface TownItem {
+  generation: number;
+  nameKo: string;
+}
+export interface TownsResponse {
+  towns: TownItem[];
+  selected: number;
+}
+export interface TownSelectRequest {
+  generation: number;
+}
+export interface TownSelectResponse {
+  selected: number;
+}
 
 // ---- 스타팅 선택과 보유 개체 (참가자 전용, Authorization: Bearer) ----
 export const STARTER_PATH = "/starter";

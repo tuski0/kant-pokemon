@@ -7,6 +7,7 @@ import type {
   ReviewEntry,
   SpeciesData,
   StatKey,
+  TownData,
   TypeData,
 } from "./types.js";
 
@@ -24,6 +25,29 @@ export const STARTERS: [number, number, number][] = [
 
 export const SPECIES_COUNT = 1025;
 
+/** 세대별 대표(시작) 마을의 PokéAPI locations identifier. 인덱스 0 = 1세대. */
+export const TOWN_IDENTIFIERS = [
+  "pallet-town",
+  "new-bark-town",
+  "littleroot-town",
+  "twinleaf-town",
+  "nuvema-town",
+  "vaniville-town",
+  "iki-town",
+  "postwick",
+  "cabo-poco",
+] as const;
+
+/** PokéAPI에 한국어 이름이 없는 마을의 표시 이름(사용자 지정, 2026-11-19). 데이터에 한국어 이름이 있어도 이 값이 우선한다. */
+export const TOWN_NAME_KO_OVERRIDES: Partial<Record<(typeof TOWN_IDENTIFIERS)[number], string>> = {
+  "pallet-town": "태초마을",
+  "new-bark-town": "연두마을",
+  "twinleaf-town": "떡잎마을",
+  "nuvema-town": "마름꽃마을",
+  "postwick": "포스트윅",
+  "cabo-poco": "티스푼 타운",
+};
+
 export const CSV_FILES = [
   "languages",
   "pokemon_species",
@@ -40,6 +64,8 @@ export const CSV_FILES = [
   "natures",
   "nature_names",
   "generations",
+  "locations",
+  "location_names",
 ] as const;
 export type CsvName = (typeof CSV_FILES)[number];
 export type CsvTexts = Record<CsvName, string>;
@@ -237,6 +263,21 @@ export function buildGameData(
     })
     .sort((a, b) => a.id - b.id);
 
+  const locByIdent = new Map(t("locations").map((r) => [r.identifier!, r.id!]));
+  const locNames = new Map<string, { ko?: string; en?: string }>();
+  for (const r of t("location_names")) {
+    const e = locNames.get(r.location_id!) ?? {};
+    if (r.local_language_id === koId) e.ko = r.name;
+    if (r.local_language_id === enId) e.en = r.name;
+    locNames.set(r.location_id!, e);
+  }
+  const towns: TownData[] = TOWN_IDENTIFIERS.map((identifier, i) => {
+    const lid = locByIdent.get(identifier);
+    if (lid === undefined) throw new Error(`마을 ${identifier}를 locations.csv에서 찾지 못했다`);
+    const n = locNames.get(lid) ?? {};
+    return { generation: i + 1, identifier, nameKo: TOWN_NAME_KO_OVERRIDES[identifier] ?? n.ko ?? n.en ?? identifier };
+  });
+
   return {
     source,
     species,
@@ -244,6 +285,7 @@ export function buildGameData(
     abilities,
     natures,
     starters: STARTERS,
+    towns,
     ...computeCandidates(species),
   };
 }

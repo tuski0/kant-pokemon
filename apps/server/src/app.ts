@@ -13,7 +13,15 @@ import {
   AUTH_LOGOUT_PATH,
   AUTH_ME_PATH,
   CREATURES_PATH,
+  BOX_PATH,
   HEALTH_PATH,
+  TOWN_PATH,
+  TOWNS_PATH,
+  DEFAULT_BOX_INTERVAL_MS,
+  type BoxResponse,
+  type TownSelectRequest,
+  type TownSelectResponse,
+  type TownsResponse,
   STARTER_CHOOSE_PATH,
   STARTER_PATH,
   STARTER_REROLL_PATH,
@@ -48,6 +56,7 @@ import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword,
 import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { WsRegistry } from "./ws-registry.js";
+import { BoxTimer, realClock, type Clock } from "./box.js";
 
 export interface BuildAppOptions {
   /** WebSocket 연결 후 auth 메시지를 기다리는 시간(테스트에서 줄인다). */
@@ -60,10 +69,15 @@ export interface BuildAppOptions {
   spritesDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
+  /** 상자 지급 간격(ms). 기본 20분. */
+  boxIntervalMs?: number;
+  /** 시간 원천·타이머 주입(테스트용). 기본은 실제 시계. */
+  clock?: Clock;
 }
 
 export interface BuiltApp extends FastifyInstance {
   wsRegistry: WsRegistry;
+  boxTimer: BoxTimer;
 }
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
@@ -75,6 +89,14 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const wsRegistry = new WsRegistry();
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
+  const boxTimer = new BoxTimer(
+    db,
+    (ws, msg) => wsRegistry.sendTo(ws, msg),
+    opts.clock ?? realClock,
+    opts.boxIntervalMs ?? DEFAULT_BOX_INTERVAL_MS,
+  );
+  app.boxTimer = boxTimer;
+  app.addHook("onClose", async () => boxTimer.shutdown());
   app.register(websocket);
 
   // 로컬 개발용 CORS: 운영자 웹(Vite)과 Tauri 웹뷰가 다른 출처에서 호출한다. 배포 단계에서 허용 출처를 좁힌다.
@@ -177,7 +199,9 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
     if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
     try {
-      return { creature: chooseStarter(db, g.data, g.account.id, speciesId, rng) };
+      const creature = chooseStarter(db, g.data, g.account.id, speciesId, rng);
+      boxTimer.refresh(g.account.id); // 이 순간부터 시간이 흐른다.
+      return { creature };
     } catch (e) {
       return starterErr(e, reply);
     }
@@ -187,6 +211,37 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     return listCreatures(db, g.data, g.account.id);
+  });
+
+  // ---- 상자 시간, 마을 (참가자 전용) ----
+  app.get(BOX_PATH, async (req, reply): Promise<BoxResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return boxTimer.state(g.account.id);
+  });
+
+  const hasStarter = (accountId: string) =>
+    db.prepare(`SELECT 1 FROM starter_offers WHERE account_id = ? AND chosen_creature_id IS NOT NULL`).get(accountId) !== undefined;
+
+  app.get(TOWNS_PATH, async (req, reply): Promise<TownsResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const row = db.prepare(`SELECT selected_town AS s FROM players WHERE id = ?`).get(g.account.id) as { s: number } | undefined;
+    return {
+      towns: g.data.towns.map((t) => ({ generation: t.generation, nameKo: t.nameKo })),
+      selected: row?.s ?? 1,
+    };
+  });
+
+  app.put(TOWN_PATH, async (req, reply): Promise<TownSelectResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const generation = ((req.body ?? {}) as Partial<TownSelectRequest>).generation;
+    if (typeof generation !== "number" || !Number.isInteger(generation) || generation < 1 || generation > 9)
+      return reply.code(400).send({ error: "invalid_request" });
+    if (!hasStarter(g.account.id)) return reply.code(409).send({ error: "starter_required" });
+    db.prepare(`UPDATE players SET selected_town = ? WHERE id = ?`).run(generation, g.account.id);
+    return { selected: generation };
   });
 
   // ---- WebSocket: 첫 메시지로 토큰 인증, 계정당 하나만 유지 ----
@@ -215,7 +270,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       ws.on("close", () => {
         clearTimeout(authTimer);
         clearInterval(pingTimer);
-        if (accountId) wsRegistry.unregister(accountId, ws);
+        if (accountId) {
+          boxTimer.detach(accountId, ws);
+          wsRegistry.unregister(accountId, ws);
+        }
       });
       ws.on("error", () => ws.terminate());
       ws.on("message", (raw: Buffer) => {
@@ -238,9 +296,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           accountId = account.id;
           wsRegistry.register(account.id, ws);
           wsRegistry.sendTo(ws, { type: "ready", account });
+          boxTimer.attach(account.id, ws);
           return;
         }
         if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });
+        else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
+        else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
       });
     });
   });

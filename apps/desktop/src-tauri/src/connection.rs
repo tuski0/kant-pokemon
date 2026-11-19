@@ -104,6 +104,7 @@ pub fn start(app: &AppHandle) {
                     if let Some((_, c)) = client.take() {
                         c.close();
                     }
+                    crate::boxtimer::clear(&app);
                     last_connect = None;
                     if health_due(last_health, healthy) {
                         healthy = ping(&agent, &url);
@@ -143,7 +144,11 @@ pub fn start(app: &AppHandle) {
                         }
                     }
                     if let Some((t, c)) = client.as_mut() {
-                        match c.poll() {
+                        let polled = c.poll(crate::active_time::screen_paused());
+                        if let Some(b) = c.take_box() {
+                            crate::boxtimer::update(&app, b);
+                        }
+                        match polled {
                             Poll::Alive => healthy = true,
                             Poll::Lost => {
                                 healthy = false;

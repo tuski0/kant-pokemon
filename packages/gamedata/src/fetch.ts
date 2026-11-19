@@ -75,6 +75,7 @@ async function main() {
   console.log(
     "세대별 마을 후보 수: " + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => `${g}세대 ${data.townCandidates[String(g)]?.length ?? 0}`).join(", "),
   );
+  console.log("마을: " + data.towns.map((x) => `${x.generation}세대 ${x.identifier}=${x.nameKo}`).join(", "));
   console.log(`알 후보 수: ${data.eggCandidates.length}`);
   const problems = validateStarters(sp);
   console.log(problems.length === 0 ? "스타팅 27 검증: 통과" : `스타팅 검증 실패: ${problems.join("; ")}`);

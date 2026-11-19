@@ -51,6 +51,12 @@ export interface ReviewEntry {
   evolvesFromGeneration: number;
 }
 
+export interface TownData {
+  generation: number;
+  identifier: string;
+  nameKo: string;
+}
+
 export interface GameData {
   source: { repo: string; ref: string; generatedAt: string };
   species: SpeciesData[];
@@ -59,6 +65,8 @@ export interface GameData {
   natures: NatureData[];
   /** 세대(1~9) 순서의 [풀, 불, 물] 도감 번호 */
   starters: [number, number, number][];
+  /** 세대 1~9 순서의 대표 마을 9개 */
+  towns: TownData[];
   /** 키: 세대 "1"~"9" */
   townCandidates: Record<string, number[]>;
   eggCandidates: number[];

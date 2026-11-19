@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildGameData, computeCandidates, validateStarters, type CsvTexts } from "../src/build.js";
+import {
+  buildGameData,
+  computeCandidates,
+  TOWN_NAME_KO_OVERRIDES,
+  validateStarters,
+  type CsvTexts,
+} from "../src/build.js";
 
 const sp = (
   id: number,
@@ -64,6 +70,8 @@ describe("buildGameData (가짜 CSV)", () => {
       natures: "id,identifier,decreased_stat_id,increased_stat_id\n1,hardy,2,2\n2,lonely,3,2\n",
       nature_names: "nature_id,local_language_id,name\n1,3,노력\n2,3,외로움\n",
       generations: "id,main_region_id,identifier\n1,1,generation-i\n",
+      locations: "id,region_id,identifier\n"+["pallet-town","new-bark-town","littleroot-town","twinleaf-town","nuvema-town","vaniville-town","iki-town","postwick","cabo-poco"].map((x, i) => `${i + 1},1,${x}`).join("\n")+"\n",
+      location_names: "location_id,local_language_id,name,subtitle\n1,9,Fake One,\n3,3,가짜마을,\n3,9,Fake Three,\n",
     } as CsvTexts;
     // 1025종 제한을 우회하기 위해 id 1만 존재: buildGameData는 존재하는 종만 만든다.
     const d = buildGameData(csv, { repo: "r", ref: "x", generatedAt: "t" });
@@ -83,5 +91,11 @@ describe("buildGameData (가짜 CSV)", () => {
     expect(d.natures[0]).toMatchObject({ increasedStat: null, decreasedStat: null });
     expect(d.natures[1]).toMatchObject({ increasedStat: "atk", decreasedStat: "def" });
     expect(d.townCandidates["1"]).toEqual([1]);
+    expect(d.towns).toHaveLength(9);
+    // 보정표가 데이터 이름(영어 "Fake One")보다 우선한다.
+    expect(d.towns[0]).toEqual({ generation: 1, identifier: "pallet-town", nameKo: TOWN_NAME_KO_OVERRIDES["pallet-town"] });
+    expect(d.towns[2]!.nameKo).toBe("가짜마을");
+    // 보정표에 없고 이름 데이터도 없으면 identifier.
+    expect(d.towns[5]!.nameKo).toBe("vaniville-town");
   });
 });

@@ -41,6 +41,7 @@ function fakeData(): LoadedGameData {
     abilities,
     natures,
     starters,
+    towns: Array.from({ length: 9 }, (_, g) => ({ generation: g + 1, identifier: `town${g + 1}`, nameKo: `가짜마을${g + 1}` })),
     townCandidates: {},
     eggCandidates: [],
     review: [],

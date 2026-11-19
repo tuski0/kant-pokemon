@@ -37,6 +37,8 @@ async function connect(): Promise<Conn> {
 const nextMsg = (c: Conn) =>
   new Promise<WsServerMessage>((res) => {
     const t = setInterval(() => {
+      // 인증 직후의 box 메시지는 상자 시간 시험(box.test.ts)에서 다루므로 여기서는 건너뛴다.
+      while (c.msgs[0]?.type === "box") c.msgs.shift();
       const m = c.msgs.shift();
       if (m) {
         clearInterval(t);

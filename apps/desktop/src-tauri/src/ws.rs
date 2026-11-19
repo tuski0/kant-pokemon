@@ -29,20 +29,53 @@ pub enum Fatal {
     Invalid,
 }
 
+/// 서버가 재는 상자 타이머 상태(`box` 메시지).
+#[derive(Debug, PartialEq, Eq, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoxMsg {
+    pub has_box: bool,
+    pub progress_ms: u64,
+    pub interval_ms: u64,
+    pub running: bool,
+}
+
 /// 서버 텍스트 메시지의 종류.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ServerMsg {
     Ready,
     Pong,
+    Box(BoxMsg),
     Fatal(Fatal),
     Other,
 }
 
+/// `box` 메시지의 본문. 필드가 하나라도 빠지거나 타입이 다르면 None.
+pub fn parse_box(v: &serde_json::Value) -> Option<BoxMsg> {
+    Some(BoxMsg {
+        has_box: v.get("hasBox")?.as_bool()?,
+        progress_ms: v.get("progressMs")?.as_u64()?,
+        interval_ms: v.get("intervalMs")?.as_u64()?,
+        running: v.get("running")?.as_bool()?,
+    })
+}
+
+/// 잠금·절전 상태가 바뀐 경우에만 보낼 메시지를 돌려준다(바뀌지 않았으면 None).
+/// `sent`: 서버가 알고 있는 상태(인증 직후는 재개 = false).
+pub fn pause_message(desired: bool, sent: bool) -> Option<&'static str> {
+    match (desired, sent) {
+        (true, false) => Some(r#"{"type":"pause"}"#),
+        (false, true) => Some(r#"{"type":"resume"}"#),
+        _ => None,
+    }
+}
+
 pub fn classify_text(text: &str) -> ServerMsg {
-    let kind = serde_json::from_str::<serde_json::Value>(text)
-        .ok()
+    let value = serde_json::from_str::<serde_json::Value>(text).ok();
+    let kind = value
+        .as_ref()
         .and_then(|v| v.get("type").and_then(|t| t.as_str().map(String::from)));
     match kind.as_deref() {
+        Some("box") => value.as_ref().and_then(parse_box).map_or(ServerMsg::Other, ServerMsg::Box),
         Some("ready") => ServerMsg::Ready,
         Some("pong") => ServerMsg::Pong,
         Some("session_replaced") => ServerMsg::Fatal(Fatal::Replaced),
@@ -100,6 +133,10 @@ pub struct Client {
     last_ping: Instant,
     /// ping 을 보낸 뒤 아직 아무 메시지도 못 받았다면 그 시각
     awaiting_since: Option<Instant>,
+    /// 서버에 알린 멈춤 상태(인증 직후 서버 기본은 재개)
+    sent_paused: bool,
+    /// 받았지만 아직 꺼내 가지 않은 box 메시지
+    box_msg: Option<BoxMsg>,
 }
 
 fn is_timeout(e: &tungstenite::Error) -> bool {
@@ -148,16 +185,24 @@ impl Client {
                 Err(_) => return Err(ConnectError::Failed),
             }
         }
-        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None })
+        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None })
+    }
+
+    /// 받은 box 메시지를 꺼낸다.
+    pub fn take_box(&mut self) -> Option<BoxMsg> {
+        self.box_msg.take()
     }
 
     /// 최대 읽기 제한 시간(250ms)만큼 기다리며 메시지 하나를 처리하고, 필요하면 ping 을 보낸다.
-    pub fn poll(&mut self) -> Poll {
+    /// `paused`: 지금 화면 잠금·절전 중인가. 서버가 아는 상태와 다를 때만 pause/resume 을 보낸다.
+    pub fn poll(&mut self, paused: bool) -> Poll {
         match self.socket.read() {
             Ok(Message::Text(t)) => {
                 self.awaiting_since = None;
-                if let ServerMsg::Fatal(f) = classify_text(&t) {
-                    return Poll::Fatal(f);
+                match classify_text(&t) {
+                    ServerMsg::Fatal(f) => return Poll::Fatal(f),
+                    ServerMsg::Box(b) => self.box_msg = Some(b),
+                    _ => {}
                 }
             }
             Ok(Message::Close(frame)) => {
@@ -170,6 +215,15 @@ impl Client {
             Ok(_) => self.awaiting_since = None,
             Err(e) if is_timeout(&e) => {}
             Err(_) => return Poll::Lost,
+        }
+
+        if let Some(msg) = pause_message(paused, self.sent_paused) {
+            match self.socket.send(Message::text(msg)) {
+                Ok(()) => self.sent_paused = paused,
+                // 큐에는 들어갔을 수 있어 다음 틱에 다시 보내지 않는다(중복은 서버가 무시하는 멱등 메시지).
+                Err(e) if is_timeout(&e) => self.sent_paused = paused,
+                Err(_) => return Poll::Lost,
+            }
         }
 
         if self.awaiting_since.is_none() && self.last_ping.elapsed() >= PING_INTERVAL {
@@ -213,6 +267,29 @@ mod tests {
         assert_eq!(classify_text(r#"{"type":"session_invalid"}"#), ServerMsg::Fatal(Fatal::Invalid));
         assert_eq!(classify_text(r#"{"type":"battle_result"}"#), ServerMsg::Other);
         assert_eq!(classify_text("garbage"), ServerMsg::Other);
+    }
+
+    #[test]
+    fn box_message_is_parsed() {
+        let m = classify_text(r#"{"type":"box","hasBox":true,"progressMs":1500,"intervalMs":1200000,"running":false}"#);
+        assert_eq!(
+            m,
+            ServerMsg::Box(BoxMsg { has_box: true, progress_ms: 1500, interval_ms: 1_200_000, running: false })
+        );
+        // 필드 누락·잘못된 타입은 무시
+        assert_eq!(classify_text(r#"{"type":"box","hasBox":true}"#), ServerMsg::Other);
+        assert_eq!(
+            classify_text(r#"{"type":"box","hasBox":"yes","progressMs":1,"intervalMs":2,"running":true}"#),
+            ServerMsg::Other
+        );
+    }
+
+    #[test]
+    fn pause_is_sent_only_on_change() {
+        assert_eq!(pause_message(true, false), Some(r#"{"type":"pause"}"#));
+        assert_eq!(pause_message(false, true), Some(r#"{"type":"resume"}"#));
+        assert_eq!(pause_message(false, false), None);
+        assert_eq!(pause_message(true, true), None);
     }
 
     #[test]
@@ -261,7 +338,7 @@ mod tests {
         eprintln!("READY");
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(30) {
-            match c.poll() {
+            match c.poll(false) {
                 Poll::Alive => {}
                 other => {
                     eprintln!("GOT {other:?} after {:?}", start.elapsed());

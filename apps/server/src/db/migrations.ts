@@ -121,4 +121,14 @@ export const migrations: Migration[] = [
       db.exec(`ALTER TABLE players ADD COLUMN representative_creature_id TEXT`);
     },
   },
+  {
+    version: 7,
+    name: "box_timer",
+    up(db) {
+      // progress_ms: 다음 상자까지 쌓인 시간(체크포인트 값). has_box: 상자 보유. selected_town: 선택한 마을 세대(1~9).
+      db.exec(`ALTER TABLE players ADD COLUMN progress_ms INTEGER NOT NULL DEFAULT 0`);
+      db.exec(`ALTER TABLE players ADD COLUMN has_box INTEGER NOT NULL DEFAULT 0`);
+      db.exec(`ALTER TABLE players ADD COLUMN selected_town INTEGER NOT NULL DEFAULT 1`);
+    },
+  },
 ];

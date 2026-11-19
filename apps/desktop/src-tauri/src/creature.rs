@@ -94,7 +94,7 @@ fn request(app: &AppHandle, method: &str, path: &str, body: Option<Value>) -> Re
     }
 }
 
-async fn call(app: AppHandle, method: &'static str, path: &'static str, body: Option<Value>) -> Result<Value, String> {
+pub(crate) async fn call(app: AppHandle, method: &'static str, path: &'static str, body: Option<Value>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || request(&app, method, path, body))
         .await
         .map_err(|e| e.to_string())?

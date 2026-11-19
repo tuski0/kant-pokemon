@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { SPECIES_COUNT, STARTERS, validateStarters } from "./build.js";
+import { SPECIES_COUNT, STARTERS, TOWN_IDENTIFIERS, validateStarters } from "./build.js";
 import type { AbilityData, GameData, NatureData, SpeciesData, TypeData } from "./types.js";
 
 export interface LoadedGameData extends GameData {
@@ -21,6 +21,12 @@ export function loadGameData(path: string): LoadedGameData {
   const problems = validateStarters(data.species, data.starters);
   if (problems.length > 0) throw new Error(`스타팅 검증 실패: ${problems.join("; ")}`);
   if (JSON.stringify(data.starters) !== JSON.stringify(STARTERS)) throw new Error("스타팅 목록이 기준과 다르다");
+  if (
+    !Array.isArray(data.towns) ||
+    data.towns.length !== 9 ||
+    data.towns.some((x, i) => x.generation !== i + 1 || x.identifier !== TOWN_IDENTIFIERS[i] || !x.nameKo)
+  )
+    throw new Error("마을은 세대 1~9의 9개여야 한다 (pnpm data:fetch를 다시 실행)");
   const speciesById = new Map(data.species.map((s) => [s.id, s]));
   for (const [g, ids] of Object.entries(data.townCandidates))
     for (const id of ids) if (!speciesById.has(id)) throw new Error(`마을 후보 ${g}세대의 #${id}가 종 목록에 없다`);

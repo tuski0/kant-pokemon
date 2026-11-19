@@ -5,7 +5,10 @@
 //! (이 값은 아직 메모리에만 있다. 상자 타이머 연결과 저장은 5단계에서 한다.)
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -85,6 +88,17 @@ pub fn get_active_time(state: tauri::State<'_, Arc<ActiveTime>>) -> ActiveTimeSn
     ActiveTimeSnapshot { active_ms: g.0.total_ms(), status: g.1.as_str() }
 }
 
+/// 화면 잠금 또는 디스플레이 절전 중인가(1초 틱마다 갱신). 연결 스레드가 서버에 pause/resume 을 알릴 때 쓴다.
+static SCREEN_PAUSED: AtomicBool = AtomicBool::new(false);
+
+pub fn screen_paused() -> bool {
+    SCREEN_PAUSED.load(Ordering::Relaxed)
+}
+
+fn read_screen_paused() -> bool {
+    sys::screen_locked() || sys::display_asleep()
+}
+
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -92,6 +106,7 @@ fn now_ms() -> u64 {
 pub fn start(app: &AppHandle) {
     let shared = Arc::new(ActiveTime(Mutex::new((Accumulator::default(), Status::Connecting))));
     app.manage(Arc::clone(&shared));
+    SCREEN_PAUSED.store(read_screen_paused(), Ordering::Relaxed);
 
     let app = app.clone();
     thread::spawn(move || {
@@ -99,6 +114,7 @@ pub fn start(app: &AppHandle) {
         let mut last_sent: Option<ActiveTimeSnapshot> = None;
         loop {
             thread::sleep(TICK);
+            SCREEN_PAUSED.store(read_screen_paused(), Ordering::Relaxed);
             let status = if !input.as_ref().is_some_and(|i| i.is_active()) {
                 Status::LoggedOut
             } else if sys::screen_locked() {
