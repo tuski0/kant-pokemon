@@ -1,7 +1,17 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import type Database from "better-sqlite3";
-import { HEALTH_PATH, type HealthResponse } from "@kant/shared";
+import {
+  DEV_PLAYER_ID,
+  HEALTH_PATH,
+  INPUT_BALANCE_PATH,
+  INPUT_SYNC_PATH,
+  type HealthResponse,
+  type InputBalanceResponse,
+  type InputSyncRequest,
+  type InputSyncResponse,
+} from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
+import { applyInputBatch, getBalance } from "./inputs.js";
 
 export function buildApp(db: Database.Database): FastifyInstance {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
@@ -21,6 +31,29 @@ export function buildApp(db: Database.Database): FastifyInstance {
       reply.code(503);
     }
     return body;
+  });
+
+  // ---- 입력 횟수 동기화 (임시 개발용: 고정 플레이어. 3단계에서 로그인 세션으로 교체) ----
+  app.get(INPUT_BALANCE_PATH, async (): Promise<InputBalanceResponse> => ({
+    balance: getBalance(db, DEV_PLAYER_ID),
+  }));
+
+  app.post(INPUT_SYNC_PATH, async (req, reply): Promise<InputSyncResponse | { error: string }> => {
+    const body = req.body as Partial<InputSyncRequest> | null;
+    const { batchId, delta } = body ?? {};
+    if (
+      typeof batchId !== "string" ||
+      batchId.length < 1 ||
+      batchId.length > 64 ||
+      typeof delta !== "number" ||
+      !Number.isInteger(delta) ||
+      delta < 0 ||
+      delta > 10_000_000
+    ) {
+      reply.code(400);
+      return { error: "invalid_request" };
+    }
+    return applyInputBatch(db, DEV_PLAYER_ID, batchId, delta);
   });
 
   return app;

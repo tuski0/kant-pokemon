@@ -1,49 +1,208 @@
-//! 전역 입력 횟수 집계.
+//! 전역 입력 횟수 집계와 서버 동기화.
 //!
 //! - OS 이벤트로 받아 **횟수만** 센다. 키 내용·문자열은 읽지도 저장하지도 않는다.
-//! - 입력마다 화면 갱신·네트워크·DB 쓰기를 하지 않는다. 횟수는 원자 카운터에만 쌓고,
-//!   화면에는 1초에 한 번(값이 바뀌었을 때만) 보낸다.
-//! - 대표 캐릭터 반응용 `input-pulse` 이벤트는 최소 간격을 두고 보낸다(내용 없음).
+//! - 입력마다 화면 갱신·네트워크·디스크 쓰기를 하지 않는다. 횟수는 원자 카운터에만 쌓는다.
+//!   디스크에는 2초마다(바뀌었을 때만), 화면에는 1초마다(바뀌었을 때만) 반영한다.
+//! - 서버에는 필요할 때만 보낸다: 앱 시작, 5분마다, 앱 종료, 그리고 `sync_input_now`(상자 개봉·전투 시작 전 호출 예정).
+//!   전송은 묶음 번호(batch_id)를 붙여 재전송해도 서버가 한 번만 더한다.
 
 use std::{
+    collections::hash_map::RandomState,
+    fs,
+    hash::{BuildHasher, Hasher},
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// 대표 캐릭터 반응 이벤트의 최소 간격.
 const PULSE_MIN_INTERVAL_MS: u64 = 60;
-/// 관리 창으로 횟수를 보내는 주기.
 const REPORT_INTERVAL: Duration = Duration::from_secs(1);
+const SAVE_INTERVAL: Duration = Duration::from_secs(2);
+const PERIODIC_SYNC_INTERVAL: Duration = Duration::from_secs(5 * 60);
+const MAX_BALANCE: u64 = 60_000;
+const SYNC_PATH: &str = "/dev/input/sync";
+const BALANCE_PATH: &str = "/dev/input/balance";
 
-#[derive(Default)]
-pub struct InputState {
-    count: AtomicU64,
-    /// OS 입력 감시가 실제로 동작 중인지(권한 허용 여부 포함).
-    listening: AtomicBool,
-    /// 마지막 pulse 전송 시각(앱 시작 기준 ms).
-    last_pulse_ms: AtomicU64,
+#[derive(Serialize, Deserialize, Clone)]
+struct Batch {
+    id: String,
+    delta: u64,
 }
 
-#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+/// 디스크에 저장하는 값. 앱이 비정상 종료되어도 아직 서버에 못 보낸 입력이 남는다.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Persist {
+    pending: u64,
+    in_flight: Option<Batch>,
+    server_balance: u64,
+}
+
+#[derive(Default)]
+struct SyncData {
+    in_flight: Option<Batch>,
+    server_balance: u64,
+    last_status: String,
+}
+
+pub struct InputState {
+    /// 아직 서버로 묶지 않은 로컬 입력 횟수.
+    pending: AtomicU64,
+    dirty: AtomicBool,
+    listening: AtomicBool,
+    last_pulse_ms: AtomicU64,
+    sync: Mutex<SyncData>,
+    /// 동기화를 한 번에 하나만 실행한다.
+    gate: Mutex<()>,
+    file: Option<PathBuf>,
+    server_url: String,
+}
+
+#[derive(Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct InputSnapshot {
+    /// 화면에 보이는 잔액 = 서버 잔액 + 전송 중 + 로컬 대기 (60,000 상한)
     pub count: u64,
+    pub server_balance: u64,
+    pub pending: u64,
+    pub in_flight: u64,
     pub listening: bool,
+    pub last_status: String,
+}
+
+#[derive(Deserialize)]
+struct SyncResponse {
+    balance: u64,
 }
 
 impl InputState {
+    fn new(file: Option<PathBuf>, server_url: String) -> Self {
+        let state = InputState {
+            pending: AtomicU64::new(0),
+            dirty: AtomicBool::new(false),
+            listening: AtomicBool::new(false),
+            last_pulse_ms: AtomicU64::new(0),
+            sync: Mutex::new(SyncData {
+                last_status: "아직 동기화 안 함".into(),
+                ..Default::default()
+            }),
+            gate: Mutex::new(()),
+            file,
+            server_url,
+        };
+        if let Some(saved) = state.file.as_ref().and_then(|f| fs::read_to_string(f).ok()) {
+            if let Ok(p) = serde_json::from_str::<Persist>(&saved) {
+                state.pending.store(p.pending, Ordering::Relaxed);
+                let mut s = state.sync.lock().unwrap();
+                s.in_flight = p.in_flight;
+                s.server_balance = p.server_balance;
+            }
+        }
+        state
+    }
+
     fn snapshot(&self) -> InputSnapshot {
+        let pending = self.pending.load(Ordering::Relaxed);
+        let s = self.sync.lock().unwrap();
+        let in_flight = s.in_flight.as_ref().map_or(0, |b| b.delta);
         InputSnapshot {
-            count: self.count.load(Ordering::Relaxed),
+            count: (s.server_balance + in_flight + pending).min(MAX_BALANCE),
+            server_balance: s.server_balance,
+            pending,
+            in_flight,
             listening: self.listening.load(Ordering::Relaxed),
+            last_status: s.last_status.clone(),
         }
     }
+
+    /// 임시 파일에 쓴 뒤 바꿔치기해서 쓰는 도중 종료돼도 파일이 깨지지 않게 한다.
+    fn save(&self) {
+        let Some(path) = &self.file else { return };
+        let persist = {
+            let s = self.sync.lock().unwrap();
+            Persist {
+                pending: self.pending.load(Ordering::Relaxed),
+                in_flight: s.in_flight.clone(),
+                server_balance: s.server_balance,
+            }
+        };
+        let Ok(text) = serde_json::to_string(&persist) else { return };
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let tmp = path.with_extension("json.tmp");
+        if fs::write(&tmp, text).is_ok() {
+            let _ = fs::rename(&tmp, path);
+        }
+    }
+
+    /// 서버와 동기화한다. 전송 중이던 묶음이 있으면 같은 번호로 다시 보낸다.
+    /// 보낼 것이 없으면 잔액만 읽어 온다.
+    fn sync_now(&self, timeout: Duration) -> Result<(), String> {
+        let _gate = self.gate.lock().unwrap();
+        let agent = ureq::AgentBuilder::new().timeout(timeout).build();
+
+        // 보낼 묶음 결정: 기존 전송 중 묶음 > 새 묶음 > 없음
+        let batch = {
+            let mut s = self.sync.lock().unwrap();
+            if s.in_flight.is_none() {
+                let delta = self.pending.swap(0, Ordering::Relaxed);
+                if delta > 0 {
+                    s.in_flight = Some(Batch { id: new_batch_id(), delta });
+                }
+            }
+            s.in_flight.clone()
+        };
+        self.save(); // 보내기 전에 저장: 응답을 못 받고 꺼져도 같은 번호로 재전송된다.
+
+        let result = match &batch {
+            Some(b) => agent
+                .post(&format!("{}{}", self.server_url, SYNC_PATH))
+                .send_json(serde_json::json!({ "batchId": b.id, "delta": b.delta })),
+            None => agent.get(&format!("{}{}", self.server_url, BALANCE_PATH)).call(),
+        };
+
+        let outcome = result
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.into_json::<SyncResponse>().map_err(|e| e.to_string()));
+        {
+            let mut s = self.sync.lock().unwrap();
+            match &outcome {
+                Ok(r) => {
+                    s.server_balance = r.balance;
+                    s.in_flight = None;
+                    s.last_status = match &batch {
+                        Some(b) => format!("동기화 완료 (+{})", b.delta),
+                        None => "동기화 완료".into(),
+                    };
+                }
+                Err(e) => s.last_status = format!("동기화 실패: {e}"),
+            }
+        }
+        self.dirty.store(true, Ordering::Relaxed);
+        outcome.map(|_| ())
+    }
+}
+
+fn new_batch_id() -> String {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let random = RandomState::new().build_hasher().finish();
+    format!("{nanos:x}-{random:x}")
+}
+
+fn server_url() -> String {
+    std::env::var("KANT_SERVER_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:3001".into())
+        .trim_end_matches('/')
+        .to_string()
 }
 
 #[tauri::command]
@@ -51,16 +210,44 @@ pub fn get_input_state(state: tauri::State<'_, Arc<InputState>>) -> InputSnapsho
     state.snapshot()
 }
 
+/// 상자 개봉·전투 시작 직전에 호출한다(지금은 관리 창의 버튼에서 호출).
+#[tauri::command]
+pub async fn sync_input_now(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<InputState>>,
+) -> Result<InputSnapshot, String> {
+    let state = Arc::clone(&state);
+    let worker = Arc::clone(&state);
+    let result = tauri::async_runtime::spawn_blocking(move || worker.sync_now(Duration::from_secs(5)))
+        .await
+        .map_err(|e| e.to_string())?;
+    let snap = state.snapshot();
+    let _ = app.emit_to("main", "input-count", snap.clone());
+    result.map(|_| snap)
+}
+
 pub fn start(app: &AppHandle) {
-    let state = Arc::new(InputState::default());
+    let file = app.path().app_data_dir().ok().map(|d| d.join("input-state.json"));
+    let state = Arc::new(InputState::new(file, server_url()));
     app.manage(Arc::clone(&state));
+    spawn_saver(Arc::clone(&state));
+    spawn_syncer(Arc::clone(&state));
     spawn_reporter(app.clone(), Arc::clone(&state));
     spawn_listener(app.clone(), state);
 }
 
+/// 앱 종료 직전: 남은 입력을 서버로 보내고 저장한다. 서버가 안 되면 로컬 파일에 남는다.
+pub fn flush_on_exit(app: &AppHandle) {
+    if let Some(state) = app.try_state::<Arc<InputState>>() {
+        let _ = state.sync_now(Duration::from_secs(2));
+        state.save();
+    }
+}
+
 /// 입력 한 번을 기록한다. 호출 빈도가 높으므로 원자 연산과 가벼운 간격 검사만 한다.
 fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
-    state.count.fetch_add(1, Ordering::Relaxed);
+    state.pending.fetch_add(1, Ordering::Relaxed);
+    state.dirty.store(true, Ordering::Relaxed);
 
     let now = epoch.elapsed().as_millis() as u64;
     let last = state.last_pulse_ms.load(Ordering::Relaxed);
@@ -74,7 +261,28 @@ fn record(app: &AppHandle, state: &InputState, epoch: Instant) {
     }
 }
 
-/// 1초마다, 값이 바뀌었고 관리 창이 보일 때만 횟수를 보낸다(숨겨진 동안은 갱신하지 않음).
+/// 바뀐 값만 2초마다 디스크에 저장한다.
+fn spawn_saver(state: Arc<InputState>) {
+    thread::spawn(move || loop {
+        thread::sleep(SAVE_INTERVAL);
+        if state.dirty.swap(false, Ordering::Relaxed) {
+            state.save();
+        }
+    });
+}
+
+/// 시작 직후 한 번(남은 전송분 재전송·잔액 읽기), 이후 5분마다 느슨하게 동기화한다.
+fn spawn_syncer(state: Arc<InputState>) {
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(1));
+        loop {
+            let _ = state.sync_now(Duration::from_secs(5));
+            thread::sleep(PERIODIC_SYNC_INTERVAL);
+        }
+    });
+}
+
+/// 1초마다, 값이 바뀌었고 관리 창이 보일 때만 화면에 보낸다(숨겨진 동안은 갱신하지 않음).
 fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
     thread::spawn(move || {
         let mut last_sent: Option<InputSnapshot> = None;
@@ -88,8 +296,8 @@ fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
                 continue;
             }
             let snap = state.snapshot();
-            if last_sent != Some(snap) {
-                let _ = app.emit_to("main", "input-count", snap);
+            if last_sent.as_ref() != Some(&snap) {
+                let _ = app.emit_to("main", "input-count", snap.clone());
                 last_sent = Some(snap);
             }
         }

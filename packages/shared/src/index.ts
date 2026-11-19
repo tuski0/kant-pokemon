@@ -13,3 +13,31 @@ export interface HealthResponse {
 export const HEALTH_PATH = "/health";
 export const DEFAULT_SERVER_PORT = 3001;
 export const DEFAULT_API_BASE_URL = `http://localhost:${DEFAULT_SERVER_PORT}`;
+
+// ---- 입력 횟수 동기화 (임시 개발용: 3단계에서 로그인 계정으로 교체) ----
+export const DEV_PLAYER_ID = "dev-player";
+/** 보유할 수 있는 입력 횟수 상한 */
+export const MAX_INPUT_BALANCE = 60_000;
+export const INPUT_SYNC_PATH = "/dev/input/sync";
+export const INPUT_BALANCE_PATH = "/dev/input/balance";
+
+/** 로컬에서 센 증가분을 묶어 보낸다. batchId 가 같으면 서버는 한 번만 더한다. */
+export interface InputSyncRequest {
+  batchId: string;
+  delta: number;
+}
+
+export interface InputSyncResponse {
+  /** 반영 후 서버 잔액 */
+  balance: number;
+  /** 이번 요청에서 실제로 더한 양 */
+  accepted: number;
+  /** 상한(60,000)이나 속도 제한 때문에 버린 양 */
+  rejected: number;
+  /** 이미 처리한 batchId 의 재전송이면 true (잔액은 변하지 않음) */
+  duplicate: boolean;
+}
+
+export interface InputBalanceResponse {
+  balance: number;
+}

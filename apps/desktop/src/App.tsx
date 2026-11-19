@@ -6,7 +6,14 @@ import { DEFAULT_API_BASE_URL, HEALTH_PATH, type HealthResponse } from "@kant/sh
 const API_BASE = import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 
 type State = { kind: "checking" } | { kind: "connected"; health: HealthResponse } | { kind: "disconnected"; reason: string };
-type InputSnapshot = { count: number; listening: boolean };
+type InputSnapshot = {
+  count: number;
+  serverBalance: number;
+  pending: number;
+  inFlight: number;
+  listening: boolean;
+  lastStatus: string;
+};
 
 /** 입력 횟수는 Rust 가 1초마다(값이 바뀔 때만) 보내 준다. 입력마다 갱신하지 않는다. */
 function useInputSnapshot(): InputSnapshot | null {
@@ -23,6 +30,13 @@ function useInputSnapshot(): InputSnapshot | null {
 export function App() {
   const [state, setState] = useState<State>({ kind: "checking" });
   const input = useInputSnapshot();
+  const [syncing, setSyncing] = useState(false);
+  const syncNow = () => {
+    setSyncing(true);
+    invoke("sync_input_now")
+      .catch(() => {}) // 결과·실패 사유는 lastStatus 로 표시된다
+      .finally(() => setSyncing(false));
+  };
 
   useEffect(() => {
     let alive = true;
@@ -49,6 +63,17 @@ export function App() {
       <p>
         입력 횟수: <strong style={{ fontSize: 28 }}>{input ? input.count.toLocaleString() : "-"}</strong>
       </p>
+      {input && (
+        <p style={{ fontSize: 14, color: "#555" }}>
+          서버 잔액 {input.serverBalance.toLocaleString()} + 전송 중 {input.inFlight.toLocaleString()} + 로컬 대기{" "}
+          {input.pending.toLocaleString()}
+          <br />
+          상태: {input.lastStatus}{" "}
+          <button onClick={syncNow} disabled={syncing}>
+            {syncing ? "동기화 중..." : "지금 동기화"}
+          </button>
+        </p>
+      )}
       {input && !input.listening && (
         <p style={{ color: "#b3261e" }}>
           입력 감시가 꺼져 있습니다. 시스템 설정 → 개인정보 보호 및 보안 → <b>입력 모니터링</b>에서 이 앱을

@@ -17,4 +17,25 @@ export const migrations: Migration[] = [
       db.prepare(`INSERT INTO app_meta (key, value) VALUES ('created_at', ?)`).run(new Date().toISOString());
     },
   },
+  {
+    version: 2,
+    name: "players_input_balance",
+    up(db) {
+      // 임시 개발용 플레이어. 3단계(계정)에서 계정 테이블과 연결한다.
+      db.exec(`CREATE TABLE players (
+        id TEXT PRIMARY KEY,
+        input_balance INTEGER NOT NULL DEFAULT 0,
+        last_input_sync_ms INTEGER NOT NULL
+      )`);
+      // 재전송 중복 방지: 같은 (플레이어, 묶음 번호)는 한 번만 반영한다.
+      db.exec(`CREATE TABLE input_batches (
+        player_id TEXT NOT NULL REFERENCES players(id),
+        batch_id TEXT NOT NULL,
+        delta INTEGER NOT NULL,
+        accepted INTEGER NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (player_id, batch_id)
+      )`);
+    },
+  },
 ];

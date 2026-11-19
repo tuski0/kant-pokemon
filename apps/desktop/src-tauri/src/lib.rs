@@ -5,13 +5,22 @@ mod tray;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![input::get_input_state])
+        .invoke_handler(tauri::generate_handler![
+            input::get_input_state,
+            input::sync_input_now
+        ])
         .setup(|app| {
             pet::create(app.handle())?;
             tray::create(app.handle())?;
             input::start(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // 어떤 경로로 종료하든(게임 종료 메뉴, Cmd+Q) 남은 입력을 서버로 보낸다.
+            if let tauri::RunEvent::Exit = event {
+                input::flush_on_exit(app);
+            }
+        });
 }
