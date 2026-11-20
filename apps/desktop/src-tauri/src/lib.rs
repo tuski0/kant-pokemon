@@ -53,6 +53,8 @@ pub fn run() {
             town::get_trainer,
             town::set_trainer,
             presence::send_position,
+            town::get_shop,
+            town::buy_item,
             town::get_trainer_name,
             town::set_trainer_name,
             mainwin::hide_main,

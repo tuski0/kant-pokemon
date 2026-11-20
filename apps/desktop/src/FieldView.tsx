@@ -76,7 +76,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const url = useServerUrl();
   const urlRef = useRef(url);
   urlRef.current = url;
-  const { trainer } = useUi();
+  const { trainer, owned } = useUi();
+  const ownedRef = useRef(owned);
+  ownedRef.current = owned;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -344,10 +346,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         e.preventDefault();
         if (!e.repeat) keys.current.held = pressDir(keys.current.held, dir);
         kick();
-      } else if (e.code === "KeyX") {
+      } else if (e.code === "KeyX" && ownedRef.current.includes("running-shoes")) {
         keys.current.run = true;
         kick();
-      } else if (e.code === "KeyC" && !e.repeat) {
+      } else if (e.code === "KeyC" && !e.repeat && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();
       }

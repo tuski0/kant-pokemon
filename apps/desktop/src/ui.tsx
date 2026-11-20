@@ -26,6 +26,9 @@ export type UiState = {
   setTrainer: (t: string | null) => void;
   scene: OnboardScene | null;
   setScene: (s: OnboardScene | null) => void;
+  /** 가진 중요한 물건 id(러닝슈즈·자전거). 사기 전에는 x·c 가 안 된다. */
+  owned: string[];
+  setOwned: (o: string[]) => void;
 };
 
 /** 처음 시작 흐름의 위 화면 장면. null 이면 보통 화면. */
@@ -60,6 +63,8 @@ export const UiContext = createContext<UiState>({
   setTrainer: () => {},
   scene: null,
   setScene: () => {},
+  owned: [],
+  setOwned: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

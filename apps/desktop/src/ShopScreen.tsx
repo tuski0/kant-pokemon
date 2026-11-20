@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { ShopResponse } from "@kant/shared";
+import { useUi } from "./ui";
+
+const ERRORS: Record<string, string> = {
+  not_enough_input: "입력 횟수가 모자랍니다",
+  already_owned: "이미 가지고 있습니다",
+  invalid_item: "살 수 없는 물건입니다",
+};
+const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
+
+type Phase = "list" | "confirm" | "buying";
+
+/** 임시 상점: 러닝슈즈·자전거를 입력 횟수로 산다. 진짜 상점(건물)이 생기면 그쪽에 연결한다. */
+export function ShopScreen({ balance, onBack }: { balance: number | null; onBack: () => void }) {
+  const { setOwned } = useUi();
+  const [shop, setShop] = useState<ShopResponse | null>(null);
+  const [sel, setSel] = useState(0);
+  const [phase, setPhase] = useState<Phase>("list");
+  const [yes, setYes] = useState(true);
+  const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+
+  const load = () =>
+    invoke<ShopResponse>("get_shop")
+      .then((s) => {
+        setShop(s);
+        setOwned(s.items.filter((i) => i.owned).map((i) => i.id));
+      })
+      .catch(() => setMsg({ text: "서버에 연결할 수 없습니다", err: true }));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const item = shop?.items[sel];
+  const buy = async () => {
+    if (!item) return;
+    setPhase("buying");
+    try {
+      await invoke("sync_input_now").catch(() => {}); // 방금 친 횟수까지 서버에 맞춘 뒤 산다
+      const s = await invoke<ShopResponse>("buy_item", { item: item.id });
+      setShop(s);
+      setOwned(s.items.filter((i) => i.owned).map((i) => i.id));
+      setMsg({ text: `${item.nameKo}을(를) 샀습니다! ${item.hint}`, err: false });
+    } catch (e) {
+      setMsg({ text: ERRORS[String(e)] ?? "서버에 연결할 수 없습니다", err: true });
+      if (String(e) === "already_owned") void load();
+    }
+    setPhase("list");
+  };
+  const act = useRef({ buy });
+  act.current = { buy };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !shop) return;
+      if (phase === "list") {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          setSel((s) => Math.min(shop.items.length - 1, Math.max(0, s + (e.key === "ArrowDown" ? 1 : -1))));
+        } else if (isAccept(e) && !e.repeat) {
+          e.preventDefault();
+          const it = shop.items[sel]!;
+          if (it.owned) setMsg({ text: ERRORS.already_owned!, err: true });
+          else {
+            setMsg(null);
+            setYes(true);
+            setPhase("confirm");
+          }
+        }
+      } else if (phase === "confirm") {
+        // 캡처 단계: 게임 전체의 Esc(홈으로)보다 먼저 받아 확인 창만 닫는다.
+        if (e.key.startsWith("Arrow")) {
+          e.preventDefault();
+          setYes((y) => !y);
+        } else if (isAccept(e) && !e.repeat) {
+          e.preventDefault();
+          if (yes) void act.current.buy();
+          else setPhase("list");
+        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") {
+          e.preventDefault();
+          setPhase("list");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [shop, sel, phase, yes]);
+
+  return (
+    <div className="sub">
+      <div className="sub-head">
+        <h2>상점</h2>
+        <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
+      </div>
+      <div className="sub-body">
+        <p className="hint">가진 입력 {balance === null ? "…" : balance.toLocaleString()}회 · 위아래로 고르고 Enter</p>
+        {shop?.items.map((it, i) => (
+          <button
+            key={it.id}
+            className={`shop-item${i === sel ? " on" : ""}${it.owned ? " owned" : ""}`}
+            onClick={() => {
+              setSel(i);
+              if (phase === "list" && !it.owned) {
+                setMsg(null);
+                setYes(true);
+                setPhase("confirm");
+              }
+            }}
+          >
+            <span>{i === sel ? "▶ " : "　"}{it.nameKo}</span>
+            <span>{it.owned ? "가짐" : `${it.price.toLocaleString()}회`}</span>
+          </button>
+        ))}
+        {(phase === "confirm" || phase === "buying") && item && (
+          <div className="shop-confirm">
+            <p>{item.nameKo}을(를) {item.price.toLocaleString()}회에 살까요?</p>
+            <div className="onboard-yn">
+              <button className={yes ? "on" : ""} disabled={phase === "buying"} onClick={() => void buy()}>
+                {yes ? "▶ " : "　"}예
+              </button>
+              <button className={!yes ? "on" : ""} disabled={phase === "buying"} onClick={() => setPhase("list")}>
+                {!yes ? "▶ " : "　"}아니요
+              </button>
+            </div>
+          </div>
+        )}
+        {msg && <p style={{ color: msg.err ? "#b3261e" : "#1a5fb4", margin: "8px 0 0", fontSize: 13 }}>{msg.text}</p>}
+      </div>
+    </div>
+  );
+}

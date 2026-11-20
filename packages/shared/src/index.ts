@@ -397,3 +397,21 @@ export function validateTrainerName(raw: unknown): { name: string; key: string }
   if (chars.filter((c) => /[가-힣]/.test(c)).length > TRAINER_NAME_MAX_HANGUL) return null;
   return { name, key: name.toLowerCase() };
 }
+
+// ---- 상점(임시): 러닝슈즈·자전거를 입력 횟수로 산다 ----
+export const SHOP_PATH = "/shop";
+export const SHOP_BUY_PATH = "/shop/buy";
+export const SHOP_ITEMS = [
+  { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다" },
+  { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다" },
+] as const;
+export type ShopItemId = (typeof SHOP_ITEMS)[number]["id"];
+export const isShopItemId = (v: unknown): v is ShopItemId => SHOP_ITEMS.some((i) => i.id === v);
+export interface ShopResponse {
+  balance: number;
+  items: { id: ShopItemId; nameKo: string; price: number; hint: string; owned: boolean }[];
+}
+export interface ShopBuyRequest {
+  item: string;
+}
+/** 구매 오류 코드: invalid_item(400), already_owned(409), not_enough_input(400, balance 포함). */

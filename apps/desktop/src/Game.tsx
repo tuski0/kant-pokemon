@@ -23,6 +23,8 @@ import {
 } from "@kant/shared";
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import { ChatScreen, useChat } from "./ChatScreen";
+import { ShopScreen } from "./ShopScreen";
+import { SHOP_ITEMS } from "@kant/shared";
 import { totalUnread } from "./chat";
 import "./game.css";
 
@@ -32,7 +34,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings";
+type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "shop" | "settings";
 
 const icon = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -47,6 +49,7 @@ const MENU: { key: Exclude<Screen, "home">; label: string; svg: ReactNode }[] = 
   { key: "box", label: "박스", svg: icon(<><path d="M4 9h16v11H4z" /><path d="M3 5h18v4H3z" /><path d="M10 13h4" /></>) },
   { key: "towns", label: "타운맵", svg: icon(<><path d="M4 11l8-6 8 6" /><path d="M6 10v10h12V10" /><path d="M10 20v-5h4v5" /></>) },
   { key: "chat", label: "채팅", svg: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
+  { key: "shop", label: "상점", svg: icon(<><path d="M4 9l1.5-5h13L20 9" /><path d="M5 9v11h14V9" /><path d="M9 20v-5h6v5" /></>) },
   { key: "settings", label: "설정", svg: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>) },
 ];
 
@@ -420,6 +423,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const url = useServerUrl();
   const [eggs, setEggs] = useState(0);
   const [pocket, setPocket] = useState<PocketKey>("items");
+  const { owned } = useUi();
+  const ownedKeys = SHOP_ITEMS.filter((i) => owned.includes(i.id));
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
   }, [version]);
@@ -453,11 +458,20 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
           </button>
         ))}
       </div>
-      {pocket === "key" && eggs > 0 ? (
-        <p style={{ margin: "8px 0 0", display: "flex", alignItems: "center", gap: 8 }}>
-          <ItemImage url={url} name="egg" size={32} />
-          <span>알 ×{eggs}</span>
-        </p>
+      {pocket === "key" && (eggs > 0 || ownedKeys.length > 0) ? (
+        <>
+          {ownedKeys.map((it) => (
+            <p key={it.id} style={{ margin: "8px 0 0" }}>
+              {it.nameKo} <span className="hint">{it.hint}</span>
+            </p>
+          ))}
+          {eggs > 0 && (
+            <p style={{ margin: "8px 0 0", display: "flex", alignItems: "center", gap: 8 }}>
+              <ItemImage url={url} name="egg" size={32} />
+              <span>알 ×{eggs}</span>
+            </p>
+          )}
+        </>
       ) : (
         <p className="hint">비어 있음</p>
       )}
@@ -523,6 +537,13 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       : "";
   const g: GameData = { conn, input, active, box, remaining, stopReason };
   const chat = useChat(loginId);
+  // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 x·c 를 쓸 수 있는지 정한다.
+  const { setOwned } = useUi();
+  useEffect(() => {
+    invoke<{ items: { id: string; owned: boolean }[] }>("get_shop")
+      .then((s) => setOwned(s.items.filter((i) => i.owned).map((i) => i.id)))
+      .catch(() => {});
+  }, [setOwned]);
   // 채팅 화면에서는 메뉴 단축키를 끄기 위해 현재 화면을 ref 로도 들고 있다.
   const screenRef = useRef<Screen>(screen);
   screenRef.current = screen;
@@ -570,6 +591,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       );
     case "chat":
       return <ChatScreen chat={chat} me={loginId} onBack={home} />;
+    case "shop":
+      return <ShopScreen balance={input ? input.count : null} onBack={home} />;
     case "settings":
       return <SettingsScreen g={g} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:

@@ -1,5 +1,6 @@
 import websocket from "@fastify/websocket";
 import { Presence } from "./presence.js";
+import { ShopError, buyItem, getShop } from "./shop.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -71,6 +72,8 @@ import {
   type ChatReadRequest,
   type ChatSendRequest,
   TRAINER_PATH,
+  SHOP_BUY_PATH,
+  SHOP_PATH,
   TRAINER_NAME_PATH,
   TRAINER_NAME_CHECK_PATH,
   validateTrainerName,
@@ -438,6 +441,26 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   };
   const trainerOptions: TrainerOption[] = TRAINERS.map((t) => ({ id: t.id, nameKo: t.nameKo }));
   const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
+
+  // ---- 상점(임시) ----
+  app.get(SHOP_PATH, async (req, reply) => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return getShop(db, account.id);
+  });
+  app.post(SHOP_BUY_PATH, async (req, reply) => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    try {
+      return buyItem(db, account.id, ((req.body ?? {}) as { item?: unknown }).item, chatClock.now());
+    } catch (e) {
+      if (e instanceof ShopError) {
+        reply.code(e.status);
+        return { error: e.code, ...(e.balance !== undefined ? { balance: e.balance } : {}) };
+      }
+      throw e;
+    }
+  });
 
   app.get(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
     const account = trainerGate(req, reply);

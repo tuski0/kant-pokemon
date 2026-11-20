@@ -283,4 +283,17 @@ export const migrations: Migration[] = [
       db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_players_trainer_name_key ON players(trainer_name_key)`);
     },
   },
+  {
+    version: 16,
+    name: "player_items",
+    up(db) {
+      // 가진 물건(중요한 물건). 계정당 물건 하나는 한 개만 가진다.
+      db.exec(`CREATE TABLE IF NOT EXISTS player_items (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        item TEXT NOT NULL,
+        acquired_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, item)
+      )`);
+    },
+  },
 ];

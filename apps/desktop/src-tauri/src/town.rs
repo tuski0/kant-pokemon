@@ -1,7 +1,7 @@
 //! 마을 선택. 서버 호출·토큰은 Rust 에서만 다룬다.
 
 use serde_json::Value;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 #[tauri::command]
 pub async fn get_towns(app: AppHandle) -> Result<Value, String> {
@@ -31,4 +31,21 @@ pub async fn get_trainer_name(app: AppHandle) -> Result<Value, String> {
 #[tauri::command]
 pub async fn set_trainer_name(app: AppHandle, name: String) -> Result<Value, String> {
     crate::creature::call(app, "PUT", "/trainer/name", Some(serde_json::json!({ "name": name }))).await
+}
+
+#[tauri::command]
+pub async fn get_shop(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/shop", None).await
+}
+
+#[tauri::command]
+pub async fn buy_item(app: AppHandle, item: String) -> Result<Value, String> {
+    let resp = crate::creature::call(app.clone(), "POST", "/shop/buy", Some(serde_json::json!({ "item": item }))).await?;
+    // 서버가 알려 준 잔액으로 화면의 입력 횟수를 맞춘다(상자 개봉과 같은 방식).
+    if let Some(b) = resp.get("balance").and_then(Value::as_u64) {
+        let input = app.state::<std::sync::Arc<crate::input::InputState>>();
+        let snap = input.set_server_balance(b);
+        crate::input::emit_count(&app, &snap);
+    }
+    Ok(resp)
 }
