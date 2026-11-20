@@ -95,7 +95,8 @@ export function LookStep({ onDone }: { onDone: (id: string) => void }) {
   doneRef.current = onDone;
 
   useEffect(() => {
-    const art = `/sprites/trainers/${phase === "pick" ? cur.id : chosenId.current}.png`;
+    // 고르는 중·확인 중 모두 커서가 가리키는 주인공을 보인다(저장 뒤에는 cur 가 곧 고른 주인공).
+    const art = `/sprites/trainers/${cur.id}.png`;
     const base = { art, anim: "slide" as const, caption: cur.nameKo };
     if (phase === "pick") setScene({ ...base, artKey: `pick-${cur.id}`, text: "" });
     else if (phase === "confirm") setScene({ ...base, artKey: `pick-${cur.id}`, text: CONFIRM_LINE });
