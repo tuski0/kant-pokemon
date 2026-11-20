@@ -41,6 +41,7 @@ interface GlobalRow {
   id: number;
   sender_id: string;
   sender_login: string;
+  sender_name: string;
   client_message_id: string;
   body: string;
   created_at_ms: number;
@@ -48,22 +49,27 @@ interface GlobalRow {
 interface DmRow extends GlobalRow {
   recipient_id: string;
   recipient_login: string;
+  recipient_name: string;
 }
 
 const toGlobal = (r: GlobalRow): ChatMessage => ({
   id: r.id,
   senderId: r.sender_id,
   senderLoginId: r.sender_login,
+  senderName: r.sender_name,
   body: r.body,
   createdAtMs: r.created_at_ms,
   clientMessageId: r.client_message_id,
 });
-const toDm = (r: DmRow): ChatMessage => ({ ...toGlobal(r), recipientLoginId: r.recipient_login });
+const toDm = (r: DmRow): ChatMessage => ({ ...toGlobal(r), recipientLoginId: r.recipient_login, recipientName: r.recipient_name });
 
-const GLOBAL_SELECT = `SELECT m.id, m.sender_id, a.login_id AS sender_login, m.client_message_id, m.body, m.created_at_ms
-  FROM chat_global m JOIN accounts a ON a.id = m.sender_id`;
-const DM_SELECT = `SELECT m.id, m.sender_id, m.recipient_id, a.login_id AS sender_login, r.login_id AS recipient_login, m.client_message_id, m.body, m.created_at_ms
-  FROM chat_dm m JOIN accounts a ON a.id = m.sender_id JOIN accounts r ON r.id = m.recipient_id`;
+// 이름은 players 와 조인해서 채운다(없으면 로그인 ID).
+const GLOBAL_SELECT = `SELECT m.id, m.sender_id, a.login_id AS sender_login, COALESCE(sp.trainer_name, a.login_id) AS sender_name, m.client_message_id, m.body, m.created_at_ms
+  FROM chat_global m JOIN accounts a ON a.id = m.sender_id LEFT JOIN players sp ON sp.id = m.sender_id`;
+const DM_SELECT = `SELECT m.id, m.sender_id, m.recipient_id, a.login_id AS sender_login, COALESCE(sp.trainer_name, a.login_id) AS sender_name,
+  r.login_id AS recipient_login, COALESCE(rp.trainer_name, r.login_id) AS recipient_name, m.client_message_id, m.body, m.created_at_ms
+  FROM chat_dm m JOIN accounts a ON a.id = m.sender_id JOIN accounts r ON r.id = m.recipient_id
+  LEFT JOIN players sp ON sp.id = m.sender_id LEFT JOIN players rp ON rp.id = m.recipient_id`;
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -212,6 +218,7 @@ export function listDmConversations(db: Database.Database, me: string): ChatDmsR
     const mine = r.sender_id === me;
     return {
       peerLoginId: mine ? r.recipient_login : r.sender_login,
+      peerName: mine ? r.recipient_name : r.sender_name,
       last: toDm(r),
       unread: dmUnread(db, me, mine ? r.recipient_id : r.sender_id),
     };
@@ -247,11 +254,17 @@ export function markDmRead(db: Database.Database, me: string, peerLoginId: strin
 
 export function listChatPlayers(db: Database.Database, me: string, onlineIds: string[]): ChatPlayersResponse {
   const online = new Set(onlineIds);
-  const rows = db.prepare(`SELECT id, login_id FROM accounts WHERE role = 'player' AND id != ? ORDER BY login_id`).all(me) as {
+  const rows = db
+    .prepare(
+      `SELECT a.id, a.login_id, COALESCE(p.trainer_name, a.login_id) AS name FROM accounts a LEFT JOIN players p ON p.id = a.id
+       WHERE a.role = 'player' AND a.id != ? ORDER BY a.login_id`,
+    )
+    .all(me) as {
     id: string;
     login_id: string;
+    name: string;
   }[];
-  return { players: rows.map((r) => ({ loginId: r.login_id, online: online.has(r.id) })) };
+  return { players: rows.map((r) => ({ loginId: r.login_id, name: r.name, online: online.has(r.id) })) };
 }
 
 /** 지금 접속 중인 참가자(역할 player) 계정 id. */

@@ -70,6 +70,12 @@ import {
   type ChatReadRequest,
   type ChatSendRequest,
   TRAINER_PATH,
+  TRAINER_NAME_PATH,
+  TRAINER_NAME_CHECK_PATH,
+  validateTrainerName,
+  type TrainerNameResponse,
+  type TrainerNameSetRequest,
+  type TrainerNameCheckResponse,
   TRAINERS,
   isTrainerId,
   type TrainerId,
@@ -306,6 +312,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     if (getTrainer(g.account.id) === null) return reply.code(409).send({ error: "trainer_required" });
+    if (getTrainerName(g.account.id) === null) return reply.code(409).send({ error: "name_required" });
     const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
     if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
     try {
@@ -431,6 +438,45 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const r = db.prepare(`UPDATE players SET trainer = ? WHERE id = ? AND trainer IS NULL`).run(trainer, account.id);
     if (r.changes === 0) return reply.code(409).send({ error: "trainer_already_set" });
     return { trainer, options: trainerOptions };
+  });
+
+  const getTrainerName = (accountId: string): string | null =>
+    (db.prepare(`SELECT trainer_name AS n FROM players WHERE id = ?`).get(accountId) as { n: string | null } | undefined)?.n ?? null;
+  const nameTaken = (key: string) => db.prepare(`SELECT 1 FROM players WHERE trainer_name_key = ?`).get(key) !== undefined;
+
+  app.get(TRAINER_NAME_PATH, async (req, reply): Promise<TrainerNameResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return { name: getTrainerName(account.id) };
+  });
+
+  app.get(TRAINER_NAME_CHECK_PATH, async (req, reply): Promise<TrainerNameCheckResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const v = validateTrainerName((req.query as { name?: unknown }).name);
+    if (!v) return { ok: false, reason: "invalid_name" };
+    const mine = getTrainerName(account.id);
+    if (nameTaken(v.key) && mine?.toLowerCase() !== v.key) return { ok: false, reason: "name_taken" };
+    return { ok: true };
+  });
+
+  app.put(TRAINER_NAME_PATH, async (req, reply): Promise<TrainerNameResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const v = validateTrainerName(((req.body ?? {}) as Partial<TrainerNameSetRequest>).name);
+    if (!v) return reply.code(400).send({ error: "invalid_name" });
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(account.id, Date.now());
+    if (getTrainerName(account.id) !== null) return reply.code(409).send({ error: "name_already_set" });
+    if (nameTaken(v.key)) return reply.code(409).send({ error: "name_taken" });
+    try {
+      // NULL 일 때만 저장. 같은 이름 동시 요청은 UNIQUE 인덱스가 하나만 통과시킨다.
+      const r = db.prepare(`UPDATE players SET trainer_name = ?, trainer_name_key = ? WHERE id = ? AND trainer_name IS NULL`).run(v.name, v.key, account.id);
+      if (r.changes === 0) return reply.code(409).send({ error: "name_already_set" });
+    } catch (e) {
+      if ((e as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") return reply.code(409).send({ error: "name_taken" });
+      throw e;
+    }
+    return { name: v.name };
   });
 
   const hasStarter = (accountId: string) =>

@@ -272,4 +272,15 @@ export const migrations: Migration[] = [
       if (!columnNames(db, "players").has("trainer")) db.exec(`ALTER TABLE players ADD COLUMN trainer TEXT`);
     },
   },
+  {
+    version: 15,
+    name: "trainer_name",
+    up(db) {
+      // 트레이너 이름(NULL = 아직 안 정함)과 대소문자 무시 중복 검사용 키. 이미 있으면 건너뛴다.
+      const cols = columnNames(db, "players");
+      if (!cols.has("trainer_name")) db.exec(`ALTER TABLE players ADD COLUMN trainer_name TEXT`);
+      if (!cols.has("trainer_name_key")) db.exec(`ALTER TABLE players ADD COLUMN trainer_name_key TEXT`);
+      db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_players_trainer_name_key ON players(trainer_name_key)`);
+    },
+  },
 ];

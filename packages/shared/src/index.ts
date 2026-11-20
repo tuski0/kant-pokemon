@@ -346,3 +346,35 @@ export interface TrainerResponse {
 export interface TrainerSetRequest {
   trainer: string;
 }
+
+// ---- 트레이너 이름(닉네임) ----
+export const TRAINER_NAME_PATH = "/trainer/name";
+export const TRAINER_NAME_CHECK_PATH = "/trainer/name/check";
+export const TRAINER_NAME_MAX_LENGTH = 7;
+export const TRAINER_NAME_MAX_HANGUL = 5;
+export type TrainerNameReason = "invalid_name" | "name_taken";
+export interface TrainerNameResponse {
+  /** null 이면 아직 정하지 않음 */
+  name: string | null;
+}
+export interface TrainerNameSetRequest {
+  name: string;
+}
+export interface TrainerNameCheckResponse {
+  ok: boolean;
+  reason?: TrainerNameReason;
+}
+
+/**
+ * 이름 규칙: 완성형 한글(가~힣)·영문·숫자만, 1~7자, 한글은 5자까지. 앞뒤 공백은 잘라서 검사한다.
+ * 통과하면 잘린 이름과 중복 비교용 키(소문자)를, 아니면 null 을 돌려준다.
+ */
+export function validateTrainerName(raw: unknown): { name: string; key: string } | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim();
+  if (!/^[가-힣A-Za-z0-9]+$/.test(name)) return null;
+  const chars = [...name];
+  if (chars.length < 1 || chars.length > TRAINER_NAME_MAX_LENGTH) return null;
+  if (chars.filter((c) => /[가-힣]/.test(c)).length > TRAINER_NAME_MAX_HANGUL) return null;
+  return { name, key: name.toLowerCase() };
+}
