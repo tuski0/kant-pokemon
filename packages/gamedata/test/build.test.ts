@@ -26,7 +26,7 @@ describe("computeCandidates", () => {
       sp(4, 2, null, "M"),
       sp(5, 2, null),
       sp(6, 3, 5), // 후기 세대에서 진화형이지만 앞 세대 종이 이전 단계
-    ]);
+    ], 5);
     expect(r.townCandidates["1"]).toEqual([1]);
     expect(r.townCandidates["2"]).toEqual([5]);
     expect(r.townCandidates["3"]).toEqual([]);
@@ -34,7 +34,7 @@ describe("computeCandidates", () => {
     expect(r.review).toEqual([]);
   });
   it("이전 단계가 더 나중 세대면 자기 세대 시점의 첫 단계로 보고 자기 세대 마을에 넣는다", () => {
-    const r = computeCandidates([sp(10, 1, 20), sp(20, 2, null), sp(11, 1, 10)]);
+    const r = computeCandidates([sp(10, 1, 20), sp(20, 2, null), sp(11, 1, 10)], 5);
     expect(r.review).toEqual([{ id: 10, generation: 1, evolvesFromId: 20, evolvesFromGeneration: 2 }]);
     expect(r.townCandidates["1"]).toEqual([10]);
     expect(r.townCandidates["2"]).toEqual([20]);
@@ -42,12 +42,11 @@ describe("computeCandidates", () => {
 });
 
 describe("수록 범위(1~5세대)", () => {
-  it("스타팅 15마리, 마을 5곳, 모두 #649 이하", () => {
-    expect(MAX_GENERATION).toBe(5);
-    expect(STARTERS).toHaveLength(5);
-    expect(STARTERS.flat()).toHaveLength(15);
-    expect(STARTERS.flat().every((id) => id <= 649)).toBe(true);
-    expect(TOWN_IDENTIFIERS).toHaveLength(5);
+  it("첫 버전은 1세대만: 스타팅 3마리(이상해씨·파이리·꼬부기), 마을 1곳, 모두 #151 이하", () => {
+    expect(MAX_GENERATION).toBe(1);
+    expect(STARTERS).toEqual([[1, 4, 7]]);
+    expect(STARTERS.flat().every((id) => id <= 151)).toBe(true);
+    expect(TOWN_IDENTIFIERS).toHaveLength(1);
   });
   it("6세대 이후 종은 마을·알 후보에서 빠진다", () => {
     const r = computeCandidates([
@@ -57,7 +56,7 @@ describe("수록 범위(1~5세대)", () => {
       sp(700, 7, null, "L"),
       sp(494, 5, null, "M"),
       sp(150, 1, null, "L"),
-    ]);
+    ], 5);
     expect(Object.keys(r.townCandidates)).toEqual(["1", "2", "3", "4", "5"]);
     expect(r.townCandidates["5"]).toEqual([649]);
     expect(Object.values(r.townCandidates).flat().every((id) => id <= 649)).toBe(true);
@@ -139,11 +138,8 @@ describe("buildGameData (가짜 CSV)", () => {
     expect(d.natures[0]).toMatchObject({ increasedStat: null, decreasedStat: null });
     expect(d.natures[1]).toMatchObject({ increasedStat: "atk", decreasedStat: "def" });
     expect(d.townCandidates["1"]).toEqual([1]);
-    expect(d.towns).toHaveLength(5);
+    expect(d.towns).toHaveLength(1);
     // 보정표가 데이터 이름(영어 "Fake One")보다 우선한다.
     expect(d.towns[0]).toEqual({ generation: 1, identifier: "pallet-town", nameKo: TOWN_NAME_KO_OVERRIDES["pallet-town"] });
-    expect(d.towns[2]!.nameKo).toBe("가짜마을");
-    // 보정표에 없고 이름 데이터도 없으면 identifier.
-    expect(d.towns[4]!.nameKo).toBe(TOWN_NAME_KO_OVERRIDES["nuvema-town"]);
   });
 });

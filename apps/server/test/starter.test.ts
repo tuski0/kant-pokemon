@@ -1,3 +1,4 @@
+import { MAX_STARTER_REROLLS } from "@kant/shared";
 import fs from "node:fs";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 import os from "node:os";
@@ -89,7 +90,7 @@ describe("starter offer", () => {
     const { app, token } = await setup();
     const a = (await get(app, "/starter", token)).json() as Extract<StarterResponse, { status: "choosing" }>;
     expect(a.status).toBe("choosing");
-    expect(a.rerollsLeft).toBe(2);
+    expect(a.rerollsLeft).toBe(MAX_STARTER_REROLLS);
     expect(new Set(ids(a.candidates)).size).toBe(3);
     expect(ids(a.candidates).every((i) => i >= 1 && i <= 27)).toBe(true);
     expect(a.candidates[0]!.types[0]!.nameKo).toMatch(/^가짜타입/);
@@ -97,20 +98,23 @@ describe("starter offer", () => {
     expect(b).toEqual(a);
   });
 
-  it("allows two rerolls then returns 400", async () => {
+  it("allows exactly MAX_STARTER_REROLLS rerolls then returns 400 (첫 버전은 0번)", async () => {
     const { app, token } = await setup();
     await get(app, "/starter", token);
-    const r1 = await post(app, "/starter/reroll", token);
-    expect(r1.statusCode).toBe(200);
-    expect((r1.json() as { rerollsLeft: number }).rerollsLeft).toBe(1);
-    const r2 = (await post(app, "/starter/reroll", token)).json() as Extract<StarterResponse, { status: "choosing" }>;
-    expect(r2.rerollsLeft).toBe(0);
-    expect(new Set(ids(r2.candidates)).size).toBe(3);
-    const r3 = await post(app, "/starter/reroll", token);
-    expect(r3.statusCode).toBe(400);
-    expect(r3.json()).toEqual({ error: "no_rerolls_left" });
+    let last: unknown = (await get(app, "/starter", token)).json();
+    for (let i = 1; i <= MAX_STARTER_REROLLS; i++) {
+      const r = await post(app, "/starter/reroll", token);
+      expect(r.statusCode).toBe(200);
+      const body = r.json() as Extract<StarterResponse, { status: "choosing" }>;
+      expect(body.rerollsLeft).toBe(MAX_STARTER_REROLLS - i);
+      expect(new Set(ids(body.candidates)).size).toBe(3);
+      last = body;
+    }
+    const over = await post(app, "/starter/reroll", token);
+    expect(over.statusCode).toBe(400);
+    expect(over.json()).toEqual({ error: "no_rerolls_left" });
     // 리롤 결과도 저장된다.
-    expect((await get(app, "/starter", token)).json()).toEqual(r2);
+    expect((await get(app, "/starter", token)).json()).toEqual(last);
   });
 
   it("트레이너를 고르기 전에는 스타팅을 못 고른다(409 trainer_required)", async () => {

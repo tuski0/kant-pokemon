@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 
 vi.mock("./hooks", () => ({ useServerUrl: () => "http://test" }));
-vi.mock("./ui", () => ({ useUi: () => ({ trainer: "ethan" }) }));
+vi.mock("./ui", () => ({ useUi: () => ({ trainer: "ethan", owned: [] }) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
 import { FieldView } from "./FieldView";
 
 let startY = 8;

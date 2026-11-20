@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { type Candidate, type StarterState, useServerUrl } from "./hooks";
+import { MAX_STARTER_REROLLS } from "@kant/shared";
 import { useUi } from "./ui";
 
 const ERRORS: Record<string, string> = {
@@ -12,14 +13,14 @@ const ERRORS: Record<string, string> = {
   not_in_offer: "후보에 없는 포켓몬입니다. 화면을 새로 고칩니다",
 };
 
-const PICK_LINE = "마음에 드는 볼을 하나 골라 보렴. 마음에 안 들면 다시 뽑을 수도 있단다.";
+const PICK_LINE = "마음에 드는 볼을 하나 골라 보렴. 첫 친구는 신중하게 정하는 게 좋단다.";
 const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 /** 포커스 칸 이동: 볼 3개(0~2) + 다시 뽑기 버튼(3). */
-export function moveStarterFocus(sel: number, key: string): number {
+export function moveStarterFocus(sel: number, key: string, hasReroll = MAX_STARTER_REROLLS > 0): number {
   if (key === "ArrowLeft") return sel === 3 ? 2 : Math.max(0, sel - 1);
   if (key === "ArrowRight") return sel === 3 ? 3 : Math.min(2, sel + 1);
-  if (key === "ArrowDown") return 3;
+  if (key === "ArrowDown") return hasReroll ? 3 : sel;
   if (key === "ArrowUp") return sel === 3 ? 1 : sel;
   return sel;
 }
@@ -136,9 +137,11 @@ export function StarterStep({ state, onChange }: { state: Extract<StarterState, 
       </div>
       {phase === "pick" && (
         <>
-          <button className={`starter-reroll${sel === 3 ? " on" : ""}`} disabled={state.rerollsLeft <= 0} onClick={() => void reroll()}>
-            {sel === 3 ? "▶ " : ""}다시 뽑기 (남은 {state.rerollsLeft})
-          </button>
+          {MAX_STARTER_REROLLS > 0 && (
+            <button className={`starter-reroll${sel === 3 ? " on" : ""}`} disabled={state.rerollsLeft <= 0} onClick={() => void reroll()}>
+              {sel === 3 ? "▶ " : ""}다시 뽑기 (남은 {state.rerollsLeft})
+            </button>
+          )}
           <p className="onboard-hint">화살표로 고르고 Enter 또는 z</p>
         </>
       )}

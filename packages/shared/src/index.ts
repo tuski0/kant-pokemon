@@ -196,7 +196,8 @@ export const STARTER_CHOOSE_PATH = "/starter/choose";
 export const CREATURES_PATH = "/creatures";
 /** 스프라이트 경로. 인증 없음. id 는 1~1025 정수. */
 export const spritePath = (speciesId: number) => `/sprites/${speciesId}.png`;
-export const MAX_STARTER_REROLLS = 2;
+/** 첫 버전은 스타팅이 3마리 고정이라 리롤이 없다(2026-11-20). 세대를 넓히면 2로 되돌린다. */
+export const MAX_STARTER_REROLLS = 0;
 
 export interface TypeRef {
   id: number;
