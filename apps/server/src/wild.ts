@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
-import { type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
+import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, type StatValues, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, SHOP_ITEMS, type StatValues, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
-import { toCreature } from "./starter.js";
+import { bagCounts, useBagItem } from "./shop.js";
+import { insertCreature, toCreature } from "./starter.js";
 
 export class WildError extends Error {
   constructor(
@@ -160,7 +161,10 @@ function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
   };
 }
 
-function view(ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
+const BALLS = ["poke-ball", "great-ball", "ultra-ball"];
+
+function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
+  const bag = bagCounts(db, accountId);
   const me = s.state.sides[0];
   const foe = s.state.sides[1];
   return {
@@ -170,13 +174,14 @@ function view(ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBat
     active: me.active,
     enemy: monView(ctx, foe.mons[foe.active]!),
     pending: s.state.pending.includes(0),
+    balls: BALLS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
     result,
   };
 }
 
 export function getWild(db: Database.Database, ctx: WildCtx, accountId: string): WildResponse {
   const s = load(db, accountId);
-  return { battle: s ? view(ctx, s, null) : null, events: [] };
+  return { battle: s ? view(db, accountId, ctx, s, null) : null, events: [] };
 }
 
 export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown): WildResponse {
@@ -195,7 +200,7 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     const saved: Saved = { state: st, meta: { section, creatureIds: ids, attempts: 0 } };
     lastStart.set(accountId, now);
     save(db, accountId, saved, now);
-    return { battle: view(ctx, saved, null), events: [] };
+    return { battle: view(db, accountId, ctx, saved, null), events: [] };
   })();
 }
 
@@ -216,7 +221,7 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
     let { exp, level } = row;
     let hp = m.hp;
     if (result === "win") {
-      const gain = expGain(ctx.moves.baseExp[String(foe.speciesId)] ?? 50, foe.level, level);
+      const gain = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level);
       const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
       const before = level;
       exp = Math.min(cap, exp + gain);
@@ -249,7 +254,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
   return db.transaction(() => {
     const s = load(db, accountId);
     if (!s) throw new WildError(404, "no_battle");
-    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown; turn?: unknown };
+    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown; turn?: unknown; item?: unknown };
     const st = s.state;
     if (typeof a.turn !== "number") throw new WildError(400, "invalid_action");
     if (a.turn !== st.turn) throw new WildError(409, "stale_turn");
@@ -263,6 +268,23 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       const to = a.to;
       if (a.kind !== "switch" || typeof to !== "number" || !Number.isInteger(to) || !me.mons[to] || me.mons[to]!.hp <= 0) throw new WildError(400, "invalid_action");
       events.push(...runTurn(st, [{ kind: "switch", to }, null], battleData, ctx.rng));
+    } else if (a.kind === "ball") {
+      const item = a.item;
+      if (typeof item !== "string" || !BALLS.includes(item)) throw new WildError(400, "invalid_action");
+      if (!useBagItem(db, accountId, item)) throw new WildError(400, "no_ball");
+      const target = foe.mons[foe.active]!;
+      const rate = ctx.moves.captureRate?.[String(target.speciesId)] ?? 45;
+      const r = throwBall(catchValue(target.stats.hp, target.hp, rate, BALL_MULTIPLIER[item]!, target.status), ctx.rng);
+      events.push({ type: "ball", item } satisfies BattleEvent, { type: "shake", times: r.shakes } satisfies BattleEvent);
+      if (r.caught) {
+        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level);
+        const placed = db.prepare(`SELECT party_slot FROM creatures WHERE id = ?`).get(id) as { party_slot: number | null };
+        events.push({ type: "caught", speciesId: target.speciesId, nameKo: target.nameKo, toBox: placed.party_slot === null } satisfies BattleEvent);
+        result = "caught";
+      } else {
+        events.push({ type: "broke" } satisfies BattleEvent);
+        events.push(...enemyOnly(ctx, st, battleData));
+      }
     } else if (a?.kind === "run") {
       s.meta.attempts++;
       const ps = speedOf(me.mons[me.active]!);
@@ -292,10 +314,10 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
     if (st.winner !== null) result = st.winner === 0 ? "win" : st.winner === 1 ? "lose" : "draw";
     if (result) {
       finishAndSave(db, ctx, accountId, s, result, events);
-      return { battle: view(ctx, s, result), events };
+      return { battle: view(db, accountId, ctx, s, result), events };
     }
     save(db, accountId, s, ctx.now());
-    return { battle: view(ctx, s, null), events };
+    return { battle: view(db, accountId, ctx, s, null), events };
   })();
 }
 

@@ -28,7 +28,7 @@ import { getSound, onSoundChange, setSound } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
 import type { WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
-import { KEY_ITEM_INFO } from "@kant/shared";
+import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { totalUnread } from "./chat";
 import "./game.css";
 
@@ -436,15 +436,21 @@ type BagEntry = { id: string; nameKo: string; sprite: string; desc: string; coun
 function BagScreen({ version, onBack }: { version: number; onBack: () => void }) {
   const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [pocket, setPocket] = useState<PocketKey>("key");
   const [sel, setSel] = useState<Record<string, number>>({});
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
+    invoke<{ items: { id: string; stack: boolean; count: number }[] }>("get_shop")
+      .then((s) => setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count]))))
+      .catch(() => {});
   }, [version]);
 
   // 주머니별 물건 목록. 도구·기술머신은 아직 비어 있다.
   const entries: BagEntry[] =
-    pocket === "key"
+    pocket === "items"
+      ? SHOP_ITEMS.filter((i) => i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
+      : pocket === "key"
       ? [
           ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
           ...(eggs > 0 && KEY_ITEM_INFO.egg ? [{ ...KEY_ITEM_INFO.egg, count: eggs }] : []),

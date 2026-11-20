@@ -186,7 +186,7 @@ export function insertCreature(
   data: LoadedGameData,
   accountId: string,
   speciesId: number,
-  via: "starter" | "box",
+  via: "starter" | "box" | "wild",
   rng: RandomInt,
   nowMs: number,
   level: number,

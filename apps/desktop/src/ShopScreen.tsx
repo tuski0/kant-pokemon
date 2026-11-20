@@ -4,6 +4,8 @@ import type { ShopResponse } from "@kant/shared";
 import { useUi } from "./ui";
 
 const ERRORS: Record<string, string> = {
+  invalid_qty: "살 수 없는 개수입니다(한 번에 99개까지, 가방에 99개까지)",
+  request_id_required: "요청이 올바르지 않습니다",
   not_enough_input: "입력 횟수가 모자랍니다",
   already_owned: "이미 가지고 있습니다",
   invalid_item: "살 수 없는 물건입니다",
@@ -19,6 +21,9 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
   const [sel, setSel] = useState(0);
   const [phase, setPhase] = useState<Phase>("list");
   const [yes, setYes] = useState(true);
+  const [qty, setQty] = useState(1);
+  // 쌓이는 물건은 요청마다 고유 번호를 보낸다. 같은 구매를 다시 보내도 서버가 한 번만 처리한다.
+  const requestId = useRef("");
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
 
   const load = () =>
@@ -38,10 +43,12 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
     setPhase("buying");
     try {
       await invoke("sync_input_now").catch(() => {}); // 방금 친 횟수까지 서버에 맞춘 뒤 산다
-      const s = await invoke<ShopResponse>("buy_item", { item: item.id });
+      const s = await invoke<ShopResponse>("buy_item", item.stack ? { item: item.id, qty, requestId: requestId.current } : { item: item.id });
+      requestId.current = "";
       setShop(s);
       setOwned(s.items.filter((i) => i.owned).map((i) => i.id));
-      setMsg({ text: `${item.nameKo}을(를) 샀습니다! ${item.hint}`, err: false });
+      setMsg({ text: item.stack ? `${item.nameKo} ${qty}개를 샀습니다!` : `${item.nameKo}을(를) 샀습니다! ${item.hint}`, err: false });
+      setQty(1);
     } catch (e) {
       setMsg({ text: ERRORS[String(e)] ?? "서버에 연결할 수 없습니다", err: true });
       if (String(e) === "already_owned") void load();
@@ -57,14 +64,22 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
       if (phase === "list") {
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           e.preventDefault();
-          setSel((s) => Math.min(shop.items.length - 1, Math.max(0, s + (e.key === "ArrowDown" ? 1 : -1))));
+          {
+            setQty(1);
+            setSel((s) => Math.min(shop.items.length - 1, Math.max(0, s + (e.key === "ArrowDown" ? 1 : -1))));
+          }
+        } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && shop.items[sel]?.stack) {
+          e.preventDefault();
+          const d = (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 10 : 1);
+          setQty((q) => Math.min(99, Math.max(1, q + d)));
         } else if (isAccept(e) && !e.repeat) {
           e.preventDefault();
           const it = shop.items[sel]!;
-          if (it.owned) setMsg({ text: ERRORS.already_owned!, err: true });
+          if (!it.stack && it.owned) setMsg({ text: ERRORS.already_owned!, err: true });
           else {
             setMsg(null);
             setYes(true);
+            requestId.current = crypto.randomUUID();
             setPhase("confirm");
           }
         }
@@ -94,27 +109,34 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
         <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
       <div className="sub-body">
-        <p className="hint">가진 입력 {balance === null ? "…" : balance.toLocaleString()}회 · 위아래로 고르고 Enter</p>
+        <p className="hint">가진 입력 {balance === null ? "…" : balance.toLocaleString()}회 · 위아래로 고르고 Enter · 볼은 ◀ ▶ 로 개수(Shift 는 10개씩)</p>
         {shop?.items.map((it, i) => (
           <button
             key={it.id}
             className={`shop-item${i === sel ? " on" : ""}${it.owned ? " owned" : ""}`}
             onClick={() => {
               setSel(i);
-              if (phase === "list" && !it.owned) {
+              if (phase === "list" && (it.stack || !it.owned)) {
                 setMsg(null);
                 setYes(true);
+                requestId.current = crypto.randomUUID();
                 setPhase("confirm");
               }
             }}
           >
             <span>{i === sel ? "▶ " : "　"}{it.nameKo}</span>
-            <span>{it.owned ? "가짐" : `${it.price.toLocaleString()}회`}</span>
+            <span>
+              {it.stack
+                ? `${i === sel ? `◀ ${qty} ▶ ` : ""}${it.price.toLocaleString()}회 (보유 ${it.count})`
+                : it.owned
+                  ? "가짐"
+                  : `${it.price.toLocaleString()}회`}
+            </span>
           </button>
         ))}
         {(phase === "confirm" || phase === "buying") && item && (
           <div className="shop-confirm">
-            <p>{item.nameKo}을(를) {item.price.toLocaleString()}회에 살까요?</p>
+            <p>{item.stack ? `${item.nameKo} ${qty}개를 ${(item.price * qty).toLocaleString()}회에 살까요?` : `${item.nameKo}을(를) ${item.price.toLocaleString()}회에 살까요?`}</p>
             <div className="onboard-yn">
               <button className={yes ? "on" : ""} disabled={phase === "buying"} onClick={() => void buy()}>
                 {yes ? "▶ " : "　"}예

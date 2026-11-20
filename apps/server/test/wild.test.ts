@@ -165,6 +165,38 @@ describe("재전송", () => {
   });
 });
 
+describe("포획", () => {
+  const giveBalls = (n: number) => db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', ?)`).run(acc, n);
+  const creatureCount = () => (db.prepare(`SELECT COUNT(*) AS n FROM creatures WHERE account_id = ?`).get(acc) as { n: number }).n;
+  it("볼이 없으면 400, 모르는 볼이면 400", () => {
+    cid = addCreature(50, 0);
+    startWild(db, ctx, acc, 1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: turnNow() }))?.code).toBe("no_ball");
+    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "master-ball", turn: turnNow() }))?.code).toBe("invalid_action");
+  });
+  it("잡으면 볼 하나를 쓰고 파티에 들어오며 전투가 끝난다", () => {
+    cid = addCreature(50, 0);
+    giveBalls(2);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });
+    expect(r.battle!.result).toBe("caught");
+    expect((r.events as { type: string }[]).map((e) => e.type)).toEqual(["ball", "shake", "caught"]);
+    expect(creatureCount()).toBe(2);
+    expect((db.prepare(`SELECT qty FROM player_bag WHERE account_id = ?`).get(acc) as { qty: number }).qty).toBe(1);
+    expect(getWild(db, ctx, acc).battle).toBeNull();
+  });
+  it("놓치면 볼은 줄고 상대가 공격하며 전투가 이어진다", () => {
+    cid = addCreature(50, 0);
+    giveBalls(1);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, { ...ctx, rng: rng(65535) }, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });
+    expect(r.battle!.result).toBeNull();
+    expect((r.events as { type: string }[]).map((e) => e.type).slice(0, 3)).toEqual(["ball", "shake", "broke"]);
+    expect(creatureCount()).toBe(1);
+    expect(r.battle!.balls).toEqual([]);
+  });
+});
+
 describe("수록 범위 밖 종", () => {
   it("학습 목록이 없으면 몸통박치기(33)를 쓴다", () => {
     const t33 = { ...tackle, id: 33 };

@@ -84,13 +84,26 @@ function noise(dur: number, vol: number, kind: "lowpass" | "highpass" | "bandpas
   src.start(t0);
 }
 
-export type Sfx = "select" | "hit" | "super" | "weak" | "crit" | "miss" | "faint" | "statUp" | "statDown" | "status" | "heal" | "exp" | "levelUp" | "run";
+export type Sfx = "throw" | "click" | "caught" | "pop" | "select" | "hit" | "super" | "weak" | "crit" | "miss" | "faint" | "statUp" | "statDown" | "status" | "heal" | "exp" | "levelUp" | "run";
 
 /** 효과음(합성). */
 export function sfx(name: Sfx) {
   switch (name) {
     case "select":
       tone(880, 880, 0.05, "square", 0.25);
+      break;
+    case "throw":
+      noise(0.25, 0.4, "bandpass", 200, 1600);
+      break;
+    case "click":
+      tone(700, 450, 0.05, "square", 0.3);
+      break;
+    case "caught":
+      [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.12, "triangle", 0.4, i * 0.1));
+      break;
+    case "pop":
+      noise(0.1, 0.5, "highpass", 3000, 800);
+      tone(900, 300, 0.12, "square", 0.3);
       break;
     case "hit":
       noise(0.09, 0.9, "lowpass", 1800, 400);

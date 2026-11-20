@@ -35,7 +35,7 @@ export function startSession(view: WildBattleView): BattleSession {
 }
 
 /** 움직이는 그림(5세대 블랙·화이트 GIF)을 그림 크기 그대로 정수 배로 키워 그린다. 없으면 정지 그림, 그것도 없으면 다음 그림(앞모습)으로 대신한다. */
-function BtSprite({ sources, scales, className }: { sources: string[]; scales: number[]; className: string }) {
+function BtSprite({ sources, scales, className, maxH, flipFrom = 99 }: { sources: string[]; scales: number[]; className: string; maxH: number; flipFrom?: number }) {
   const [i, setI] = useState(0);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const k = scales[Math.min(i, scales.length - 1)]!;
@@ -43,9 +43,13 @@ function BtSprite({ sources, scales, className }: { sources: string[]; scales: n
     <img
       className={className}
       src={sources[Math.min(i, sources.length - 1)]}
-      onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth * k, h: e.currentTarget.naturalHeight * k })}
+      onLoad={(e) => {
+        const nh = e.currentTarget.naturalHeight;
+        const kk = Math.min(k, maxH / nh); // 장면(위 화면)이 낮아서 키가 큰 포켓몬은 칸에 맞춰 줄인다
+        setSize({ w: e.currentTarget.naturalWidth * kk, h: nh * kk });
+      }}
       onError={() => setI((n) => Math.min(n + 1, sources.length - 1))}
-      style={size ? { width: size.w, height: size.h } : { visibility: "hidden" }}
+      style={size ? { width: size.w, height: size.h, ...(i >= flipFrom ? { transform: "scaleX(-1)" } : {}) } : { visibility: "hidden" }}
       alt=""
     />
   );
@@ -78,7 +82,7 @@ export function BattleTop({ session }: { session: BattleSession }) {
           <Bar hp={disp.enemyHp} max={view.enemy.maxHp} />
           {disp.enemyStatus && <span className="bt-status">{STATUS_KO[disp.enemyStatus] ?? disp.enemyStatus}</span>}
         </div>
-        <BattleFxLayer fx={session.disp.effect} />
+        <BattleFxLayer fx={session.disp.effect} url={url} />
         <div className="bt-slot bt-slot-enemy">
           <div className="bt-platform" />
           <BtSprite
@@ -86,6 +90,7 @@ export function BattleTop({ session }: { session: BattleSession }) {
             className={`bt-spr ${disp.fx.enemy}`}
             sources={[`${url}/sprites/animated/${view.enemy.speciesId}.gif`, `${url}/sprites/${view.enemy.speciesId}.png`]}
             scales={[2, 1.5]}
+            maxH={82}
           />
         </div>
         <div className="bt-slot bt-slot-me">
@@ -95,6 +100,8 @@ export function BattleTop({ session }: { session: BattleSession }) {
             className={`bt-spr ${disp.fx.me}`}
             sources={[`${url}/sprites/animated/back/${me.speciesId}.gif`, `${url}/sprites/back/${me.speciesId}.png`, `${url}/sprites/${me.speciesId}.png`]}
             scales={[3, 2, 1.5]}
+            maxH={108}
+            flipFrom={2}
           />
         </div>
         <div className="bt-box bt-box-me">
@@ -113,7 +120,7 @@ export function BattleTop({ session }: { session: BattleSession }) {
   );
 }
 
-type Menu = "main" | "moves" | "party";
+type Menu = "main" | "moves" | "party" | "balls";
 
 /** 아래 화면: 싸운다 / 가방 / 포켓몬 / 도망, 기술 고르기, 포켓몬 교체. 사건은 위 화면 문장으로 차례로 보여 준다. */
 export function BattleScreen() {
@@ -171,6 +178,25 @@ export function BattleScreen() {
       } else if (ev.type === "heal") {
         effect({ kind: "heal", on: ev.side });
         sfx("heal");
+      } else if (ev.type === "ball") {
+        effect({ kind: "throw", item: ev.item });
+        sfx("throw");
+      } else if (ev.type === "shake") {
+        fx(1, "fx-capture"); // 상대가 볼 속으로 빨려 들어간다
+        await wait(500);
+        for (let n = 0; n < ev.times; n++) {
+          effect({ kind: "ballshake", times: 1 });
+          sfx("click");
+          await wait(900);
+        }
+        if (ev.times === 0) await wait(400);
+      } else if (ev.type === "caught") {
+        effect({ kind: "caught" });
+        sfx("caught");
+      } else if (ev.type === "broke") {
+        effect({ kind: "broke" });
+        fx(1, "fx-enter-enemy");
+        sfx("pop");
       }
       else if (ev.type === "damage") {
         fx(ev.side, "fx-hit");
@@ -203,7 +229,7 @@ export function BattleScreen() {
     }
     set((d) => ({ ...d, active: view.active, hp: view.player.map((m) => m.hp), status: view.player.map((m) => m.status), enemyHp: view.enemy.hp, enemyStatus: view.enemy.status }), view);
     if (view.result) {
-      const text = view.result === "win" ? "전투에서 이겼다!" : view.result === "lose" ? "전투에서 졌다..." : view.result === "fled" ? "" : "무승부로 끝났다.";
+      const text = view.result === "win" ? "전투에서 이겼다!" : view.result === "lose" ? "전투에서 졌다..." : view.result === "fled" || view.result === "caught" ? "" : "무승부로 끝났다.";
       if (text) {
         set((d) => ({ ...d, message: text }));
         await wait(STEP_MS * 1.2);
@@ -254,7 +280,9 @@ export function BattleScreen() {
       ? ["싸운다", "가방", "포켓몬", "도망"]
       : menu === "moves"
         ? (me?.moves ?? []).map((m) => m.nameKo)
-        : view.player.map((m) => m.nameKo);
+        : menu === "balls"
+          ? view.balls.map((b) => b.nameKo)
+          : view.player.map((m) => m.nameKo);
 
   const choose = (i: number) => {
     if (!view || busy) return;
@@ -262,13 +290,22 @@ export function BattleScreen() {
       if (i === 0) {
         setMenu("moves");
         setSel(0);
-      } else if (i === 1) setError("가방은 아직 쓸 수 없습니다");
+      } else if (i === 1) {
+        if (view.balls.length === 0) setError("쓸 수 있는 볼이 없습니다. 상점에서 살 수 있습니다");
+        else {
+          setMenu("balls");
+          setSel(0);
+        }
+      }
       else if (i === 2) {
         setMenu("party");
         setSel(view.active);
       } else void send({ kind: "run" });
     } else if (menu === "moves") {
       void send({ kind: "move", slot: i });
+    } else if (menu === "balls") {
+      const b = view.balls[i];
+      if (b) void send({ kind: "ball", item: b.item });
     } else {
       const m = view.player[i];
       if (!m || m.hp <= 0) setError("쓰러진 포켓몬은 내보낼 수 없습니다");
@@ -335,6 +372,17 @@ export function BattleScreen() {
               <span className="bs-type" style={{ background: TYPE_COLOR[m.typeId] ?? "#999" }}>{TYPE_KO[m.typeId] ?? "?"}</span>
               <span className="bs-mname">{m.nameKo}</span>
               <span className="bs-pp">PP {m.pp}/{m.maxPp}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {menu === "balls" && (
+        <div className="bs-list">
+          {view.balls.map((b, i) => (
+            <button key={b.item} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
+              <img src={`${url}/sprites/items/${b.item}.png`} width={24} height={24} alt="" style={{ imageRendering: "pixelated" }} />
+              <span className="bs-mname">{b.nameKo}</span>
+              <span className="bs-pp">×{b.count}</span>
             </button>
           ))}
         </div>

@@ -403,19 +403,29 @@ export function validateTrainerName(raw: unknown): { name: string; key: string }
 export const SHOP_PATH = "/shop";
 export const SHOP_BUY_PATH = "/shop/buy";
 export const SHOP_ITEMS = [
-  { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다" },
-  { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다" },
+  { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다", stack: false },
+  { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다", stack: false },
+  // 원작 가격(원) × 2 = 입력 횟수
+  { id: "poke-ball", nameKo: "몬스터볼", price: 400, hint: "야생 포켓몬에게 던져 잡는 볼", stack: true },
+  { id: "great-ball", nameKo: "슈퍼볼", price: 1200, hint: "몬스터볼보다 잘 잡히는 볼", stack: true },
+  { id: "ultra-ball", nameKo: "하이퍼볼", price: 2400, hint: "슈퍼볼보다 더 잘 잡히는 볼", stack: true },
 ] as const;
+export const MAX_STACK = 99;
 export type ShopItemId = (typeof SHOP_ITEMS)[number]["id"];
 export const isShopItemId = (v: unknown): v is ShopItemId => SHOP_ITEMS.some((i) => i.id === v);
 export interface ShopResponse {
   balance: number;
-  items: { id: ShopItemId; nameKo: string; price: number; hint: string; owned: boolean }[];
+  /** stack 물건은 count(가진 개수), 아니면 owned */
+  items: { id: ShopItemId; nameKo: string; price: number; hint: string; stack: boolean; owned: boolean; count: number }[];
 }
 export interface ShopBuyRequest {
   item: string;
+  /** 쌓이는 물건의 개수(1~99). 중요한 물건은 무시한다. */
+  qty?: number;
+  /** 쌓이는 물건은 요청마다 고유 값을 보낸다. 같은 값을 다시 받으면 두 번 차감하지 않는다. */
+  requestId?: string;
 }
-/** 구매 오류 코드: invalid_item(400), already_owned(409), not_enough_input(400, balance 포함). */
+/** 구매 오류 코드: invalid_item(400), invalid_qty(400), request_id_required(400), already_owned(409), not_enough_input(400, balance 포함). */
 
 // ---- 가방: 중요한 물건 그림·설명 ----
 export type BagPocketKey = "items" | "tm" | "key";
@@ -467,11 +477,13 @@ export interface WildBattleView {
   enemy: WildMonView;
   /** 기절한 포켓몬 대신 내보낼 포켓몬을 골라야 한다 */
   pending: boolean;
+  /** 가진 볼(도구 주머니에서 던진다) */
+  balls: { item: string; nameKo: string; count: number }[];
   /** 끝났으면 결과 */
-  result: "win" | "lose" | "fled" | "draw" | null;
+  result: "win" | "lose" | "fled" | "draw" | "caught" | null;
 }
 /** turn 은 화면이 알고 있는 전투 턴 번호. 같은 요청이 다시 와도(재전송) 두 번 진행되지 않게 서버가 맞는지 확인한다(어긋나면 409 stale_turn). */
-export type WildAction = ({ kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "run" }) & { turn: number };
+export type WildAction = ({ kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "run" } | { kind: "ball"; item: string }) & { turn: number };
 export interface WildResponse {
   battle: WildBattleView | null;
   /** 일어난 일(@kant/battle 의 BattleEvent). 화면이 차례로 보여 준다. */

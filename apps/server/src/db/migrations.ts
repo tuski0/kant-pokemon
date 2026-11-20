@@ -313,4 +313,23 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 18,
+    name: "bag_items",
+    up(db) {
+      // 쌓이는 물건(볼 등)의 개수와, 같은 구매 요청을 다시 받았을 때 두 번 처리하지 않기 위한 요청 번호.
+      db.exec(`CREATE TABLE IF NOT EXISTS player_bag (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        item TEXT NOT NULL,
+        qty INTEGER NOT NULL CHECK (qty >= 0),
+        PRIMARY KEY (account_id, item)
+      )`);
+      db.exec(`CREATE TABLE IF NOT EXISTS shop_requests (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        request_id TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, request_id)
+      )`);
+    },
+  },
 ];

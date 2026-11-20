@@ -68,7 +68,11 @@ export type BattleEvent =
   | { type: "run"; ok: boolean }
   | { type: "exp"; creatureId: string; nameKo: string; amount: number }
   | { type: "levelup"; creatureId: string; nameKo: string; level: number }
-  | { type: "wiped" };
+  | { type: "wiped" }
+  | { type: "ball"; item: string }
+  | { type: "shake"; times: number }
+  | { type: "caught"; speciesId: number; nameKo: string; toBox: boolean }
+  | { type: "broke" };
 
 export interface BattleData {
   move(id: number): MoveInfo | undefined;

@@ -15,6 +15,12 @@ describe("전투 문장", () => {
     expect(eventTexts({ type: "faint", side: 0 }, ctx)).toEqual(["이상해씨가 쓰러졌다!"]);
     expect(eventTexts({ type: "switch", side: 0, to: 1 }, ctx)).toEqual(["파이리가 나왔다!"]);
   });
+  it("볼 던지기와 포획", () => {
+    expect(eventTexts({ type: "ball", item: "poke-ball" }, ctx)).toEqual(["몬스터볼을 던졌다!"]);
+    expect(eventTexts({ type: "shake", times: 2 }, ctx)).toEqual([]);
+    expect(eventTexts({ type: "caught", speciesId: 19, nameKo: "꼬렛", toBox: true }, ctx)).toEqual(["신난다! 야생의 꼬렛을 잡았다!", "꼬렛은 박스로 보내졌다."]);
+    expect(eventTexts({ type: "caught", speciesId: 16, nameKo: "구구", toBox: false }, ctx)).toEqual(["신난다! 야생의 구구를 잡았다!"]);
+  });
   it("능력치 변화·상태·경험치·레벨업", () => {
     expect(eventTexts({ type: "stage", side: 1, stat: "atk", change: -1, stage: -1 }, ctx)).toEqual(["꼬렛은 공격이 떨어졌다!"]);
     expect(eventTexts({ type: "status", side: 1, status: "par" }, ctx)[0]).toContain("마비");

@@ -162,7 +162,7 @@ const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
   return m && isTrainerId(m[1]) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg", "bicycle", "running-shoes"]);
+const ITEM_SPRITES = new Set(["poke-ball", "great-ball", "ultra-ball", "master-ball", "egg", "bicycle", "running-shoes"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -558,7 +558,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const account = trainerGate(req, reply);
     if (!account) return reply;
     try {
-      return buyItem(db, account.id, ((req.body ?? {}) as { item?: unknown }).item, chatClock.now());
+      const b = (req.body ?? {}) as { item?: unknown; qty?: unknown; requestId?: unknown };
+      return buyItem(db, account.id, b.item, chatClock.now(), { qty: b.qty, requestId: b.requestId });
     } catch (e) {
       if (e instanceof ShopError) {
         reply.code(e.status);

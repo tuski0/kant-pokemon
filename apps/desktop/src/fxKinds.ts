@@ -26,4 +26,8 @@ export type FxCall =
   | { k: number; kind: "stage"; on: 0 | 1; up: boolean }
   | { k: number; kind: "ailment"; on: 0 | 1; status: string }
   | { k: number; kind: "heal"; on: 0 | 1 }
-  | { k: number; kind: "shake" };
+  | { k: number; kind: "shake" }
+  | { k: number; kind: "throw"; item: string }
+  | { k: number; kind: "ballshake"; times: number }
+  | { k: number; kind: "caught" }
+  | { k: number; kind: "broke" };

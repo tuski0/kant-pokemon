@@ -39,8 +39,9 @@ pub async fn get_shop(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn buy_item(app: AppHandle, item: String) -> Result<Value, String> {
-    let resp = crate::creature::call(app.clone(), "POST", "/shop/buy", Some(serde_json::json!({ "item": item }))).await?;
+pub async fn buy_item(app: AppHandle, item: String, qty: Option<u32>, request_id: Option<String>) -> Result<Value, String> {
+    let body = serde_json::json!({ "item": item, "qty": qty, "requestId": request_id });
+    let resp = crate::creature::call(app.clone(), "POST", "/shop/buy", Some(body)).await?;
     // 서버가 알려 준 잔액으로 화면의 입력 횟수를 맞춘다(상자 개봉과 같은 방식).
     if let Some(b) = resp.get("balance").and_then(Value::as_u64) {
         let input = app.state::<std::sync::Arc<crate::input::InputState>>();

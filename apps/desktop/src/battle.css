@@ -1,10 +1,10 @@
-.bt-top { position: absolute; inset: 0; display: flex; flex-direction: column; background: linear-gradient(#9fd0f0 0 52%, #8cc86c 52% 100%); }
-.bt-field { position: relative; flex: 1; }
+.bt-top { position: absolute; inset: 0; display: flex; flex-direction: column; background: linear-gradient(#9fd0f0 0 40%, #8cc86c 40% 100%); }
+.bt-field { position: relative; flex: 1; overflow: hidden; }
 .bt-slot { position: absolute; display: flex; align-items: flex-end; justify-content: center; }
-.bt-slot-enemy { right: 14px; top: 28px; width: 190px; height: 128px; }
-.bt-slot-me { left: 6px; bottom: -6px; width: 210px; height: 150px; }
-.bt-platform { position: absolute; bottom: -10px; left: 8px; right: 8px; height: 38px; border-radius: 50%; background: radial-gradient(ellipse at center, #b6e08c 0 55%, #86b866 56% 80%, rgba(0,0,0,0.12) 81% 100%); }
-.bt-platform-me { height: 48px; bottom: -12px; }
+.bt-slot-enemy { right: 16px; top: 4px; width: 170px; height: 100px; }
+.bt-slot-me { left: 6px; bottom: 14px; width: 190px; height: 118px; }
+.bt-platform { position: absolute; bottom: -8px; left: 4px; right: 4px; height: 32px; border-radius: 50%; background: radial-gradient(ellipse at 50% 38%, #c9eba6 0 58%, #78ae56 59% 100%); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2); }
+.bt-platform-me { height: 42px; bottom: -12px; }
 .bt-spr { position: relative; image-rendering: pixelated; }
 .bt-box { position: absolute; background: rgba(251, 251, 248, 0.95); border: 3px solid #3a4258; border-radius: 8px; padding: 4px 8px; font-size: 13px; color: #26324a; min-width: 142px; }
 .bt-box-enemy { left: 8px; top: 12px; }
@@ -53,3 +53,6 @@
 .bfx-ring { border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 8px var(--c); }
 .bfx-bolt { background: var(--c); clip-path: polygon(40% 0, 80% 0, 55% 40%, 90% 40%, 25% 100%, 40% 55%, 10% 55%); filter: drop-shadow(0 0 4px var(--c)); }
 .bfx-arrow { position: absolute; font-size: 20px; font-weight: bold; text-shadow: 0 0 3px #fff, 0 1px 0 rgba(0,0,0,0.4); }
+.fx-capture { animation: bt-capture 0.45s ease-in forwards; }
+@keyframes bt-capture { 0% { filter: brightness(1); transform: scale(1); opacity: 1; } 50% { filter: brightness(4); } 100% { filter: brightness(6); transform: scale(0.1) translateY(30px); opacity: 0; } }
+.bfx-ball { position: absolute; width: 28px; height: 28px; image-rendering: pixelated; transform: translate(-50%, -50%); }

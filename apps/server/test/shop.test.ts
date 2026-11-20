@@ -23,14 +23,47 @@ beforeEach(async () => {
   id = (db.prepare(`SELECT id FROM accounts WHERE login_id = 'alice'`).get() as { id: string }).id;
 });
 
+describe("shop: 쌓이는 물건(볼)", () => {
+  const bag = (item: string) => (db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = ?`).get(id, item) as { qty: number } | undefined)?.qty ?? 0;
+  it("개수만큼 차감하고 가방에 쌓는다", () => {
+    setBalance(2000);
+    const s = buyItem(db, id, "poke-ball", 5, { qty: 3, requestId: "r1" });
+    expect(balance()).toBe(800);
+    expect(bag("poke-ball")).toBe(3);
+    expect(s.items.find((i) => i.id === "poke-ball")!.count).toBe(3);
+  });
+  it("같은 요청 번호를 다시 보내면 두 번 차감하지 않는다", () => {
+    setBalance(2000);
+    buyItem(db, id, "poke-ball", 5, { qty: 2, requestId: "same" });
+    buyItem(db, id, "poke-ball", 6, { qty: 2, requestId: "same" });
+    expect(balance()).toBe(1200);
+    expect(bag("poke-ball")).toBe(2);
+    buyItem(db, id, "poke-ball", 7, { qty: 1, requestId: "other" });
+    expect(bag("poke-ball")).toBe(3);
+  });
+  it("요청 번호·개수 오류와 잔액 부족", () => {
+    setBalance(500);
+    expect(err(() => buyItem(db, id, "poke-ball", 5, { qty: 1 }))?.code).toBe("request_id_required");
+    expect(err(() => buyItem(db, id, "poke-ball", 5, { qty: 0, requestId: "a" }))?.code).toBe("invalid_qty");
+    expect(err(() => buyItem(db, id, "poke-ball", 5, { qty: 100, requestId: "b" }))?.code).toBe("invalid_qty");
+    const e = err(() => buyItem(db, id, "poke-ball", 5, { qty: 2, requestId: "c" }));
+    expect([e?.code, e?.balance]).toEqual(["not_enough_input", 500]);
+    expect(balance()).toBe(500);
+    expect(bag("poke-ball")).toBe(0);
+  });
+});
+
 describe("shop", () => {
   it("lists both items unowned with the balance", () => {
     setBalance(10);
     const s = getShop(db, id);
     expect(s.balance).toBe(10);
-    expect(s.items.map((i) => [i.id, i.price, i.owned])).toEqual([
-      ["running-shoes", 2000, false],
-      ["bicycle", 6000, false],
+    expect(s.items.map((i) => [i.id, i.price, i.owned, i.count])).toEqual([
+      ["running-shoes", 2000, false, 0],
+      ["bicycle", 6000, false, 0],
+      ["poke-ball", 400, false, 0],
+      ["great-ball", 1200, false, 0],
+      ["ultra-ball", 2400, false, 0],
     ]);
   });
 

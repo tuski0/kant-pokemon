@@ -9,6 +9,7 @@ export const MOVE_CSV_FILES = [
   "pokemon_moves",
   "type_efficacy",
   "pokemon",
+  "pokemon_species",
 ] as const;
 export type MoveCsvName = (typeof MOVE_CSV_FILES)[number];
 export type MoveCsvTexts = Record<MoveCsvName, string>;
@@ -52,6 +53,8 @@ export interface MoveData {
   typeChart: Record<string, Record<string, number>>;
   /** 종 id → 기초 경험치(base_experience). 전투 경험치 계산에 쓴다. */
   baseExp: Record<string, number>;
+  /** 종 id → 잡기 쉬운 정도(capture_rate, 3~255). 포획 판정에 쓴다. */
+  captureRate: Record<string, number>;
 }
 
 /** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group). 첫 버전은 1세대만. */
@@ -149,5 +152,10 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     const sid = num(r.species_id);
     if (sid <= maxSpeciesId && num(r.is_default) === 1 && r.base_experience !== "") baseExp[String(sid)] = num(r.base_experience);
   }
-  return { moves, learnsets, typeChart, baseExp };
+  const captureRate: MoveData["captureRate"] = {};
+  for (const r of rows(csv.pokemon_species)) {
+    const sid = num(r.id);
+    if (sid <= maxSpeciesId && r.capture_rate !== "") captureRate[String(sid)] = num(r.capture_rate);
+  }
+  return { moves, learnsets, typeChart, baseExp, captureRate };
 }

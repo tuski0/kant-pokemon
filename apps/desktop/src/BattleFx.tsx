@@ -21,11 +21,49 @@ const fly = (el: HTMLElement, kf: Keyframe[], dur: number, delay = 0) => {
 const at = (p: { x: number; y: number }) => ({ left: `${p.x}%`, top: `${p.y}%` });
 
 /** 위 화면 전투 장면에 겹쳐 그리는 연출 층. 요청(fx)이 올 때마다 알갱이를 만들어 움직이고 스스로 지운다. */
-export function BattleFxLayer({ fx }: { fx: FxCall | null }) {
+export function BattleFxLayer({ fx, url }: { fx: FxCall | null; url: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const ball = useRef<HTMLImageElement | null>(null);
   useEffect(() => {
     const h = host.current;
     if (!h || !fx) return;
+    if (fx.kind === "throw") {
+      ball.current?.remove();
+      const el = document.createElement("img");
+      el.className = "bfx-ball";
+      el.src = `${url}/sprites/items/${fx.item}.png`;
+      h.appendChild(el);
+      ball.current = el;
+      const a = POS[0];
+      const b = POS[1];
+      el.animate(
+        [
+          { left: `${a.x}%`, top: `${a.y}%`, transform: "translate(-50%,-50%) rotate(0deg)" },
+          { left: `${(a.x + b.x) / 2}%`, top: `${Math.min(a.y, b.y) - 30}%`, transform: "translate(-50%,-50%) rotate(360deg)" },
+          { left: `${b.x}%`, top: `${b.y + 6}%`, transform: "translate(-50%,-50%) rotate(720deg)" },
+        ],
+        { duration: 650, fill: "forwards", easing: "ease-in-out" },
+      );
+      return;
+    }
+    if (fx.kind === "ballshake") {
+      ball.current?.animate([{ transform: "translate(-50%,-50%) rotate(0deg)" }, { transform: "translate(-50%,-50%) rotate(-28deg)" }, { transform: "translate(-50%,-50%) rotate(0deg)" }, { transform: "translate(-50%,-50%) rotate(28deg)" }, { transform: "translate(-50%,-50%) rotate(0deg)" }], { duration: 700, iterations: fx.times });
+      return;
+    }
+    if (fx.kind === "caught" || fx.kind === "broke") {
+      const p = POS[1];
+      if (fx.kind === "broke") {
+        ball.current?.remove();
+        ball.current = null;
+      }
+      for (let i = 0; i < 8; i++) {
+        const el = particle(h, "star", fx.kind === "caught" ? "#f8d030" : "#fff", 14);
+        Object.assign(el.style, at({ x: p.x, y: p.y + 6 }));
+        const ang = (i / 8) * Math.PI * 2;
+        fly(el, [{ transform: "translate(-50%,-50%) scale(0.4)", opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(ang) * 46}px), calc(-50% + ${Math.sin(ang) * 34}px)) scale(1.2)`, opacity: 0 }], 600);
+      }
+      return;
+    }
     if (fx.kind === "shake") {
       h.parentElement?.animate([{ transform: "translate(0,0)" }, { transform: "translate(-6px,3px)" }, { transform: "translate(6px,-3px)" }, { transform: "translate(-4px,2px)" }, { transform: "translate(0,0)" }], { duration: 320 });
       return;
