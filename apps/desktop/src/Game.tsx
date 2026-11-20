@@ -16,6 +16,7 @@ import {
   useServerUrl,
 } from "./hooks";
 import { useUi } from "./ui";
+import { setFieldKeysEnabled } from "./fieldInput";
 import {
   type Pick, PICKS, PICK_COLS, PLAZA,
   getRegion, regionByGeneration, sectionOrderText, stepPick, townCell,
@@ -525,6 +526,12 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   // 채팅 화면에서는 메뉴 단축키를 끄기 위해 현재 화면을 ref 로도 들고 있다.
   const screenRef = useRef<Screen>(screen);
   screenRef.current = screen;
+
+  // 홈 화면일 때만 위 화면 필드의 걷기 키(화살표·x·c)를 켠다.
+  useEffect(() => {
+    setFieldKeysEnabled(screen === "home");
+    return () => setFieldKeysEnabled(false);
+  }, [screen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

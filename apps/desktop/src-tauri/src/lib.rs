@@ -49,6 +49,8 @@ pub fn run() {
             chat::chat_call,
             town::get_towns,
             town::set_town,
+            town::get_trainer,
+            town::set_trainer,
             mainwin::hide_main,
             mainwin::toggle_main
         ])

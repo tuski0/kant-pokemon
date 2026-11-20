@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@kant/shared";
 import {
   GLOBAL_TAB, applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
-  escapeGoesBack, mergeMessages, peerOf, prepareBody, shouldSendOnEnter, tabOrder, totalUnread,
+  escapeGoesBack, mergeMessages, peerDisplayName, peerOf, prepareBody, shouldSendOnEnter, tabOrder, totalUnread,
 } from "./chat";
 
 const msg = (id: number, from: string, to?: string, body = "x"): ChatMessage => ({
-  id, senderId: `id-${from}`, senderLoginId: from, recipientLoginId: to, body, createdAtMs: id * 1000, clientMessageId: `c${id}`,
+  id, senderId: `id-${from}`, senderLoginId: from, senderName: `N-${from}`, recipientLoginId: to, recipientName: to ? `N-${to}` : undefined, body, createdAtMs: id * 1000, clientMessageId: `c${id}`,
 });
 
 describe("mergeMessages", () => {
@@ -50,8 +50,8 @@ describe("applyDms / unread / tabs", () => {
     const s = applyDms(emptyChat(), {
       globalUnread: 2,
       conversations: [
-        { peerLoginId: "bob", last: msg(9, "bob", "me"), unread: 3 },
-        { peerLoginId: "cy", last: msg(4, "me", "cy"), unread: 0 },
+        { peerLoginId: "bob", peerName: "N-bob", last: msg(9, "bob", "me"), unread: 3 },
+        { peerLoginId: "cy", peerName: "N-cy", last: msg(4, "me", "cy"), unread: 0 },
       ],
     });
     expect(totalUnread(s)).toBe(5);
@@ -91,5 +91,14 @@ describe("입력 규칙", () => {
   it("오류 문구", () => {
     expect(chatErrorText("too_many_messages")).toContain("빨리");
     expect(chatErrorText("???")).toBe("보내지 못했습니다");
+  });
+});
+
+describe("peerDisplayName", () => {
+  it("최근 글의 이름 > 목록의 이름 > 로그인 ID 순", () => {
+    const s = applyList(emptyChat(), dmTab("bob"), [msg(1, "bob", "me"), msg(2, "me", "bob")]);
+    expect(peerDisplayName(s, "bob", { bob: "목록" })).toBe("N-bob");
+    expect(peerDisplayName(emptyChat(), "bob", { bob: "목록" })).toBe("목록");
+    expect(peerDisplayName(emptyChat(), "bob")).toBe("bob");
   });
 });

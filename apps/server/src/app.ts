@@ -69,6 +69,19 @@ import {
   CHAT_PLAYERS_PATH,
   type ChatReadRequest,
   type ChatSendRequest,
+  TRAINER_PATH,
+  TRAINER_NAME_PATH,
+  TRAINER_NAME_CHECK_PATH,
+  validateTrainerName,
+  type TrainerNameResponse,
+  type TrainerNameSetRequest,
+  type TrainerNameCheckResponse,
+  TRAINERS,
+  isTrainerId,
+  type TrainerId,
+  type TrainerOption,
+  type TrainerResponse,
+  type TrainerSetRequest,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
@@ -105,6 +118,8 @@ export interface BuildAppOptions {
   /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
   spritesDir?: string | null;
   iconsDir?: string | null;
+  /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
+  fieldDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
   /** 상자 지급 간격(ms). 기본 20분. */
@@ -123,6 +138,16 @@ export interface BuiltApp extends FastifyInstance {
 }
 
 const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const FIELD_FILES: Record<string, string> = {
+  "world.json": "application/json",
+  "world-base.png": "image/png",
+  "world-objects.png": "image/png",
+};
+/** hero-<트레이너 id>-<walk|run|bike>.png */
+const heroFileType = (name: string): string | undefined => {
+  const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
+  return m && isTrainerId(m[1]) ? "image/png" : undefined;
+};
 const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
@@ -131,6 +156,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const gameData = opts.gameData ?? null;
   const spritesDir = opts.spritesDir ?? null;
   const iconsDir = opts.iconsDir ?? null;
+  const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
@@ -205,6 +231,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
 
   // ---- 스프라이트 (인증 없음) ----
+  // ---- 필드 걷기 출력물 (인증 없음, 허용 목록만) ----
+  app.get("/field/:file", async (req, reply) => {
+    const name = (req.params as { file: string }).file;
+    const type = FIELD_FILES[name] ?? heroFileType(name);
+    const file = fieldDir && type ? path.join(fieldDir, name) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", type!).header("cache-control", "no-cache");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/items/:file", async (req, reply) => {
     const m = /^([a-z-]+)\.png$/.exec((req.params as { file: string }).file);
     const name = m && ITEM_SPRITES.has(m[1]!) ? m[1]! : null;
@@ -273,6 +311,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post(STARTER_CHOOSE_PATH, async (req, reply): Promise<StarterChooseResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (getTrainer(g.account.id) === null) return reply.code(409).send({ error: "trainer_required" });
+    if (getTrainerName(g.account.id) === null) return reply.code(409).send({ error: "name_required" });
     const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
     if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
     try {
@@ -373,6 +413,70 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     return { eggs: getEggs(db, g.account.id) };
+  });
+
+  const getTrainer = (accountId: string): TrainerId | null => {
+    const r = db.prepare(`SELECT trainer AS t FROM players WHERE id = ?`).get(accountId) as { t: string | null } | undefined;
+    return r?.t != null && isTrainerId(r.t) ? r.t : null;
+  };
+  const trainerOptions: TrainerOption[] = TRAINERS.map((t) => ({ id: t.id, nameKo: t.nameKo }));
+  const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
+
+  app.get(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return { trainer: getTrainer(account.id), options: trainerOptions };
+  });
+
+  app.put(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const trainer = ((req.body ?? {}) as Partial<TrainerSetRequest>).trainer;
+    if (!isTrainerId(trainer)) return reply.code(400).send({ error: "invalid_request" });
+    // players 행은 처음 쓸 때 만들어진다. NULL 일 때만 저장한다(조건부 UPDATE 로 동시 요청도 한 번만).
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(account.id, Date.now());
+    const r = db.prepare(`UPDATE players SET trainer = ? WHERE id = ? AND trainer IS NULL`).run(trainer, account.id);
+    if (r.changes === 0) return reply.code(409).send({ error: "trainer_already_set" });
+    return { trainer, options: trainerOptions };
+  });
+
+  const getTrainerName = (accountId: string): string | null =>
+    (db.prepare(`SELECT trainer_name AS n FROM players WHERE id = ?`).get(accountId) as { n: string | null } | undefined)?.n ?? null;
+  const nameTaken = (key: string) => db.prepare(`SELECT 1 FROM players WHERE trainer_name_key = ?`).get(key) !== undefined;
+
+  app.get(TRAINER_NAME_PATH, async (req, reply): Promise<TrainerNameResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return { name: getTrainerName(account.id) };
+  });
+
+  app.get(TRAINER_NAME_CHECK_PATH, async (req, reply): Promise<TrainerNameCheckResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const v = validateTrainerName((req.query as { name?: unknown }).name);
+    if (!v) return { ok: false, reason: "invalid_name" };
+    const mine = getTrainerName(account.id);
+    if (nameTaken(v.key) && mine?.toLowerCase() !== v.key) return { ok: false, reason: "name_taken" };
+    return { ok: true };
+  });
+
+  app.put(TRAINER_NAME_PATH, async (req, reply): Promise<TrainerNameResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const v = validateTrainerName(((req.body ?? {}) as Partial<TrainerNameSetRequest>).name);
+    if (!v) return reply.code(400).send({ error: "invalid_name" });
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(account.id, Date.now());
+    if (getTrainerName(account.id) !== null) return reply.code(409).send({ error: "name_already_set" });
+    if (nameTaken(v.key)) return reply.code(409).send({ error: "name_taken" });
+    try {
+      // NULL 일 때만 저장. 같은 이름 동시 요청은 UNIQUE 인덱스가 하나만 통과시킨다.
+      const r = db.prepare(`UPDATE players SET trainer_name = ?, trainer_name_key = ? WHERE id = ? AND trainer_name IS NULL`).run(v.name, v.key, account.id);
+      if (r.changes === 0) return reply.code(409).send({ error: "name_already_set" });
+    } catch (e) {
+      if ((e as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") return reply.code(409).send({ error: "name_taken" });
+      throw e;
+    }
+    return { name: v.name };
   });
 
   const hasStarter = (accountId: string) =>

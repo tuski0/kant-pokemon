@@ -6,6 +6,7 @@ import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "
 import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
+import { FieldView } from "./FieldView";
 import { type ChatView, UiContext } from "./ui";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
@@ -60,6 +61,7 @@ export function Frame() {
   const [summaryPage, setSummaryPage] = useState(0);
   const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
   const [chatView, setChatView] = useState<ChatView | null>(null);
+  const [trainer, setTrainer] = useState<string | null>(null);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -74,7 +76,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, trainer, setTrainer }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -83,6 +85,7 @@ export function Frame() {
           </button>
         </div>
         <div className={reward ? "screen screen-top screen-result" : "screen screen-top"}>
+          <FieldView visible={!reward && !summary && !chatView && !worldFocus} fallbackLabel={townName} />
           {reward ? (
             <ResultScene reward={reward} onClose={() => setReward(null)} />
           ) : summary ? (
@@ -91,9 +94,7 @@ export function Frame() {
             <ChatLog title={chatView.title} messages={chatView.messages} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
-          ) : (
-            <div className="sign">{townName || "필드 준비 중"}</div>
-          )}
+          ) : null}
         </div>
         <div className="hinge" />
         <div className="screen screen-bottom">

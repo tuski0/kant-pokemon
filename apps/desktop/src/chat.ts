@@ -31,6 +31,20 @@ export function peerOf(m: ChatMessage, me: string): string {
   return m.senderLoginId === me ? (m.recipientLoginId ?? "") : m.senderLoginId;
 }
 
+/**
+ * 1:1 상대의 화면용 이름. 그 탭의 가장 최근 글에서 읽고(바뀐 이름이 반영되도록 뒤에서부터),
+ * 글이 없으면 귓속말 상대 목록에서 받은 이름(known), 그래도 없으면 로그인 ID.
+ */
+export function peerDisplayName(s: ChatState, peer: string, known: Record<string, string> = {}): string {
+  const list = s.messages[dmTab(peer)] ?? [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    const n = m.senderLoginId === peer ? m.senderName : m.recipientName;
+    if (n) return n;
+  }
+  return known[peer] || peer;
+}
+
 /** 불러온 글 목록을 탭에 합친다. 읽지 않은 수는 건드리지 않는다. */
 export function applyList(s: ChatState, tab: TabKey, list: ChatMessage[]): ChatState {
   return { ...s, messages: { ...s.messages, [tab]: mergeMessages(s.messages[tab] ?? [], list) } };

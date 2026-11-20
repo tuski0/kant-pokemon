@@ -5,7 +5,7 @@ import type { ChatListResponse, ChatMessage, ChatPlayerItem, ChatPlayersResponse
 import {
   GLOBAL_TAB, type ChatState, type TabKey,
   applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
-  escapeGoesBack, peerOfTab, prepareBody, shouldSendOnEnter, tabOrder,
+  escapeGoesBack, peerDisplayName, peerOfTab, prepareBody, shouldSendOnEnter, tabOrder,
 } from "./chat";
 import { useUi } from "./ui";
 
@@ -136,7 +136,7 @@ export function ChatLog({ title, messages }: { title: string; messages: ChatMess
         {messages.length === 0 && <p className="chatlog-empty">아직 글이 없습니다</p>}
         {messages.map((m) => (
           <p key={m.id} className="chatlog-line">
-            <b>{m.senderLoginId}</b> {m.body}
+            <b>{m.senderName || m.senderLoginId}</b> {m.body}
           </p>
         ))}
         <div ref={end} />
@@ -157,6 +157,7 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
   const [picking, setPicking] = useState(false);
   const [players, setPlayers] = useState<ChatPlayerItem[] | null>(null);
   const [playersError, setPlayersError] = useState(false);
+  const [names, setNames] = useState<Record<string, string>>({});
   const inputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -176,9 +177,10 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
   const peer = peerOfTab(tab);
   const messages = state.messages[tab] ?? NO_MESSAGES;
   const { setChatView } = ui;
+  const peerName = peer ? peerDisplayName(state, peer, names) : "";
   useEffect(() => {
-    setChatView({ title: peer ? `${peer}와(과)의 귓속말` : "전체 채팅", messages });
-  }, [peer, messages, setChatView]);
+    setChatView({ title: peer ? `${peerName}와(과)의 귓속말` : "전체 채팅", messages });
+  }, [peer, peerName, messages, setChatView]);
   useEffect(() => () => setChatView(null), [setChatView]);
 
   // 채팅 중에는 메뉴 단축키가 움직이지 않는다(Game 쪽 처리를 끄고, 여기서는 Esc 만 쓴다).
@@ -201,7 +203,10 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
     if (next) {
       setPlayersError(false);
       call<ChatPlayersResponse>("GET", "/chat/players")
-        .then((r) => setPlayers([...r.players].sort((a, b) => Number(b.online) - Number(a.online) || a.loginId.localeCompare(b.loginId))))
+        .then((r) => {
+          setNames(Object.fromEntries(r.players.map((p) => [p.loginId, p.name])));
+          setPlayers([...r.players].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name)));
+        })
         .catch(() => setPlayersError(true));
     }
   };
@@ -212,7 +217,8 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
     setPicking(false);
   };
 
-  const pickPlayer = (loginId: string) => {
+  const pickPlayer = (loginId: string, name: string) => {
+    setNames((n) => ({ ...n, [loginId]: name }));
     setExtra((x) => (x.includes(loginId) ? x : [...x, loginId]));
     goTab(dmTab(loginId));
   };
@@ -240,7 +246,7 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
           const n = state.unread[t] ?? 0;
           return (
             <button key={t} className={t === tab ? "btn chat-tab on" : "btn chat-tab"} onClick={() => goTab(t)}>
-              {t === GLOBAL_TAB ? "전체" : peerOfTab(t)}
+              {t === GLOBAL_TAB ? "전체" : peerDisplayName(state, peerOfTab(t) ?? "", names)}
               {n > 0 && <span className="badge">{n > 99 ? "99+" : n}</span>}
             </button>
           );
@@ -254,9 +260,9 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
           {players?.length === 0 && <li className="small-text">다른 플레이어가 없습니다</li>}
           {players?.map((p) => (
             <li key={p.loginId}>
-              <button className="btn chat-player" onClick={() => pickPlayer(p.loginId)}>
+              <button className="btn chat-player" onClick={() => pickPlayer(p.loginId, p.name)}>
                 <span className={p.online ? "dot on" : "dot"} />
-                {p.loginId}
+                {p.name}
                 <span className="small-text">{p.online ? "접속 중" : ""}</span>
               </button>
             </li>
@@ -274,7 +280,7 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
           ref={inputRef}
           className="chat-input"
           value={draft}
-          placeholder={peer ? `${peer}에게 귓속말` : "전체에게 보내기"}
+          placeholder={peer ? `${peerName}에게 귓속말` : "전체에게 보내기"}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => setDraft(clampBody(e.target.value))}
