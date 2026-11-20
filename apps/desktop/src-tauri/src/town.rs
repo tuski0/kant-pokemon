@@ -65,3 +65,8 @@ pub async fn wild_start(app: AppHandle, section: u64) -> Result<Value, String> {
 pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/wild/action", Some(action)).await
 }
+
+#[tauri::command]
+pub async fn center_heal(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/center/heal", Some(serde_json::json!({}))).await
+}

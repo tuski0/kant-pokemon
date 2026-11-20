@@ -21,6 +21,8 @@ type WorldJson = {
   objects: ({ id: string; b: number } & OccludingPlacement)[];
   /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
   maps: { id: string; section: string; x: number; y: number; w: number; h: number }[];
+  /** 건물 문(월드 칸 좌표) */
+  doors: { x: number; y: number; interior: string; name: string }[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -83,7 +85,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const url = useServerUrl();
   const urlRef = useRef(url);
   urlRef.current = url;
-  const { trainer, owned, setBattle } = useUi();
+  const { trainer, owned, setBattle, setPlace } = useUi();
   const encounterBusy = useRef(false);
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
@@ -229,6 +231,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   }, []);
 
   const maybeEncounter = (r: Resources, x: number, y: number) => {
+    // 문 칸에 도착하면 센터·상점을 열고, 아직 들어갈 수 없는 건물은 안내만 한다.
+    const door = r.world.doors?.find((d) => d.x === x && d.y === y);
+    if (door) {
+      keys.current = { held: [], run: false, bike: keys.current.bike };
+      setPlace({ kind: door.name.includes("센터") ? "center" : door.name.includes("상점") ? "shop" : "locked", name: door.name });
+      return;
+    }
     if (encounterBusy.current || r.world.collision[y]?.[x] !== "g" || Math.random() >= ENCOUNTER_RATE) return;
     const m = r.world.maps.find((mm) => x >= mm.x && x < mm.x + mm.w && y >= mm.y && y < mm.y + mm.h);
     const section = Number(m?.section);

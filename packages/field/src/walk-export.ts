@@ -195,6 +195,11 @@ function main(): void {
     const org = layout.origins.get(m.id)!;
     return { id: m.id, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
+  // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
+  const doors = members.flatMap((m) => {
+    const org = layout.origins.get(m.id)!;
+    return m.doors.map((d) => ({ x: org.x - merged.offset.x + MARGIN + d.x, y: org.y - merged.offset.y + MARGIN + d.y, interior: d.interior, name: d.name }));
+  });
   const json = {
     tile: TILE,
     w: scene.w,
@@ -203,6 +208,7 @@ function main(): void {
     collision,
     heights: scene.heights!.map((r) => r.join("")),
     maps: info,
+    doors,
     sprites,
     objects,
   };

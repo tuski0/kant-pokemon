@@ -37,7 +37,12 @@ export type UiState = {
   /** 진행 중인 야생 전투. 있으면 위 화면은 전투 장면, 아래 화면은 전투 메뉴다. */
   battle: BattleSession | null;
   setBattle: (b: BattleSession | null) => void;
+  /** 건물 문에 들어섰을 때 여는 곳(센터·상점). 있으면 아래 화면이 그 화면이 된다. */
+  place: Place | null;
+  setPlace: (p: Place | null) => void;
 };
+
+export type Place = { kind: "center" | "shop" | "locked"; name: string };
 
 /** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
 export type BattleSession = {
@@ -99,6 +104,8 @@ export const UiContext = createContext<UiState>({
   setOwned: () => {},
   battle: null,
   setBattle: () => {},
+  place: null,
+  setPlace: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

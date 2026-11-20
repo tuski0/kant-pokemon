@@ -2,6 +2,7 @@ import websocket from "@fastify/websocket";
 import { Presence } from "./presence.js";
 import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
 import { ShopError, buyItem, getShop } from "./shop.js";
+import { CenterError, healParty } from "./center.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -545,6 +546,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return actWild(db, g.ctx, g.account.id, req.body);
     } catch (e) {
       return wildErr(e, reply);
+    }
+  });
+
+  // ---- 포켓몬센터 ----
+  app.post("/center/heal", async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    try {
+      return healParty(db, account.id);
+    } catch (e) {
+      if (e instanceof CenterError) return reply.code(e.status).send({ error: e.code });
+      throw e;
     }
   });
 

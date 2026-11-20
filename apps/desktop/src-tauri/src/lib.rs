@@ -53,6 +53,7 @@ pub fn run() {
             town::get_trainer,
             town::set_trainer,
             presence::send_position,
+            town::center_heal,
             town::wild_get,
             town::wild_start,
             town::wild_action,

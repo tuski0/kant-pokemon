@@ -26,6 +26,7 @@ import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
 import { getSound, onSoundChange, setSound } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
+import { PlaceScreen } from "./PlaceScreen";
 import type { WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
@@ -586,9 +587,11 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   const g: GameData = { conn, input, active, box, remaining, stopReason };
   const chat = useChat(loginId);
   // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 x·c 를 쓸 수 있는지 정한다.
-  const { setOwned, battle, setBattle } = useUi();
+  const { setOwned, battle, setBattle, place, setPlace } = useUi();
   const battleRef = useRef(false);
   battleRef.current = !!battle;
+  const placeRef = useRef(false);
+  placeRef.current = !!place;
   // 이어서 하던 야생 전투가 있으면(앱을 껐다 켠 경우) 전투 화면으로 돌아간다.
   useEffect(() => {
     invoke<{ battle: WildBattleView | null }>("wild_get")
@@ -606,13 +609,13 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   // 홈 화면일 때만 위 화면 필드의 걷기 키(화살표·x·c)를 켠다.
   useEffect(() => {
-    setFieldKeysEnabled(screen === "home");
+    setFieldKeysEnabled(screen === "home" && !place);
     return () => setFieldKeysEnabled(false);
-  }, [screen]);
+  }, [screen, place]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (screenRef.current === "chat" || battleRef.current) return;
+      if (screenRef.current === "chat" || battleRef.current || placeRef.current) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
@@ -631,6 +634,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   const home = () => setScreen("home");
   if (battle) return <BattleScreen />;
+  if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => setPlace(null)} />;
   switch (screen) {
     case "box":
       return <BoxScreen onBack={home} />;
