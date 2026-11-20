@@ -130,3 +130,15 @@ pnpm field:walk              # 필드 걷기용 지도·주인공 그림 → dat
 - 배포 서버 주소: 저장소 Settings → Secrets and variables → Actions → Variables 탭에 `KANT_DEFAULT_SERVER_URL`을 만든다. 없으면 앱 기본값이 쓰인다.
 - 무료 한도: 비공개 저장소는 월 2,000분이며 Windows 러너는 2배로 차감된다. macOS 러너는 쓰지 않는다(Mac 빌드는 로컬).
 - Windows 전체 빌드는 이 워크플로가 처음 돌릴 때 컴파일 오류가 드러날 수 있다. 로그는 실패한 job의 해당 단계에서 본다.
+
+## 개발용 가상 플레이어(봇)
+앱 하나만 켜고 플레이어끼리 길 막기 같은 다중 접속 기능을 시험할 때 쓴다. 로컬 서버에만 붙는다(localhost·127.0.0.1·[::1] 이외 주소는 `--allow-remote` 없이는 거부).
+```bash
+pnpm dev:server                                      # 서버를 먼저 켠다(같은 DB 를 쓰는 로컬 서버)
+pnpm dev:bot                                         # 광장 시작 칸 옆(82,158)에 "봇"이 가만히 서 있음
+pnpm dev:bot --x 90 --y 160                          # 지정한 월드 칸에 서 있음
+pnpm dev:bot --walk                                  # 가로 6칸을 왕복
+pnpm dev:bot --walk --tiles 4 --trainer lyra         # 4칸 왕복, 주인공 모습 지정
+pnpm dev:bot --server http://127.0.0.1:3002          # 다른 포트의 로컬 서버(같은 DB_PATH 환경 변수 필요)
+```
+계정 `bot1`(트레이너 이름 `봇`)을 로컬 DB 에 없으면 직접 만든다. 비밀번호는 스크립트 안의 개발용 상수이며 운영 서버와 무관하다. Ctrl+C 로 종료한다.
