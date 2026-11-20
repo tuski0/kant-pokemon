@@ -466,10 +466,11 @@ export interface WildBattleView {
   /** 끝났으면 결과 */
   result: "win" | "lose" | "fled" | "draw" | null;
 }
-export type WildAction = { kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "run" };
+/** turn 은 화면이 알고 있는 전투 턴 번호. 같은 요청이 다시 와도(재전송) 두 번 진행되지 않게 서버가 맞는지 확인한다(어긋나면 409 stale_turn). */
+export type WildAction = ({ kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "run" }) & { turn: number };
 export interface WildResponse {
   battle: WildBattleView | null;
   /** 일어난 일(@kant/battle 의 BattleEvent). 화면이 차례로 보여 준다. */
   events: unknown[];
 }
-/** 오류 코드: no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
+/** 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */

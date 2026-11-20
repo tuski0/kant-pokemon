@@ -55,6 +55,7 @@ beforeEach(async () => {
   now = 1_000_000;
   ctx = { data, moves, rng: rng(0), now: () => now };
 });
+const turnNow = () => getWild(db, ctx, acc).battle?.turn ?? 0;
 const err = (f: () => unknown) => {
   try {
     f();
@@ -86,7 +87,7 @@ describe("야생 전투 시작", () => {
     cid = addCreature(50, 0);
     startWild(db, ctx, acc, 1);
     expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("battle_active");
-    actWild(db, ctx, acc, { kind: "run" });
+    actWild(db, ctx, acc, { kind: "run", turn: turnNow() });
     expect(getWild(db, ctx, acc).battle).toBeNull();
     expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("too_soon");
     now += MIN_ENCOUNTER_GAP_MS;
@@ -104,7 +105,7 @@ describe("야생 전투 진행", () => {
   const play = (): WildResponse => {
     let r: WildResponse = { battle: null, events: [] };
     for (let i = 0; i < 40; i++) {
-      r = actWild(db, ctx, acc, { kind: "move", slot: 0 });
+      r = actWild(db, ctx, acc, { kind: "move", slot: 0, turn: turnNow() });
       if (r.battle!.result) break;
     }
     return r;
@@ -136,18 +137,31 @@ describe("야생 전투 진행", () => {
   it("도망: 속도가 같거나 빠르면 성공", () => {
     cid = addCreature(50, 0);
     startWild(db, ctx, acc, 1);
-    const r = actWild(db, ctx, acc, { kind: "run" });
+    const r = actWild(db, ctx, acc, { kind: "run", turn: turnNow() });
     expect(r.battle!.result).toBe("fled");
     expect((r.events as { type: string; ok?: boolean }[])[0]).toEqual({ type: "run", ok: true });
   });
 
   it("잘못된 행동은 400, 전투가 없으면 404", () => {
-    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0 }))?.code).toBe("no_battle");
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0, turn: turnNow() }))?.code).toBe("no_battle");
     cid = addCreature(50, 0);
     startWild(db, ctx, acc, 1);
-    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 9 }))?.code).toBe("invalid_action");
-    expect(err(() => actWild(db, ctx, acc, { kind: "switch", to: 0 }))?.code).toBe("invalid_action");
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 9, turn: turnNow() }))?.code).toBe("invalid_action");
+    expect(err(() => actWild(db, ctx, acc, { kind: "switch", to: 0, turn: turnNow() }))?.code).toBe("invalid_action");
     expect(err(() => actWild(db, ctx, acc, null))?.code).toBe("invalid_action");
+  });
+});
+
+describe("재전송", () => {
+  it("같은 턴 번호로 다시 보내면 한 번만 진행된다(409 stale_turn)", () => {
+    cid = addCreature(5, 0); // 한 번에 끝나지 않게 낮은 레벨
+    startWild(db, ctx, acc, 1);
+    const t = turnNow();
+    actWild(db, ctx, acc, { kind: "move", slot: 0, turn: t });
+    const pp = JSON.parse(row(cid).moves_json ?? "null");
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0, turn: t }))?.code).toBe("stale_turn");
+    expect(pp).toBeNull(); // 아직 끝나지 않았으니 저장 전
+    expect(getWild(db, ctx, acc).battle!.turn).toBe(t + 1);
   });
 });
 

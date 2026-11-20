@@ -5,6 +5,8 @@ import { advance, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, 
 import { fieldKeysEnabled } from "./fieldInput";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
+import { startSession } from "./BattleScreen";
+import type { WildResponse } from "@kant/shared";
 import { useUi } from "./ui";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -17,6 +19,8 @@ type WorldJson = {
   heights: string[];
   sprites: Record<string, SpriteInfo>;
   objects: ({ id: string; b: number } & OccludingPlacement)[];
+  /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
+  maps: { id: string; section: string; x: number; y: number; w: number; h: number }[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -35,6 +39,8 @@ type PresenceEvent =
   | { type: "presence_leave"; id: string };
 type Sheets = Record<MoveMode, HTMLImageElement>;
 
+/** 풀숲 칸에 도착할 때마다 야생 포켓몬을 만날 확률 */
+const ENCOUNTER_RATE = 0.1;
 const HERO_CELL = 48; // hero-*.png 한 칸(px)
 const HERO_FEET = 45; // 칸 위에서 발까지(px)
 const DIR_KEYS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -77,7 +83,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const url = useServerUrl();
   const urlRef = useRef(url);
   urlRef.current = url;
-  const { trainer, owned } = useUi();
+  const { trainer, owned, setBattle } = useUi();
+  const encounterBusy = useRef(false);
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -221,6 +228,24 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     invoke("send_position", msg).catch(() => {});
   }, []);
 
+  const maybeEncounter = (r: Resources, x: number, y: number) => {
+    if (encounterBusy.current || r.world.collision[y]?.[x] !== "g" || Math.random() >= ENCOUNTER_RATE) return;
+    const m = r.world.maps.find((mm) => x >= mm.x && x < mm.x + mm.w && y >= mm.y && y < mm.y + mm.h);
+    const section = Number(m?.section);
+    if (!Number.isInteger(section) || section < 1) return;
+    encounterBusy.current = true;
+    invoke<WildResponse>("wild_start", { section })
+      .then((res) => {
+        if (!res.battle) return;
+        keys.current = { held: [], run: false, bike: keys.current.bike };
+        setBattle(startSession(res.battle));
+      })
+      .catch(() => {})
+      .finally(() => {
+        encounterBusy.current = false;
+      });
+  };
+
   const tick = useCallback(
     (now: number) => {
       raf.current = 0;
@@ -233,6 +258,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       walk.current = advance(st, { collision: r.world.collision, heights: r.heights }, inp, dt);
       const n = walk.current;
       announce(n, inp);
+      // 풀숲 칸에 막 도착했으면 일정 확률로 야생 포켓몬을 만난다(서버가 상대와 레벨을 정한다).
+      const arrived = st.move && (!n.move || n.move.toX !== st.move.toX || n.move.toY !== st.move.toY) ? { x: st.move.toX, y: st.move.toY } : null;
+      if (arrived) maybeEncounter(r, arrived.x, arrived.y);
       draw();
       const t = performance.now();
       const othersMoving = [...others.current.values()].some((o) => o.w.ms > 0 && t - o.w.t0 < o.w.ms + 50);

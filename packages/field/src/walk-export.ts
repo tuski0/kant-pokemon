@@ -193,7 +193,7 @@ function main(): void {
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
   const info = members.map((m) => {
     const org = layout.origins.get(m.id)!;
-    return { id: m.id, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+    return { id: m.id, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
   const json = {
     tile: TILE,

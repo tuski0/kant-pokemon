@@ -291,6 +291,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
     return fs.readFileSync(file);
   });
+  app.get("/sprites/back/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "back", `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+
   app.get("/sprites/:file", async (req, reply) => {
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;

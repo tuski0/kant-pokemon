@@ -24,6 +24,8 @@ import {
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
+import { BattleScreen, startSession } from "./BattleScreen";
+import type { WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { KEY_ITEM_INFO } from "@kant/shared";
 import { totalUnread } from "./chat";
@@ -570,7 +572,15 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   const g: GameData = { conn, input, active, box, remaining, stopReason };
   const chat = useChat(loginId);
   // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 x·c 를 쓸 수 있는지 정한다.
-  const { setOwned } = useUi();
+  const { setOwned, battle, setBattle } = useUi();
+  const battleRef = useRef(false);
+  battleRef.current = !!battle;
+  // 이어서 하던 야생 전투가 있으면(앱을 껐다 켠 경우) 전투 화면으로 돌아간다.
+  useEffect(() => {
+    invoke<{ battle: WildBattleView | null }>("wild_get")
+      .then((r) => r.battle && setBattle(startSession(r.battle)))
+      .catch(() => {});
+  }, [setBattle]);
   useEffect(() => {
     invoke<{ items: { id: string; owned: boolean }[] }>("get_shop")
       .then((s) => setOwned(s.items.filter((i) => i.owned).map((i) => i.id)))
@@ -588,7 +598,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (screenRef.current === "chat") return;
+      if (screenRef.current === "chat" || battleRef.current) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
@@ -606,6 +616,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   }, [ui.reward]);
 
   const home = () => setScreen("home");
+  if (battle) return <BattleScreen />;
   switch (screen) {
     case "box":
       return <BoxScreen onBack={home} />;

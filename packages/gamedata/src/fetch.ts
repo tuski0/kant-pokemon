@@ -151,6 +151,33 @@ async function main() {
       itemFailed.push(name);
     }
   }
+  // 전투 화면용 뒷모습(내 포켓몬). 수록 세대의 종만 받는다.
+  const backDir = join(spDir, "back");
+  mkdirSync(backDir, { recursive: true });
+  const backIds = data.species.filter((x) => x.generation <= MAX_GENERATION).map((x) => x.id);
+  let backOk = 0;
+  let backSkipped = 0;
+  const backFailed: number[] = [];
+  let bi = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (bi < backIds.length) {
+        const id = backIds[bi++]!;
+        const p = join(backDir, `${id}.png`);
+        if (existsSync(p)) {
+          backSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/back/${id}.png`));
+          backOk++;
+        } catch {
+          backFailed.push(id);
+        }
+      }
+    }),
+  );
+  console.log(`뒷모습: 성공 ${backOk}, 기존 ${backSkipped}, 실패 ${backFailed.length}`);
   // 직접 그린 그림(러닝슈즈)은 저장소에 있고 받은 그림 옆으로 복사한다.
   const ownItems = new URL("../assets/items/", import.meta.url);
   for (const f of readdirSync(ownItems)) {

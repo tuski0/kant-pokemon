@@ -11,6 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@kant/battle": "workspace:*",
     "@kant/field": "workspace:*",
     "@kant/shared": "workspace:*",
     "@tauri-apps/api": "^2.12.5",

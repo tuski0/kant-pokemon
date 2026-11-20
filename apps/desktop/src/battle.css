@@ -1,0 +1,25 @@
+.bt-top { position: absolute; inset: 0; display: flex; flex-direction: column; background: linear-gradient(#9fd0f0 0 52%, #8cc86c 52% 100%); }
+.bt-field { position: relative; flex: 1; }
+.bt-enemy { position: absolute; right: 24px; top: 24px; image-rendering: pixelated; }
+.bt-me { position: absolute; left: 8px; bottom: -22px; image-rendering: pixelated; }
+.bt-box { position: absolute; background: rgba(251, 251, 248, 0.95); border: 3px solid #3a4258; border-radius: 8px; padding: 4px 8px; font-size: 13px; color: #26324a; min-width: 142px; }
+.bt-box-enemy { left: 8px; top: 12px; }
+.bt-box-me { right: 8px; bottom: 6px; }
+.bt-name span { font-size: 11px; margin-left: 4px; }
+.bt-bar { height: 8px; background: #50586c; border-radius: 4px; overflow: hidden; margin-top: 3px; }
+.bt-bar i { display: block; height: 100%; transition: width 0.35s linear; }
+.bt-hp { font-size: 12px; text-align: right; margin-top: 2px; }
+.bt-status { font-size: 10px; background: #8a4fc4; color: #fff; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
+.bt-dialog { min-height: 52px; font-size: 14px; margin: 0; }
+.bs { padding: 10px 14px; }
+.bs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.bs-btn { font: inherit; font-size: 16px; padding: 18px 8px; background: #fbfbf8; border: 3px solid #b8c4d8; border-radius: 8px; color: #26324a; cursor: pointer; text-align: left; }
+.bs-btn.on { border-color: #f08a24; background: #fff0dc; }
+.bs-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.bs-move { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 15px; padding: 8px 10px; background: #fbfbf8; border: 3px solid #b8c4d8; border-radius: 8px; color: #26324a; cursor: pointer; }
+.bs-move.on { border-color: #f08a24; background: #fff0dc; }
+.bs-type { color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }
+.bs-mname { flex: 1; text-align: left; }
+.bs-pp { font-size: 12px; color: #5a6478; }
+.bs-hint { text-align: center; margin: 8px 0 0; }
+.bs-err { text-align: center; color: #b3261e; font-size: 13px; margin: 4px 0 0; }

@@ -209,6 +209,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@kant/battle':
+        specifier: workspace:*
+        version: link:../../packages/battle
       '@kant/field':
         specifier: workspace:*
         version: link:../../packages/field

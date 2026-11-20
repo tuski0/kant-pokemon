@@ -1,3 +1,4 @@
+import type { WildBattleView } from "@kant/shared";
 import { createContext, useContext } from "react";
 import type { ChatMessage } from "@kant/shared";
 import type { BoxReward, Creature } from "./hooks";
@@ -32,6 +33,22 @@ export type UiState = {
   /** 가진 중요한 물건 id(러닝슈즈·자전거). 사기 전에는 x·c 가 안 된다. */
   owned: string[];
   setOwned: (o: string[]) => void;
+  /** 진행 중인 야생 전투. 있으면 위 화면은 전투 장면, 아래 화면은 전투 메뉴다. */
+  battle: BattleSession | null;
+  setBattle: (b: BattleSession | null) => void;
+};
+
+/** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
+export type BattleSession = {
+  view: WildBattleView;
+  disp: {
+    active: number;
+    hp: number[];
+    status: (string | null)[];
+    enemyHp: number;
+    enemyStatus: string | null;
+    message: string;
+  };
 };
 
 /** 처음 시작 흐름의 위 화면 장면. null 이면 보통 화면. */
@@ -75,6 +92,8 @@ export const UiContext = createContext<UiState>({
   setScene: () => {},
   owned: [],
   setOwned: () => {},
+  battle: null,
+  setBattle: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

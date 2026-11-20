@@ -150,14 +150,11 @@ function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
     maxHp: m.stats.hp,
     status: m.status,
     ...(creatureId ? { creatureId } : {}),
-    ...(creatureId
-      ? {
-          moves: m.moves.map((mv) => {
-            const info = ctx.moves.moveById.get(mv.moveId);
-            return { moveId: mv.moveId, nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp };
-          }),
-        }
-      : {}),
+    // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
+    moves: m.moves.map((mv) => {
+      const info = ctx.moves.moveById.get(mv.moveId);
+      return { moveId: mv.moveId, nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp };
+    }),
   };
 }
 
@@ -250,8 +247,10 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
   return db.transaction(() => {
     const s = load(db, accountId);
     if (!s) throw new WildError(404, "no_battle");
-    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown };
+    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown; turn?: unknown };
     const st = s.state;
+    if (typeof a.turn !== "number") throw new WildError(400, "invalid_action");
+    if (a.turn !== st.turn) throw new WildError(409, "stale_turn");
     const me = st.sides[0];
     const foe = st.sides[1];
     const events: unknown[] = [];

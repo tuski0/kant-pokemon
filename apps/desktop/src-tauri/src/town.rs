@@ -49,3 +49,18 @@ pub async fn buy_item(app: AppHandle, item: String) -> Result<Value, String> {
     }
     Ok(resp)
 }
+
+#[tauri::command]
+pub async fn wild_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/wild", None).await
+}
+
+#[tauri::command]
+pub async fn wild_start(app: AppHandle, section: u64) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/wild/start", Some(serde_json::json!({ "section": section }))).await
+}
+
+#[tauri::command]
+pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/wild/action", Some(action)).await
+}
