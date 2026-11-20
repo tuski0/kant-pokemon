@@ -152,6 +152,13 @@ export const PALETTE = {
   tuft: { type: "decal", tile: o(0, 1), collision: "walk" },
   tuftDark: { type: "decal", tile: o(0, 2), collision: "walk" },
 
+  // HGSS 1번도로의 북쪽 게이트. 현행 지도 형식에서는 통과형 건물로 배치할 수 없다.
+  routeGate: {
+    type: "object", kind: "prop",
+    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, door: { x: 3, y: 7 },
+  },
   // 여러 칸 소품: 현재 지도 글자 형식으로는 배치할 수 없다.
   // 분수: Urban 원형 테두리를 Nature 의 물 위에 합성한다.
   fountain: {
