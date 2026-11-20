@@ -172,7 +172,7 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
     }
   }, [curRegion]);
   const townNameOf = useCallback(
-    (gen: number) => towns.data?.towns.find((t) => t.generation === gen)?.nameKo || `${gen}세대`,
+    (gen: number) => towns.data?.towns.find((t) => t.generation === gen)?.nameKo || "???",
     [towns.data],
   );
   const nameOf = useCallback((p: Pick) => (p === "plaza" ? PLAZA.name : townNameOf(getRegion(p).generation)), [townNameOf]);
@@ -204,6 +204,8 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
     ? `체육관(${region.gymType} 타입) · 포켓몬센터 · 상점`
     : `포켓몬센터 · 상점 · 챔피언로드(뱃지 ${PLAZA.championRoadBadges}개)`;
   const here = curRegion?.id;
+  // 첫 버전은 1세대만이라 서버가 마을 목록에 주지 않은 지역은 아직 열리지 않았다(업데이트로 연다).
+  const locked = !!towns.data && region !== null && !towns.data.towns.some((t) => t.generation === region.generation);
   return (
     <SubScreen title="타운맵" onBack={onBack}>
       <div className="tm-picks" role="group" aria-label="지역 고르기" style={{ gridTemplateColumns: `repeat(${PICK_COLS}, 1fr)` }}>
@@ -216,9 +218,15 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
       </div>
       <div className="tm-card">
         <p className="tm-title">{nameOf(pick)}{here === pick && <span className="tm-here">지금 여기</span>}</p>
-        <p className="tm-row">{mood}</p>
-        <p className="tm-row">{facilities}</p>
-        {region && <p className="tm-order">{sectionOrderText(region)}</p>}
+        {locked ? (
+          <p className="tm-row">아직 열리지 않았습니다. 업데이트로 열릴 예정입니다.</p>
+        ) : (
+          <>
+            <p className="tm-row">{mood}</p>
+            <p className="tm-row">{facilities}</p>
+            {region && <p className="tm-order">{sectionOrderText(region)}</p>}
+          </>
+        )}
       </div>
       <p className="hint">방향키·클릭으로 지역 고르기 · x 돌아가기</p>
       {towns.error && (
