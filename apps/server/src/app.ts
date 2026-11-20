@@ -130,6 +130,8 @@ export interface BuildAppOptions {
   iconsDir?: string | null;
   /** 트레이너 정면 그림 폴더(<id>.png, professor.png). */
   trainersDir?: string | null;
+  /** 울음소리·배경음악 폴더(audio/cries/<id>.ogg, audio/bgm/battle.mp3) */
+  audioDir?: string | null;
   /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
   fieldDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
@@ -169,6 +171,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const spritesDir = opts.spritesDir ?? null;
   const iconsDir = opts.iconsDir ?? null;
   const trainersDir = opts.trainersDir ?? null;
+  const audioDir = opts.audioDir ?? null;
   const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
@@ -289,6 +292,50 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return { error: "not_found" };
     }
     reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/audio/cries/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.ogg$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = audioDir && id >= 1 && id <= 1025 ? path.join(audioDir, "cries", `${id}.ogg`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "audio/ogg").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/audio/bgm/:file", async (req, reply) => {
+    const name = (req.params as { file: string }).file;
+    const file = audioDir && name === "battle.mp3" ? path.join(audioDir, "bgm", name) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "audio/mpeg").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+
+  app.get("/sprites/animated/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", `${id}.gif`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/gif").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/sprites/animated/back/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", "back", `${id}.gif`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/gif").header("cache-control", "public, max-age=86400");
     return fs.readFileSync(file);
   });
   app.get("/sprites/back/:file", async (req, reply) => {

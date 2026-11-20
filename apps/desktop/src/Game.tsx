@@ -24,6 +24,7 @@ import {
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
+import { getSound, onSoundChange, setSound } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
 import type { WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
@@ -522,8 +523,15 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
       .catch(() => {}) // 결과·실패 사유는 lastStatus 로 표시된다
       .finally(() => setSyncing(false));
   };
+  const [snd, setSnd] = useState(getSound());
+  useEffect(() => onSoundChange(() => setSnd({ ...getSound() })), []);
   return (
     <SubScreen title="설정" onBack={onBack}>
+      <p className="row">
+        소리: <button className="btn small" onClick={() => setSound({ muted: !snd.muted })}>{snd.muted ? "꺼짐" : "켜짐"}</button>{" "}
+        크기 <button className="btn small" onClick={() => setSound({ volume: snd.volume - 0.1 })}>−</button> {Math.round(snd.volume * 100)}%{" "}
+        <button className="btn small" onClick={() => setSound({ volume: snd.volume + 0.1 })}>＋</button>
+      </p>
       <p className="row">
         로그인: <strong>{loginId}</strong>{" "}
         <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>

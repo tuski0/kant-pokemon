@@ -4,12 +4,16 @@ import type { BattleEvent } from "@kant/battle";
 import type { WildAction, WildBattleView, WildResponse } from "@kant/shared";
 import { eventTexts, type TextCtx } from "./battleText";
 import { useServerUrl } from "./hooks";
+import { playCry, sfx, startBgm, stopBgm } from "./sound";
+import { BattleFxLayer } from "./BattleFx";
+import { QUAKE, fxKindFor } from "./fxKinds";
 import { type BattleSession, useUi } from "./ui";
+import type { FxCall } from "./fxKinds";
 import "./battle.css";
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 const TYPE_KO: Record<number, string> = { 1: "노말", 2: "격투", 3: "비행", 4: "독", 5: "땅", 6: "바위", 7: "벌레", 8: "고스트", 9: "강철", 10: "불꽃", 11: "물", 12: "풀", 13: "전기", 14: "에스퍼", 15: "얼음", 16: "드래곤", 17: "악", 18: "페어리" };
-const TYPE_COLOR: Record<number, string> = { 1: "#a8a878", 2: "#c03028", 3: "#a890f0", 4: "#a040a0", 5: "#e0c068", 6: "#b8a038", 7: "#a8b820", 8: "#705898", 9: "#b8b8d0", 10: "#f08030", 11: "#6890f0", 12: "#78c850", 13: "#f8d030", 14: "#f85888", 15: "#98d8d8", 16: "#7038f8", 17: "#705848", 18: "#ee99ac" };
+export const TYPE_COLOR: Record<number, string> = { 1: "#a8a878", 2: "#c03028", 3: "#a890f0", 4: "#a040a0", 5: "#e0c068", 6: "#b8a038", 7: "#a8b820", 8: "#705898", 9: "#b8b8d0", 10: "#f08030", 11: "#6890f0", 12: "#78c850", 13: "#f8d030", 14: "#f85888", 15: "#98d8d8", 16: "#7038f8", 17: "#705848", 18: "#ee99ac" };
 const STEP_MS = 900;
 const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
@@ -23,9 +27,30 @@ export function startSession(view: WildBattleView): BattleSession {
       status: view.player.map((m) => m.status),
       enemyHp: view.enemy.hp,
       enemyStatus: view.enemy.status,
+      fx: { me: "fx-enter", enemy: "fx-enter-enemy", mk: 0, ek: 0 },
+      effect: null,
       message: `야생의 ${view.enemy.nameKo}이(가) 나타났다!`.replace("이(가)", /[가-힣]$/.test(view.enemy.nameKo) && (view.enemy.nameKo.charCodeAt(view.enemy.nameKo.length - 1) - 0xac00) % 28 === 0 ? "가" : "이"),
     },
   };
+}
+
+/** 움직이는 그림(5세대 블랙·화이트 GIF)을 그림 크기 그대로 정수 배로 키워 그린다. GIF 가 없으면 정지 그림으로 대신한다. */
+function BtSprite({ animated, still, scale, stillScale, className }: { animated: string; still: string; scale: number; stillScale: number; className: string }) {
+  const [useStill, setUseStill] = useState(false);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  return (
+    <img
+      className={className}
+      src={useStill ? still : animated}
+      onLoad={(e) => {
+        const k = useStill ? stillScale : scale;
+        setSize({ w: e.currentTarget.naturalWidth * k, h: e.currentTarget.naturalHeight * k });
+      }}
+      onError={() => setUseStill(true)}
+      style={size ? { width: size.w, height: size.h } : { visibility: "hidden" }}
+      alt=""
+    />
+  );
 }
 
 function Bar({ hp, max }: { hp: number; max: number }) {
@@ -55,8 +80,29 @@ export function BattleTop({ session }: { session: BattleSession }) {
           <Bar hp={disp.enemyHp} max={view.enemy.maxHp} />
           {disp.enemyStatus && <span className="bt-status">{STATUS_KO[disp.enemyStatus] ?? disp.enemyStatus}</span>}
         </div>
-        <img className="bt-enemy" key={`e${view.enemy.speciesId}`} src={`${url}/sprites/${view.enemy.speciesId}.png`} width={144} height={144} alt="" />
-        <img className="bt-me" key={`p${me.speciesId}`} src={`${url}/sprites/back/${me.speciesId}.png`} width={192} height={192} alt="" />
+        <BattleFxLayer fx={session.disp.effect} />
+        <div className="bt-slot bt-slot-enemy">
+          <div className="bt-platform" />
+          <BtSprite
+            key={`e${view.enemy.speciesId}-${disp.fx.ek}`}
+            className={`bt-spr ${disp.fx.enemy}`}
+            animated={`${url}/sprites/animated/${view.enemy.speciesId}.gif`}
+            still={`${url}/sprites/${view.enemy.speciesId}.png`}
+            scale={2}
+            stillScale={1.5}
+          />
+        </div>
+        <div className="bt-slot bt-slot-me">
+          <div className="bt-platform bt-platform-me" />
+          <BtSprite
+            key={`p${me.speciesId}-${disp.fx.mk}`}
+            className={`bt-spr ${disp.fx.me}`}
+            animated={`${url}/sprites/animated/back/${me.speciesId}.gif`}
+            still={`${url}/sprites/back/${me.speciesId}.png`}
+            scale={3}
+            stillScale={2}
+          />
+        </div>
         <div className="bt-box bt-box-me">
           <div className="bt-name">
             {me.nameKo} <span>Lv.{me.level}</span>
@@ -78,6 +124,7 @@ type Menu = "main" | "moves" | "party";
 /** 아래 화면: 싸운다 / 가방 / 포켓몬 / 도망, 기술 고르기, 포켓몬 교체. 사건은 위 화면 문장으로 차례로 보여 준다. */
 export function BattleScreen() {
   const { battle, setBattle } = useUi();
+  const url = useServerUrl();
   const [menu, setMenu] = useState<Menu>("main");
   const [sel, setSel] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -112,7 +159,40 @@ export function BattleScreen() {
       partyName: (i) => view.player[i]?.nameKo ?? "?",
       moveName: (id) => [...view.player, view.enemy].flatMap((p) => p.moves ?? []).find((m) => m.moveId === id)?.nameKo ?? "기술",
     };
+    let effectK = 0;
+    const effect = (e: DistributiveOmit<FxCall, "k">) => set((d) => ({ ...d, effect: { ...e, k: ++effectK + Date.now() } as FxCall }));
+    const fx = (side: 0 | 1, cls: string) => set((d) => ({ ...d, fx: side === 0 ? { ...d.fx, me: cls, mk: d.fx.mk + 1 } : { ...d.fx, enemy: cls, ek: d.fx.ek + 1 } }));
     for (const ev of events) {
+      if (ev.type === "move") {
+        const mv = [...view.player, view.enemy].flatMap((p) => p.moves ?? []).find((m) => m.moveId === ev.moveId);
+        const style = mv ? fxKindFor(mv) : "contact";
+        if (style === "contact") fx(ev.side, ev.side === 0 ? "fx-attack-me" : "fx-attack-enemy");
+        effect({ kind: "attack", from: ev.side, typeId: mv?.typeId ?? 1, style, quake: mv ? QUAKE.has(mv.identifier) : false });
+      } else if (ev.type === "stage") {
+        effect({ kind: "stage", on: ev.side, up: ev.change > 0 });
+        sfx(ev.change > 0 ? "statUp" : "statDown");
+      } else if (ev.type === "status") {
+        effect({ kind: "ailment", on: ev.side, status: ev.status });
+        sfx("status");
+      } else if (ev.type === "heal") {
+        effect({ kind: "heal", on: ev.side });
+        sfx("heal");
+      }
+      else if (ev.type === "damage") {
+        fx(ev.side, "fx-hit");
+        if (ev.crit || ev.effectiveness > 1) effect({ kind: "shake" });
+        sfx(ev.crit ? "crit" : ev.effectiveness > 1 ? "super" : ev.effectiveness < 1 ? "weak" : "hit");
+      } else if (ev.type === "miss") sfx("miss");
+      else if (ev.type === "faint") {
+        fx(ev.side, "fx-faint");
+        sfx("faint");
+      } else if (ev.type === "exp") sfx("exp");
+      else if (ev.type === "levelup") sfx("levelUp");
+      else if (ev.type === "run") sfx("run");
+      else if (ev.type === "switch" && ev.side === 0) {
+        fx(0, "fx-enter");
+        playCry(url, view.player[ev.to]?.speciesId ?? 0);
+      }
       if (ev.type === "damage" || ev.type === "heal" || ev.type === "residual") {
         set((d) => (ev.side === 0 ? { ...d, hp: d.hp.map((h, i) => (i === d.active ? ev.hp : h)) } : { ...d, enemyHp: ev.hp }));
       } else if (ev.type === "switch" && ev.side === 0) {
@@ -160,6 +240,15 @@ export function BattleScreen() {
 
   const view = battle?.view;
   const me = view ? view.player[view.active] : undefined;
+  // 전투가 시작되면 배경음악과 상대의 울음소리, 끝나면 음악을 멈춘다.
+  const enemyId = view?.enemy.speciesId;
+  useEffect(() => {
+    startBgm(url, "battle");
+    return () => stopBgm();
+  }, [url]);
+  useEffect(() => {
+    if (enemyId) playCry(url, enemyId);
+  }, [url, enemyId]);
   // 처음 메뉴: 기절해서 교체해야 하는 상태로 이어받았으면 포켓몬 고르기
   useEffect(() => {
     if (view?.pending) setMenu("party");
@@ -210,6 +299,7 @@ export function BattleScreen() {
       const cols = menu === "main" ? 2 : 1;
       if (e.key.startsWith("Arrow")) {
         e.preventDefault();
+        sfx("select");
         setSel((s) => {
           let t = s;
           if (e.key === "ArrowLeft" && cols === 2) t = s % 2 === 1 ? s - 1 : s;

@@ -178,6 +178,75 @@ async function main() {
     }),
   );
   console.log(`뒷모습: 성공 ${backOk}, 기존 ${backSkipped}, 실패 ${backFailed.length}`);
+  // 전투용 움직이는 그림(5세대 블랙·화이트 GIF): 앞모습·뒷모습. 없는 종은 정지 그림으로 대신한다.
+  for (const sub of ["animated", "animated/back"]) mkdirSync(join(spDir, sub), { recursive: true });
+  let anOk = 0;
+  let anSkipped = 0;
+  const anFailed: string[] = [];
+  const anJobs = backIds.flatMap((id) => [`animated/${id}.gif`, `animated/back/${id}.gif`]);
+  let ai = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (ai < anJobs.length) {
+        const rel = anJobs[ai++]!;
+        const p = join(spDir, rel);
+        if (existsSync(p)) {
+          anSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${rel}`));
+          anOk++;
+        } catch {
+          anFailed.push(rel);
+        }
+      }
+    }),
+  );
+  console.log(`움직이는 그림: 성공 ${anOk}, 기존 ${anSkipped}, 실패 ${anFailed.length}`);
+  // 소리: 포켓몬 울음소리(원작 것, 없으면 최신)와 전투 배경음악. 수록 세대의 종만 받고, 저장소에 넣지 않는다.
+  const audioDir = join(outDir, "audio");
+  mkdirSync(join(audioDir, "cries"), { recursive: true });
+  mkdirSync(join(audioDir, "bgm"), { recursive: true });
+  let cryOk = 0;
+  let crySkipped = 0;
+  const cryFailed: number[] = [];
+  let ci = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (ci < backIds.length) {
+        const id = backIds[ci++]!;
+        const p = join(audioDir, "cries", `${id}.ogg`);
+        if (existsSync(p)) {
+          crySkipped++;
+          continue;
+        }
+        try {
+          let buf: Buffer;
+          try {
+            buf = await download(`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/legacy/${id}.ogg`);
+          } catch {
+            buf = await download(`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/${id}.ogg`);
+          }
+          writeFileSync(p, buf);
+          cryOk++;
+        } catch {
+          cryFailed.push(id);
+        }
+      }
+    }),
+  );
+  const bgmPath = join(audioDir, "bgm", "battle.mp3");
+  let bgmState = "기존";
+  if (!existsSync(bgmPath)) {
+    try {
+      writeFileSync(bgmPath, await download("https://play.pokemonshowdown.com/audio/hgss-kanto-trainer.mp3"));
+      bgmState = "받음";
+    } catch {
+      bgmState = "실패";
+    }
+  }
+  console.log(`울음소리: 성공 ${cryOk}, 기존 ${crySkipped}, 실패 ${cryFailed.length} / 전투 음악: ${bgmState}`);
   // 직접 그린 그림(러닝슈즈)은 저장소에 있고 받은 그림 옆으로 복사한다.
   const ownItems = new URL("../assets/items/", import.meta.url);
   for (const f of readdirSync(ownItems)) {

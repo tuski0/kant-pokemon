@@ -439,6 +439,10 @@ export const WILD_START_PATH = "/wild/start";
 export const WILD_ACTION_PATH = "/wild/action";
 export interface WildMoveView {
   moveId: number;
+  /** 기술 영어 이름(연출 구분용) */
+  identifier: string;
+  /** 물리·특수·변화(연출 구분용) */
+  cls: "physical" | "special" | "status";
   nameKo: string;
   typeId: number;
   pp: number;

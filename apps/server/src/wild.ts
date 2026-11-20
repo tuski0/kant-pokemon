@@ -153,7 +153,7 @@ function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
     // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
     moves: m.moves.map((mv) => {
       const info = ctx.moves.moveById.get(mv.moveId);
-      return { moveId: mv.moveId, nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp };
+      return { moveId: mv.moveId, identifier: info?.identifier ?? "struggle", cls: info?.damageClass ?? "physical", nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp };
     }),
   };
 }

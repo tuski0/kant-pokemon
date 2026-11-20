@@ -1,4 +1,5 @@
 import type { WildBattleView } from "@kant/shared";
+import type { FxCall } from "./fxKinds";
 import { createContext, useContext } from "react";
 import type { ChatMessage } from "@kant/shared";
 import type { BoxReward, Creature } from "./hooks";
@@ -48,6 +49,10 @@ export type BattleSession = {
     enemyHp: number;
     enemyStatus: string | null;
     message: string;
+    /** 스프라이트 연출: CSS 클래스 이름. mk·ek 가 바뀔 때마다 그쪽 연출을 다시 시작한다. */
+    fx: { me: string; enemy: string; mk: number; ek: number };
+    /** 기술·상태 연출(알갱이 효과). k 가 바뀔 때마다 한 번 재생한다. */
+    effect: FxCall | null;
   };
 };
 
