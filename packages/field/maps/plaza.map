@@ -1,5 +1,5 @@
 # 광장: 4세대 도시 광장(포장 바닥 + 흙길 십자 큰길 + 블록 정렬 건물, 가운데 꽃밭 울타리)을 본떠 새로 짠 만남의 장소.
-# 남서쪽 면(아래, x 7~12)이 태초 ①로 끊김 없이 이어진다. 나머지 네 길은 아직 없는 지역이라 울타리+표지판으로 막아 두었다
+# 남서쪽 면(아래, x 10)이 태초 ①로 끊김 없이 이어진다. 나머지 네 길은 아직 없는 지역이라 울타리+표지판으로 막아 두었다
 # (새 지역을 만들 때: 그 가장자리 울타리 칸을 길로 바꾸고 connect 줄을 적는다).
 id: plaza
 name: 광장
@@ -12,7 +12,7 @@ building: caveEntrance 18,5
 door: 8,9 -> plaza-center 센터
 door: 30,9 -> plaza-shop 상점
 door: 19,6 -> champion-road-1 챔피언로드 입구
-connect: down 7-12 -> tc-1 +0
+connect: down 10-10 -> tc-1 +0
 sign: 22,7 챔피언로드. 뱃지 5개를 모은 모험가만 들어갈 수 있다.
 sign: 11,23 남서쪽 길은 태초 지역으로 이어진다. 길가의 낮은 절벽은 아래로만 뛰어내릴 수 있다.
 sign: 31,26 남동쪽 길. 아직 공사 중이다.
@@ -49,5 +49,5 @@ TT.....TT==..'..............'...==TTCCCC
 TT.......==....+.........*.....S==TTCCCC
 TT.....'.==.....................==TTCCCC
 TTTTTTo..==..oTTTTTTTTCCCCCCCCCC==TTCCCC
-TTTTTTo..==..oTTTTTTTTCCCCCCCCCCffTTCCCC
+TTTTTToooo=oooTTTTTTTTCCCCCCCCCCffTTCCCC
 end

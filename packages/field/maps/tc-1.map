@@ -5,20 +5,21 @@ name: 태초 ① 입구 풀숲
 region: tc
 section: 1
 start: 10,2
-connect: up 7-12 -> plaza +0
+building: routeGate 7,4
+connect: up 10-10 -> plaza +0
 connect: down 8-13 -> tc-town +4
-sign: 11,3 태초 지역 입구 길. 풀숲에서는 야생 크리처가 튀어나온다.
+sign: 9,8 태초 지역 입구 길. 풀숲에서는 야생 크리처가 튀어나온다.
 sign: 9,37 이 길 끝에 태초마을이 있다. 낮은 절벽은 아래로만 뛰어내릴 수 있다.
 ground:
+CCCCCCCooo=oofTTTTTT
 CCCCCCC..==..fTTTTTT
 CCCCCCC..==..fTTTTTT
 CCCCCCC..==..fTTTTTT
-CCCCCCC..==S.fTTTTTT
-TT.......==.+..'..TT
+TT.......==....'..TT
 TT..*.+..==.......TT
 TTTTTT...========.TT
 TTTTTT...========.TT
-TT.........,,,,==.TT
+TT.......S.======.TT
 TT..*.+....,,,,==.TT
 TT.........,,,,==.TT
 TT.........,,,,==.TT

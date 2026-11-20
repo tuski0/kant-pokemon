@@ -81,12 +81,14 @@ export interface ComposeDef {
  */
 export interface ObjectDef {
   type: "object";
-  kind: "tree" | "house" | "center" | "shop" | "gym" | "lab" | "cave" | "prop";
+  kind: "tree" | "house" | "center" | "shop" | "gym" | "lab" | "cave" | "gate" | "prop";
   region: Region;
   /** 있으면 region 대신 이 방식으로 합성해서 그린다(footprint/door 는 합성 그림의 왼쪽 위를 (0,0)으로 한 칸 좌표). */
   compose?: ComposeDef;
   footprint: Rect;
   door?: { x: number; y: number };
+  /** 통과형 건물에서 footprint 안에 뚫린 걸을 수 있는 사각형. */
+  passage?: Rect;
   /** 그릴 때 건너뛸 원본 사각형(px, 타일셋 기준). 이웃 그림이 region에 걸칠 때 쓴다. */
   skip?: Rect[];
   /** 막히는 칸(footprint)이 풀숲·물이면 지정. 기본 block. */
@@ -152,12 +154,12 @@ export const PALETTE = {
   tuft: { type: "decal", tile: o(0, 1), collision: "walk" },
   tuftDark: { type: "decal", tile: o(0, 2), collision: "walk" },
 
-  // HGSS 1번도로의 북쪽 게이트. 현행 지도 형식에서는 통과형 건물로 배치할 수 없다.
+  // HGSS 1번도로 북쪽 게이트. 가운데 한 칸은 북남 방향으로 걸어 통과한다.
   routeGate: {
-    type: "object", kind: "prop",
+    type: "object", kind: "gate",
     region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
-    footprint: { x: 0, y: 4, w: 7, h: 4 }, door: { x: 3, y: 7 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
   },
   // 여러 칸 소품: 현재 지도 글자 형식으로는 배치할 수 없다.
   // 분수: Urban 원형 테두리를 Nature 의 물 위에 합성한다.

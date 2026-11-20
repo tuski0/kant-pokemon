@@ -245,6 +245,22 @@ describe("실제 지도 3장", () => {
       expect(".g".includes(colOf("plaza")[29]![x]!)).toBe(true);
     }
   });
+  it("게이트 통로로 광장과 ①을 양방향으로 걸어 오간다", () => {
+    const route = byId("tc-1");
+    const collision = colOf("tc-1");
+    expect(route.buildings.some((b) => b.id === "routeGate")).toBe(true);
+    expect(route.doors).toEqual([]);
+    expect(route.exits).toEqual([]);
+    expect(stepAcross(real, "plaza", { x: 10, y: 29 }, "down")).toEqual({ mapId: "tc-1", x: 10, y: 0 });
+    expect(stepAcross(real, "tc-1", { x: 10, y: 0 }, "up")).toEqual({ mapId: "plaza", x: 10, y: 29 });
+    for (let y = 0; y < 8; y++) {
+      expect(stepOnGrid(collision, 10, y, "down")).toEqual({ x: 10, y: y + 1 });
+      expect(stepOnGrid(collision, 10, y + 1, "up")).toEqual({ x: 10, y });
+    }
+    expect(stepOnGrid(collision, 10, 5, "left")).toBeNull();
+    expect(stepOnGrid(collision, 10, 5, "right")).toBeNull();
+    expect(stepAcross(real, "plaza", { x: 9, y: 29 }, "down")).toBeNull();
+  });
   it("건물: 광장 센터·상점·동굴, 태초마을 집 2·연구소·센터·상점·체육관", () => {
     const ids = (m: GridMap) => m.buildings.map((b) => b.id).sort();
     expect(ids(byId("plaza"))).toEqual(["caveEntrance", "center", "shop"]);
@@ -283,12 +299,12 @@ describe("실제 지도 3장", () => {
     const col = colOf("tc-1");
     expect(stepOnGrid(col, 9, 12, "down")).toEqual({ x: 9, y: 14 }); // 턱 (9,13)을 건너 내려섬
     expect(stepOnGrid(col, 9, 14, "up")).toBeNull();
-    expect(walkSet({ x: 9, y: 0 }, true).has("10,39")).toBe(true);
-    expect(walkSet({ x: 10, y: 39 }, true).has("9,0")).toBe(true);
+    expect(walkSet({ x: 10, y: 0 }, true).has("10,39")).toBe(true);
+    expect(walkSet({ x: 10, y: 39 }, true).has("10,0")).toBe(true);
   });
   it("태초 ① 풀숲을 밟지 않고도 길로 끝까지 갈 수 있다", () => {
-    expect(walkSet({ x: 9, y: 0 }, false).has("10,39")).toBe(true);
-    expect(walkSet({ x: 10, y: 39 }, false).has("9,0")).toBe(true);
+    expect(walkSet({ x: 10, y: 0 }, false).has("10,39")).toBe(true);
+    expect(walkSet({ x: 10, y: 39 }, false).has("10,0")).toBe(true);
   });
   it("연결 면 어느 칸에서든 이웃 지도의 걸을 수 있는 칸으로 간다", () => {
     for (const m of real)

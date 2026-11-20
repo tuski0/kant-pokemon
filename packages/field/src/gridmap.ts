@@ -9,6 +9,7 @@
 //   start: 10,2                   BFS 시작 칸(플레이어가 처음 서는 칸)
 //   legend: x = paletteId         글자 추가·바꾸기(바닥·오토타일·장식·한 칸 소품·나무·울타리만)
 //   building: center 7,5          건물 id(palette.ts)와 막히는 영역(footprint) 왼쪽 위 칸. 지붕은 그 위로 그려짐
+//   building: routeGate 7,4        통과형 게이트: 가운데 통로는 걸을 수 있고 door 줄 없이 connect 로 연결한다.
 //   door: 8,9 -> plaza-center 센터   건물 문 칸 -> 실내 지도 id, 이름(실내는 아직 없음). 건물마다 하나씩 모두 적는다
 //   connect: down 7-12 -> tc-1 +0   끊김 없는 연결: 이 지도의 한 면(up/down/left/right)의 칸 범위(위·아래 면은 x, 왼쪽·오른쪽 면은 y)가
 //                                  다른 지도의 맞은편 면에 그대로 이어 붙는다. 마지막 수는 오프셋: 상대 지도의 같은 축 좌표 = 내 좌표 + 오프셋.
@@ -124,7 +125,7 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   '"': "tuftDark",
 };
 
-const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "lab", "cave"]);
+const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "lab", "cave", "gate"]);
 
 export class MapSyntaxError extends Error {}
 
@@ -450,7 +451,7 @@ export function compileMap(map: GridMap): Compiled {
         const x = b.x + i2;
         const y = b.y + j;
         const ch = map.rows[y]![x]!;
-        if (ch !== "." && ch !== ":") err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
+        if ((def.kind === "gate" ? !".=#:".includes(ch) : ch !== "." && ch !== ":")) err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
         const k = cellOf(x, y);
         if (occupied.has(k)) err(`building ${b.id} 가 ${occupied.get(k)} 와 겹친다 (${x},${y})`);
         occupied.set(k, `${b.id}(${b.x},${b.y})`);

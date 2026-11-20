@@ -157,6 +157,7 @@ export function buildCollision(scene: TownScene): string[] {
     const c = ch(d.collision ?? "block");
     for (let j = 0; j < d.footprint.h; j++)
       for (let i = 0; i < d.footprint.w; i++) set(p.x + d.footprint.x + i, p.y + d.footprint.y + j, c);
+    if (d.passage) for (let y = 0; y < d.passage.h; y++) for (let x = 0; x < d.passage.w; x++) set(p.x + d.passage.x + x, p.y + d.passage.y + y, ".");
     if (d.door) set(p.x + d.door.x, p.y + d.door.y, "D");
   }
   return grid.map((r) => r.join(""));

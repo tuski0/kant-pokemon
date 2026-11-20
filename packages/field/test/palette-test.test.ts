@@ -18,8 +18,8 @@ describe("독립 팔레트 시험 지도", () => {
     const scene = mapToScene(map);
     scene.objects.push({ id: "routeGate", x: 2, y: 0 });
     const collision = buildCollision(scene);
-    expect(collision[7]!.slice(2, 9)).toBe("###D###");
-    expect(collision[4]!.slice(2, 9)).toBe("#######");
+    expect(collision[7]!.slice(2, 9)).toBe("###.###");
+    expect(collision[4]!.slice(2, 9)).toBe("###.###");
   });
   it("여러 칸 소품의 충돌 범위를 적용한다", () => {
     const scene = mapToScene(map);
