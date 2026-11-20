@@ -17,7 +17,8 @@ pub const PING_INTERVAL: Duration = Duration::from_secs(5);
 pub const PONG_TIMEOUT: Duration = Duration::from_secs(3);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
-const READ_TICK: Duration = Duration::from_millis(250);
+/// 읽기 제한 시간. 짧을수록 위치 알림을 빨리 보낸다(걷는 동안 한 칸이 67~270ms).
+const READ_TICK: Duration = Duration::from_millis(50);
 
 pub const CLOSE_REPLACED: u16 = 4001;
 pub const CLOSE_INVALID: u16 = 4002;
@@ -49,6 +50,8 @@ pub enum ServerMsg {
     Box(BoxMsg),
     /// 채팅 이벤트(`chat_global`, `chat_dm`). 화면이 해석하도록 JSON 을 그대로 넘긴다(내용은 로그에 남기지 않는다).
     Chat(serde_json::Value),
+    /// 다른 플레이어 위치(`presence`, `presence_leave`). 화면이 해석한다.
+    Presence(serde_json::Value),
     Fatal(Fatal),
     Other,
 }
@@ -84,6 +87,7 @@ pub fn classify_text(text: &str) -> ServerMsg {
             Some(v) if v.get("message").is_some_and(|m| m.is_object()) => ServerMsg::Chat(v),
             _ => ServerMsg::Other,
         },
+        Some("presence") | Some("presence_leave") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
         Some("ready") => ServerMsg::Ready,
         Some("pong") => ServerMsg::Pong,
         Some("session_replaced") => ServerMsg::Fatal(Fatal::Replaced),
@@ -155,6 +159,8 @@ pub struct Client {
     box_msg: Option<BoxMsg>,
     /// 받았지만 아직 꺼내 가지 않은 채팅 이벤트
     chat_msgs: Vec<serde_json::Value>,
+    /// 받았지만 아직 꺼내 가지 않은 위치 알림
+    presence_msgs: Vec<serde_json::Value>,
 }
 
 fn tcp_of(stream: &MaybeTlsStream<TcpStream>) -> &TcpStream {
@@ -214,7 +220,7 @@ impl Client {
                 Err(_) => return Err(ConnectError::Failed),
             }
         }
-        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new() })
+        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new(), presence_msgs: Vec::new() })
     }
 
     /// 받은 box 메시지를 꺼낸다.
@@ -227,7 +233,17 @@ impl Client {
         std::mem::take(&mut self.chat_msgs)
     }
 
-    /// 최대 읽기 제한 시간(250ms)만큼 기다리며 메시지 하나를 처리하고, 필요하면 ping 을 보낸다.
+    /// 받은 위치 알림을 모두 꺼낸다.
+    pub fn take_presence(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.presence_msgs)
+    }
+
+    /// 텍스트 메시지를 보낸다. 실패하면 false(연결 상태는 poll 이 판단한다).
+    pub fn send_text(&mut self, text: &str) -> bool {
+        self.socket.send(Message::text(text)).is_ok()
+    }
+
+    /// 최대 읽기 제한 시간(50ms)만큼 기다리며 메시지 하나를 처리하고, 필요하면 ping 을 보낸다.
     /// `paused`: 지금 화면 잠금·절전 중인가. 서버가 아는 상태와 다를 때만 pause/resume 을 보낸다.
     pub fn poll(&mut self, paused: bool) -> Poll {
         match self.socket.read() {
@@ -242,6 +258,7 @@ impl Client {
                             self.chat_msgs.push(v);
                         }
                     }
+                    ServerMsg::Presence(v) if self.presence_msgs.len() < 400 => self.presence_msgs.push(v),
                     _ => {}
                 }
             }

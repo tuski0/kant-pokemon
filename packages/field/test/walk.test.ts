@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, cameraOrigin, currentDir, drawnBeforePlayer, heroCell, initialWalk, JUMP_MS, padCovered, pressDir, releaseDir, renderPos, STEP_MS, TURN_MS, type WalkInput, type WalkWorld } from "../src/walk.js";
+import { advance, cameraOrigin, otherRender, currentDir, drawnBeforePlayer, heroCell, initialWalk, JUMP_MS, padCovered, pressDir, releaseDir, renderPos, STEP_MS, TURN_MS, type WalkInput, type WalkWorld } from "../src/walk.js";
 
 // 5x5: 가운데 줄 오른쪽에 막힘(#), 아래쪽에 턱(v)
 const world: WalkWorld = {
@@ -123,5 +123,22 @@ describe("카메라·키", () => {
     expect(p.length).toBe(5);
     expect(p[2]![2]).toBe(true);
     expect(p[0]![0]).toBe(false);
+  });
+});
+
+describe("otherRender", () => {
+  const o = { fromX: 4, fromY: 4, toX: 5, toY: 4, dir: "right" as const, mode: "walk" as const, t0: 1000, ms: 270, leg: 0 as const };
+  it("interpolates between tiles and picks the step frame", () => {
+    const a = otherRender(o, 1000);
+    expect([a.x, a.col, a.moving, a.row]).toEqual([4, 1, true, 2]);
+    const b = otherRender(o, 1135);
+    expect(b.x).toBeCloseTo(4.5);
+    expect(b.col).toBe(0);
+    const c = otherRender(o, 1400);
+    expect([c.x, c.col, c.moving]).toEqual([5, 0, false]);
+  });
+  it("stands still when ms is 0", () => {
+    const s = otherRender({ ...o, fromX: 5, ms: 0 }, 99999);
+    expect([s.x, s.moving, s.col]).toEqual([5, false, 0]);
   });
 });

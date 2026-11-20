@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { advance, cameraOrigin, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type WalkInput, type WalkState } from "@kant/field";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { advance, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
 import { useServerUrl } from "./hooks";
 import { useUi } from "./ui";
@@ -25,6 +27,12 @@ type Resources = {
   /** 발밑 줄(b)별 오브젝트 */
   rows: Placement[][];
 };
+
+type Other = { name: string; trainer: string | null; w: OtherWalker };
+type PresenceEvent =
+  | { type: "presence"; id: string; name: string; trainer: string | null; x: number; y: number; dir: Dir; mode: MoveMode; ms: number }
+  | { type: "presence_leave"; id: string };
+type Sheets = Record<MoveMode, HTMLImageElement>;
 
 const HERO_CELL = 48; // hero-*.png 한 칸(px)
 const HERO_FEET = 45; // 칸 위에서 발까지(px)
@@ -66,6 +74,8 @@ function isTyping(t: EventTarget | null): boolean {
  */
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
   const url = useServerUrl();
+  const urlRef = useRef(url);
+  urlRef.current = url;
   const { trainer } = useUi();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -76,8 +86,31 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const keys = useRef({ held: [] as Dir[], run: false, bike: false });
   const raf = useRef(0);
   const last = useRef(0);
+  const others = useRef(new Map<string, Other>());
+  const sheetCache = useRef(new Map<string, Sheets | "loading">());
+  const sentKey = useRef("");
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+
+  // 다른 플레이어의 걷기 그림. 처음 보는 주인공 그림은 받는 동안 그리지 않는다.
+  const kickRef = useRef<() => void>(() => {});
+  const drawRef = useRef<() => void>(() => {});
+  const sheetFor = (trainer: string | null): Sheets | null => {
+    const url = urlRef.current;
+    if (!trainer || !url) return null;
+    const hit = sheetCache.current.get(trainer);
+    if (hit && hit !== "loading") return hit;
+    if (!hit) {
+      sheetCache.current.set(trainer, "loading");
+      Promise.all(["walk", "run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`)))
+        .then(([walk, run, bike]) => {
+          sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike! });
+          kickRef.current();
+        })
+        .catch(() => sheetCache.current.set(trainer, "loading"));
+    }
+    return null;
+  };
 
   const input = (): WalkInput => ({ dir: currentDir(keys.current.held), run: keys.current.run, bike: keys.current.bike });
 
@@ -110,27 +143,55 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     ctx.fillRect(0, 0, cw, ch);
     ctx.drawImage(r.base, -camX, -camY);
 
-    const playerRow = st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y;
-    let heroDrawn = false;
-    const drawHero = () => {
-      heroDrawn = true;
-      const inp = input();
-      const sheet = r.heroes[sheetMode(st, inp)];
-      const cell = heroCell(st);
-      const fx = (pos.x + 0.5) * T - HERO_CELL / 2 - camX;
-      const fy = (pos.y + 1) * T - HERO_FEET - pos.hop * T - camY;
-      if (pos.hop > 0) {
+    const nowMs = performance.now();
+    const rowOf = (y: number) => Math.round(y);
+    type Actor = { row: number; paint: () => void };
+    const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number, hop: number) => {
+      const fx = (x + 0.5) * T - HERO_CELL / 2 - camX;
+      const fy = (y + 1) * T - HERO_FEET - hop * T - camY;
+      if (hop > 0) {
         ctx.fillStyle = "rgba(0,0,0,0.25)";
         ctx.beginPath();
-        ctx.ellipse(fx + HERO_CELL / 2, (pos.y + 1) * T - 3 - camY, 9, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(fx + HERO_CELL / 2, (y + 1) * T - 3 - camY, 9, 4, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.drawImage(sheet, cell.col * HERO_CELL, cell.row * HERO_CELL, HERO_CELL, HERO_CELL, fx, fy, HERO_CELL, HERO_CELL);
+      ctx.drawImage(sheet, col * HERO_CELL, row * HERO_CELL, HERO_CELL, HERO_CELL, fx, fy, HERO_CELL, HERO_CELL);
+      return { fx, fy };
     };
+    const actors: Actor[] = [
+      {
+        row: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y,
+        paint: () => {
+          const cell = heroCell(st);
+          sprite(r.heroes[sheetMode(st, input())], cell.col, cell.row, pos.x, pos.y, pos.hop);
+        },
+      },
+    ];
+    for (const o of others.current.values()) {
+      const sheets = sheetFor(o.trainer);
+      if (!sheets) continue;
+      const rr = otherRender(o.w, nowMs);
+      if (rr.x * T - camX < -HERO_CELL || rr.x * T - camX > cw + HERO_CELL || rr.y * T - camY < -HERO_CELL || rr.y * T - camY > ch + HERO_CELL) continue;
+      actors.push({
+        row: rowOf(rr.y),
+        paint: () => {
+          const { fx, fy } = sprite(sheets[o.w.mode], rr.col, rr.row, rr.x, rr.y, 0);
+          ctx.font = "10px Galmuri11, sans-serif";
+          ctx.textAlign = "center";
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(0,0,0,0.75)";
+          ctx.fillStyle = "#fff";
+          ctx.strokeText(o.name, fx + HERO_CELL / 2, fy + 6);
+          ctx.fillText(o.name, fx + HERO_CELL / 2, fy + 6);
+        },
+      });
+    }
+    actors.sort((p, q) => p.row - q.row);
+    let next = 0;
     const top = Math.max(0, Math.floor(camY / T) - 2);
     const bottom = Math.min(r.rows.length - 1, Math.ceil((camY + ch) / T) + 8);
     for (let b = top; b <= bottom; b++) {
-      if (!heroDrawn && b > playerRow) drawHero();
+      while (next < actors.length && b > actors[next]!.row) actors[next++]!.paint();
       for (const o of r.rows[b]!) {
         const s = r.world.sprites[o.id];
         if (!s) continue;
@@ -140,7 +201,19 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         ctx.drawImage(r.objs, s.ax, s.ay, s.w, s.h, dx, dy, s.w, s.h);
       }
     }
-    if (!heroDrawn) drawHero();
+    while (next < actors.length) actors[next++]!.paint();
+  }, []);
+
+  // 내 위치를 서버에 알린다: 걸음을 시작할 때와 멈출 때(또는 방향을 바꿀 때)만.
+  const announce = useCallback((n: WalkState, inp: WalkInput) => {
+    const m = n.move;
+    const key = m ? `m${m.toX},${m.toY},${m.dir},${m.mode}` : `s${n.x},${n.y},${n.facing},${inp.bike}`;
+    if (key === sentKey.current) return;
+    sentKey.current = key;
+    const msg = m
+      ? { x: m.toX, y: m.toY, dir: m.dir, mode: m.mode, ms: Math.round(m.duration) }
+      : { x: n.x, y: n.y, dir: n.facing, mode: inp.bike ? "bike" : "walk", ms: 0 };
+    invoke("send_position", msg).catch(() => {});
   }, []);
 
   const tick = useCallback(
@@ -153,11 +226,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       last.current = now;
       const inp = input();
       walk.current = advance(st, { collision: r.world.collision, heights: r.heights }, inp, dt);
-      draw();
       const n = walk.current;
-      if (n.move || inp.dir || n.turn > 0) raf.current = requestAnimationFrame(tick);
+      announce(n, inp);
+      draw();
+      const t = performance.now();
+      const othersMoving = [...others.current.values()].some((o) => o.w.ms > 0 && t - o.w.t0 < o.w.ms + 50);
+      if (n.move || inp.dir || n.turn > 0 || othersMoving) raf.current = requestAnimationFrame(tick);
     },
-    [draw],
+    [draw, announce],
   );
 
   const kick = useCallback(() => {
@@ -165,6 +241,53 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     last.current = performance.now();
     raf.current = requestAnimationFrame(tick);
   }, [tick]);
+  kickRef.current = kick;
+  drawRef.current = draw;
+
+  // 다른 플레이어 위치 받기
+  useEffect(() => {
+    const offs: (() => void)[] = [];
+    let dead = false;
+    const add = (p: Promise<() => void>) => p.then((f) => (dead ? f() : offs.push(f)));
+    add(
+      listen<PresenceEvent>("presence-event", (e) => {
+        const ev = e.payload;
+        if (ev.type === "presence_leave") {
+          others.current.delete(ev.id);
+        } else {
+          const prev = others.current.get(ev.id);
+          const now = performance.now();
+          const cur = prev ? otherRender(prev.w, now) : null;
+          // 알림이 조금 늦거나 몰려도 멈칫하지 않게, 걷는 중에는 1.25배 느리게 이어 그리고(앞 걸음이 끝나기 전에 다음이 와서 이어진다),
+          // 멈출 때는 남은 거리를 짧게 미끄러져 간다. 시작점은 지금 그려지는 위치다.
+          const dist = cur ? Math.hypot(cur.x - ev.x, cur.y - ev.y) : 0;
+          const ms = ev.ms > 0 ? Math.round(ev.ms * 1.25) : dist > 0.01 ? Math.max(60, Math.round(dist * 150)) : 0;
+          others.current.set(ev.id, {
+            name: ev.name,
+            trainer: ev.trainer,
+            w: {
+              fromX: ms > 0 && cur ? cur.x : ev.x,
+              fromY: ms > 0 && cur ? cur.y : ev.y,
+              toX: ev.x,
+              toY: ev.y,
+              dir: ev.dir,
+              mode: ev.mode,
+              t0: now,
+              ms,
+              leg: prev ? ((1 - prev.w.leg) as 0 | 1) : 0,
+            },
+          });
+        }
+        kickRef.current();
+        if (!raf.current) drawRef.current();
+      }),
+    );
+    add(listen("presence-connected", () => others.current.clear()));
+    return () => {
+      dead = true;
+      offs.forEach((f) => f());
+    };
+  }, []);
 
   // 그림·지도 받기
   useEffect(() => {
@@ -175,6 +298,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (dead) return;
         res.current = r;
         walk.current = initialWalk(r.world.start.x, r.world.start.y);
+        sentKey.current = "";
+        announce(walk.current, input());
         setReady(true);
       })
       .catch((e: unknown) => {

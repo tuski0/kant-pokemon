@@ -161,3 +161,27 @@ export function padCovered(covered: boolean[][], margin: number): boolean[][] {
     Array.from({ length: W + margin * 2 }, (_, x) => covered[y - margin]?.[x - margin] ?? false),
   );
 }
+
+/** 다른 플레이어가 한 칸 걷는 동안의 그림 계산(서버가 알려 준 도착 칸과 걸리는 시간으로 부드럽게 이어 그린다). */
+export interface OtherWalker {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  dir: Dir;
+  mode: MoveMode;
+  /** 걸음을 시작한 시각(ms, 화면 시계) */
+  t0: number;
+  /** 한 칸에 걸리는 시간. 0 이면 서 있다. */
+  ms: number;
+  leg: 0 | 1;
+}
+
+export function otherRender(o: OtherWalker, nowMs: number): { x: number; y: number; row: number; col: number; moving: boolean; row0: number } {
+  const moving = o.ms > 0 && nowMs - o.t0 < o.ms;
+  const p = o.ms > 0 ? Math.min(1, Math.max(0, (nowMs - o.t0) / o.ms)) : 1;
+  const x = o.fromX + (o.toX - o.fromX) * p;
+  const y = o.fromY + (o.toY - o.fromY) * p;
+  const col = moving ? (p < 0.5 ? (o.leg === 0 ? 1 : 3) : o.leg === 0 ? 0 : 2) : 0;
+  return { x, y, row: DIR_ROW[o.dir], col, moving, row0: Math.round(y) };
+}

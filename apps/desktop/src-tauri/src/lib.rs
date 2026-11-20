@@ -11,6 +11,7 @@ mod display;
 mod input;
 mod mainwin;
 mod pet;
+mod presence;
 mod town;
 mod tray;
 mod ws;
@@ -51,6 +52,7 @@ pub fn run() {
             town::set_town,
             town::get_trainer,
             town::set_trainer,
+            presence::send_position,
             town::get_trainer_name,
             town::set_trainer_name,
             mainwin::hide_main,
@@ -59,6 +61,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
+            app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;

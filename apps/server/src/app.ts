@@ -1,4 +1,5 @@
 import websocket from "@fastify/websocket";
+import { Presence } from "./presence.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -162,6 +163,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
+  const presence = new Presence(db, wsRegistry);
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -643,6 +645,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (accountId) {
           boxTimer.detach(accountId, ws);
           wsRegistry.unregister(accountId, ws);
+          // 같은 계정이 새 소켓으로 바뀐 경우에는 위치를 지우지 않는다.
+          if (!wsRegistry.isConnected(accountId)) presence.leave(accountId);
         }
       });
       ws.on("error", () => ws.terminate());
@@ -672,6 +676,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });
         else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
+        else if (msg?.type === "pos") presence.update(accountId, msg);
       });
     });
   });

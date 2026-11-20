@@ -128,7 +128,26 @@ export type WsClientMessage =
   | { type: "auth"; token: string }
   | { type: "ping" }
   | { type: "pause" }
-  | { type: "resume" };
+  | { type: "resume" }
+  | ({ type: "pos" } & PresencePos);
+
+// ---- 다른 플레이어 보기(필드 위치 중계, 서버 메모리에만 둔다) ----
+/** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
+export const PRESENCE_RANGE = 24;
+export const PRESENCE_MAX_COORD = 511;
+export type PresenceMode = "walk" | "run" | "bike";
+export type PresenceDir = "up" | "down" | "left" | "right";
+/** x,y = 걷기 시작한 칸의 도착 칸(제자리면 지금 칸), ms = 그 한 칸에 걸리는 시간(0 = 서 있음). */
+export interface PresencePos {
+  x: number;
+  y: number;
+  dir: PresenceDir;
+  mode: PresenceMode;
+  ms: number;
+}
+export type PresenceWsMessage =
+  | ({ type: "presence"; id: string; name: string; trainer: string | null } & PresencePos)
+  | { type: "presence_leave"; id: string };
 
 export type WsServerMessage =
   | { type: "ready"; account: AccountInfo }
