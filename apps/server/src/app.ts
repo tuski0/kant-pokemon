@@ -104,6 +104,7 @@ export interface BuildAppOptions {
   gameData?: LoadedGameData | null;
   /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
   spritesDir?: string | null;
+  iconsDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
   /** 상자 지급 간격(ms). 기본 20분. */
@@ -129,6 +130,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const pingIntervalMs = opts.wsPingIntervalMs ?? WS_PING_INTERVAL_MS;
   const gameData = opts.gameData ?? null;
   const spritesDir = opts.spritesDir ?? null;
+  const iconsDir = opts.iconsDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
@@ -207,6 +209,17 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const m = /^([a-z-]+)\.png$/.exec((req.params as { file: string }).file);
     const name = m && ITEM_SPRITES.has(m[1]!) ? m[1]! : null;
     const file = spritesDir && name ? path.join(spritesDir, "items", `${name}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/sprites/icons/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = iconsDir && id >= 1 && id <= 1025 ? path.join(iconsDir, `${id}.png`) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };

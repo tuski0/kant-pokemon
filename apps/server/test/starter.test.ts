@@ -262,4 +262,17 @@ describe("sprites", () => {
       expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
     }
   });
+  it("serves menu icons and rejects bad names", async () => {
+    const iconsDir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-icons-"));
+    fs.writeFileSync(path.join(iconsDir, "5.png"), Buffer.from([1, 2, 3]));
+    fs.writeFileSync(path.join(iconsDir, "1026.png"), "x");
+    const { app } = await setup({ iconsDir });
+    const r = await app.inject({ method: "GET", url: "/sprites/icons/5.png" });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/png");
+    expect(r.rawPayload.length).toBe(3);
+    for (const u of ["/sprites/icons/6.png", "/sprites/icons/0.png", "/sprites/icons/1026.png", "/sprites/icons/abc.png", "/sprites/icons/5.jpg", "/sprites/icons/..%2F5.png"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
+    }
+  });
 });

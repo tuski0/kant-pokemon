@@ -177,6 +177,27 @@ export function CropSprite({ url, speciesId, size, box }: { url: string; species
   );
 }
 
+/** 파티 패널용 작은 메뉴 아이콘(40×30). 정수 배율, 잘라 내지 않고 가운데. 없으면 정면 그림으로 대신한다. */
+export function PartyIcon({ url, speciesId, box }: { url: string; speciesId: number; box: number }) {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => setMissing(false), [speciesId]);
+  if (!url) return <div style={{ width: box, height: box }} />;
+  if (missing) return <CropSprite url={url} speciesId={speciesId} size={96} box={box} />;
+  return (
+    <div style={{ width: box, height: box, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <img
+        className="p-icon"
+        src={`${url}/sprites/icons/${speciesId}.png`}
+        width={40}
+        height={30}
+        alt=""
+        style={{ imageRendering: "pixelated" }}
+        onError={() => setMissing(true)}
+      />
+    </div>
+  );
+}
+
 export function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {
   if (!url) return <div style={{ width: size, height: size }} />;
   return (

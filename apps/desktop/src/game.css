@@ -77,6 +77,9 @@
 .panel.lead { background: #5fa3dc; border-radius: 6px 14px 6px 14px; }
 .panel.empty { background: #c9d8e8; border-color: #aab9cc; cursor: default; }
 .panel.sel { border-color: #f08a24; box-shadow: 0 0 0 1px #fff inset; }
+.panel .p-icon { display: block; }
+.panel.sel .p-icon { animation: p-bounce 0.5s steps(1, end) infinite; }
+@keyframes p-bounce { 0% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 .panel.moving { border-color: #f08a24; border-style: dashed; opacity: 0.8; }
 .p-name { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-lv { font-size: 11px; }

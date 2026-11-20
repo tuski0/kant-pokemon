@@ -136,6 +136,40 @@ async function main() {
       itemFailed.push(name);
     }
   }
+  // 파티 패널용 작은 메뉴 아이콘(1~5세대). 7세대 아이콘이 없으면 8세대로 대신한다.
+  const iconDir = join(outDir, "icons");
+  mkdirSync(iconDir, { recursive: true });
+  let iconOk = 0;
+  let iconSkipped = 0;
+  const iconFailed: number[] = [];
+  const iconSub: number[] = [];
+  let iconNext = 1;
+  const iconBase = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions";
+  const iconWorker = async () => {
+    while (iconNext <= BW_LAST_ID) {
+      const id = iconNext++;
+      const p = join(iconDir, `${id}.png`);
+      if (existsSync(p)) {
+        iconSkipped++;
+        continue;
+      }
+      try {
+        writeFileSync(p, await download(`${iconBase}/generation-vii/icons/${id}.png`, 2));
+        iconOk++;
+      } catch {
+        try {
+          writeFileSync(p, await download(`${iconBase}/generation-viii/icons/${id}.png`, 2));
+          iconOk++;
+          iconSub.push(id);
+        } catch {
+          iconFailed.push(id);
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, iconWorker));
+  const nums = (a: number[]) => a.sort((x, y) => x - y).join(",");
+  console.log(`아이콘: 성공 ${iconOk}, 기존 ${iconSkipped}, 실패 ${iconFailed.length}${iconFailed.length ? " -> " + nums(iconFailed) : ""}, 8세대로 대신 ${iconSub.length}${iconSub.length ? " -> " + nums(iconSub) : ""}`);
   console.log(`스프라이트: 성공 ${ok}, 기존 ${skipped}, 실패 ${failed.length}${failed.length ? " -> " + failed.sort((a, b) => a - b).join(",") : ""}`);
   console.log(`아이템 이미지: 성공 ${itemOk}, 기존 ${itemSkipped}, 실패 ${itemFailed.length}${itemFailed.length ? " -> " + itemFailed.join(",") : ""}`);
   if (failed.length > 0 || itemFailed.length > 0) process.exitCode = 1;

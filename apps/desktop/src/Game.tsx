@@ -5,6 +5,7 @@ import {
   type Creature,
   type TownsState,
   CropSprite,
+  PartyIcon,
   ItemImage,
   formatDuration,
   useActiveTime,
@@ -230,7 +231,7 @@ function PartyPanel({ c, index, url, state, hasStats, onClick }: {
   const hp = c.stats?.hp;
   return (
     <button className={cls} onClick={onClick}>
-      <span className="p-sprite"><CropSprite url={url} speciesId={c.speciesId} size={144} box={58} /></span>
+      <span className="p-sprite"><PartyIcon url={url} speciesId={c.speciesId} box={58} /></span>
       <span className="p-name">{index === 0 ? "★ " : ""}{c.nameKo}</span>
       <span className="p-lv">Lv.{c.level}</span>
       <span className="p-hp">

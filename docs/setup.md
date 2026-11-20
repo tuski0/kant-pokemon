@@ -112,7 +112,7 @@ pnpm data:fetch              # PokéAPI CSV + 스프라이트 → data/generated
 pnpm data:fetch --no-sprites # 이미지는 건너뛰기
 ```
 
-결과는 `data/generated/gamedata.json`과 `data/generated/sprites/<id>.png`. 받은 CSV는 `data/generated/cache/<커밋 SHA>/`에 캐시된다. 끝에 종 수, 스타팅 검증, 세대별 마을 후보 수 요약이 출력된다.
+결과는 `data/generated/gamedata.json`과 `data/generated/sprites-bw/<id>.png`(정면 그림), `data/generated/icons/<id>.png`(파티 패널용 작은 아이콘, 1~5세대). 받은 CSV는 `data/generated/cache/<커밋 SHA>/`에 캐시된다. 끝에 종 수, 스타팅 검증, 세대별 마을 후보 수 요약이 출력된다.
 
 ## Windows 빌드 메모
 - 개발·빌드 PC에 Rust MSVC 툴체인(Visual Studio Build Tools의 "C++를 사용한 데스크톱 개발")과 WebView2 런타임이 필요하다. 개발(`dev:desktop`)은 Mac 기준이며 Windows에서는 스크립트 호환을 보장하지 않는다.
