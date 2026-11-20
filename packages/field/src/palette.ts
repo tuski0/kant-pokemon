@@ -42,6 +42,9 @@ export interface Rect {
 export interface GroundDef {
   type: "ground";
   tile: { sheet: SheetId; col: number; row: number };
+  /** 칸 격자에 맞지 않는 원본 좌표와 원작 화면색 보정. */
+  source?: Rect;
+  colorShift?: [number, number, number];
   collision: Collision;
 }
 
@@ -72,6 +75,8 @@ export interface ComposeDef {
   mask?: Rect[];
   /** 합성 원본에서만 지울 색 범위. */
   transparentRange?: { min: [number, number, number]; max: [number, number, number] };
+  /** 겹쳐 저장된 그림의 일부에 다른 원본 조각의 투명 모양을 적용한다. */
+  alphaMask?: { sheet: SheetId; src: Rect; x: number; y: number };
   /** 덧붙일 조각: 다른 시트의 사각형(px)을 scale 배로 키워 합성 그림의 (x,y)(키운 크기 기준 px)에 얹는다 */
   overlays?: { sheet: SheetId; src: Rect; x: number; y: number }[];
 }
@@ -139,6 +144,7 @@ const reg = (col: number, row: number, cols: number, rows: number): Region => ({
 export const PALETTE = {
   // ---- 바닥 ----
   grass: { type: "ground", tile: o(0, 0), collision: "walk" },
+  grassHgss: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-8, -8, -16], collision: "walk" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
@@ -216,9 +222,10 @@ export const PALETTE = {
   // HGSS 나무: 원작 1번도로와 같은 나뭇잎 그림. 바닥색만 투명으로 제거한다.
   treeHgss: {
     type: "object", kind: "tree",
-    region: { sheet: "nature", col: 10, row: 0, cols: 3, rows: 4 },
+    region: { sheet: "nature", col: 10, row: 1, cols: 3, rows: 4 },
     compose: {
-      src: { x: 320, y: 0, w: 32, h: 36 }, scale: 2, dx: 32, dy: 56,
+      src: { x: 320, y: 32, w: 32, h: 48 }, scale: 2, dx: 32, dy: 32,
+      alphaMask: { sheet: "nature", src: { x: 320, y: 0, w: 32, h: 32 }, x: 0, y: 0 },
       transparentRange: { min: [0, 176, 100], max: [180, 255, 210] },
     },
     footprint: { x: 1, y: 2, w: 2, h: 2 },

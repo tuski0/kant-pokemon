@@ -254,10 +254,13 @@ export function compileMap(map: GridMap): Compiled {
   const W = H > 0 ? map.rows[0]!.length : 0;
   const legend: Record<string, string> = { ...DEFAULT_LEGEND, ...map.legend };
 
+  const baseId = legend["."];
+  const baseDef = (PALETTE as Record<string, { type: string }>)[baseId ?? ""];
+  const baseGround: PaletteId = baseDef?.type === "ground" ? baseId as PaletteId : "grass";
   const scene: TownScene = {
     w: W,
     h: H,
-    ground: Array.from({ length: H }, () => Array<PaletteId>(W).fill("grass")),
+    ground: Array.from({ length: H }, () => Array<PaletteId>(W).fill(baseGround)),
     auto: Array.from({ length: H }, () => Array<PaletteId | null>(W).fill(null)),
     decals: [],
     stretches: [],

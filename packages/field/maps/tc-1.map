@@ -5,6 +5,7 @@ region: tc
 section: 1
 start: 11,2
 legend: T = treeHgss
+legend: . = grassHgss
 building: routeGate 8,4
 building: woodenSteps 3,18
 building: woodenSteps 22,18

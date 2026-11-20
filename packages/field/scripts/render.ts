@@ -2,7 +2,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeImg, readPng, blit, scaleNearest, type Img } from "../src/png.js";
-import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type SheetId, ROCK, NATURE_KEYS, NATURE_KEY_TOLERANCE } from "../src/palette.js";
+import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type GroundDef, type SheetId, ROCK, NATURE_KEYS, NATURE_KEY_TOLERANCE } from "../src/palette.js";
 import { autotileQuarters, neighborsFrom, quarterCell } from "../src/autotile.js";
 import { heightAt, wallKinds, type TownScene, type WallKind } from "../src/town.js";
 
@@ -47,6 +47,18 @@ function fixSheet(id: SheetId, img: Img): Img {
 
 function drawTile(dst: Img, sheetId: SheetId, col: number, row: number, cx: number, cy: number): void {
   blit(dst, sheet(sheetId), col * T, row * T, T, T, cx * T, cy * T);
+}
+
+/** 격자 밖 원본도 바닥으로 쓰고, 필요할 때 원작 화면의 색을 적용한다. */
+function drawGround(dst: Img, def: GroundDef, cx: number, cy: number): void {
+  if (!def.source && !def.colorShift) return drawTile(dst, def.tile.sheet, def.tile.col, def.tile.row, cx, cy);
+  const src = def.source ?? { x: def.tile.col * T, y: def.tile.row * T, w: T, h: T };
+  const piece = makeImg(src.w, src.h);
+  blit(piece, sheet(def.tile.sheet), src.x, src.y, src.w, src.h, 0, 0);
+  if (def.colorShift) for (let i = 0; i < piece.data.length; i += 4)
+    for (let k = 0; k < 3; k++) piece.data[i + k] = Math.max(0, Math.min(255, piece.data[i + k]! + def.colorShift[k]!));
+  const tile = src.w === T && src.h === T ? piece : scaleNearest(piece, T, T);
+  blit(dst, tile, 0, 0, T, T, cx * T, cy * T);
 }
 
 type Rect16 = { x: number; y: number; w: number; h: number };
@@ -179,6 +191,16 @@ function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
   const c = d.compose!;
   const tmp = makeImg(c.src.w, c.src.h);
   blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  if (c.alphaMask) {
+    const mask = sheet(c.alphaMask.sheet);
+    const { src, x, y } = c.alphaMask;
+    for (let j = 0; j < src.h; j++) for (let i = 0; i < src.w; i++) {
+      const tx = x + i, ty = y + j;
+      if (tx < 0 || ty < 0 || tx >= tmp.w || ty >= tmp.h) continue;
+      const alpha = mask.data[((src.y + j) * mask.w + src.x + i) * 4 + 3]!;
+      if (!alpha) tmp.data[(ty * tmp.w + tx) * 4 + 3] = 0;
+    }
+  }
   if (c.transparentRange) {
     const { min, max } = c.transparentRange;
     for (let i = 0; i < tmp.data.length; i += 4)
@@ -232,7 +254,7 @@ export function renderTown(scene: TownScene): Img {
   for (let y = 0; y < scene.h; y++)
     for (let x = 0; x < scene.w; x++) {
       const g = PALETTE[scene.ground[y]![x]!];
-      if (g.type === "ground") drawTile(out, g.tile.sheet, g.tile.col, g.tile.row, x, y);
+      if (g.type === "ground") drawGround(out, g as GroundDef, x, y);
       else if (g.type === "rockFloor" || g.type === "stair") drawRockFloor(out, x, y);
     }
   // 2) 오토타일(길, 풀숲)

@@ -22,6 +22,16 @@ describe("HGSS 나무와 턱", () => {
     const mixed = parseMap("id: mixed\nname: mixed\nregion: tc\nsection: 1\nstart: 0,0\nlegend: X = treeHgss\nground:\nTX\nXX\nend\n");
     expect(compileMap(mixed).errors.some((e) => e.includes("2x2"))).toBe(true);
   });
+  it("①의 길·풀숲·나무 아래에도 HGSS 바닥을 깐다", () => {
+    const scene = mapToScene(map);
+    expect(scene.ground[10]![10]).toBe("grassHgss");
+    expect(scene.ground[15]![15]).toBe("grassHgss");
+    expect(scene.ground[10]![6]).toBe("grassHgss");
+    const image = renderTown({ w: 1, h: 1, ground: [["grassHgss"]], auto: [[null]], decals: [], stretches: [], objects: [] });
+    const colors = new Set<string>();
+    for (let i = 0; i < image.data.length; i += 4) colors.add([...image.data.slice(i, i + 3)].join(","));
+    expect(colors.has("104,208,152")).toBe(true);
+  });
   it("① 지도에 HGSS 나무를 배치하고 2×2 막힘을 유지한다", () => {
     const scene = mapToScene(map);
     expect(scene.objects.some((o) => o.id === "treeHgss")).toBe(true);
@@ -37,7 +47,7 @@ describe("HGSS 나무와 턱", () => {
     const background = renderTown({ ...scene, objects: [] });
     // 나무 그림 위쪽은 투명해야 이웃 나무의 잘린 사각형이 나타나지 않는다.
     for (let x = 32; x < 96; x++) {
-      const i = (56 * image.w + x) * 4;
+      const i = (32 * image.w + x) * 4;
       expect([...image.data.slice(i, i + 4)]).toEqual([...background.data.slice(i, i + 4)]);
     }
     let leaves = 0;
