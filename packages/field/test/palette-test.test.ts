@@ -14,4 +14,11 @@ describe("독립 팔레트 시험 지도", () => {
     expect(collision[3]![4]).toBe("#"); // 가로등
     expect(collision[5]![7]).toBe("~"); // 바다
   });
+  it("여러 칸 소품의 충돌 범위를 적용한다", () => {
+    const scene = mapToScene(map);
+    scene.objects.push({ id: "bench", x: 2, y: 2 }, { id: "woodenSteps", x: 2, y: 4 });
+    const collision = buildCollision(scene);
+    expect(collision[2]!.slice(2, 6)).toBe("####");
+    expect(collision[4]!.slice(2, 6)).toBe("^^^^");
+  });
 });

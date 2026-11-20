@@ -137,7 +137,7 @@ export const PALETTE = {
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
   asphalt: { type: "ground", tile: { sheet: "urban", col: 7, row: 1 }, collision: "walk" },
-  sea: { type: "ground", tile: { sheet: "nature", col: 1, row: 20 }, collision: "water" },
+  sea: { type: "autotile", sheet: "nature", collision: "water" },
   bridgeBoardsH: { type: "ground", tile: o(6, 43), collision: "walk" },
   bridgeBoardsV: { type: "ground", tile: o(2, 43), collision: "walk" },
 
@@ -151,6 +151,20 @@ export const PALETTE = {
   flowerWhite: { type: "decal", tile: o(0, 3), collision: "walk" },
   tuft: { type: "decal", tile: o(0, 1), collision: "walk" },
   tuftDark: { type: "decal", tile: o(0, 2), collision: "walk" },
+
+  // 여러 칸 소품: 현재 지도 글자 형식으로는 배치할 수 없다.
+  woodenSteps: {
+    type: "object", kind: "prop",
+    region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
+    compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 4, h: 1 }, collision: "stair",
+  },
+  bench: {
+    type: "object", kind: "prop",
+    region: { sheet: "nature", col: 16, row: 10, cols: 4, rows: 1 },
+    compose: { src: { x: 512, y: 320, w: 50, h: 20 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 4, h: 1 }, collision: "block",
+  },
 
   // ---- 1칸 소품 ----
   streetLamp: {

@@ -159,6 +159,21 @@ function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: n
   });
 }
 
+/** NatureRMXP 의 물가(64×64 외곽과 안쪽 모서리)를 기존 RMXP 분할 번호로 배치한다. */
+function drawSea(dst: Img, q: number[], cx: number, cy: number): void {
+  const parts: Record<number, [number, number]> = {
+    13: [16, 624], 15: [32, 624], 16: [48, 624], 18: [64, 624],
+    25: [16, 640], 27: [32, 640], 28: [48, 640], 30: [64, 640],
+    31: [16, 656], 33: [32, 656], 34: [48, 656], 36: [64, 656],
+    43: [16, 672], 45: [32, 672], 46: [48, 672], 48: [64, 672],
+    5: [111, 653], 6: [95, 653], 11: [111, 637], 12: [95, 637],
+  };
+  q.forEach((n, i) => {
+    const [x, y] = parts[n]!;
+    blit(dst, sheet("nature"), x, y, 16, 16, cx * T + (i % 2) * 16, cy * T + Math.floor(i / 2) * 16);
+  });
+}
+
 /** compose 가 있는 물체(연구소): 원본 사각형을 잘라 키우고 조각을 덧붙여 그린다. */
 function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
   const c = d.compose!;
@@ -228,7 +243,9 @@ export function renderTown(scene: TownScene): Img {
         if (nx < 0 || ny < 0 || nx >= scene.w || ny >= scene.h) return true;
         return scene.auto[ny]![nx] === id;
       };
-      drawAutotile(out, d.sheet, autotileQuarters(neighborsFrom(same)), x, y);
+      const quarters = autotileQuarters(neighborsFrom(same));
+      if (id === "sea") drawSea(out, quarters, x, y);
+      else drawAutotile(out, d.sheet, quarters, x, y);
     }
   // 3) 연못(3x3을 늘림), 바위산
   drawRock(out, scene); // 2-b) 높이층: 벽면·계단·테두리
