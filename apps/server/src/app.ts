@@ -1,4 +1,5 @@
 import websocket from "@fastify/websocket";
+import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
 import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
 import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
@@ -145,6 +146,10 @@ export interface BuildAppOptions {
   audioDir?: string | null;
   /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
   fieldDir?: string | null;
+  /** 앱 업데이트 파일 폴더(manifest.json + 설치 파일). 없으면 /updates 는 204·404. */
+  updatesDir?: string | null;
+  /** 업데이트 파일 주소의 기준(없으면 요청의 호스트). 예: https://kant-pokemon.duckdns.org */
+  updatesBaseUrl?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
   /** 상자 지급 간격(ms). 기본 20분. */
@@ -276,6 +281,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
 
   // ---- 스프라이트 (인증 없음) ----
   // ---- 필드 걷기 출력물 (인증 없음, 허용 목록만) ----
+  registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
     const type = FIELD_FILES[name] ?? heroFileType(name);

@@ -14,6 +14,7 @@ mod pals;
 mod pet;
 mod presence;
 mod town;
+mod updater;
 mod tray;
 mod ws;
 #[cfg(windows)]
@@ -24,6 +25,7 @@ mod wincore;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             input::get_input_state,
             input::sync_input_now,
@@ -71,10 +73,14 @@ pub fn run() {
             town::buy_item,
             town::get_trainer_name,
             town::set_trainer_name,
+            updater::get_app_version,
+            updater::update_check,
+            updater::update_install,
             mainwin::hide_main,
             mainwin::toggle_main
         ])
         .setup(|app| {
+            app.manage(updater::PendingUpdate::default());
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));

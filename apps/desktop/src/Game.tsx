@@ -35,6 +35,7 @@ import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { totalUnread } from "./chat";
+import { UpdateRow } from "./UpdateRow";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -692,6 +693,7 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
         로그인: <strong>{loginId}</strong>{" "}
         <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>
       </p>
+      <UpdateRow />
       <p className="row">
         서버:{" "}
         {!conn ? "확인 중..." : conn.state === "connected" ? "연결됨" : `연결 확인 중 (${conn.secondsLeft ?? 0}초 안에 복구되지 않으면 종료)`}

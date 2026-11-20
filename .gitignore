@@ -35,3 +35,6 @@ apps/desktop/src-tauri/gen/
 # 원작 게임 데이터·이미지 (생성 스크립트로 받음, 커밋 금지)
 data/generated/
 
+
+# 앱 업데이트 파일(설치 파일·서명, 올리기 스크립트가 채움)
+data/updates/

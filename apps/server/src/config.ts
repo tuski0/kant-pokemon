@@ -12,6 +12,10 @@ export interface Config {
   dbPath: string;
   gamedataPath: string;
   boxIntervalMs: number;
+  /** 앱 업데이트 파일 폴더(UPDATES_PATH, 기본 data/updates) */
+  updatesPath: string;
+  /** 업데이트 파일 주소 기준(UPDATES_BASE_URL, 선택) */
+  updatesBaseUrl: string | null;
   trustProxy: boolean;
   /** CORS 허용 출처. null 이면 CORS 헤더를 보내지 않는다. */
   corsOrigin: string | null;
@@ -27,12 +31,15 @@ export function resolveCorsOrigin(env: NodeJS.ProcessEnv): string | null {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const rawDb = env.DB_PATH ?? "data/game.db";
   const rawGd = env.GAMEDATA_PATH ?? "data/generated/gamedata.json";
+  const rawUp = env.UPDATES_PATH ?? "data/updates";
   const rawBox = Number(env.BOX_INTERVAL_MS);
   return {
     port: Number(env.PORT ?? DEFAULT_SERVER_PORT),
     host: env.HOST ?? "127.0.0.1",
     dbPath: rawDb === ":memory:" || path.isAbsolute(rawDb) ? rawDb : path.resolve(REPO_ROOT, rawDb),
     gamedataPath: path.isAbsolute(rawGd) ? rawGd : path.resolve(REPO_ROOT, rawGd),
+    updatesPath: path.isAbsolute(rawUp) ? rawUp : path.resolve(REPO_ROOT, rawUp),
+    updatesBaseUrl: env.UPDATES_BASE_URL?.trim() || null,
     trustProxy: env.TRUST_PROXY === "1",
     corsOrigin: resolveCorsOrigin(env),
     boxIntervalMs: Number.isFinite(rawBox) && rawBox >= 1000 ? Math.floor(rawBox) : DEFAULT_BOX_INTERVAL_MS,
