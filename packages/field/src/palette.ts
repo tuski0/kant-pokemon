@@ -15,6 +15,10 @@ export const SHEETS = {
   overlayWaterShine: "public-gen4/Gen 4 Pack/Autotiles/water shine.png",
   /** HGSS 자연 타일(갈색 바위산 23~26열, 회색 28~31열, 갈색 동굴 입구 41~43열). 분홍(240,91,161)·노랑(255,245,104) 칸이 빈 칸 표시다(NATURE_KEYS). */
   nature: "hgss/NatureRMXP.png",
+  /** HGSS 건물 모음(1배 크기 그림이라 칸 격자와 안 맞는다. 연구소 `lab` 은 픽셀 사각형으로 잘라 2배로 쓴다). 빈 칸 표시는 nature 와 같다. */
+  buildings: "hgss/BuildingsRMXP.png",
+  /** 연구소 문 그림(HGSS 태초마을 문 효과 2번, 첫 프레임만 쓴다). */
+  doorPallet: "hgss/characters/Door_Pallet02.png",
 } as const;
 export type SheetId = keyof typeof SHEETS;
 
@@ -55,6 +59,20 @@ export interface DecalDef {
   collision: Collision;
 }
 
+/** 칸 격자에 안 맞는 그림을 픽셀 사각형으로 잘라 scale 배로 키워 쓰고, 다른 그림 조각을 덧붙인다. */
+export interface ComposeDef {
+  /** region.sheet 에서 잘라낼 원본 사각형(px) */
+  src: Rect;
+  scale: number;
+  /** 칸 왼쪽 위에서 그림을 옮길 양(px, 이미 키운 크기 기준) */
+  dx: number;
+  dy: number;
+  /** 지울 원본 사각형(src 와 같은 시트 좌표 px) */
+  mask?: Rect[];
+  /** 덧붙일 조각: 다른 시트의 사각형(px)을 scale 배로 키워 합성 그림의 (x,y)(키운 크기 기준 px)에 얹는다 */
+  overlays?: { sheet: SheetId; src: Rect; x: number; y: number }[];
+}
+
 /**
  * 여러 칸짜리 그림(나무, 건물, 동굴 입구, 작은 바위 등).
  * footprint/door는 region 왼쪽 위 칸을 (0,0)으로 한 상대 좌표.
@@ -62,8 +80,10 @@ export interface DecalDef {
  */
 export interface ObjectDef {
   type: "object";
-  kind: "tree" | "house" | "center" | "shop" | "gym" | "cave" | "prop";
+  kind: "tree" | "house" | "center" | "shop" | "gym" | "lab" | "cave" | "prop";
   region: Region;
+  /** 있으면 region 대신 이 방식으로 합성해서 그린다(footprint/door 는 합성 그림의 왼쪽 위를 (0,0)으로 한 칸 좌표). */
+  compose?: ComposeDef;
   footprint: Rect;
   door?: { x: number; y: number };
   /** 그릴 때 건너뛸 원본 사각형(px, 타일셋 기준). 이웃 그림이 region에 걸칠 때 쓴다. */
@@ -193,6 +213,23 @@ export const PALETTE = {
     region: reg(0, 207, 8, 9),
     footprint: { x: 0, y: 1, w: 8, h: 6 },
     door: { x: 4, y: 6 },
+  },
+  // 연구소(HGSS 태초마을 연구소): 건물 시트(1배 그림)에서 지붕·벽을 잘라 2배로 키우고, 벽 가운데 빈 곳(문 자리)에 문 그림 조각을 얹어 이어 붙인다.
+  // 원본 건물 x1890~1997 y160~240(그림자 x~2005, y~252). 문 조각 = Door_Pallet02 첫 프레임 x14 y13 20x17. 가로 7칸 x 세로 5칸(문은 아래 가운데).
+  lab: {
+    type: "object",
+    kind: "lab",
+    region: { sheet: "buildings", col: 59, row: 4, cols: 4, rows: 4 },
+    footprint: { x: 0, y: 0, w: 7, h: 5 },
+    door: { x: 3, y: 4 },
+    compose: {
+      src: { x: 1890, y: 160, w: 116, h: 93 },
+      scale: 2,
+      dx: 5,
+      dy: -2,
+      mask: [{ x: 1998, y: 158, w: 6, h: 25 }], // 건물 오른쪽 옆에 떨어진 표지 기둥
+      overlays: [{ sheet: "doorPallet", src: { x: 14, y: 13, w: 20, h: 17 }, x: 87, y: 128 }],
+    },
   },
   caveEntrance: {
     type: "object",

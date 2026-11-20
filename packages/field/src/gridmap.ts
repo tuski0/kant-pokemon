@@ -121,7 +121,7 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   '"': "tuftDark",
 };
 
-const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "cave"]);
+const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "lab", "cave"]);
 
 export class MapSyntaxError extends Error {}
 

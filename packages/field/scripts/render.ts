@@ -23,7 +23,7 @@ function fixSheet(id: SheetId, img: Img): Img {
     const near = Math.abs(d[i]! - k.r) <= k.tolerance && Math.abs(d[i + 1]! - k.g) <= k.tolerance && Math.abs(d[i + 2]! - k.b) <= k.tolerance;
     if (near || d[i + 3] === 0) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
   }
-  if (id === "nature") {
+  if (id === "nature" || id === "buildings") {
     for (let i = 0; i < d.length; i += 4)
       for (const [kr, kg, kb] of NATURE_KEYS)
         if (Math.abs(d[i]! - kr) + Math.abs(d[i + 1]! - kg) + Math.abs(d[i + 2]! - kb) < NATURE_KEY_TOLERANCE) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
@@ -159,7 +159,33 @@ function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: n
   });
 }
 
+/** compose 가 있는 물체(연구소): 원본 사각형을 잘라 키우고 조각을 덧붙여 그린다. */
+function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
+  const c = d.compose!;
+  const tmp = makeImg(c.src.w, c.src.h);
+  blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  for (const m of c.mask ?? [])
+    for (let y = m.y; y < m.y + m.h; y++)
+      for (let x = m.x; x < m.x + m.w; x++) {
+        const lx = x - c.src.x;
+        const ly = y - c.src.y;
+        if (lx >= 0 && ly >= 0 && lx < c.src.w && ly < c.src.h) tmp.data[(ly * c.src.w + lx) * 4 + 3] = 0;
+      }
+  const big = scaleNearest(tmp, c.src.w * c.scale, c.src.h * c.scale);
+  for (const o of c.overlays ?? []) {
+    const piece = makeImg(o.src.w, o.src.h);
+    blit(piece, sheet(o.sheet), o.src.x, o.src.y, o.src.w, o.src.h, 0, 0);
+    const pb = scaleNearest(piece, o.src.w * c.scale, o.src.h * c.scale);
+    blit(big, pb, 0, 0, pb.w, pb.h, o.x, o.y);
+  }
+  blit(dst, big, 0, 0, big.w, big.h, rx * T + c.dx, ry * T + c.dy);
+}
+
 function drawObject(dst: Img, d: ObjectDef, rx: number, ry: number): void {
+  if (d.compose) {
+    drawComposed(dst, d, rx, ry);
+    return;
+  }
   const src = sheet(d.region.sheet);
   const x0 = d.region.col * T;
   const y0 = d.region.row * T;

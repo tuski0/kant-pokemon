@@ -215,7 +215,7 @@ describe("연결", () => {
 describe("실제 지도 3장", () => {
   const colOf = (id: string) => buildCollision(mapToScene(byId(id)));
   it("광장·입구 풀숲·태초마을이 있다", () => {
-    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-3", "tc-town"]);
+    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-3", "tc-4", "tc-town"]);
   });
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);
@@ -245,10 +245,10 @@ describe("실제 지도 3장", () => {
       expect(".g".includes(colOf("plaza")[29]![x]!)).toBe(true);
     }
   });
-  it("건물: 광장 센터·상점·동굴, 태초마을 센터·상점·체육관·집 3채", () => {
+  it("건물: 광장 센터·상점·동굴, 태초마을 집 2·연구소·센터·상점·체육관", () => {
     const ids = (m: GridMap) => m.buildings.map((b) => b.id).sort();
     expect(ids(byId("plaza"))).toEqual(["caveEntrance", "center", "shop"]);
-    expect(ids(byId("tc-town"))).toEqual(["center", "gym", "houseRed", "houseRed", "houseRed", "shop"]);
+    expect(ids(byId("tc-town"))).toEqual(["center", "gym", "houseRed", "houseRed", "lab", "shop"]);
   });
   it("막는 경계가 다양하다: 절벽·물·바위·울타리", () => {
     const all = (id: string) => byId(id).rows.join("");
