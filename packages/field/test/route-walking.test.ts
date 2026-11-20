@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { layoutWorld, mapToScene, mergeScenes, parseMap, stepOnGrid, type Dir } from "../src/gridmap.js";
+import { buildCollision } from "../src/town.js";
+import { advance, initialWalk, type WalkInput } from "../src/walk.js";
+
+const maps = ["plaza", "tc-1", "tc-town"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
+const layout = layoutWorld(maps);
+const merged = mergeScenes(maps.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
+const world = { collision: buildCollision(merged.scene), heights: merged.scene.heights };
+const point = (id: string, x: number, y: number) => {
+  const origin = layout.origins.get(id)!;
+  return { x: origin.x + x - merged.offset.x, y: origin.y + y - merged.offset.y };
+};
+const key = (p: { x: number; y: number }) => `${p.x},${p.y}`;
+const directions: Dir[] = ["up", "down", "left", "right"];
+
+function findRoute(from: { x: number; y: number }, to: { x: number; y: number }): Dir[] {
+  const queue = [from];
+  const previous = new Map<string, { from: string; dir: Dir } | null>([[key(from), null]]);
+  for (let i = 0; i < queue.length && !previous.has(key(to)); i++) {
+    const current = queue[i]!;
+    for (const dir of directions) {
+      const next = stepOnGrid(world.collision, current.x, current.y, dir, world.heights);
+      if (!next || previous.has(key(next))) continue;
+      previous.set(key(next), { from: key(current), dir });
+      queue.push(next);
+    }
+  }
+  const result: Dir[] = [];
+  let at = key(to);
+  while (at !== key(from)) {
+    const step = previous.get(at);
+    if (!step) throw new Error(`걸을 수 있는 경로가 없다: ${key(from)} -> ${key(to)}`);
+    result.push(step.dir);
+    at = step.from;
+  }
+  return result.reverse();
+}
+
+describe("광장과 태초마을의 실제 걷기 로직", () => {
+  for (const [fromId, from, toId, to] of [
+    ["plaza", { x: 11, y: 29 }, "tc-town", { x: 14, y: 0 }],
+    ["tc-town", { x: 14, y: 0 }, "plaza", { x: 11, y: 29 }],
+  ] as const) {
+    it(`${fromId}에서 ${toId}까지 끊김 없이 걷는다`, () => {
+      const start = point(fromId, from.x, from.y);
+      const end = point(toId, to.x, to.y);
+      const route = findRoute(start, end);
+      expect(route.length).toBeGreaterThan(20);
+      let state = initialWalk(start.x, start.y);
+      const released: WalkInput = { dir: null, run: false, bike: false };
+      for (const dir of route) {
+        state = advance(state, world, { ...released, dir }, 120);
+        state = advance(state, world, released, 1000);
+      }
+      expect({ x: state.x, y: state.y, move: state.move }).toEqual({ ...end, move: null });
+    });
+  }
+});

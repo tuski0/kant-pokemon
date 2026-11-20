@@ -19,7 +19,7 @@ door: 20,16 -> tc-town-lab 연구소
 door: 30,10 -> tc-town-center 센터
 door: 36,11 -> tc-town-shop 상점
 door: 35,22 -> tc-town-gym 체육관(바위)
-connect: up 12-17 -> tc-1 -4
+connect: up 12-17 -> tc-1 -1
 connect: left 12-13 -> tc-2 +2
 sign: 11,13 꽃밭을 밟지 마세요.
 sign: 20,20 태초마을. 모험이 시작되는 조용한 들판.

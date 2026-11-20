@@ -3,45 +3,45 @@ id: tc-1
 name: 태초 ① 1번도로
 region: tc
 section: 1
-start: 10,2
-building: routeGate 7,4
+start: 11,2
+building: routeGate 8,4
 building: woodenSteps 3,18
 building: woodenSteps 22,18
 building: woodenSteps 2,31
 building: woodenSteps 20,31
-connect: up 10-10 -> plaza +0
-connect: down 8-13 -> tc-town +4
+connect: up 11-11 -> plaza +0
+connect: down 11-16 -> tc-town +1
 sign: 11,45 태초마을과 광장을 잇는 길.
 ground:
-TTTTTTTToo=oooTTTTTTTTTTTToTT
+TTTTTTTTooo=ooTTTTTTTTTTTToTT
 TTTTTTTT..==..TTTTTTTTTTTT.TT
 TTTTTTTT..==..TTTTTTTTTTTT.TT
 TTTTTTTT..==..TTTTTTTTTTTT.TT
-TT........=...TTTTTTTTTTTT.TT
-TT........=...TTTTTTTTTTTT.TT
-TT........=...TTTTTTTTTTTT.TT
-TT........=...TTTTTTTTTTTT.TT
-TT.+......==...............TT
-TT...+....==....+..+.......TT
-TT....TT..==..........+....TT
+TT........==....TTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT.+......===..............TT
+TT...+....===...+..+.......TT
+TT....TT..===.........+....TT
 TT....TT..==============...TT
 TT....TT..==============...TT
-TT....TT..............==...TT
-TT....TT.,,,,,,,,,,,,,==...TT
-TT....TT.,,,,,,,,,,,,,==...TT
-TT....TT.,,,,,,,,,,,,,==...TT
-TT....TT..............==...TT
+TT....TT............====...TT
+TT....TT.,,,,,,,,,,,,,,,...TT
+TT....TT.,,,,,,,,,,,,,,,...TT
+TT....TT.,,,,,,,,,,,,,,,...TT
+TT....TT..,,,,,,,,,,,,,,...TT
 TT......TTTTvvvvvvvvvv.....TT
 TT......TTTT..........==...TT
 TT......TTTT....========...TT
-TT......TTTT....========...TT
+TT......TTTT....==,,,,==...TT
 TT.vvvvv....vvvv==,,,,,,...TT
 TT..............==,,,,,,...TT
 TT......TTTTTTTTTT,,,,,,...TT
 TT......TTTTTTTTTT,,,,,,...TT
 TT.vvvvv........==,,,,,,...TT
 TT...+....+.....==,,,,,,...TT
-TT.===============.........TT
+TT.===============..,,,,...TT
 TT.===============.........TT
 TT.==......................TT
 TT....vvvvvvvvvvvvvv....vv.TT
@@ -49,23 +49,23 @@ TT.==......................TT
 TT.==......................TT
 TT.========......+..+..+...TT
 TT.=========...............TT
-TT.......================..TT
-TT.......================..TT
-TTTTTTTTTTTTTTTTTT.....==..TT
-TTTTTTTTTTTTTTTTTT,,,,,==..TT
-TTTTTTTTTTTTTTTTTT,,,,,==..TT
-TTTTTTTTTTTTTTTTTT,,,,,=vv.TT
-TTTTTTTTTTTTTTTTTT,,,,,==..TT
-TTTTTTTTTTTTTTTTTT,,,,,==..TT
-TT.======================..TT
-TT.========S==vvvvvvvvv==..TT
-TT........==.......,,,,,,..TT
-TT,,,,,,,.==.......,,,,,,..TT
-TT,,,,,,,.==.......,,,,,,..TT
-TT,,,,,,,.==.......,,,,,,..TT
-TT,,,,,,,.==.......,,,,,,..TT
-TT........==...............TT
-TTTTTTTT..==..TTTTTTTTTTTT.TT
-TTTTTTTT..==..TTTTTTTTTTTT.TT
-oooooooo..==..ooooooooooooooo
+TT.......=================.TT
+TT.......=================.TT
+TTTTTTTTTTTTTTTTTT.....===.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TTTTTTTTTTTTTTTTTT,,,,,,vv.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TT.=======================.TT
+TT.=======.S====vvvvvvv==..TT
+TT.,,,,,,,...===...,,,,,,,.TT
+TT,,,,,,,,...===...,,,,,,,.TT
+TT,,,,,,,....===,,,,,,,,,,.TT
+TT,,,,,,,....===,,,,,,,,,..TT
+TT,,,,,,,....===...,,,,,,..TT
+TT...........===...........TT
+TTTTTTTT.....===..TTTTTTTT.TT
+TTTTTTTT.....===..TTTTTTTT.TT
+ooooooooooo..===.oooooooooooo
 end

@@ -229,7 +229,7 @@ describe("실제 지도 3장", () => {
     const layout = layoutWorld(real);
     expect(layout.errors).toEqual([]);
     expect(layout.origins.get("tc-1")).toEqual({ x: 0, y: 30 });
-    expect(layout.origins.get("tc-town")).toEqual({ x: -4, y: 85 });
+    expect(layout.origins.get("tc-town")).toEqual({ x: -1, y: 85 });
   });
   it("막힌 공사 중 면에는 출구도 연결도 없다(울타리+표지판)", () => {
     expect(byId("plaza").exits).toEqual([]);
@@ -251,14 +251,14 @@ describe("실제 지도 3장", () => {
     expect(route.buildings.some((b) => b.id === "routeGate")).toBe(true);
     expect(route.doors).toEqual([]);
     expect(route.exits).toEqual([]);
-    expect(stepAcross(real, "plaza", { x: 10, y: 29 }, "down")).toEqual({ mapId: "tc-1", x: 10, y: 0 });
-    expect(stepAcross(real, "tc-1", { x: 10, y: 0 }, "up")).toEqual({ mapId: "plaza", x: 10, y: 29 });
+    expect(stepAcross(real, "plaza", { x: 11, y: 29 }, "down")).toEqual({ mapId: "tc-1", x: 11, y: 0 });
+    expect(stepAcross(real, "tc-1", { x: 11, y: 0 }, "up")).toEqual({ mapId: "plaza", x: 11, y: 29 });
     for (let y = 0; y < 8; y++) {
-      expect(stepOnGrid(collision, 10, y, "down")).toEqual({ x: 10, y: y + 1 });
-      expect(stepOnGrid(collision, 10, y + 1, "up")).toEqual({ x: 10, y });
+      expect(stepOnGrid(collision, 11, y, "down")).toEqual({ x: 11, y: y + 1 });
+      expect(stepOnGrid(collision, 11, y + 1, "up")).toEqual({ x: 11, y });
     }
-    expect(stepOnGrid(collision, 10, 5, "left")).toBeNull();
-    expect(stepOnGrid(collision, 10, 5, "right")).toBeNull();
+    expect(stepOnGrid(collision, 11, 5, "left")).toBeNull();
+    expect(stepOnGrid(collision, 11, 5, "right")).toBeNull();
     expect(stepAcross(real, "plaza", { x: 9, y: 29 }, "down")).toBeNull();
   });
   it("건물: 광장 센터·상점·동굴, 태초마을 집 2·연구소·센터·상점·체육관", () => {
@@ -302,12 +302,12 @@ describe("실제 지도 3장", () => {
     const col = colOf("tc-1");
     expect(stepOnGrid(col, 15, 17, "down")).toEqual({ x: 15, y: 19 }); // 턱 (15,18)을 건너 내려섬
     expect(stepOnGrid(col, 15, 19, "up")).toBeNull();
-    expect(walkSet({ x: 10, y: 0 }, true).has("10,54")).toBe(true);
-    expect(walkSet({ x: 10, y: 54 }, true).has("10,0")).toBe(true);
+    expect(walkSet({ x: 11, y: 0 }, true).has("13,54")).toBe(true);
+    expect(walkSet({ x: 13, y: 54 }, true).has("11,0")).toBe(true);
   });
   it("태초 ① 풀숲을 밟지 않고도 길로 끝까지 갈 수 있다", () => {
-    expect(walkSet({ x: 10, y: 0 }, false).has("10,54")).toBe(true);
-    expect(walkSet({ x: 10, y: 54 }, false).has("10,0")).toBe(true);
+    expect(walkSet({ x: 11, y: 0 }, false).has("13,54")).toBe(true);
+    expect(walkSet({ x: 13, y: 54 }, false).has("11,0")).toBe(true);
   });
   it("연결 면 어느 칸에서든 이웃 지도의 걸을 수 있는 칸으로 간다", () => {
     for (const m of real)
