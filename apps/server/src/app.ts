@@ -105,6 +105,8 @@ export interface BuildAppOptions {
   /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
   spritesDir?: string | null;
   iconsDir?: string | null;
+  /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
+  fieldDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
   /** 상자 지급 간격(ms). 기본 20분. */
@@ -123,6 +125,14 @@ export interface BuiltApp extends FastifyInstance {
 }
 
 const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const FIELD_FILES: Record<string, string> = {
+  "world.json": "application/json",
+  "world-base.png": "image/png",
+  "world-objects.png": "image/png",
+  "hero-walk.png": "image/png",
+  "hero-run.png": "image/png",
+  "hero-bike.png": "image/png",
+};
 const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
@@ -131,6 +141,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const gameData = opts.gameData ?? null;
   const spritesDir = opts.spritesDir ?? null;
   const iconsDir = opts.iconsDir ?? null;
+  const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
@@ -205,6 +216,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
 
   // ---- 스프라이트 (인증 없음) ----
+  // ---- 필드 걷기 출력물 (인증 없음, 허용 목록만) ----
+  app.get("/field/:file", async (req, reply) => {
+    const name = (req.params as { file: string }).file;
+    const type = FIELD_FILES[name];
+    const file = fieldDir && type ? path.join(fieldDir, name) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", type!).header("cache-control", "no-cache");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/items/:file", async (req, reply) => {
     const m = /^([a-z-]+)\.png$/.exec((req.params as { file: string }).file);
     const name = m && ITEM_SPRITES.has(m[1]!) ? m[1]! : null;

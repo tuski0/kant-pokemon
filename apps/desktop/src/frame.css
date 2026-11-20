@@ -171,3 +171,17 @@ body {
 .chatlog-line { margin: 0 0 4px; font-size: 12px; line-height: 1.4; word-break: break-all; }
 .chatlog-line b { color: #ffd98a; font-weight: 700; margin-right: 4px; }
 .chatlog-empty { margin: 4px 0; font-size: 12px; color: #9fb0cc; }
+
+/* 위 화면: 필드(걷기) */
+.field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.field-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}

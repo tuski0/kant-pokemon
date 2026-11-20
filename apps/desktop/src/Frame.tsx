@@ -6,6 +6,7 @@ import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "
 import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
+import { FieldView } from "./FieldView";
 import { type ChatView, UiContext } from "./ui";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
@@ -83,6 +84,7 @@ export function Frame() {
           </button>
         </div>
         <div className={reward ? "screen screen-top screen-result" : "screen screen-top"}>
+          <FieldView visible={!reward && !summary && !chatView && !worldFocus} fallbackLabel={townName} />
           {reward ? (
             <ResultScene reward={reward} onClose={() => setReward(null)} />
           ) : summary ? (
@@ -91,9 +93,7 @@ export function Frame() {
             <ChatLog title={chatView.title} messages={chatView.messages} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
-          ) : (
-            <div className="sign">{townName || "필드 준비 중"}</div>
-          )}
+          ) : null}
         </div>
         <div className="hinge" />
         <div className="screen screen-bottom">
