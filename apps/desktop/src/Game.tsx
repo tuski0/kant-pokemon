@@ -42,7 +42,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "shop" | "settings";
+type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings";
 
 const icon = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -57,8 +57,6 @@ const MENU: { key: Exclude<Screen, "home">; label: string; svg: ReactNode }[] = 
   { key: "box", label: "박스", svg: icon(<><path d="M4 9h16v11H4z" /><path d="M3 5h18v4H3z" /><path d="M10 13h4" /></>) },
   { key: "towns", label: "타운맵", svg: icon(<><path d="M4 11l8-6 8 6" /><path d="M6 10v10h12V10" /><path d="M10 20v-5h4v5" /></>) },
   { key: "chat", label: "채팅", svg: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
-  { key: "shop", label: "상점", svg: icon(<><path d="M4 9l1.5-5h13L20 9" /><path d="M5 9v11h14V9" /><path d="M9 20v-5h6v5" /></>) },
-  { key: "settings", label: "설정", svg: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>) },
 ];
 
 type GameData = {
@@ -131,16 +129,15 @@ function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void;
           <span className="cell-label">입력</span>
           <strong>{input ? input.count.toLocaleString() : "-"}</strong>
         </div>
-        <div className="cell">
-          <span className="cell-label">다음 상자</span>
-          <strong>{remaining === null ? "-" : formatDuration(remaining)}</strong>
-          {stopReason && <span className="cell-note">{stopReason}</span>}
-        </div>
         <div className={canOpen ? "cell cell-hot" : "cell"}>
-          <span className="cell-label">상자</span>
-          <strong>{box?.hasBox ? "있음" : "없음"}</strong>
-          {box?.hasBox && <span className="cell-note">대표 옆에서 열기</span>}
+          <span className="cell-label">다음 상자</span>
+          <strong>{box?.hasBox ? "도착!" : remaining === null ? "-" : formatDuration(remaining)}</strong>
+          {box?.hasBox ? <span className="cell-note">대표 옆에서 열기</span> : stopReason && <span className="cell-note">{stopReason}</span>}
         </div>
+        <button className="cell cell-btn" onClick={() => onGo("settings")} aria-label="설정">
+          <span className="cell-label">7</span>
+          <strong>설정</strong>
+        </button>
       </div>
       <div className="menu">
         {MENU.map((m, i) => (
@@ -767,6 +764,9 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
+      } else if (e.key === "7") {
+        e.preventDefault();
+        setScreen("settings");
       } else if (e.key >= "1" && e.key <= String(MENU.length)) {
         // 채팅처럼 입력칸이 바로 포커스되는 화면으로 가도 이 키 글자가 입력칸에 들어가지 않게 한다.
         e.preventDefault();
@@ -802,8 +802,6 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       );
     case "chat":
       return <ChatScreen chat={chat} me={loginId} onBack={home} />;
-    case "shop":
-      return <ShopScreen balance={input ? input.count : null} onBack={home} />;
     case "settings":
       return <SettingsScreen g={g} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:

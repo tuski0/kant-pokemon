@@ -201,3 +201,5 @@
 .p-evo { color: #c0392b; font-size: 10px; }
 .panel.faint { filter: grayscale(0.7); opacity: 0.8; }
 .panel:disabled { cursor: default; }
+.cell-btn { font: inherit; color: inherit; cursor: pointer; text-align: center; }
+.cell-btn:hover { filter: brightness(1.05); }
