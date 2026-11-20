@@ -5,7 +5,8 @@ import { stepOnGrid, type Dir } from "./gridmap.js";
 export type MoveMode = "walk" | "run" | "bike";
 
 /** 한 칸 가는 시간(ms): 걷기 0.27초, 달리기 0.13초, 자전거 0.067초(4세대). */
-export const STEP_MS: Record<MoveMode, number> = { walk: 270, run: 130, bike: 67 };
+/** 속도 비율은 걷기 3 : 달리기 7 : 자전거 10(2026-11-20 결정). 자전거 한 칸 67ms 를 기준으로 나눴다. */
+export const STEP_MS: Record<MoveMode, number> = { walk: 223, run: 96, bike: 67 };
 /** 턱을 뛰어넘는 시간(두 칸). */
 export const JUMP_MS = 340;
 /** 멈춘 자리에서 방향만 바꿀 때, 이 시간 넘게 누르고 있어야 걷기 시작한다. */

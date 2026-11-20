@@ -21,6 +21,9 @@ export type UiState = {
   /** 채팅 화면: 위 화면에 고른 탭의 대화를 보인다. null 이면 필드. */
   chatView: ChatView | null;
   setChatView: (v: ChatView | null) => void;
+  /** 가방 화면: 위 화면에 가방 그림과 고른 물건 설명을 보인다. null 이면 필드. */
+  bagView: BagView | null;
+  setBagView: (v: BagView | null) => void;
   /** 내 주인공 모습 id. 고르기 전·로그아웃 상태는 null. 필드가 이 그림으로 걷는다. */
   trainer: string | null;
   setTrainer: (t: string | null) => void;
@@ -44,6 +47,11 @@ export type OnboardScene = {
   onAdvance?: () => void;
 };
 
+export type BagView = {
+  pocketKey: string;
+  pocketLabel: string;
+  item: { nameKo: string; sprite: string; desc: string; count: number | null } | null;
+};
 export type ChatView = { title: string; messages: ChatMessage[] };
 
 export const UiContext = createContext<UiState>({
@@ -59,6 +67,8 @@ export const UiContext = createContext<UiState>({
   setWorldFocus: () => {},
   chatView: null,
   setChatView: () => {},
+  bagView: null,
+  setBagView: () => {},
   trainer: null,
   setTrainer: () => {},
   scene: null,

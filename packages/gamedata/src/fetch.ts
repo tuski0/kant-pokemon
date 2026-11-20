@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGameData, CSV_FILES, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
@@ -122,7 +122,7 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["poke-ball", "master-ball", "egg"]) {
+  for (const name of ["poke-ball", "master-ball", "egg", "bicycle"]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;
@@ -135,6 +135,11 @@ async function main() {
     } catch {
       itemFailed.push(name);
     }
+  }
+  // 직접 그린 그림(러닝슈즈)은 저장소에 있고 받은 그림 옆으로 복사한다.
+  const ownItems = new URL("../assets/items/", import.meta.url);
+  for (const f of readdirSync(ownItems)) {
+    if (f.endsWith(".png")) copyFileSync(new URL(f, ownItems), join(itemDir, f));
   }
   // 파티 패널용 작은 메뉴 아이콘(1~5세대). 7세대 아이콘이 없으면 8세대로 대신한다.
   const iconDir = join(outDir, "icons");

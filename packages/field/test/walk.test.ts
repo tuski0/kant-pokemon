@@ -15,7 +15,7 @@ const none: WalkInput = { dir: null, run: false, bike: false };
 const hold = (dir: WalkInput["dir"], extra: Partial<WalkInput> = {}): WalkInput => ({ ...none, dir, ...extra });
 
 describe("걷기", () => {
-  it("방향을 누르고 있으면 한 칸 가는 데 0.27초", () => {
+  it("방향을 누르고 있으면 한 칸 가는 데 0.22초", () => {
     let s = initialWalk(0, 0, "right");
     s = advance(s, world, hold("right"), 100);
     expect(s.move).not.toBeNull();

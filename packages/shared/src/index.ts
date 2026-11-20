@@ -415,3 +415,19 @@ export interface ShopBuyRequest {
   item: string;
 }
 /** 구매 오류 코드: invalid_item(400), already_owned(409), not_enough_input(400, balance 포함). */
+
+// ---- 가방: 중요한 물건 그림·설명 ----
+export type BagPocketKey = "items" | "tm" | "key";
+export interface BagItemInfo {
+  id: string;
+  nameKo: string;
+  /** /sprites/items/<sprite>.png */
+  sprite: string;
+  desc: string;
+}
+/** 아직 상점에서 사는 중요한 물건. 설명은 새로 쓴 문장이다. */
+export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
+  "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
+  bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
+  egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "무언가 태어날 것 같은 알이다. 곧 부화할지도 모른다." },
+};

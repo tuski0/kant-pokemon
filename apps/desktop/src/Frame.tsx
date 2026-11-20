@@ -8,7 +8,8 @@ import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
-import { type ChatView, type OnboardScene, UiContext } from "./ui";
+import { type BagView, type ChatView, type OnboardScene, UiContext } from "./ui";
+import { BagTop } from "./BagTop";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
 
@@ -62,6 +63,7 @@ export function Frame() {
   const [summaryPage, setSummaryPage] = useState(0);
   const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
   const [chatView, setChatView] = useState<ChatView | null>(null);
+  const [bagView, setBagView] = useState<BagView | null>(null);
   const [trainer, setTrainer] = useState<string | null>(null);
   const [owned, setOwned] = useState<string[]>([]);
   const [scene, setScene] = useState<OnboardScene | null>(null);
@@ -79,7 +81,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, trainer, setTrainer, scene, setScene, owned, setOwned }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, trainer, setTrainer, scene, setScene, owned, setOwned }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -88,7 +90,7 @@ export function Frame() {
           </button>
         </div>
         <div className={reward || scene ? "screen screen-top screen-result" : "screen screen-top"}>
-          <FieldView visible={!reward && !scene && !summary && !chatView && !worldFocus} fallbackLabel={townName} />
+          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !worldFocus} fallbackLabel={townName} />
           {scene ? (
             <OnboardTop />
           ) : reward ? (
@@ -97,6 +99,8 @@ export function Frame() {
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
           ) : chatView ? (
             <ChatLog title={chatView.title} messages={chatView.messages} />
+          ) : bagView ? (
+            <BagTop view={bagView} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
           ) : null}

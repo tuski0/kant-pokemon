@@ -24,7 +24,8 @@ import {
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
-import { SHOP_ITEMS } from "@kant/shared";
+import { BAG_COLOR, BagArt } from "./BagTop";
+import { KEY_ITEM_INFO } from "@kant/shared";
 import { totalUnread } from "./chat";
 import "./game.css";
 
@@ -419,63 +420,86 @@ const POCKETS = [
 ] as const;
 type PocketKey = (typeof POCKETS)[number]["key"];
 
+type BagEntry = { id: string; nameKo: string; sprite: string; desc: string; count: number | null };
+
 function BagScreen({ version, onBack }: { version: number; onBack: () => void }) {
-  const url = useServerUrl();
+  const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
-  const [pocket, setPocket] = useState<PocketKey>("items");
-  const { owned } = useUi();
-  const ownedKeys = SHOP_ITEMS.filter((i) => owned.includes(i.id));
+  const [pocket, setPocket] = useState<PocketKey>("key");
+  const [sel, setSel] = useState<Record<string, number>>({});
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
   }, [version]);
-  // 좌우 화살표 키로 주머니를 넘긴다.
+
+  // 주머니별 물건 목록. 도구·기술머신은 아직 비어 있다.
+  const entries: BagEntry[] =
+    pocket === "key"
+      ? [
+          ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
+          ...(eggs > 0 && KEY_ITEM_INFO.egg ? [{ ...KEY_ITEM_INFO.egg, count: eggs }] : []),
+        ]
+      : [];
+  const cur = Math.min(sel[pocket] ?? 0, Math.max(0, entries.length - 1));
+  const label = POCKETS.find((p) => p.key === pocket)!.label;
+  const picked = entries[cur] ?? null;
+
+  // 위 화면: 가방 그림 + 고른 물건 설명
+  useEffect(() => {
+    setBagView({ pocketKey: pocket, pocketLabel: label, item: picked ? { nameKo: picked.nameKo, sprite: picked.sprite, desc: picked.desc, count: picked.count ?? 1 } : null });
+  }, [pocket, label, picked?.id, picked?.count, setBagView]);
+  useEffect(() => () => setBagView(null), [setBagView]);
+
+  // 좌우 = 주머니, 위아래 = 물건
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      setPocket((cur) => {
-        const i = POCKETS.findIndex((p) => p.key === cur);
-        const n = (i + (e.key === "ArrowRight" ? 1 : -1) + POCKETS.length) % POCKETS.length;
-        return POCKETS[n]!.key;
-      });
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        setPocket((c) => {
+          const i = POCKETS.findIndex((p) => p.key === c);
+          return POCKETS[(i + (e.key === "ArrowRight" ? 1 : -1) + POCKETS.length) % POCKETS.length]!.key;
+        });
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setSel((m) => ({ ...m, [pocket]: Math.min(Math.max(0, entries.length - 1), Math.max(0, cur + (e.key === "ArrowDown" ? 1 : -1))) }));
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [pocket, cur, entries.length]);
+
+  const col = BAG_COLOR[pocket]!;
+  const curRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    curRef.current?.scrollIntoView({ block: "nearest" });
+  }, [cur, pocket]);
+  const turn = (d: number) => setPocket((c) => POCKETS[(POCKETS.findIndex((p) => p.key === c) + d + POCKETS.length) % POCKETS.length]!.key);
   return (
-    <SubScreen title="가방" onBack={onBack}>
-      <div className="pockets" role="tablist" aria-label="가방 주머니">
-        {POCKETS.map((p) => (
-          <button
-            key={p.key}
-            role="tab"
-            aria-selected={pocket === p.key}
-            className={pocket === p.key ? "btn pocket on" : "btn pocket"}
-            onClick={() => setPocket(p.key)}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-      {pocket === "key" && (eggs > 0 || ownedKeys.length > 0) ? (
-        <>
-          {ownedKeys.map((it) => (
-            <p key={it.id} style={{ margin: "8px 0 0" }}>
-              {it.nameKo} <span className="hint">{it.hint}</span>
-            </p>
+    <div className="bagbw" style={{ backgroundColor: col.bg }}>
+      <div className="bagbw-main">
+        <div className="bagbw-art">
+          <BagArt pocket={pocket} size={144} />
+        </div>
+        <ul className="bagbw-list">
+          {entries.length === 0 && <li className="bagbw-empty">비어 있음</li>}
+          {entries.map((it, i) => (
+            <li key={it.id} ref={i === cur ? curRef : undefined}>
+              <button className={i === cur ? "bagbw-row on" : "bagbw-row"} onClick={() => setSel((m) => ({ ...m, [pocket]: i }))}>
+                <span className="bagbw-dot" />
+                <span className="bagbw-name">{it.nameKo}</span>
+                {it.count !== null && <span className="bagbw-n">×{it.count}</span>}
+              </button>
+            </li>
           ))}
-          {eggs > 0 && (
-            <p style={{ margin: "8px 0 0", display: "flex", alignItems: "center", gap: 8 }}>
-              <ItemImage url={url} name="egg" size={32} />
-              <span>알 ×{eggs}</span>
-            </p>
-          )}
-        </>
-      ) : (
-        <p className="hint">비어 있음</p>
-      )}
-    </SubScreen>
+        </ul>
+      </div>
+      <div className="bagbw-foot">
+        <button onClick={() => turn(-1)} aria-label="이전 주머니">«</button>
+        <span className="bagbw-pocket">{label}</span>
+        <button onClick={() => turn(1)} aria-label="다음 주머니">»</button>
+        <button className="bagbw-back" onClick={onBack} aria-label="돌아가기">✕</button>
+      </div>
+    </div>
   );
 }
 
