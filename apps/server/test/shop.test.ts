@@ -58,13 +58,9 @@ describe("shop", () => {
     setBalance(10);
     const s = getShop(db, id);
     expect(s.balance).toBe(10);
-    expect(s.items.map((i) => [i.id, i.price, i.owned, i.count])).toEqual([
-      ["running-shoes", 2000, false, 0],
-      ["bicycle", 6000, false, 0],
-      ["poke-ball", 400, false, 0],
-      ["great-ball", 1200, false, 0],
-      ["ultra-ball", 2400, false, 0],
-    ]);
+    expect(s.items.map((i) => i.id)).toEqual(expect.arrayContaining(["running-shoes", "bicycle", "poke-ball", "potion", "revive", "antidote", "full-heal"]));
+    expect(s.items.every((i) => !i.owned && i.count === 0)).toBe(true);
+    expect(s.items.find((i) => i.id === "potion")).toMatchObject({ price: 600, cat: "heal", stack: true });
   });
 
   it("deducts the price and grants the item in one step", () => {

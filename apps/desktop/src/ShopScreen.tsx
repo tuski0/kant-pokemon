@@ -1,24 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { ShopResponse } from "@kant/shared";
-import { useUi } from "./ui";
+import { SHOP_CATEGORIES, type ShopResponse } from "@kant/shared";
+import { ItemImage, useServerUrl } from "./hooks";
 import { sfx } from "./sound";
+import { useUi } from "./ui";
 
 const ERRORS: Record<string, string> = {
-  invalid_qty: "살 수 없는 개수입니다(한 번에 99개까지, 가방에 99개까지)",
-  request_id_required: "요청이 올바르지 않습니다",
   not_enough_input: "입력 횟수가 모자랍니다",
   already_owned: "이미 가지고 있습니다",
   invalid_item: "살 수 없는 물건입니다",
+  invalid_qty: "살 수 없는 개수입니다(한 번에 99개까지, 가방에 99개까지)",
+  request_id_required: "요청이 올바르지 않습니다",
 };
 const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 type Phase = "list" | "confirm" | "buying";
 
-/** 임시 상점: 러닝슈즈·자전거를 입력 횟수로 산다. 진짜 상점(건물)이 생기면 그쪽에 연결한다. */
+/** 상점: 볼 / 회복약 / 상태 회복 / 중요한 물건. ◀ ▶ 로 종류를 넘기고, 고른 물건에서 Enter 로 개수를 정해 산다. */
 export function ShopScreen({ balance, onBack }: { balance: number | null; onBack: () => void }) {
+  const url = useServerUrl();
   const { setOwned } = useUi();
   const [shop, setShop] = useState<ShopResponse | null>(null);
+  const [catIdx, setCatIdx] = useState(0);
   const [sel, setSel] = useState(0);
   const [phase, setPhase] = useState<Phase>("list");
   const [yes, setYes] = useState(true);
@@ -49,12 +52,15 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
     void load();
   }, []);
 
+  const cat = SHOP_CATEGORIES[catIdx]!;
+  const list = (shop?.items ?? []).filter((i) => i.cat === cat.id);
+  const item = list[Math.min(sel, Math.max(0, list.length - 1))];
+
   // 키보드로 고른 줄이 아래에 가려져 있으면 보이게 스크롤한다.
   useEffect(() => {
     document.querySelector(".shop-item.on")?.scrollIntoView({ block: "nearest" });
-  }, [sel, shop]);
+  }, [sel, catIdx, shop]);
 
-  const item = shop?.items[sel];
   const buy = async () => {
     if (!item) return;
     setPhase("buying");
@@ -79,34 +85,43 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
   const act = useRef({ buy });
   act.current = { buy };
 
+  const openConfirm = () => {
+    if (!item) return;
+    if (!item.stack && item.owned) {
+      setMsg({ text: ERRORS.already_owned!, err: true });
+      return;
+    }
+    setMsg(null);
+    setYes(true);
+    setQty(1);
+    requestId.current = crypto.randomUUID();
+    setPhase("confirm");
+  };
+  const openRef = useRef(openConfirm);
+  openRef.current = openConfirm;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || !shop) return;
       if (phase === "list") {
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           e.preventDefault();
-          {
-            setQty(1);
-            setSel((s) => Math.min(shop.items.length - 1, Math.max(0, s + (e.key === "ArrowDown" ? 1 : -1))));
-          }
-        } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && shop.items[sel]?.stack) {
+          setSel((s) => Math.min(list.length - 1, Math.max(0, s + (e.key === "ArrowDown" ? 1 : -1))));
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
-          const d = (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 10 : 1);
-          setQty((q) => Math.min(99, Math.max(1, q + d)));
+          sfx("select");
+          setCatIdx((c) => (c + (e.key === "ArrowRight" ? 1 : -1) + SHOP_CATEGORIES.length) % SHOP_CATEGORIES.length);
+          setSel(0);
         } else if (isAccept(e) && !e.repeat) {
           e.preventDefault();
-          const it = shop.items[sel]!;
-          if (!it.stack && it.owned) setMsg({ text: ERRORS.already_owned!, err: true });
-          else {
-            setMsg(null);
-            setYes(true);
-            requestId.current = crypto.randomUUID();
-            setPhase("confirm");
-          }
+          openRef.current();
         }
       } else if (phase === "confirm") {
         // 캡처 단계: 게임 전체의 Esc(홈으로)보다 먼저 받아 확인 창만 닫는다.
-        if (e.key.startsWith("Arrow")) {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          if (item?.stack) setQty((q) => Math.min(99, Math.max(1, q + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1))));
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
           setYes((y) => !y);
         } else if (isAccept(e) && !e.repeat) {
@@ -121,7 +136,7 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [shop, sel, phase, yes]);
+  }, [shop, list.length, item?.id, phase, yes]);
 
   return (
     <div className="sub">
@@ -130,35 +145,36 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
         <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
       <div className="sub-body">
-        <p className="hint">가진 입력 {balance === null ? "…" : balance.toLocaleString()}회 · 위아래로 고르고 Enter · 볼은 ◀ ▶ 로 개수(Shift 는 10개씩)</p>
-        {shop?.items.map((it, i) => (
+        <p className="hint">가진 입력 {balance === null ? "…" : balance.toLocaleString()}회</p>
+        <div className="shop-tabs" role="tablist">
+          {SHOP_CATEGORIES.map((c, i) => (
+            <button key={c.id} role="tab" aria-selected={i === catIdx} className={i === catIdx ? "shop-tab on" : "shop-tab"} onClick={() => (setCatIdx(i), setSel(0))}>
+              {c.nameKo}
+            </button>
+          ))}
+        </div>
+        {list.map((it, i) => (
           <button
             key={it.id}
-            className={`shop-item${i === sel ? " on" : ""}${it.owned ? " owned" : ""}`}
+            className={`shop-item${i === sel ? " on" : ""}${!it.stack && it.owned ? " owned" : ""}`}
             onClick={() => {
               setSel(i);
-              if (phase === "list" && (it.stack || !it.owned)) {
-                setMsg(null);
-                setYes(true);
-                requestId.current = crypto.randomUUID();
-                setPhase("confirm");
-              }
+              if (phase === "list") openRef.current();
             }}
           >
-            <span>{i === sel ? "▶ " : "　"}{it.nameKo}</span>
-            <span>
-              {it.stack
-                ? `${i === sel ? `◀ ${qty} ▶ ` : ""}${it.price.toLocaleString()}회 (보유 ${it.count})`
-                : it.owned
-                  ? "가짐"
-                  : `${it.price.toLocaleString()}회`}
+            <span className="shop-name">
+              {i === sel ? "▶ " : "　"}
+              <ItemImage url={url} name={it.id} size={24} />
+              {it.nameKo}
             </span>
+            <span>{!it.stack && it.owned ? "가짐" : `${it.price.toLocaleString()}회${it.stack ? ` (보유 ${it.count})` : ""}`}</span>
           </button>
         ))}
+        {item && <p className="hint shop-desc">{item.hint}</p>}
         {(phase === "confirm" || phase === "buying") && item && (
           <div className="shop-confirm" role="dialog" aria-modal="true">
             <p>{item.stack ? `${item.nameKo} ${qty}개를 ${(item.price * qty).toLocaleString()}회에 살까요?` : `${item.nameKo}을(를) ${item.price.toLocaleString()}회에 살까요?`}</p>
-            <p className="shop-confirm-hint">◀ ▶ 로 고르고 Enter · x 취소</p>
+            <p className="shop-confirm-hint">{item.stack ? "▲ ▼ 개수(Shift 10개씩) · " : ""}◀ ▶ 로 고르고 Enter · x 취소</p>
             <div className="onboard-yn">
               <button className={yes ? "on" : ""} disabled={phase === "buying"} onClick={() => void buy()}>
                 {yes ? "▶ " : "　"}예

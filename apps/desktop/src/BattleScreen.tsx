@@ -120,7 +120,7 @@ export function BattleTop({ session }: { session: BattleSession }) {
   );
 }
 
-type Menu = "main" | "moves" | "party" | "balls";
+type Menu = "main" | "moves" | "party" | "bag" | "target";
 
 /** 아래 화면: 싸운다 / 가방 / 포켓몬 / 도망, 기술 고르기, 포켓몬 교체. 사건은 위 화면 문장으로 차례로 보여 준다. */
 export function BattleScreen() {
@@ -178,6 +178,10 @@ export function BattleScreen() {
       } else if (ev.type === "heal") {
         effect({ kind: "heal", on: ev.side });
         sfx("heal");
+      } else if (ev.type === "item") {
+        set((d) => ({ ...d, hp: d.hp.map((h, i) => (i === ev.index ? ev.hp : h)), status: d.status.map((st, i) => (i === ev.index ? ev.status : st)) }));
+        sfx("heal");
+        if (ev.index === sessionRef.current!.disp.active) effect({ kind: "heal", on: 0 });
       } else if (ev.type === "ball") {
         effect({ kind: "throw", item: ev.item });
         sfx("throw");
@@ -274,14 +278,17 @@ export function BattleScreen() {
     if (view?.pending) setMenu("party");
   }, [view?.pending]);
 
+  // 전투 가방: 볼과 회복 물건. 볼은 바로 던지고, 회복 물건은 누구에게 쓸지 고른다.
+  const bagEntries = view ? [...view.balls.map((b) => ({ ...b, kind: "ball" as const })), ...view.healItems.map((b) => ({ ...b, kind: "heal" as const }))] : [];
+  const [pendingItem, setPendingItem] = useState<string | null>(null);
   const items = !view
     ? []
     : menu === "main"
       ? ["싸운다", "가방", "포켓몬", "도망"]
       : menu === "moves"
         ? (me?.moves ?? []).map((m) => m.nameKo)
-        : menu === "balls"
-          ? view.balls.map((b) => b.nameKo)
+        : menu === "bag"
+          ? bagEntries.map((b) => b.nameKo)
           : view.player.map((m) => m.nameKo);
 
   const choose = (i: number) => {
@@ -291,9 +298,9 @@ export function BattleScreen() {
         setMenu("moves");
         setSel(0);
       } else if (i === 1) {
-        if (view.balls.length === 0) setError("쓸 수 있는 볼이 없습니다. 상점에서 살 수 있습니다");
+        if (bagEntries.length === 0) setError("쓸 수 있는 물건이 없습니다. 상점에서 살 수 있습니다");
         else {
-          setMenu("balls");
+          setMenu("bag");
           setSel(0);
         }
       }
@@ -303,9 +310,21 @@ export function BattleScreen() {
       } else void send({ kind: "run" });
     } else if (menu === "moves") {
       void send({ kind: "move", slot: i });
-    } else if (menu === "balls") {
-      const b = view.balls[i];
-      if (b) void send({ kind: "ball", item: b.item });
+    } else if (menu === "bag") {
+      const b = bagEntries[i];
+      if (!b) return;
+      if (b.kind === "ball") void send({ kind: "ball", item: b.item });
+      else {
+        setPendingItem(b.item);
+        setMenu("target");
+        setSel(view.active);
+      }
+    } else if (menu === "target") {
+      if (pendingItem && view.player[i]) {
+        const item = pendingItem;
+        setPendingItem(null);
+        void send({ kind: "item", item, target: i });
+      }
     } else {
       const m = view.player[i];
       if (!m || m.hp <= 0) setError("쓰러진 포켓몬은 내보낼 수 없습니다");
@@ -326,7 +345,7 @@ export function BattleScreen() {
         }
         return;
       }
-      const n = items.length;
+      const n = menu === "target" ? (view?.player.length ?? 0) : items.length;
       const cols = menu === "main" ? 2 : 1;
       if (e.key.startsWith("Arrow")) {
         e.preventDefault();
@@ -376,11 +395,22 @@ export function BattleScreen() {
           ))}
         </div>
       )}
-      {menu === "balls" && (
+      {menu === "target" && (
         <div className="bs-list">
-          {view.balls.map((b, i) => (
+          <p className="hint">누구에게 쓸까요?</p>
+          {view.player.map((m, i) => (
+            <button key={m.creatureId ?? i} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
+              <span className="bs-mname">{m.nameKo} Lv.{m.level}</span>
+              <span className="bs-pp">{m.hp}/{m.maxHp}{m.status ? ` · ${STATUS_KO[m.status] ?? m.status}` : ""}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {menu === "bag" && (
+        <div className="bs-list">
+          {bagEntries.map((b, i) => (
             <button key={b.item} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
-              <img src={`${url}/sprites/items/${b.item}.png`} width={24} height={24} alt="" style={{ imageRendering: "pixelated" }} />
+              <img src={`${url}/sprites/items/${b.item}.png`} width={24} height={24} alt="" style={{ imageRendering: "pixelated" }} onError={(e) => ((e.currentTarget.style.visibility = "hidden"))} />
               <span className="bs-mname">{b.nameKo}</span>
               <span className="bs-pp">×{b.count}</span>
             </button>

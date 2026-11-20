@@ -76,6 +76,13 @@ export function eventTexts(ev: BattleEvent, ctx: TextCtx): string[] {
       return [`${withSubjectParticle(ev.nameKo)} 레벨 ${ev.level}${[0, 3, 6].includes(ev.level % 10) ? "으로" : "로"} 올랐다!`];
     case "wiped":
       return ["눈앞이 캄캄해졌다... 모두 회복했다."];
+    case "item": {
+      const out: string[] = [];
+      if (ev.revived) out.push(`${withSubjectParticle(ev.nameKo)} 되살아났다!`);
+      else if (ev.healed > 0) out.push(`${withSubjectParticle(ev.nameKo)} 체력을 ${ev.healed} 회복했다!`);
+      if (ev.cured) out.push(`${withTopicParticle(ev.nameKo)} 상태이상이 나았다!`);
+      return out;
+    }
     case "ball":
       return [`${withObjectParticle(BALL_NAME[ev.item] ?? "볼")} 던졌다!`];
     case "shake":

@@ -3,6 +3,7 @@ import { Presence } from "./presence.js";
 import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
 import { ShopError, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
+import { BagError, useItemOn } from "./bag.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -163,7 +164,7 @@ const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
   return m && isTrainerId(m[1]) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["poke-ball", "great-ball", "ultra-ball", "master-ball", "egg", "bicycle", "running-shoes"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -546,6 +547,19 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return actWild(db, g.ctx, g.account.id, req.body);
     } catch (e) {
       return wildErr(e, reply);
+    }
+  });
+
+  // ---- 가방: 전투 밖에서 회복 물건 쓰기 ----
+  app.post("/bag/use", async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const b = (req.body ?? {}) as { item?: unknown; creatureId?: unknown };
+    try {
+      return useItemOn(db, g.data, g.account.id, b.item, b.creatureId);
+    } catch (e) {
+      if (e instanceof BagError) return reply.code(e.status).send({ error: e.code });
+      throw e;
     }
   });
 

@@ -120,7 +120,10 @@ export type Creature = {
   evs?: StatValues;
   /** 서버가 계산한 실제 능력치(아직 없을 수 있다). */
   stats?: StatValues;
-  acquiredVia?: "starter" | "box";
+  /** 지금 체력과 상태이상(전투 뒤에도 남는다) */
+  hp?: number;
+  status?: string | null;
+  acquiredVia?: "starter" | "box" | "wild";
 };
 export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =

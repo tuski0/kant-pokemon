@@ -69,6 +69,7 @@ export type BattleEvent =
   | { type: "exp"; creatureId: string; nameKo: string; amount: number }
   | { type: "levelup"; creatureId: string; nameKo: string; level: number }
   | { type: "wiped" }
+  | { type: "item"; item: string; index: number; nameKo: string; hp: number; status: Status | null; healed: number; cured: boolean; revived: boolean }
   | { type: "ball"; item: string }
   | { type: "shake"; times: number }
   | { type: "caught"; speciesId: number; nameKo: string; toBox: boolean }

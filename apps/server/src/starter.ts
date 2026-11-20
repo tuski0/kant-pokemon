@@ -129,6 +129,7 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
     Object.fromEntries(STAT_KEYS.map((k) => [k, r[`${prefix}_${k}`] as number])) as unknown as StatValues;
   const ivs = stats("iv");
   const evs = stats("ev");
+  const calc = calcStats(sp.baseStats, ivs, evs, r.level, data.natureById.get(r.nature_id));
   return {
     id: r.id,
     speciesId: r.species_id,
@@ -142,7 +143,9 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
     ability: { id: r.ability_id, nameKo: data.abilityById.get(r.ability_id)?.nameKo ?? "", hidden: r.ability_hidden === 1 },
     ivs,
     evs,
-    stats: calcStats(sp.baseStats, ivs, evs, r.level, data.natureById.get(r.nature_id)),
+    stats: calc,
+    hp: Math.min(calc.hp, (r as { cur_hp?: number | null }).cur_hp ?? calc.hp),
+    status: (r as { status?: string | null }).status ?? null,
     acquiredVia: r.acquired_via,
     createdAt: r.created_at_ms,
   };

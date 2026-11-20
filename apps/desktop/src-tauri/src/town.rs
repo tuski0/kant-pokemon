@@ -70,3 +70,8 @@ pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String>
 pub async fn center_heal(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/center/heal", Some(serde_json::json!({}))).await
 }
+
+#[tauri::command]
+pub async fn use_bag_item(app: AppHandle, item: String, creature_id: String) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/bag/use", Some(serde_json::json!({ "item": item, "creatureId": creature_id }))).await
+}

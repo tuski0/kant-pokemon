@@ -197,6 +197,31 @@ describe("포획", () => {
   });
 });
 
+describe("전투 중 회복 물건", () => {
+  const give = (item: string, n: number) => db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, ?)`).run(acc, item, n);
+  it("상처약을 쓰면 체력이 오르고 한 개 줄며 상대가 한 턴 공격한다", () => {
+    cid = addCreature(50, 0);
+    db.prepare(`UPDATE creatures SET cur_hp = 5 WHERE id = ?`).run(cid);
+    give("potion", 2);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, ctx, acc, { kind: "item", item: "potion", target: 0, turn: turnNow() });
+    const types = (r.events as { type: string }[]).map((e) => e.type);
+    expect(types[0]).toBe("item");
+    expect(types).toContain("move"); // 상대의 공격
+    const ev = r.events[0] as { healed: number };
+    expect(ev.healed).toBe(20);
+    expect(r.battle!.healItems).toEqual([{ item: "potion", nameKo: "상처약", count: 1 }]);
+  });
+  it("쓸 수 없으면(체력 가득) 400이고 물건은 줄지 않는다", () => {
+    cid = addCreature(50, 0);
+    give("potion", 1);
+    startWild(db, ctx, acc, 1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "item", item: "potion", target: 0, turn: turnNow() }))?.code).toBe("full");
+    expect((db.prepare(`SELECT qty FROM player_bag WHERE account_id = ?`).get(acc) as { qty: number }).qty).toBe(1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "item", item: "poke-ball", target: 0, turn: turnNow() }))?.code).toBe("invalid_action");
+  });
+});
+
 describe("수록 범위 밖 종", () => {
   it("학습 목록이 없으면 몸통박치기(33)를 쓴다", () => {
     const t33 = { ...tackle, id: 33 };

@@ -24,7 +24,7 @@ import {
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
-import { getSound, onSoundChange, setSound } from "./sound";
+import { getSound, onSoundChange, setSound, sfx } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import type { WildBattleView } from "@kant/shared";
@@ -252,8 +252,8 @@ function PartyPanel({ c, index, url, state, hasStats, onClick }: {
       <span className="p-name">{index === 0 ? "★ " : ""}{c.nameKo}</span>
       <span className="p-lv">Lv.{c.level}</span>
       <span className="p-hp">
-        <span className="p-hp-bar"><i /></span>
-        {hasStats && hp !== undefined ? `${hp}/${hp}` : ""}
+        <span className="p-hp-bar"><i style={{ width: `${hp ? Math.max(0, Math.min(100, ((c.hp ?? hp) / hp) * 100)) : 100}%`, background: hp && (c.hp ?? hp) / hp <= 0.2 ? "#e04040" : hp && (c.hp ?? hp) / hp <= 0.5 ? "#e8c020" : undefined }} /></span>
+        {hasStats && hp !== undefined ? `${c.hp ?? hp}/${hp}` : ""}
       </span>
     </button>
   );
@@ -440,14 +440,46 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [pocket, setPocket] = useState<PocketKey>("key");
   const [sel, setSel] = useState<Record<string, number>>({});
+  // 회복 물건을 쓸 때 고르는 파티(체력 표시)와 결과 문장
+  const [picking, setPicking] = useState<BagEntry | null>(null);
+  const [party, setParty] = useState<{ id: string; nameKo: string; level: number; hp: number; maxHp: number; status: string | null }[]>([]);
+  const [pSel, setPSel] = useState(0);
+  const [note, setNote] = useState<{ text: string; err: boolean } | null>(null);
+  const [reload, setReload] = useState(0);
+  const useIt = async (entry: BagEntry, target: { id: string; nameKo: string }) => {
+    try {
+      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean }>("use_bag_item", { item: entry.id, creatureId: target.id });
+      sfx("heal");
+      setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status } : m)));
+      setNote({ text: r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
+      setReload((n) => n + 1);
+      setPicking(null);
+    } catch (e) {
+      sfx("deny");
+      const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
+      setNote({ text: why[String(e)] ?? "쓸 수 없었다", err: true });
+    }
+  };
+  const startPick = async (entry: BagEntry) => {
+    try {
+      const st = await invoke<CreaturesState>("get_creatures");
+      const ids = st.party ?? [];
+      setParty(ids.flatMap((id) => st.creatures.filter((c) => c.id === id).map((c) => ({ id: c.id, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp ?? 1, maxHp: c.stats?.hp ?? 1, status: c.status ?? null }))));
+      setPSel(0);
+      setNote(null);
+      setPicking(entry);
+    } catch {
+      setNote({ text: "서버에 연결할 수 없습니다", err: true });
+    }
+  };
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
     invoke<{ items: { id: string; stack: boolean; count: number }[] }>("get_shop")
       .then((s) => setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count]))))
       .catch(() => {});
-  }, [version]);
+  }, [version, reload]);
 
-  // 주머니별 물건 목록. 도구·기술머신은 아직 비어 있다.
+  // 주머니별 물건 목록. 기술머신은 아직 비어 있다.
   const entries: BagEntry[] =
     pocket === "items"
       ? SHOP_ITEMS.filter((i) => i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
@@ -471,6 +503,30 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (picking) {
+        // 누구에게 쓸지 고르는 중: 게임 전체의 Esc(홈으로)보다 먼저 받는다
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          setPSel((n) => Math.min(party.length - 1, Math.max(0, n + (e.key === "ArrowDown" ? 1 : -1))));
+        } else if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat) {
+          e.preventDefault();
+          const t = party[pSel];
+          if (t) void useIt(picking, t);
+        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") {
+          e.preventDefault();
+          e.stopPropagation();
+          setPicking(null);
+        }
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat && picked && pocket === "items") {
+        const def = SHOP_ITEMS.find((i) => i.id === picked.id);
+        if (def && (def.cat === "heal" || def.cat === "status")) {
+          e.preventDefault();
+          void startPick(picked);
+        } else setNote({ text: "볼은 전투에서 던진다", err: false });
+        return;
+      }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
         setPocket((c) => {
@@ -482,9 +538,9 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         setSel((m) => ({ ...m, [pocket]: Math.min(Math.max(0, entries.length - 1), Math.max(0, cur + (e.key === "ArrowDown" ? 1 : -1))) }));
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [pocket, cur, entries.length]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id]);
 
   const col = BAG_COLOR[pocket]!;
   const curRef = useRef<HTMLLIElement>(null);
@@ -498,7 +554,21 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         <div className="bagbw-art">
           <BagArt pocket={pocket} size={144} />
         </div>
-        <ul className="bagbw-list">
+        {picking && (
+          <ul className="bagbw-list">
+            <li className="bagbw-empty">{picking.nameKo}을(를) 누구에게 쓸까요?</li>
+            {party.map((m, i) => (
+              <li key={m.id}>
+                <button className={i === pSel ? "bagbw-row on" : "bagbw-row"} onClick={() => (setPSel(i), void useIt(picking, m))}>
+                  <span className="bagbw-dot" />
+                  <span className="bagbw-name">{m.nameKo} Lv.{m.level}</span>
+                  <span className="bagbw-n">{m.hp}/{m.maxHp}{m.status ? ` ${m.status}` : ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!picking && <ul className="bagbw-list">
           {entries.length === 0 && <li className="bagbw-empty">비어 있음</li>}
           {entries.map((it, i) => (
             <li key={it.id} ref={i === cur ? curRef : undefined}>
@@ -509,8 +579,9 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
               </button>
             </li>
           ))}
-        </ul>
+        </ul>}
       </div>
+      {note && <p className={note.err ? "bagbw-note err" : "bagbw-note"}>{note.text}</p>}
       <div className="bagbw-foot">
         <button onClick={() => turn(-1)} aria-label="이전 주머니">«</button>
         <span className="bagbw-pocket">{label}</span>

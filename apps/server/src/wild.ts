@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, SHOP_ITEMS, type StatValues, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, SHOP_ITEMS, applyItem, type StatValues, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
@@ -162,6 +162,7 @@ function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
 }
 
 const BALLS = ["poke-ball", "great-ball", "ultra-ball"];
+const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => i.cat === "heal" || i.cat === "status").map((i) => i.id);
 
 function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
   const bag = bagCounts(db, accountId);
@@ -175,6 +176,7 @@ function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, 
     enemy: monView(ctx, foe.mons[foe.active]!),
     pending: s.state.pending.includes(0),
     balls: BALLS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
+    healItems: HEAL_ITEMS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
     result,
   };
 }
@@ -254,7 +256,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
   return db.transaction(() => {
     const s = load(db, accountId);
     if (!s) throw new WildError(404, "no_battle");
-    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown; turn?: unknown; item?: unknown };
+    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown; turn?: unknown; item?: unknown; target?: unknown };
     const st = s.state;
     if (typeof a.turn !== "number") throw new WildError(400, "invalid_action");
     if (a.turn !== st.turn) throw new WildError(409, "stale_turn");
@@ -268,6 +270,18 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       const to = a.to;
       if (a.kind !== "switch" || typeof to !== "number" || !Number.isInteger(to) || !me.mons[to] || me.mons[to]!.hp <= 0) throw new WildError(400, "invalid_action");
       events.push(...runTurn(st, [{ kind: "switch", to }, null], battleData, ctx.rng));
+    } else if (a.kind === "item") {
+      const item = a.item;
+      const idx = a.target;
+      if (typeof item !== "string" || !HEAL_ITEMS.includes(item) || typeof idx !== "number" || !Number.isInteger(idx) || !me.mons[idx]) throw new WildError(400, "invalid_action");
+      const m = me.mons[idx]!;
+      const r = applyItem(item, { hp: m.hp, maxHp: m.stats.hp, status: m.status });
+      if (!r.ok) throw new WildError(400, r.reason);
+      if (!useBagItem(db, accountId, item)) throw new WildError(400, "no_item");
+      m.hp = r.hp;
+      m.status = r.status as Mon["status"];
+      events.push({ type: "item", item, index: idx, nameKo: m.nameKo, hp: r.hp, status: m.status, healed: r.healed, cured: r.cured, revived: r.revived } satisfies BattleEvent);
+      events.push(...enemyOnly(ctx, st, battleData));
     } else if (a.kind === "ball") {
       const item = a.item;
       if (typeof item !== "string" || !BALLS.includes(item)) throw new WildError(400, "invalid_action");

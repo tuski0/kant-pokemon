@@ -176,3 +176,13 @@
 .center-balls { display: flex; gap: 10px; justify-content: center; margin: 24px 0; font-size: 28px; color: #d04040; }
 .center-balls span { animation: center-blink 0.9s steps(1) infinite; }
 @keyframes center-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+.shop-tabs { display: flex; gap: 4px; margin: 6px 0 2px; }
+.shop-tab { flex: 1; font: inherit; font-size: 12px; padding: 5px 2px; background: #eef2f8; border: 2px solid #b8c4d8; border-radius: 6px; color: #26324a; cursor: pointer; }
+.shop-tab.on { background: #fff0dc; border-color: #f08a24; }
+.shop-name { display: inline-flex; align-items: center; gap: 4px; }
+.shop-name img { image-rendering: pixelated; }
+.shop-desc { margin: 6px 0 0; min-height: 18px; }
+
+.bagbw-note { margin: 0; padding: 4px 12px; font-size: 13px; color: #fff; background: rgba(0,0,0,0.35); }
+.bagbw-note.err { color: #ffb4a8; }
