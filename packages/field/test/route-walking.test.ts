@@ -45,6 +45,13 @@ describe("광장과 태초마을의 실제 걷기 로직", () => {
     ["tc-town", { x: 14, y: 0 }, "plaza", { x: 11, y: 29 }],
     ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 10, y: 45 }],
     ["tc-3", { x: 10, y: 45 }, "tc-town", { x: 0, y: 12 }],
+    ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 90, y: 6 }],
+    ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 85, y: 11 }],
+    ["tc-3", { x: 90, y: 6 }, "tc-town", { x: 0, y: 12 }],
+    ...([[15,17], [13,24], [85,23]] as const).flatMap(([x, y]) => [
+      ["tc-town", { x: 0, y: 12 }, "tc-3", { x, y: y - 1 }] as const,
+      ["tc-town", { x: 0, y: 12 }, "tc-3", { x, y: y + 1 }] as const,
+    ]),
   ] as const) {
     it(`${fromId}에서 ${toId}까지 끊김 없이 걷는다`, () => {
       const start = point(fromId, from.x, from.y);

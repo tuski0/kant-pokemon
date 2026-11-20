@@ -146,6 +146,7 @@ export const PALETTE = {
   grass: { type: "ground", tile: o(0, 0), collision: "walk" },
   grassHgss: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-8, -8, -16], collision: "walk" },
   grassForest: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "walk" },
+  route3Rock: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, collision: "block" },
   forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
@@ -278,6 +279,13 @@ export const PALETTE = {
     region: reg(0, 58, 7, 8),
     footprint: { x: 0, y: 1, w: 7, h: 6 },
     door: { x: 2, y: 6 },
+  },
+  // HGSS 센터: 3번도로 원작에 쓰인 건물 그림.
+  centerHgss: {
+    type: "object", kind: "center",
+    region: { sheet: "buildings", col: 0, row: 0, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 0, w: 104, h: 112 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 3, w: 6, h: 4 }, door: { x: 3, y: 6 },
   },
   // 포켓몬센터(빨간 지붕, 몬스터볼 창)
   center: {

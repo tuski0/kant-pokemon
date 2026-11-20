@@ -138,17 +138,13 @@ describe("높이층: 검증(BFS)", () => {
 describe("실제 태초 ③", () => {
   const m = parseMap(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../maps/tc-3.map"), "utf8"));
   const scene = mapToScene(m);
-  it("높이 0~3 이 모두 쓰이고 계단이 세 군데 이상이다", () => {
-    const used = new Set(m.heights.join("").split(""));
-    for (const k of ["0", "1", "2", "3"]) expect(used.has(k)).toBe(true);
-    const col = buildCollision(scene);
-    const stairRuns = col.filter((r) => r.includes("^")).length;
-    expect(stairRuns).toBeGreaterThanOrEqual(6); // 두 줄짜리 계단 세 군데
+  it("원작 위치를 참고한 계단과 막힌 바위산을 표시한다", () => {
+    expect(m.buildings.filter((b) => b.id === "forestSteps")).toHaveLength(3);
+    expect(new Set(m.heights.join(""))).toEqual(new Set(["0", "1", "2", "3"]));
+    expect(buildCollision(scene).some((row) => row.includes("#"))).toBe(true);
   });
-  it("동굴 문은 가장 높은 단(높이 3)의 벽에 있고 문 앞은 한 단 아래다", () => {
-    const d = m.doors[0]!;
-    expect(scene.heights![d.y]![d.x]).toBe(3);
-    expect(scene.heights![d.y + 1]![d.x]).toBe(2);
+  it("동굴과 센터의 문이 지도에 있다", () => {
+    expect(m.doors.map((d) => d.interior).sort()).toEqual(["tc-3-cave", "tc-3-center"]);
   });
   it("시작 칸에서 동굴 문까지 걸어간다(검증 통과)", () => {
     expect(validateMap(m)).toEqual([]);
