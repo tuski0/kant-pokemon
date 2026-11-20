@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ShopResponse } from "@kant/shared";
 import { useUi } from "./ui";
+import { sfx } from "./sound";
 
 const ERRORS: Record<string, string> = {
   invalid_qty: "살 수 없는 개수입니다(한 번에 99개까지, 가방에 99개까지)",
@@ -25,6 +26,17 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
   // 쌓이는 물건은 요청마다 고유 번호를 보낸다. 같은 구매를 다시 보내도 서버가 한 번만 처리한다.
   const requestId = useRef("");
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
+  // 구매 결과를 화면 가운데에 크게 잠깐 보여 준다(성공/실패가 한눈에 보이게).
+  const [flash, setFlash] = useState<{ ok: boolean; text: string; k: number } | null>(null);
+  const show = (ok: boolean, text: string) => {
+    setFlash({ ok, text, k: Date.now() });
+    sfx(ok ? "buy" : "deny");
+  };
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 1400);
+    return () => clearTimeout(t);
+  }, [flash?.k]);
 
   const load = () =>
     invoke<ShopResponse>("get_shop")
@@ -47,10 +59,14 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
       requestId.current = "";
       setShop(s);
       setOwned(s.items.filter((i) => i.owned).map((i) => i.id));
-      setMsg({ text: item.stack ? `${item.nameKo} ${qty}개를 샀습니다!` : `${item.nameKo}을(를) 샀습니다! ${item.hint}`, err: false });
+      const done = item.stack ? `${item.nameKo} ${qty}개를 샀습니다!` : `${item.nameKo}을(를) 샀습니다!`;
+      setMsg({ text: item.stack ? done : `${done} ${item.hint}`, err: false });
+      show(true, done);
       setQty(1);
     } catch (e) {
-      setMsg({ text: ERRORS[String(e)] ?? "서버에 연결할 수 없습니다", err: true });
+      const why = ERRORS[String(e)] ?? "서버에 연결할 수 없습니다";
+      setMsg({ text: why, err: true });
+      show(false, `사지 못했습니다. ${why}`);
       if (String(e) === "already_owned") void load();
     }
     setPhase("list");
@@ -145,6 +161,12 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
                 {!yes ? "▶ " : "　"}아니요
               </button>
             </div>
+          </div>
+        )}
+        {flash && (
+          <div className={flash.ok ? "shop-flash ok" : "shop-flash fail"} role="status" key={flash.k}>
+            <strong>{flash.ok ? "구매 성공!" : "구매 실패"}</strong>
+            <span>{flash.text}</span>
           </div>
         )}
         {msg && <p style={{ color: msg.err ? "#b3261e" : "#1a5fb4", margin: "8px 0 0", fontSize: 13 }}>{msg.text}</p>}

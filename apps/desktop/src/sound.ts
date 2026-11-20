@@ -84,13 +84,21 @@ function noise(dur: number, vol: number, kind: "lowpass" | "highpass" | "bandpas
   src.start(t0);
 }
 
-export type Sfx = "throw" | "click" | "caught" | "pop" | "select" | "hit" | "super" | "weak" | "crit" | "miss" | "faint" | "statUp" | "statDown" | "status" | "heal" | "exp" | "levelUp" | "run";
+export type Sfx = "buy" | "deny" | "throw" | "click" | "caught" | "pop" | "select" | "hit" | "super" | "weak" | "crit" | "miss" | "faint" | "statUp" | "statDown" | "status" | "heal" | "exp" | "levelUp" | "run";
 
 /** 효과음(합성). */
 export function sfx(name: Sfx) {
   switch (name) {
     case "select":
       tone(880, 880, 0.05, "square", 0.25);
+      break;
+    case "buy":
+      tone(988, 988, 0.08, "square", 0.3);
+      tone(1319, 1319, 0.18, "square", 0.3, 0.09);
+      break;
+    case "deny":
+      tone(200, 160, 0.18, "sawtooth", 0.4);
+      tone(160, 120, 0.22, "sawtooth", 0.4, 0.15);
       break;
     case "throw":
       noise(0.25, 0.4, "bandpass", 200, 1600);
