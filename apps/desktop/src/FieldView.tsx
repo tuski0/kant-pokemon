@@ -8,6 +8,7 @@ import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
 import { interiorKindOfDoor, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
+import { chatErrorText, clampBody, prepareBody, shouldSendOnEnter } from "./chat";
 import { useUi } from "./ui";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -124,6 +125,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const others = useRef(new Map<string, Other>());
   const sheetCache = useRef(new Map<string, Sheets | "loading">());
   const sentKey = useRef("");
+  // 말풍선: 보낸 사람(내 것은 "me", 남은 계정 id)별 마지막 전체 채팅
+  const bubbles = useRef(new Map<string, { text: string; until: number; msgId: number }>());
+  const [chatOpen, setChatOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [chatErr, setChatErr] = useState<string | null>(null);
+  const chatInput = useRef<HTMLInputElement>(null);
   const balls = useRef<ItemBallView[]>([]);
   const ballImg = useRef<HTMLImageElement | null>(null);
   const lastCenter = useRef<Resources["world"]["doors"][number] | null>(null);
@@ -259,6 +266,59 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }
     }
     while (next < actors.length) actors[next++]!.paint();
+
+    // 말풍선(전체 채팅): 캐릭터 머리 위. 위쪽 이름표와 겹치지 않게 조금 더 위에 둔다.
+    const drawBubble = (text: string, cx: number, headY: number) => {
+      ctx.font = "11px Galmuri11, sans-serif";
+      const maxW = 118;
+      const lines: string[] = [];
+      let line = "";
+      for (const ch of text) {
+        if (ctx.measureText(line + ch).width > maxW && line) {
+          lines.push(line);
+          line = ch;
+        } else line += ch;
+      }
+      if (line) lines.push(line);
+      const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width))) + 12;
+      const h = lines.length * 13 + 8;
+      const x = Math.min(Math.max(2, cx - w / 2), cw - w - 2);
+      const y = Math.max(2, headY - h - 8);
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = "#26324a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 6);
+      ctx.fill();
+      ctx.stroke();
+      // 말풍선 꼬리
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, y + h);
+      ctx.lineTo(cx, y + h + 6);
+      ctx.lineTo(cx + 4, y + h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#26324a";
+      ctx.textAlign = "left";
+      lines.forEach((l, i) => ctx.fillText(l, x + 6, y + 14 + i * 13));
+    };
+    const live = (k: string) => {
+      const b = bubbles.current.get(k);
+      if (!b) return null;
+      if (nowMs > b.until) {
+        bubbles.current.delete(k);
+        return null;
+      }
+      return b;
+    };
+    const mine = live("me");
+    if (mine) drawBubble(mine.text, (pos.x + 0.5) * T - camX, (pos.y + 1) * T - HERO_FEET - pos.hop * T - camY + 10);
+    for (const [id, o] of others.current) {
+      const b = live(id);
+      if (!b || !sheetFor(o.trainer)) continue;
+      const rr = otherRender(o.w, nowMs);
+      drawBubble(b.text, (rr.x + 0.5) * T - camX, (rr.y + 1) * T - HERO_FEET - camY - 4);
+    }
   }, []);
 
   // 내 위치를 서버에 알린다: 걸음을 시작할 때와 멈출 때(또는 방향을 바꿀 때)만.
@@ -330,12 +390,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
 
   // 발밑이나 바로 앞 칸의 아이템볼을 줍는다(서버가 거리·가방 여유를 확인하고 먼저 주운 사람에게 준다).
   const say = (text: string) => setScene({ art: null, artKey: `ball-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
-  const pickFront = () => {
+  const pickFront = (): boolean => {
     const st = walk.current;
-    if (!st || st.move || !res.current) return;
+    if (!st || st.move || !res.current) return false;
     const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[st.facing];
     const ball = balls.current.find((b) => (b.x === st.x && b.y === st.y) || (b.x === st.x + v[0]! && b.y === st.y + v[1]!));
-    if (!ball) return;
+    if (!ball) return false;
     keys.current = { held: [], run: false, bike: keys.current.bike };
     invoke<ItemBallPickupResponse>("pickup_itemball", { id: ball.id })
       .then((r) => {
@@ -351,6 +411,32 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         } else if (code === "bag_full") say("가방이 가득 차서 주울 수 없다.");
         sfx("deny");
       });
+    return true;
+  };
+  const openChat = () => {
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    setChatErr(null);
+    setChatOpen(true);
+  };
+  const closeChat = () => {
+    setChatOpen(false);
+    setDraft("");
+    setChatErr(null);
+    chatInput.current?.blur();
+  };
+  const sendChat = async () => {
+    const body = prepareBody(draft);
+    if (body === null) {
+      if (draft.trim() === "") closeChat();
+      else setChatErr(chatErrorText("invalid_message"));
+      return;
+    }
+    try {
+      await invoke("chat_call", { method: "POST", path: "/chat/global", body: { clientMessageId: crypto.randomUUID(), body } });
+      closeChat();
+    } catch (e) {
+      setChatErr(chatErrorText(e));
+    }
   };
   const kick = useCallback(() => {
     if (raf.current || !res.current || !visibleRef.current) return;
@@ -470,6 +556,28 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return () => clearInterval(t);
   }, [ready]);
 
+  // 전체 채팅이 오면 보낸 사람 머리 위에 몇 초 동안 말풍선을 띄운다.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; mine: boolean; body: string; msgId: number }>).detail;
+      const key = d.mine ? "me" : d.id;
+      const text = [...d.body].slice(0, 60).join("");
+      const ms = 3500 + Math.min(4000, text.length * 120);
+      bubbles.current.set(key, { text, until: performance.now() + ms, msgId: d.msgId });
+      kickRef.current();
+      if (!raf.current) drawRef.current();
+      setTimeout(() => {
+        kickRef.current();
+        if (!raf.current) drawRef.current();
+      }, ms + 50);
+    };
+    window.addEventListener("kant:bubble", on);
+    return () => window.removeEventListener("kant:bubble", on);
+  }, []);
+  useEffect(() => {
+    if (chatOpen) chatInput.current?.focus();
+  }, [chatOpen]);
+
   // 건물 밖으로 나오면 문 바로 앞(아래)에 선다.
   useEffect(() => {
     const onExit = (e: Event) => {
@@ -522,7 +630,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat) {
-        pickFront();
+        // 앞에 아이템볼이 있으면 줍고, 없을 때 Enter 는 채팅 입력칸을 연다.
+        if (!pickFront() && e.key === "Enter") {
+          e.preventDefault();
+          openChat();
+        }
       } else if (e.code === "KeyC" && !e.repeat && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();
@@ -551,6 +663,28 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
+      {chatOpen && (
+        <div className="field-chat">
+          <input
+            ref={chatInput}
+            value={draft}
+            maxLength={400}
+            placeholder="전체 채팅 (Enter 전송 · Esc 닫기)"
+            onChange={(e) => setDraft(clampBody(e.target.value))}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                closeChat();
+              } else if (shouldSendOnEnter({ key: e.key, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, shiftKey: e.shiftKey })) {
+                e.preventDefault();
+                void sendChat();
+              }
+            }}
+          />
+          {chatErr && <span className="field-chat-err">{chatErr}</span>}
+        </div>
+      )}
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}
     </div>
   );

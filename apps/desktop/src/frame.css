@@ -243,3 +243,9 @@ body {
 /* 어느 화면에서든 뜨는 알림 */
 .toast { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 40; max-width: 340px; padding: 8px 14px; border: 3px solid #3a7bd5; border-radius: 8px; background: #fbfdff; color: #26324a; font-size: 12px; box-shadow: 0 3px 0 rgba(0,0,0,0.3); animation: shop-pop 0.2s ease-out; cursor: pointer; }
 .toast p { margin: 2px 0; }
+
+/* 필드에서 바로 쓰는 채팅 입력칸 */
+.field-chat { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 2px; z-index: 6; }
+.field-chat input { font: inherit; font-size: 13px; padding: 6px 8px; border: 3px solid #26324a; border-radius: 6px; background: #fff; color: #26324a; outline: none; }
+.field-chat input:focus { border-color: #f08a24; }
+.field-chat-err { font-size: 11px; color: #fff; background: rgba(179,38,30,0.9); padding: 1px 6px; border-radius: 4px; align-self: flex-start; }

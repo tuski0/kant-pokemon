@@ -80,6 +80,8 @@ export function useChat(me: string) {
       const kind = type === "chat_global" ? "global" : "dm";
       stateRef.current = applyIncoming(stateRef.current, kind, message, me, openRef.current);
       setState(stateRef.current);
+      // 전체 채팅은 필드의 보낸 사람 머리 위에 말풍선으로도 보인다(귓속말은 제외).
+      if (kind === "global") window.dispatchEvent(new CustomEvent("kant:bubble", { detail: { id: message.senderId, mine: message.senderLoginId === me, body: message.body, msgId: message.id } }));
       const open = openRef.current;
       if (open && message.senderLoginId !== me && (kind === "global" ? open === GLOBAL_TAB : open === dmTab(message.senderLoginId))) {
         markRead(open);
