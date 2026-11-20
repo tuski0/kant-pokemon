@@ -182,7 +182,12 @@ function main(): void {
     const d = PALETTE[o.id] as ObjectDef;
     return o.y + d.footprint.y + d.footprint.h;
   };
-  const objects = [...scene.objects].sort((a, b) => bottom(a) - bottom(b)).map((o) => ({ id: o.id, x: o.x, y: o.y, b: bottom(o) }));
+  const objects = [...scene.objects].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
+    const d = PALETTE[o.id] as ObjectDef;
+    // 지붕 아래까지 통로를 연장한 범위: 이 안의 플레이어를 가리지 않도록 화면에서 게이트만 반투명하게 그린다.
+    const passage = d.passage && { x: d.passage.x, y: 0, w: d.passage.w, h: d.passage.y + d.passage.h };
+    return { id: o.id, x: o.x, y: o.y, b: bottom(o), ...(passage ? { passage } : {}) };
+  });
 
   const town = members.find((m) => m.id === "tc-town")!;
   const o = layout.origins.get("tc-town")!;

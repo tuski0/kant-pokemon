@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { advance, cameraOrigin, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
+import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { useUi } from "./ui";
 
@@ -13,7 +14,7 @@ type WorldJson = {
   collision: string[];
   heights: string[];
   sprites: Record<string, SpriteInfo>;
-  objects: { id: string; x: number; y: number; b: number }[];
+  objects: ({ id: string; b: number } & OccludingPlacement)[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -137,7 +138,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         const dx = o.x * T + s.ox - camX;
         const dy = o.y * T + s.oy - camY;
         if (dx + s.w < 0 || dx > cw || dy + s.h < 0 || dy > ch) continue;
+        ctx.globalAlpha = objectOpacity(o, pos.x, pos.y);
         ctx.drawImage(r.objs, s.ax, s.ay, s.w, s.h, dx, dy, s.w, s.h);
+        ctx.globalAlpha = 1;
       }
     }
     if (!heroDrawn) drawHero();
