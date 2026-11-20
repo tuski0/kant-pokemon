@@ -1,5 +1,6 @@
 // 건물 실내 지도(센터·상점). 글자 한 칸 = 한 칸.
 //   # 벽   . 바닥   c 카운터   m 출입 매트(밟으면 밖으로)   P 화분   M 회복 기계   s 진열대
+//   B 책장   T PC 단말기   S 계단(2층, 꾸밈)   o 방석   g 유리 탁자  (B·T·S·o·g 는 그림용으로 막힌 칸)
 // NPC 는 카운터 뒤에 서 있고, 마주 보고 z/Enter 로 말을 걸면 센터·상점 화면이 열린다.
 
 export type InteriorKind = "center" | "shop";
@@ -34,12 +35,12 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     rows: [
       "##########",
       "##########",
-      "#P..MM..P#",
+      "#BP.MM.TP#",
       "#........#",
       "#..cccc..#",
       "#........#",
-      "#........#",
-      "#P......P#",
+      "#S.....gg#",
+      "#So....oP#",
       "####mm####",
     ],
     spawn: { x: 4, y: 7 },

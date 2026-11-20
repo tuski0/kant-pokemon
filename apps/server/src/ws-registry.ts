@@ -1,6 +1,8 @@
 import type { WebSocket } from "@fastify/websocket";
 import {
   type ChatWsMessage,
+  type DuelWsMessage,
+  type TradeWsMessage,
   type PresenceWsMessage,
   WS_CLOSE_SESSION_INVALID,
   WS_CLOSE_SESSION_REPLACED,
@@ -11,7 +13,7 @@ import {
 export class WsRegistry {
   private sockets = new Map<string, WebSocket>();
 
-  private send(ws: WebSocket, msg: WsServerMessage | ChatWsMessage | PresenceWsMessage) {
+  private send(ws: WebSocket, msg: WsServerMessage | ChatWsMessage | PresenceWsMessage | DuelWsMessage | TradeWsMessage) {
     try {
       ws.send(JSON.stringify(msg));
     } catch {
@@ -48,12 +50,12 @@ export class WsRegistry {
     return [...this.sockets.keys()];
   }
 
-  sendTo(ws: WebSocket, msg: WsServerMessage | ChatWsMessage | PresenceWsMessage) {
+  sendTo(ws: WebSocket, msg: WsServerMessage | ChatWsMessage | PresenceWsMessage | DuelWsMessage | TradeWsMessage) {
     this.send(ws, msg);
   }
 
   /** 접속 중이면 그 계정의 소켓으로 보낸다. 보냈으면 true. */
-  sendToAccount(accountId: string, msg: WsServerMessage | ChatWsMessage | PresenceWsMessage): boolean {
+  sendToAccount(accountId: string, msg: WsServerMessage | ChatWsMessage | PresenceWsMessage | DuelWsMessage | TradeWsMessage): boolean {
     const ws = this.sockets.get(accountId);
     if (!ws) return false;
     this.send(ws, msg);

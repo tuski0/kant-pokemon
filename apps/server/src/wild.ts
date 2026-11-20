@@ -63,7 +63,7 @@ interface Saved {
   state: BattleState;
   meta: Meta;
 }
-interface Row {
+export interface Row {
   id: string;
   species_id: number;
   level: number;
@@ -89,7 +89,7 @@ export function defaultMoves(moves: LoadedMoveData, speciesId: number, level: nu
   });
 }
 
-function playerMon(ctx: WildCtx, row: Row, creature: ReturnType<typeof toCreature>): Mon {
+export function playerMon(ctx: WildCtx, row: Row, creature: ReturnType<typeof toCreature>): Mon {
   const sp = ctx.data.speciesById.get(row.species_id)!;
   const own = row.moves_json ? (JSON.parse(row.moves_json) as { moveId: number; pp: number; maxPp: number }[]) : defaultMoves(ctx.moves, row.species_id, row.level);
   const stats = creature.stats;
@@ -144,7 +144,7 @@ const save = (db: Database.Database, id: string, s: Saved, now: number) =>
     )
     .run(id, JSON.stringify(s.state), JSON.stringify(s.meta), now);
 
-function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
+export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
   return {
     speciesId: m.speciesId,
     nameKo: m.nameKo,
@@ -156,7 +156,7 @@ function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
     // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
     moves: m.moves.map((mv) => {
       const info = ctx.moves.moveById.get(mv.moveId);
-      return { moveId: mv.moveId, identifier: info?.identifier ?? "struggle", cls: info?.damageClass ?? "physical", nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp };
+      return { moveId: mv.moveId, identifier: info?.identifier ?? "struggle", cls: info?.damageClass ?? "physical", nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp, power: info?.power ?? null, accuracy: info?.accuracy ?? null };
     }),
   };
 }

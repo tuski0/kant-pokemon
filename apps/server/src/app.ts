@@ -1,6 +1,8 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { DuelError, DuelManager } from "./duel.js";
+import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
 import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
@@ -87,6 +89,21 @@ import {
   ITEMBALLS_PATH,
   ITEMBALL_PICKUP_PATH,
   WILD_ACTION_PATH,
+  TRADE_PATH,
+  TRADE_INVITE_PATH,
+  TRADE_ACCEPT_PATH,
+  TRADE_DECLINE_PATH,
+  TRADE_CANCEL_PATH,
+  TRADE_OFFER_PATH,
+  TRADE_CONFIRM_PATH,
+  DUEL_PATH,
+  DUEL_INVITE_PATH,
+  DUEL_ACCEPT_PATH,
+  DUEL_DECLINE_PATH,
+  DUEL_CANCEL_PATH,
+  DUEL_ACTION_PATH,
+  DUEL_FORFEIT_PATH,
+  DUEL_READY_PATH,
   WILD_PATH,
   WILD_START_PATH,
   TRAINER_NAME_PATH,
@@ -172,6 +189,7 @@ const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
   "world-base.png": "image/png",
   "world-objects.png": "image/png",
+  "world-mini.png": "image/png",
 };
 /** hero-<트레이너 id>-<walk|run|bike>.png */
 const heroFileType = (name: string): string | undefined => {
@@ -454,9 +472,21 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     throw e;
   };
 
+  /** 진행 중인 대전이 있으면 포켓몬 상태·명단을 바꾸는 요청을 409 duel_active 로 막는다. */
+  const duelLocked = (accountId: string, reply: FastifyReply) => {
+    if (trades?.active(accountId)) {
+      reply.code(409).send({ error: "trade_active" }); // 교환 중(수락~완료)에도 같은 요청들을 막는다.
+      return true;
+    }
+    if (!duels?.inDuel(accountId)) return false;
+    reply.code(409).send({ error: "duel_active" });
+    return true;
+  };
+
   app.put(CREATURES_MOVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const body = (req.body ?? {}) as Partial<CreatureMoveRequest>;
     try {
       moveCreature(db, g.account.id, body.creatureId, body.to);
@@ -469,6 +499,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.put(CREATURES_REPRESENTATIVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     try {
       setRepresentative(db, g.account.id, ((req.body ?? {}) as Partial<CreatureRepresentativeRequest>).creatureId);
       return listCreatures(db, g.data, g.account.id);
@@ -558,6 +589,186 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (e instanceof WildError) return reply.code(e.status).send({ error: e.code });
     throw e;
   };
+  // ---- 플레이어 수동 대전(진행 상태는 서버 메모리, 시작·끝에만 DB) ----
+  const duelClock = opts.clock ?? realClock;
+  const duels: DuelManager | null =
+    gameData && opts.moveData
+      ? new DuelManager(db, { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => duelClock.now() }, wsRegistry, presence, {
+          tradeBusy: (id) => trades?.busy(id) ?? false,
+        })
+      : null;
+  // ---- 플레이어 교환(진행 상태는 서버 메모리, 완료 때만 한 트랜잭션으로 DB) ----
+  const trades: TradeManager | null = gameData
+    ? new TradeManager(db, gameData, wsRegistry, presence, () => duelClock.now(), { duelBusy: (id) => duels?.busy(id) ?? false })
+    : null;
+  if (trades) {
+    const tradeTimer = duelClock.setInterval(() => trades.tick(), 1000);
+    (tradeTimer as { unref?: () => void } | null)?.unref?.();
+    app.addHook("onClose", async () => duelClock.clearInterval(tradeTimer));
+  }
+  const tradeGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    if (!trades) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, trades };
+  };
+  const tradeErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof TradeError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  app.get(TRADE_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    return g.trades.getState(g.account.id);
+  });
+  app.post(TRADE_INVITE_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.invite(g.account.id, ((req.body ?? {}) as Record<string, unknown>).targetId);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_ACCEPT_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { view: g.trades.accept(g.account.id, ((req.body ?? {}) as Record<string, unknown>).inviteId) };
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_DECLINE_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      g.trades.decline(g.account.id, ((req.body ?? {}) as Record<string, unknown>).inviteId);
+      return { ok: true };
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_CANCEL_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.cancel(g.account.id, req.body);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_OFFER_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.offer(g.account.id, req.body);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_CONFIRM_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.confirm(g.account.id, req.body);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  if (duels) {
+    const duelTimer = duelClock.setInterval(() => duels.tick(), 1000);
+    (duelTimer as { unref?: () => void } | null)?.unref?.();
+    app.addHook("onClose", async () => duelClock.clearInterval(duelTimer));
+  }
+  const duelGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    if (!duels) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, duels };
+  };
+  const duelErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof DuelError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  const body = (req: { body?: unknown }) => (req.body ?? {}) as Record<string, unknown>;
+  app.get(DUEL_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    return g.duels.getState(g.account.id);
+  });
+  app.post(DUEL_INVITE_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.duels.invite(g.account.id, body(req).targetId);
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_ACCEPT_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { view: g.duels.accept(g.account.id, body(req).inviteId) };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_DECLINE_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      g.duels.decline(g.account.id, body(req).inviteId);
+      return { ok: true };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_CANCEL_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      g.duels.cancel(g.account.id, body(req).inviteId);
+      return { ok: true };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_ACTION_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.duels.act(g.account.id, req.body);
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_READY_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { view: g.duels.readyFor(g.account.id, req.body) };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_FORFEIT_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { end: g.duels.forfeit(g.account.id) };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+
   app.get(WILD_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
@@ -566,6 +777,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post(WILD_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
       return startWild(db, g.ctx, g.account.id, ((req.body ?? {}) as { section?: unknown }).section);
     } catch (e) {
@@ -599,6 +812,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/creatures/:id/moves/learn", async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { moveId?: unknown; forgetSlot?: unknown };
     try {
       return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
@@ -675,6 +889,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/creatures/:id/evolve", async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { to?: unknown };
     try {
       return evolveCreature(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.to);
@@ -688,6 +903,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/bag/use", async (req, reply) => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { item?: unknown; creatureId?: unknown };
     try {
       return useItemOn(db, g.data, g.account.id, b.item, b.creatureId);
@@ -701,6 +917,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/center/heal", async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
+    if (duelLocked(account.id, reply)) return reply;
     try {
       return healParty(db, account.id);
     } catch (e) {
@@ -938,6 +1155,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           wsRegistry.unregister(accountId, ws);
           // 같은 계정이 새 소켓으로 바뀐 경우에는 위치를 지우지 않는다.
           if (!wsRegistry.isConnected(accountId)) {
+            duels?.onDisconnect(accountId);
+            trades?.onDisconnect(accountId);
             presence.leave(accountId);
             pushRoster();
           }
@@ -963,6 +1182,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           clearTimeout(authTimer);
           accountId = account.id;
           wsRegistry.register(account.id, ws);
+          duels?.onConnect(account.id);
           wsRegistry.sendTo(ws, { type: "ready", account });
           boxTimer.attach(account.id, ws);
           rosterSent.delete(account.id); // 새 연결은 목록을 처음부터 받는다

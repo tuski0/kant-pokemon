@@ -252,6 +252,10 @@ export interface Creature {
   /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
   stats: StatValues;
   acquiredVia: "starter" | "box";
+  /** 교환으로 받았으면 true(없으면 직접 얻은 것) */
+  traded?: boolean;
+  /** 교환으로 받은 포켓몬의 원래 주인(어버이) 트레이너 이름 */
+  originalTrainerName?: string | null;
   createdAt: number;
   /** 지금 체력과 상태이상(전투 뒤에도 남는다). 센터·회복 물건으로 회복한다. */
   hp: number;
@@ -330,6 +334,8 @@ export interface InventoryResponse {
 }
 export * from "./world.js";
 export * from "./chat.js";
+export * from "./duel.js";
+export * from "./trade.js";
 
 // ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
 export const ACTIONS_PATH = "/actions";
@@ -565,6 +571,10 @@ export interface WildMoveView {
   typeId: number;
   pp: number;
   maxPp: number;
+  /** 위력(변화기 등은 null) */
+  power: number | null;
+  /** 명중(필중기 등은 null) */
+  accuracy: number | null;
 }
 export interface WildMonView {
   speciesId: number;
