@@ -477,7 +477,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
-      {!ready && <div className="sign">{error ? "필드를 못 불러왔다 (pnpm field:walk 후 서버 재시작)" : fallbackLabel || "필드 준비 중"}</div>}
+      {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}
     </div>
   );
 }
