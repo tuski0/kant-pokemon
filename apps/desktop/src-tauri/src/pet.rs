@@ -254,6 +254,9 @@ mod tests {
 /// 대표 캐릭터 창을 보이거나 숨긴다(로그인 상태에 따라).
 pub fn set_visible(app: &AppHandle, visible: bool) {
     if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = if visible { w.show() } else { w.hide() };
+        // 이미 보이는 창에 show()를 다시 부르면 macOS 가 그 창을 키 창으로 만들어
+        // 게임 창이 키보드를 잃는다(파티 화면이 목록을 받을 때마다 생기던 문제). 보일 때만 바꾼다.
+        let shown = w.is_visible().unwrap_or(false);
+        let _ = if visible && !shown { w.show() } else if !visible && shown { w.hide() } else { Ok(()) };
     }
 }

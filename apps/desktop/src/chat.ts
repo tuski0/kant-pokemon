@@ -1,0 +1,111 @@
+/** 채팅 화면의 순수 로직: 탭 합치기, 읽지 않은 수, 새 글 붙이기·중복 제거, 오류 문구. */
+import { CHAT_MAX_LENGTH, type ChatDmsResponse, type ChatMessage } from "@kant/shared";
+
+/** "global" 또는 `dm:<상대 로그인 ID>`. */
+export type TabKey = string;
+export const GLOBAL_TAB: TabKey = "global";
+export const dmTab = (peer: string): TabKey => `dm:${peer}`;
+export const peerOfTab = (tab: TabKey): string | null => (tab.startsWith("dm:") ? tab.slice(3) : null);
+
+/** 화면이 들고 있는 글 수 상한(서버 보관 상한과 같게). */
+export const KEEP_PER_TAB = 200;
+
+export interface ChatState {
+  messages: Record<TabKey, ChatMessage[]>;
+  unread: Record<TabKey, number>;
+}
+
+export const emptyChat = (): ChatState => ({ messages: {}, unread: {} });
+
+/** id 로 중복을 없애고 오래된 글부터 정렬, 상한만 남긴다. */
+export function mergeMessages(a: ChatMessage[], b: ChatMessage[]): ChatMessage[] {
+  const byId = new Map<number, ChatMessage>();
+  for (const m of a) byId.set(m.id, m);
+  for (const m of b) byId.set(m.id, m);
+  const all = [...byId.values()].sort((x, y) => x.id - y.id);
+  return all.length > KEEP_PER_TAB ? all.slice(all.length - KEEP_PER_TAB) : all;
+}
+
+/** 1:1 글에서 내가 아닌 쪽 로그인 ID. */
+export function peerOf(m: ChatMessage, me: string): string {
+  return m.senderLoginId === me ? (m.recipientLoginId ?? "") : m.senderLoginId;
+}
+
+/** 불러온 글 목록을 탭에 합친다. 읽지 않은 수는 건드리지 않는다. */
+export function applyList(s: ChatState, tab: TabKey, list: ChatMessage[]): ChatState {
+  return { ...s, messages: { ...s.messages, [tab]: mergeMessages(s.messages[tab] ?? [], list) } };
+}
+
+/** `/chat/dms` 응답: 대화 상대 탭을 만들고(마지막 글 포함) 읽지 않은 수를 서버 값으로 맞춘다. */
+export function applyDms(s: ChatState, r: ChatDmsResponse): ChatState {
+  const messages = { ...s.messages };
+  const unread: Record<TabKey, number> = { [GLOBAL_TAB]: r.globalUnread };
+  for (const c of r.conversations) {
+    const t = dmTab(c.peerLoginId);
+    messages[t] = mergeMessages(messages[t] ?? [], [c.last]);
+    unread[t] = c.unread;
+  }
+  return { messages, unread };
+}
+
+/** 실시간으로 받은(또는 내가 보낸) 글 하나. 지금 열린 탭이 아니고 남이 보낸 글이면 읽지 않음을 올린다. */
+export function applyIncoming(s: ChatState, kind: "global" | "dm", m: ChatMessage, me: string, openTab: TabKey | null): ChatState {
+  const tab = kind === "global" ? GLOBAL_TAB : dmTab(peerOf(m, me));
+  if (kind === "dm" && !peerOf(m, me)) return s;
+  const known = (s.messages[tab] ?? []).some((x) => x.id === m.id);
+  const next = applyList(s, tab, [m]);
+  if (known || m.senderLoginId === me || openTab === tab) return next;
+  return { ...next, unread: { ...next.unread, [tab]: (next.unread[tab] ?? 0) + 1 } };
+}
+
+export function clearUnread(s: ChatState, tab: TabKey): ChatState {
+  if (!s.unread[tab]) return s;
+  return { ...s, unread: { ...s.unread, [tab]: 0 } };
+}
+
+export const totalUnread = (s: ChatState): number => Object.values(s.unread).reduce((a, n) => a + n, 0);
+
+/** 탭 순서: 전체, 그 뒤 1:1 상대(마지막 글이 최근인 순). extra 는 글이 아직 없어도 보여 줄 상대(방금 고른 사람). */
+export function tabOrder(s: ChatState, extra: string[] = []): TabKey[] {
+  const last = (t: TabKey) => {
+    const l = s.messages[t];
+    return l && l.length ? l[l.length - 1]!.id : Number.MAX_SAFE_INTEGER;
+  };
+  const dms = new Set<TabKey>(extra.map(dmTab));
+  for (const t of Object.keys(s.messages)) if (t !== GLOBAL_TAB) dms.add(t);
+  return [GLOBAL_TAB, ...[...dms].sort((a, b) => last(b) - last(a))];
+}
+
+/** 서버(normalizeChatBody)와 같은 규칙: 줄바꿈은 공백, 앞뒤 공백 제거, 1~200자(글자 수). 보낼 수 없으면 null. */
+export function prepareBody(raw: string): string | null {
+  const s = raw.replace(/\s*[\r\n]+\s*/g, " ").trim();
+  const len = [...s].length;
+  return len >= 1 && len <= CHAT_MAX_LENGTH ? s : null;
+}
+
+/** 입력칸에 넣을 수 있는 글자 수까지만 자른다. */
+export function clampBody(raw: string): string {
+  const chars = [...raw];
+  return chars.length > CHAT_MAX_LENGTH ? chars.slice(0, CHAT_MAX_LENGTH).join("") : raw;
+}
+
+/** 입력칸에서 Enter 로 보낼지: IME 조합 중이거나 Shift 가 눌렸으면 보내지 않는다. */
+export function shouldSendOnEnter(e: { key: string; isComposing: boolean; keyCode?: number; shiftKey: boolean }): boolean {
+  return e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && !e.shiftKey;
+}
+
+/** Esc 로 돌아가기: 입력칸이 비어 있을 때만. */
+export const escapeGoesBack = (draft: string): boolean => draft.length === 0;
+
+const ERROR_TEXT: Record<string, string> = {
+  too_many_messages: "너무 빨리 보내고 있습니다. 잠시 뒤에 다시 보내세요",
+  invalid_message: "1~200자로 써 주세요",
+  unknown_player: "그 플레이어를 찾을 수 없습니다",
+  cannot_message_self: "자신에게는 보낼 수 없습니다",
+  network: "서버에 연결할 수 없습니다",
+  session_invalid: "다시 로그인해 주세요",
+};
+
+export function chatErrorText(code: unknown): string {
+  return ERROR_TEXT[String(code)] ?? "보내지 못했습니다";
+}

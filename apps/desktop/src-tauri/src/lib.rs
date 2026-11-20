@@ -4,6 +4,7 @@ mod active_time;
 mod auth;
 mod boxopen;
 mod boxtimer;
+mod chat;
 mod connection;
 mod creature;
 mod display;
@@ -45,6 +46,7 @@ pub fn run() {
             boxopen::open_box_from_pet,
             boxopen::get_inventory,
             pet::set_pet_box_slot,
+            chat::chat_call,
             town::get_towns,
             town::set_town,
             mainwin::hide_main,

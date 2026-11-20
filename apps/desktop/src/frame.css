@@ -162,3 +162,12 @@ body {
 .wm-dot { width: 8px; height: 8px; background: #ffe800; border: 1px solid #26324a; animation: wm-blink 0.8s steps(1) infinite; }
 .wm-here { animation: wm-blink 0.8s steps(1) infinite; }
 @keyframes wm-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+
+/* 위 화면: 채팅 대화 */
+.screen-top:has(.chatlog) { background: #2c3858; }
+.chatlog { position: absolute; inset: 0; display: flex; flex-direction: column; color: #e6eef8; }
+.chatlog-head { flex: 0 0 24px; line-height: 24px; padding: 0 8px; background: #3a6ea8; font-size: 12px; }
+.chatlog-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 6px 8px; }
+.chatlog-line { margin: 0 0 4px; font-size: 12px; line-height: 1.4; word-break: break-all; }
+.chatlog-line b { color: #ffd98a; font-weight: 700; margin-right: 4px; }
+.chatlog-empty { margin: 4px 0; font-size: 12px; color: #9fb0cc; }

@@ -5,7 +5,8 @@ import { App } from "./App";
 import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "./hooks";
 import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
-import { UiContext } from "./ui";
+import { ChatLog } from "./ChatScreen";
+import { type ChatView, UiContext } from "./ui";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
 
@@ -58,6 +59,7 @@ export function Frame() {
   const [summary, setSummary] = useState<Creature | null>(null);
   const [summaryPage, setSummaryPage] = useState(0);
   const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
+  const [chatView, setChatView] = useState<ChatView | null>(null);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -72,7 +74,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -85,6 +87,8 @@ export function Frame() {
             <ResultScene reward={reward} onClose={() => setReward(null)} />
           ) : summary ? (
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
+          ) : chatView ? (
+            <ChatLog title={chatView.title} messages={chatView.messages} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
           ) : (

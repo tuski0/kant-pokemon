@@ -20,6 +20,8 @@ import {
   getRegion, regionByGeneration, sectionOrderText, stepPick, townCell,
 } from "@kant/shared";
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
+import { ChatScreen, useChat } from "./ChatScreen";
+import { totalUnread } from "./chat";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -28,7 +30,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "settings";
+type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings";
 
 const icon = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -42,6 +44,7 @@ const MENU: { key: Exclude<Screen, "home">; label: string; svg: ReactNode }[] = 
   { key: "dex", label: "도감", svg: icon(<><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" /><path d="M9 8h6M9 12h6" /></>) },
   { key: "box", label: "박스", svg: icon(<><path d="M4 9h16v11H4z" /><path d="M3 5h18v4H3z" /><path d="M10 13h4" /></>) },
   { key: "towns", label: "타운맵", svg: icon(<><path d="M4 11l8-6 8 6" /><path d="M6 10v10h12V10" /><path d="M10 20v-5h4v5" /></>) },
+  { key: "chat", label: "채팅", svg: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
   { key: "settings", label: "설정", svg: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>) },
 ];
 
@@ -92,7 +95,7 @@ function SubScreen({ title, onBack, children }: { title: string; onBack: () => v
   );
 }
 
-function Home({ g, onGo }: { g: GameData; onGo: (s: Screen) => void }) {
+function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number }) {
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
   return (
@@ -132,6 +135,7 @@ function Home({ g, onGo }: { g: GameData; onGo: (s: Screen) => void }) {
             <span className="menu-num">{i + 1}</span>
             {m.svg}
             <span>{m.label}</span>
+            {m.key === "chat" && chatUnread > 0 && <span className="badge menu-badge">{chatUnread > 99 ? "99+" : chatUnread}</span>}
           </button>
         ))}
       </div>
@@ -516,13 +520,18 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
             : ""
       : "";
   const g: GameData = { conn, input, active, box, remaining, stopReason };
+  const chat = useChat(loginId);
+  // 채팅 화면에서는 메뉴 단축키를 끄기 위해 현재 화면을 ref 로도 들고 있다.
+  const screenRef = useRef<Screen>(screen);
+  screenRef.current = screen;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (screenRef.current === "chat") return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
-      } else if (e.key >= "1" && e.key <= "6") {
+      } else if (e.key >= "1" && e.key <= String(MENU.length)) {
         setScreen(MENU[Number(e.key) - 1]!.key);
       }
     };
@@ -551,9 +560,11 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
           <p className="hint">준비 중</p>
         </SubScreen>
       );
+    case "chat":
+      return <ChatScreen chat={chat} me={loginId} onBack={home} />;
     case "settings":
       return <SettingsScreen g={g} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
-      return <Home g={g} onGo={setScreen} />;
+      return <Home g={g} onGo={setScreen} chatUnread={totalUnread(chat.state)} />;
   }
 }

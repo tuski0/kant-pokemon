@@ -127,6 +127,8 @@ pub fn start(app: &AppHandle) {
                                 Ok(c) => {
                                     client = Some((token.clone(), c));
                                     healthy = true;
+                                    // 화면이 빠진 글을 다시 받도록 알린다.
+                                    let _ = app.emit("chat-connected", ());
                                 }
                                 Err(ConnectError::Fatal(f)) => {
                                     healthy = false;
@@ -147,6 +149,9 @@ pub fn start(app: &AppHandle) {
                         let polled = c.poll(crate::active_time::screen_paused());
                         if let Some(b) = c.take_box() {
                             crate::boxtimer::update(&app, b);
+                        }
+                        for ev in c.take_chat() {
+                            let _ = app.emit("chat-event", ev);
                         }
                         match polled {
                             Poll::Alive => healthy = true,

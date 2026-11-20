@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { ChatMessage } from "@kant/shared";
 import type { BoxReward, Creature } from "./hooks";
 import type { WorldFocus } from "./WorldMap";
 
@@ -17,7 +18,12 @@ export type UiState = {
   /** 타운맵: 위 화면에 세계 지도를 보인다. null 이면 필드. */
   worldFocus: WorldFocus | null;
   setWorldFocus: (f: WorldFocus | null) => void;
+  /** 채팅 화면: 위 화면에 고른 탭의 대화를 보인다. null 이면 필드. */
+  chatView: ChatView | null;
+  setChatView: (v: ChatView | null) => void;
 };
+
+export type ChatView = { title: string; messages: ChatMessage[] };
 
 export const UiContext = createContext<UiState>({
   townName: "",
@@ -30,6 +36,8 @@ export const UiContext = createContext<UiState>({
   setSummaryPage: () => {},
   worldFocus: null,
   setWorldFocus: () => {},
+  chatView: null,
+  setChatView: () => {},
 });
 
 export const useUi = () => useContext(UiContext);
