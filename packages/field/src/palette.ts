@@ -145,6 +145,8 @@ export const PALETTE = {
   // ---- 바닥 ----
   grass: { type: "ground", tile: o(0, 0), collision: "walk" },
   grassHgss: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-8, -8, -16], collision: "walk" },
+  grassForest: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "walk" },
+  forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
@@ -155,6 +157,7 @@ export const PALETTE = {
 
   // ---- 오토타일 ----
   dirtPath: { type: "autotile", sheet: "autoDirtPath", collision: "walk" },
+  forestPath: { type: "autotile", sheet: "autoDirtPath", collision: "walk" },
   tallGrass: { type: "autotile", sheet: "autoTallGrass", collision: "grass" },
   snowTallGrass: { type: "autotile", sheet: "autoSnowGrass", collision: "grass" },
 
@@ -171,7 +174,18 @@ export const PALETTE = {
     compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
     footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
   },
-  // 여러 칸 소품: 현재 지도 글자 형식으로는 배치할 수 없다.
+  routeGateBack: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+  },
+  forestSteps: {
+    type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
+    compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 1, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 2, h: 1 }, collision: "walk",
+  },
+  // 여러 칸 소품.
   // 분수: Urban 원형 테두리를 Nature 의 물 위에 합성한다.
   fountain: {
     type: "object", kind: "prop",

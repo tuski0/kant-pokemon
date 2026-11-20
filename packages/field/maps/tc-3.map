@@ -9,7 +9,7 @@ section: 3
 start: 10,43
 building: caveBrown 17,7
 door: 18,8 -> tc-3-cave 산 동굴
-connect: down 10-11 -> tc-2 +0
+connect: down 10-10 -> tc-2 -2
 connect: left 40-41 -> tc-4 -24
 sign: 2,39 태초 ④ 해변으로 가는 길. 서쪽으로 가면 파도 소리가 들린다.
 sign: 16,10 산 동굴 입구. 안쪽은 어둡고 깊다.
@@ -61,7 +61,7 @@ TTS.vvv...==....TTTT..TT......TT
 TT........==..........TT......TT
 TT......*.==S.........TT......TT
 TTTTTTTTTT==TTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTT==TTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTT=oTTTTTTTTTTTTTTTTTTTT
 end
 height:
 11122333333333333333333333322111

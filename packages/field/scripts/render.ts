@@ -163,8 +163,23 @@ function drawRock(dst: Img, scene: TownScene): void {
     }
 }
 
-function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: number): void {
-  const src = sheet(sheetId);
+let forestPathSheet: Img | undefined;
+function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: number, forest = false): void {
+  let src = sheet(sheetId);
+  if (forest) {
+    if (!forestPathSheet) {
+      forestPathSheet = makeImg(src.w, src.h);
+      blit(forestPathSheet, src, 0, 0, src.w, src.h, 0, 0);
+      const d = forestPathSheet.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!;
+        if (r >= 175 && g >= 145 && b < 175 && r >= g) {
+          d[i] = Math.round(r * .52); d[i + 1] = Math.round(g * .57); d[i + 2] = Math.round(b * .69);
+        }
+      }
+    }
+    src = forestPathSheet;
+  }
   q.forEach((n, i) => {
     const { col, row } = quarterCell(n);
     blit(dst, src, col * 16, row * 16, 16, 16, cx * T + (i % 2) * 16, cy * T + Math.floor(i / 2) * 16);
@@ -272,7 +287,7 @@ export function renderTown(scene: TownScene): Img {
       };
       const quarters = autotileQuarters(neighborsFrom(same));
       if (id === "sea") drawSea(out, quarters, x, y);
-      else drawAutotile(out, d.sheet, quarters, x, y);
+      else drawAutotile(out, d.sheet, quarters, x, y, id === "forestPath");
     }
   // 3) 연못(3x3을 늘림), 바위산
   drawRock(out, scene); // 2-b) 높이층: 벽면·계단·테두리
