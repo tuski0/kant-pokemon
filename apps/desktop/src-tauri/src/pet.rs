@@ -13,7 +13,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
 
@@ -23,10 +23,25 @@ const SIZE: f64 = 192.0;
 /// 위치 저장 디바운스. 드래그 중에는 쓰지 않고 멈춘 뒤 한 번만 쓴다.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
+/// 저장 위치(논리 좌표 = 포인트). `unit` 이 "logical" 이 아닌 예전 파일(물리값)은 버린다.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct SavedPosition {
     x: i32,
     y: i32,
+    #[serde(default)]
+    unit: String,
+}
+
+const UNIT: &str = "logical";
+
+impl SavedPosition {
+    fn new(x: i32, y: i32) -> Self {
+        Self { x, y, unit: UNIT.into() }
+    }
+}
+
+fn parse_position(text: &str) -> Option<SavedPosition> {
+    serde_json::from_str::<SavedPosition>(text).ok().filter(|p| p.unit == UNIT)
 }
 
 fn position_file(app: &AppHandle) -> Option<PathBuf> {
@@ -38,7 +53,7 @@ fn position_file(app: &AppHandle) -> Option<PathBuf> {
 
 fn load_position(app: &AppHandle) -> Option<SavedPosition> {
     let text = fs::read_to_string(position_file(app)?).ok()?;
-    serde_json::from_str(&text).ok()
+    parse_position(&text)
 }
 
 fn save_position(app: &AppHandle, pos: SavedPosition) {
@@ -51,39 +66,32 @@ fn save_position(app: &AppHandle, pos: SavedPosition) {
     }
 }
 
-/// 저장된 위치가 현재 연결된 모니터 안에 있는지 확인한다(모니터를 뽑았을 때 화면 밖에 뜨는 것을 방지).
-fn is_visible(window: &WebviewWindow, pos: SavedPosition) -> bool {
+/// 저장된 위치가 어느 모니터 안(논리 좌표)에 있는지 확인한다(모니터를 뽑았을 때 화면 밖에 뜨는 것을 방지).
+fn is_visible(window: &WebviewWindow, pos: &SavedPosition) -> bool {
     // 개발용 디스플레이 지정 시에는 그 모니터 안일 때만 인정한다.
     if let Some(t) = crate::display::target() {
         return crate::display::contains(&t, pos.x, pos.y, 20);
     }
-    let Ok(monitors) = window.available_monitors() else { return false };
-    monitors.iter().any(|m| {
-        let p = m.position();
-        let s = m.size();
-        pos.x >= p.x
-            && pos.y >= p.y
-            && pos.x < p.x + s.width as i32 - 20
-            && pos.y < p.y + s.height as i32 - 20
-    })
+    crate::display::all_targets(window)
+        .iter()
+        .any(|t| crate::display::contains(t, pos.x, pos.y, 20))
 }
 
-/// 저장된 위치가 없을 때: 주 모니터 오른쪽 아래.
+/// 대상 모니터 오른쪽 아래(논리 좌표).
+fn default_in(t: &crate::display::Target) -> SavedPosition {
+    SavedPosition::new(
+        t.x + t.w - (SIZE + 40.0) as i32,
+        t.y + t.h - (SIZE + 90.0) as i32,
+    )
+}
+
+/// 저장된 위치가 없을 때: 개발용 지정 모니터, 없으면 주 모니터 오른쪽 아래.
 fn default_position(window: &WebviewWindow) -> Option<SavedPosition> {
     if let Some(t) = crate::display::target() {
-        return Some(SavedPosition {
-            x: t.x + t.w - ((SIZE + 40.0) * t.scale) as i32,
-            y: t.y + t.h - ((SIZE + 90.0) * t.scale) as i32,
-        });
+        return Some(default_in(&t));
     }
     let monitor = window.primary_monitor().ok().flatten()?;
-    let scale = monitor.scale_factor();
-    let p = monitor.position();
-    let s = monitor.size();
-    Some(SavedPosition {
-        x: p.x + s.width as i32 - ((SIZE + 40.0) * scale) as i32,
-        y: p.y + s.height as i32 - ((SIZE + 90.0) * scale) as i32,
-    })
+    Some(default_in(&crate::display::monitor_target(&monitor)))
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
@@ -102,10 +110,21 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
 
     let start = load_position(app)
-        .filter(|p| is_visible(&window, *p))
+        .filter(|p| is_visible(&window, p))
         .or_else(|| default_position(&window));
     if let Some(p) = start {
-        window.set_position(PhysicalPosition::new(p.x, p.y))?;
+        crate::display::set_logical(&window, p.x, p.y);
+    }
+    // 안전장치: 최종 위치가 어떤 모니터에도 안 걸치면 기본 위치로 되돌린다.
+    if let Some((x, y)) = crate::display::window_logical_position(&window) {
+        let on_screen = crate::display::all_targets(&window)
+            .iter()
+            .any(|t| crate::display::contains(t, x, y, 20));
+        if !on_screen {
+            if let Some(d) = default_position(&window) {
+                crate::display::set_logical(&window, d.x, d.y);
+            }
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -123,11 +142,17 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Moved(p) = event {
+            // Moved 의 물리 좌표를 그 시점 창의 배율로 논리 좌표로 바꿔 저장한다.
+            let scale = handle
+                .get_webview_window(LABEL)
+                .and_then(|w| w.scale_factor().ok())
+                .unwrap_or(1.0);
+            let (lx, ly) = crate::display::to_logical((p.x, p.y), scale);
             let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
             let (generation, handle, pos) = (
                 Arc::clone(&generation),
                 handle.clone(),
-                SavedPosition { x: p.x, y: p.y },
+                SavedPosition::new(lx, ly),
             );
             thread::spawn(move || {
                 thread::sleep(SAVE_DELAY);
@@ -185,17 +210,39 @@ pub fn set_pet_box_slot(app: AppHandle, on: bool) {
         return;
     }
     let Some(w) = app.get_webview_window(LABEL) else { return };
-    let pos = w.outer_position().ok();
+    let pos = crate::display::window_logical_position(&w);
     let _ = w.set_size(LogicalSize::new(slot_width(on), SIZE));
     // 플랫폼에 따라 크기를 바꿀 때 원점이 달라질 수 있어 위치를 다시 맞춘다.
-    if let Some(p) = pos {
-        let _ = w.set_position(PhysicalPosition::new(p.x, p.y));
+    if let Some((x, y)) = pos {
+        crate::display::set_logical(&w, x, y);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_format_is_ignored() {
+        assert!(parse_position(r#"{"x":12544,"y":3192}"#).is_none());
+        assert!(parse_position(r#"{"x":1,"y":2,"unit":"physical"}"#).is_none());
+    }
+
+    #[test]
+    fn save_restore_roundtrip_is_same_logical() {
+        let p = SavedPosition::new(3136, 798);
+        let text = serde_json::to_string(&p).unwrap();
+        assert_eq!(parse_position(&text), Some(p));
+    }
+
+    #[test]
+    fn default_is_inside_retina_monitor() {
+        let b = crate::display::logical_rect((3840, 0), (3024, 1964), 2.0);
+        let d = default_in(&b);
+        assert_eq!((d.x, d.y), (1920 + 1512 - 232, 982 - 282));
+        assert!(crate::display::contains(&b, d.x, d.y, 20));
+        assert!(d.x + SIZE as i32 <= b.x + b.w && d.y + SIZE as i32 <= b.y + b.h);
+    }
 
     #[test]
     fn slot_width_grows_only_to_the_right_by_slot() {
