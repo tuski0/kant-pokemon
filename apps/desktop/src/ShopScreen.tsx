@@ -19,7 +19,7 @@ type Phase = "list" | "confirm" | "buying";
 /** 상점: 볼 / 회복약 / 상태 회복 / 중요한 물건. ◀ ▶ 로 종류를 넘기고, 고른 물건에서 Enter 로 개수를 정해 산다. */
 export function ShopScreen({ balance, onBack }: { balance: number | null; onBack: () => void }) {
   const url = useServerUrl();
-  const { setOwned } = useUi();
+  const { setOwned, setBagView } = useUi();
   const [shop, setShop] = useState<ShopResponse | null>(null);
   const [catIdx, setCatIdx] = useState(0);
   const [sel, setSel] = useState(0);
@@ -60,6 +60,16 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
   useEffect(() => {
     document.querySelector(".shop-item.on")?.scrollIntoView({ block: "nearest" });
   }, [sel, catIdx, shop]);
+
+  // 고른 물건의 이름판·설명은 위 화면에 보인다(가방과 같은 모양).
+  useEffect(() => {
+    setBagView({
+      pocketKey: cat.id === "key" ? "key" : "items",
+      pocketLabel: cat.nameKo,
+      item: item ? { nameKo: item.nameKo, sprite: item.id, desc: item.hint, count: item.stack ? item.count : null } : null,
+    });
+  }, [cat.id, item?.id, item?.count, item?.hint, setBagView]);
+  useEffect(() => () => setBagView(null), [setBagView]);
 
   const buy = async () => {
     if (!item) return;
@@ -139,12 +149,12 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
   }, [shop, list.length, item?.id, phase, yes]);
 
   return (
-    <div className="sub">
+    <div className="shop-root">
+      <div className="shop-head">
       <div className="sub-head">
         <h2>상점</h2>
         <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
-      <div className="sub-body">
         <p className="hint">가진 입력 {balance === null ? "…" : balance.toLocaleString()}회</p>
         <div className="shop-tabs" role="tablist">
           {SHOP_CATEGORIES.map((c, i) => (
@@ -153,6 +163,8 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
             </button>
           ))}
         </div>
+      </div>
+      <div className="shop-list">
         {list.map((it, i) => (
           <button
             key={it.id}
@@ -170,7 +182,6 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
             <span>{!it.stack && it.owned ? "가짐" : `${it.price.toLocaleString()}회${it.stack ? ` (보유 ${it.count})` : ""}`}</span>
           </button>
         ))}
-        {item && <p className="hint shop-desc">{item.hint}</p>}
         {(phase === "confirm" || phase === "buying") && item && (
           <div className="shop-confirm" role="dialog" aria-modal="true">
             <p>{item.stack ? `${item.nameKo} ${qty}개를 ${(item.price * qty).toLocaleString()}회에 살까요?` : `${item.nameKo}을(를) ${item.price.toLocaleString()}회에 살까요?`}</p>
