@@ -139,7 +139,16 @@ describe("실제 태초 ③", () => {
   const m = parseMap(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../maps/tc-3.map"), "utf8"));
   const scene = mapToScene(m);
   it("원작 위치를 참고한 계단과 막힌 바위산을 표시한다", () => {
-    expect(m.buildings.filter((b) => b.id === "forestSteps")).toHaveLength(3);
+    const collision = buildCollision(scene);
+    for (const [x, y] of [[15, 17], [13, 24], [85, 23]] as const) {
+      expect(collision[y]!.slice(x, x + 2)).toBe("^^");
+      expect(scene.heights![y - 1]![x]).toBe(1);
+      expect(scene.heights![y + 1]![x]).toBe(0);
+      expect(stepOnGrid(collision, x, y + 1, "up", scene.heights)).toEqual({ x, y });
+      expect(stepOnGrid(collision, x, y, "up", scene.heights)).toEqual({ x, y: y - 1 });
+      expect(stepOnGrid(collision, x, y - 1, "down", scene.heights)).toEqual({ x, y });
+      expect(stepOnGrid(collision, x, y, "down", scene.heights)).toEqual({ x, y: y + 1 });
+    }
     expect(new Set(m.heights.join(""))).toEqual(new Set(["0", "1", "2", "3"]));
     expect(buildCollision(scene).some((row) => row.includes("#"))).toBe(true);
   });

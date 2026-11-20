@@ -215,7 +215,7 @@ describe("연결", () => {
 describe("실제 지도 3장", () => {
   const colOf = (id: string) => buildCollision(mapToScene(byId(id)));
   it("광장·입구 풀숲·태초마을이 있다", () => {
-    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-4", "tc-town"]);
+    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-town"]);
   });
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);

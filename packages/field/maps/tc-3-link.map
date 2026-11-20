@@ -1,0 +1,24 @@
+# ② 게이트와 ③ 서쪽 입구를 잇는 짧은 산길.
+id: tc-3-link
+name: 상록숲 북쪽 길
+region: tc
+section: 3
+start: 1,1
+connect: up 1-1 -> tc-3 +9
+connect: down 1-1 -> tc-2 +7
+ground:
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+f.f
+end

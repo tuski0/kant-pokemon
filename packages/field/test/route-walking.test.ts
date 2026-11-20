@@ -5,7 +5,7 @@ import { layoutWorld, mapToScene, mergeScenes, parseMap, stepOnGrid, type Dir } 
 import { buildCollision } from "../src/town.js";
 import { advance, initialWalk, type WalkInput } from "../src/walk.js";
 
-const maps = ["plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3", "tc-4"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
+const maps = ["plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
 const layout = layoutWorld(maps);
 const merged = mergeScenes(maps.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
 const world = { collision: buildCollision(merged.scene), heights: merged.scene.heights };
@@ -43,8 +43,8 @@ describe("광장과 태초마을의 실제 걷기 로직", () => {
   for (const [fromId, from, toId, to] of [
     ["plaza", { x: 11, y: 29 }, "tc-town", { x: 14, y: 0 }],
     ["tc-town", { x: 14, y: 0 }, "plaza", { x: 11, y: 29 }],
-    ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 10, y: 45 }],
-    ["tc-3", { x: 10, y: 45 }, "tc-town", { x: 0, y: 12 }],
+    ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 10, y: 31 }],
+    ["tc-3", { x: 10, y: 31 }, "tc-town", { x: 0, y: 12 }],
     ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 90, y: 6 }],
     ["tc-town", { x: 0, y: 12 }, "tc-3", { x: 85, y: 11 }],
     ["tc-3", { x: 90, y: 6 }, "tc-town", { x: 0, y: 12 }],
