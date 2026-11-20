@@ -43,3 +43,15 @@ export function loadGameData(path: string): LoadedGameData {
     natureById: new Map(data.natures.map((x) => [x.id, x])),
   };
 }
+
+import type { MoveData, MoveInfo } from "./moves.js";
+
+export interface LoadedMoveData extends MoveData {
+  moveById: Map<number, MoveInfo>;
+}
+
+export function loadMoveData(path: string): LoadedMoveData {
+  const data = JSON.parse(readFileSync(path, "utf8")) as MoveData;
+  if (data.moves.length === 0) throw new Error("기술 데이터가 비어 있다");
+  return { ...data, moveById: new Map(data.moves.map((m) => [m.id, m])) };
+}

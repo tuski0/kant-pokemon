@@ -1,0 +1,145 @@
+// 기술 데이터: 기술 표, 종별 레벨업 학습 목록, 타입 상성표. 전투 엔진이 쓴다.
+// 첫 버전은 1세대 종만 다루고, 학습 목록은 그 종이 처음 나온 작품(레드·블루·옐로)의 것이다.
+
+export const MOVE_CSV_FILES = [
+  "moves",
+  "move_names",
+  "move_meta",
+  "move_meta_stat_changes",
+  "pokemon_moves",
+  "type_efficacy",
+] as const;
+export type MoveCsvName = (typeof MOVE_CSV_FILES)[number];
+export type MoveCsvTexts = Record<MoveCsvName, string>;
+
+export type DamageClass = "status" | "physical" | "special";
+export type BattleStat = "atk" | "def" | "spa" | "spd" | "spe" | "acc" | "eva";
+
+export interface MoveInfo {
+  id: number;
+  identifier: string;
+  nameKo: string;
+  typeId: number;
+  /** 변화 기술은 null */
+  power: number | null;
+  pp: number;
+  /** 필중 기술은 null */
+  accuracy: number | null;
+  priority: number;
+  damageClass: DamageClass;
+  /** PokéAPI target_id (10 = 상대 하나, 7 = 자신 등) */
+  target: number;
+  /** PokéAPI move_meta: 종류(0 damage, 1 ailment, 2 net-good-stats ...), 상태이상, 확률, 흡수, 회복, 급소 단계, 연타 */
+  metaCategory: number;
+  ailment: number;
+  ailmentChance: number;
+  flinchChance: number;
+  statChance: number;
+  drain: number;
+  healing: number;
+  critRate: number;
+  minHits: number | null;
+  maxHits: number | null;
+  statChanges: { stat: BattleStat; change: number }[];
+}
+
+export interface MoveData {
+  moves: MoveInfo[];
+  /** 종 id → [레벨, 기술 id] (레벨 오름차순). 레벨 1 은 처음부터 아는 기술이다. */
+  learnsets: Record<string, [number, number][]>;
+  /** typeChart[공격 타입][방어 타입] = 배율(0, 0.5, 1, 2) */
+  typeChart: Record<string, Record<string, number>>;
+}
+
+/** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group). 첫 버전은 1세대만. */
+export const FIRST_VERSION_GROUPS: Record<number, number[]> = { 1: [1, 2] };
+
+const STAT_BY_ID: Record<number, BattleStat> = { 2: "atk", 3: "def", 4: "spa", 5: "spd", 6: "spe", 7: "acc", 8: "eva" };
+const CLASS_BY_ID: Record<number, DamageClass> = { 1: "status", 2: "physical", 3: "special" };
+
+type Row = Record<string, string>;
+function rows(text: string): Row[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
+  const head = lines[0]!.split(",");
+  return lines.slice(1).map((l) => {
+    const cells = l.split(",");
+    const r: Row = {};
+    head.forEach((h, i) => (r[h] = cells[i] ?? ""));
+    return r;
+  });
+}
+const num = (s: string | undefined): number => Number(s ?? "");
+const numOrNull = (s: string | undefined): number | null => (s === undefined || s === "" ? null : Number(s));
+
+/** @param maxSpeciesId 이 번호까지의 종만 학습 목록을 만든다(1세대 = 151). */
+export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generation = 1): MoveData {
+  const groups = new Set(FIRST_VERSION_GROUPS[generation] ?? []);
+
+  // 학습 목록: 레벨업(방법 1), 종마다 같은 기술은 가장 낮은 레벨
+  const best = new Map<number, Map<number, number>>();
+  for (const r of rows(csv.pokemon_moves)) {
+    const pid = num(r.pokemon_id);
+    if (pid > maxSpeciesId || num(r.pokemon_move_method_id) !== 1 || !groups.has(num(r.version_group_id))) continue;
+    const m = best.get(pid) ?? new Map<number, number>();
+    const lv = num(r.level);
+    const mv = num(r.move_id);
+    if (!m.has(mv) || lv < m.get(mv)!) m.set(mv, lv);
+    best.set(pid, m);
+  }
+  const learnsets: MoveData["learnsets"] = {};
+  const used = new Set<number>();
+  for (const [pid, m] of best) {
+    learnsets[String(pid)] = [...m.entries()].map(([mv, lv]): [number, number] => [lv, mv]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const mv of m.keys()) used.add(mv);
+  }
+
+  const names = new Map<number, string>();
+  for (const r of rows(csv.move_names)) if (num(r.local_language_id) === 3) names.set(num(r.move_id), r.name!);
+  const meta = new Map<number, Row>();
+  for (const r of rows(csv.move_meta)) meta.set(num(r.move_id), r);
+  const stat = new Map<number, { stat: BattleStat; change: number }[]>();
+  for (const r of rows(csv.move_meta_stat_changes)) {
+    const s = STAT_BY_ID[num(r.stat_id)];
+    if (!s) continue;
+    const list = stat.get(num(r.move_id)) ?? [];
+    list.push({ stat: s, change: num(r.change) });
+    stat.set(num(r.move_id), list);
+  }
+
+  const moves: MoveInfo[] = [];
+  for (const r of rows(csv.moves)) {
+    const id = num(r.id);
+    if (!used.has(id)) continue;
+    const m = meta.get(id);
+    moves.push({
+      id,
+      identifier: r.identifier!,
+      nameKo: names.get(id) ?? r.identifier!,
+      typeId: num(r.type_id),
+      power: numOrNull(r.power),
+      pp: num(r.pp),
+      accuracy: numOrNull(r.accuracy),
+      priority: num(r.priority),
+      damageClass: CLASS_BY_ID[num(r.damage_class_id)] ?? "status",
+      target: num(r.target_id),
+      metaCategory: num(m?.meta_category_id),
+      ailment: num(m?.meta_ailment_id),
+      ailmentChance: num(m?.ailment_chance),
+      flinchChance: num(m?.flinch_chance),
+      statChance: num(m?.stat_chance),
+      drain: num(m?.drain),
+      healing: num(m?.healing),
+      critRate: num(m?.crit_rate),
+      minHits: numOrNull(m?.min_hits),
+      maxHits: numOrNull(m?.max_hits),
+      statChanges: stat.get(id) ?? [],
+    });
+  }
+
+  const typeChart: MoveData["typeChart"] = {};
+  for (const r of rows(csv.type_efficacy)) {
+    const a = r.damage_type_id!;
+    (typeChart[a] ??= {})[r.target_type_id!] = num(r.damage_factor) / 100;
+  }
+  return { moves, learnsets, typeChart };
+}

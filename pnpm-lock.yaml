@@ -293,6 +293,22 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.5)(happy-dom@21.0.4)(tsx@4.23.15)
 
+  packages/battle:
+    dependencies:
+      '@kant/gamedata':
+        specifier: workspace:*
+        version: link:../gamedata
+      '@kant/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.5)(happy-dom@21.0.4)(tsx@4.23.15)
+
   packages/field:
     devDependencies:
       '@types/node':

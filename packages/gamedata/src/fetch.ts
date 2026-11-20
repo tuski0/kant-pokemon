@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGameData, CSV_FILES, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
 import { loadGameData } from "./load.js";
+import { buildMoveData, MOVE_CSV_FILES, type MoveCsvTexts } from "./moves.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const outDir = join(root, "data/generated");
@@ -60,6 +61,20 @@ async function main() {
     }
     csv[name] = readFileSync(p, "utf8");
   }
+
+  // 기술 데이터(전투용): 1세대 종의 레벨업 학습 목록과 기술 표, 타입 상성표
+  const moveCsv = {} as MoveCsvTexts;
+  for (const name of MOVE_CSV_FILES) {
+    const p = join(cacheDir, `${name}.csv`);
+    if (!existsSync(p)) {
+      writeFileSync(p, await download(`https://raw.githubusercontent.com/${REPO}/${sha}/data/v2/csv/${name}.csv`));
+      downloaded++;
+    }
+    moveCsv[name] = readFileSync(p, "utf8");
+  }
+  const moveData = buildMoveData(moveCsv, 151, MAX_GENERATION);
+  writeFileSync(join(outDir, "movedata.json"), JSON.stringify(moveData));
+  console.log(`기술 ${moveData.moves.length}개, 학습 목록 ${Object.keys(moveData.learnsets).length}종, 상성표 ${Object.keys(moveData.typeChart).length}행`);
 
   const data = buildGameData(csv, { repo: REPO, ref: sha, generatedAt: new Date().toISOString() });
   const jsonPath = join(outDir, "gamedata.json");
