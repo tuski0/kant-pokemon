@@ -251,15 +251,22 @@ describe("실제 지도 3장", () => {
     expect(route.buildings.some((b) => b.id === "routeGate")).toBe(true);
     expect(route.doors).toEqual([]);
     expect(route.exits).toEqual([]);
-    expect(stepAcross(real, "plaza", { x: 11, y: 29 }, "down")).toEqual({ mapId: "tc-1", x: 11, y: 0 });
-    expect(stepAcross(real, "tc-1", { x: 11, y: 0 }, "up")).toEqual({ mapId: "plaza", x: 11, y: 29 });
-    for (let y = 0; y < 8; y++) {
-      expect(stepOnGrid(collision, 11, y, "down")).toEqual({ x: 11, y: y + 1 });
-      expect(stepOnGrid(collision, 11, y + 1, "up")).toEqual({ x: 11, y });
+    // 게이트 입구는 2칸 폭(x 10, 11): 두 칸 모두 걸어 오간다
+    for (const x of [10, 11]) {
+      expect(stepAcross(real, "plaza", { x, y: 29 }, "down")).toEqual({ mapId: "tc-1", x, y: 0 });
+      expect(stepAcross(real, "tc-1", { x, y: 0 }, "up")).toEqual({ mapId: "plaza", x, y: 29 });
+      for (let y = 0; y < 8; y++) {
+        expect(stepOnGrid(collision, x, y, "down")).toEqual({ x, y: y + 1 });
+        expect(stepOnGrid(collision, x, y + 1, "up")).toEqual({ x, y });
+      }
     }
-    expect(stepOnGrid(collision, 11, 5, "left")).toBeNull();
+    // 두 칸 통로 사이는 오갈 수 있고 바깥쪽은 막힌다
+    expect(stepOnGrid(collision, 10, 5, "right")).toEqual({ x: 11, y: 5 });
+    expect(stepOnGrid(collision, 11, 5, "left")).toEqual({ x: 10, y: 5 });
+    expect(stepOnGrid(collision, 10, 5, "left")).toBeNull();
     expect(stepOnGrid(collision, 11, 5, "right")).toBeNull();
     expect(stepAcross(real, "plaza", { x: 9, y: 29 }, "down")).toBeNull();
+    expect(stepAcross(real, "plaza", { x: 12, y: 29 }, "down")).toBeNull();
   });
   it("건물: 광장 센터·상점·동굴, 태초마을 집 2·연구소·센터·상점·체육관", () => {
     const ids = (m: GridMap) => m.buildings.map((b) => b.id).sort();

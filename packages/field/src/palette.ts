@@ -175,13 +175,13 @@ export const PALETTE = {
     type: "object", kind: "gate",
     region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
-    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
   },
   routeGateBack: {
     type: "object", kind: "gate",
     region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
-    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
   },
   forestSteps: {
     type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },

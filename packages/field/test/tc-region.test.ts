@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseMap, validateMap, validateWorld, layoutWorld, type GridMap } from "../src/gridmap.js";
+import { parseMap, validateMap, validateWorld, layoutWorld, mapToScene, stepOnGrid, type GridMap } from "../src/gridmap.js";
+import { buildCollision } from "../src/town.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const load = (id: string): GridMap => parseMap(readFileSync(join(mapsDir, `${id}.map`), "utf8"));
@@ -15,6 +16,20 @@ describe("태초 지역 ②·③ 지도", () => {
   });
   it("지도 사이 연결 짝과 월드 배치가 맞다", () => {
     expect(validateWorld(maps)).toEqual([]);
+  });
+  it("게이트 입구는 2칸 폭이고 두 칸 모두 걸어 지나간다", () => {
+    const gates = maps.flatMap((m) => m.buildings.filter((b) => b.id.startsWith("routeGate")).map((b) => ({ m, b })));
+    expect(gates.length).toBe(4);
+    for (const { m, b } of gates) {
+      const col = buildCollision(mapToScene(m));
+      const [x0, x1] = [b.x + 2, b.x + 3];
+      for (const x of [x0, x1]) {
+        for (let y = b.y; y < b.y + 3; y++) expect(stepOnGrid(col, x, y, "down"), `${m.id} ${b.id} x${x} y${y}`).toEqual({ x, y: y + 1 });
+      }
+      expect(stepOnGrid(col, x0, b.y + 1, "right")).toEqual({ x: x1, y: b.y + 1 });
+      expect(stepOnGrid(col, x0, b.y + 1, "left")).toBeNull();
+      expect(stepOnGrid(col, x1, b.y + 1, "right")).toBeNull();
+    }
   });
   it("태초마을 서쪽 → ② → ③ 으로 이어진다", () => {
     const town = load("tc-town");

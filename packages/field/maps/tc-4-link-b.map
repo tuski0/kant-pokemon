@@ -4,9 +4,9 @@ region: tc
 section: 4
 start: 1,1
 connect: left 1-1 -> tc-4-link-h +0
-connect: down 1-1 -> tc-4 +18
+connect: down 1-2 -> tc-4 +17
 ground:
-fff
-..f
-f.f
+ffff
+...f
+f..f
 end
