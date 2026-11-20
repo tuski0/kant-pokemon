@@ -4,6 +4,9 @@ name: release
 # 실행: Actions → release → Run workflow. 기본 서버 주소는 저장소 변수 KANT_DEFAULT_SERVER_URL.
 on:
   workflow_dispatch:
+  # main 에 합치기 전에도 돌릴 수 있게: test-* 태그를 올리면 그 커밋으로 빌드한다.
+  push:
+    tags: ["test-*"]
 
 permissions:
   contents: read
