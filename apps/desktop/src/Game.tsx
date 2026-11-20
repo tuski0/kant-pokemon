@@ -26,6 +26,7 @@ import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
 import { EvolveFlow } from "./EvolveFlow";
 import { PartyPanel } from "./PartyPanel";
+import { BoxScreen } from "./BoxScreen";
 import { getSound, onSoundChange, setSound, sfx } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
@@ -150,14 +151,6 @@ function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void;
         ))}
       </div>
     </div>
-  );
-}
-
-function BoxScreen({ onBack }: { onBack: () => void }) {
-  return (
-    <SubScreen title="박스" onBack={onBack}>
-      <p className="hint">준비 중</p>
-    </SubScreen>
   );
 }
 
@@ -787,7 +780,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => setPlace(null)} />;
   switch (screen) {
     case "box":
-      return <BoxScreen onBack={home} />;
+      return <BoxScreen version={version} onBack={home} />;
     case "towns":
       return <TownMapScreen towns={towns} onBack={home} />;
     case "creatures":

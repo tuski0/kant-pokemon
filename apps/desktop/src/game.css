@@ -203,3 +203,14 @@
 .panel:disabled { cursor: default; }
 .cell-btn { font: inherit; color: inherit; cursor: pointer; text-align: center; }
 .cell-btn:hover { filter: brightness(1.05); }
+.pcbox { position: absolute; inset: 0; box-sizing: border-box; padding: 8px 10px 6px; display: flex; flex-direction: column; gap: 4px; }
+.pcbox-head { display: flex; align-items: center; gap: 6px; }
+.pcbox-head strong { flex: 1; text-align: center; font-size: 14px; }
+.pcbox-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.pcbox-party-label { font-size: 11px; color: #5a6478; margin-top: 2px; }
+.pcbox-party { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.pcbox-cell { height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; background: #fbfdff; border: 2px solid #9bb0cf; border-radius: 5px; cursor: pointer; }
+.pcbox-cell.empty { background: #dbe6f4; }
+.pcbox-cell.on { border-color: #f08a24; box-shadow: 0 0 0 1px #fff inset; }
+.pcbox-cell.held { border-style: dashed; opacity: 0.6; }
+.pcbox .party-msg { margin: 2px 0 0; min-height: 16px; }
