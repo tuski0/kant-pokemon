@@ -92,6 +92,8 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
     }
     setPhase("list");
   };
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
   const act = useRef({ buy });
   act.current = { buy };
 
@@ -125,6 +127,11 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
         } else if (isAccept(e) && !e.repeat) {
           e.preventDefault();
           openRef.current();
+        } else if (e.key === "Escape" || e.key === "x" || e.key === "X" || e.key === "Backspace") {
+          // 상점을 나간다(건물 안이면 점원 앞으로 돌아간다)
+          e.preventDefault();
+          e.stopPropagation();
+          onBackRef.current();
         }
       } else if (phase === "confirm") {
         // 캡처 단계: 게임 전체의 Esc(홈으로)보다 먼저 받아 확인 창만 닫는다.
