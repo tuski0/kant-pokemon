@@ -322,7 +322,7 @@ export interface ActionSeqGapResponse {
 export const TRAINER_PATH = "/trainer";
 /** 고를 수 있는 주인공. id 는 필드 그림 파일 이름(hero-<id>-walk|run|bike.png)에도 쓴다. */
 export const TRAINERS = [
-  { id: "red", nameKo: "레드", hasRun: false },
+  // 레드는 달리기·자전거 그림이 없어 뺐다(그림을 구하면 다시 넣는다).
   { id: "ethan", nameKo: "히비키", hasRun: true },
   { id: "lyra", nameKo: "코토네", hasRun: true },
   { id: "lucas", nameKo: "광휘", hasRun: true },

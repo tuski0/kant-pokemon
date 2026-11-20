@@ -172,7 +172,7 @@ async function main() {
   const trainerDir = join(outDir, "trainers");
   mkdirSync(trainerDir, { recursive: true });
   const trainerFiles: Record<string, string> = {
-    red: "red", ethan: "ethan", lyra: "lyra", lucas: "lucas", dawn: "dawn",
+    ethan: "ethan", lyra: "lyra", lucas: "lucas", dawn: "dawn",
     "bw-boy": "hilbert", "bw-girl": "hilda", "b2w2-boy": "nate", "b2w2-girl": "rosa", professor: "oak",
   };
   let trOk = 0;

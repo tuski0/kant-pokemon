@@ -172,12 +172,15 @@ export function sendDm(
   return { ...run(), recipientId: peer.id };
 }
 
-export function listGlobal(db: Database.Database, query: { before?: unknown; limit?: unknown }): ChatListResponse {
+/** 전체 채팅은 가입한 뒤에 올라온 글만 보인다(가입 전 대화는 읽을 수 없다). */
+const JOINED_SQL = `m.created_at_ms >= (SELECT created_at_ms FROM accounts WHERE id = ?)`;
+
+export function listGlobal(db: Database.Database, me: string, query: { before?: unknown; limit?: unknown }): ChatListResponse {
   const before = parseBefore(query.before);
   const limit = parseLimit(query.limit);
   const rows = db
-    .prepare(`${GLOBAL_SELECT} WHERE (? IS NULL OR m.id < ?) ORDER BY m.id DESC LIMIT ?`)
-    .all(before, before, limit + 1) as GlobalRow[];
+    .prepare(`${GLOBAL_SELECT} WHERE ${JOINED_SQL} AND (? IS NULL OR m.id < ?) ORDER BY m.id DESC LIMIT ?`)
+    .all(me, before, before, limit + 1) as GlobalRow[];
   const hasMore = rows.length > limit;
   return { messages: rows.slice(0, limit).reverse().map(toGlobal), hasMore };
 }
@@ -200,7 +203,11 @@ const lastRead = (db: Database.Database, accountId: string, conversation: string
     ?.n ?? 0;
 
 const globalUnread = (db: Database.Database, me: string): number =>
-  (db.prepare(`SELECT COUNT(*) AS n FROM chat_global WHERE sender_id != ? AND id > ?`).get(me, lastRead(db, me, "global")) as { n: number }).n;
+  (
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM chat_global m WHERE m.sender_id != ? AND m.id > ? AND ${JOINED_SQL}`)
+      .get(me, lastRead(db, me, "global"), me) as { n: number }
+  ).n;
 
 const dmUnread = (db: Database.Database, me: string, peerId: string): number =>
   (

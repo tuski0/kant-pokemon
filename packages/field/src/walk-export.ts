@@ -28,7 +28,6 @@ const gen5 = (dir: string, who: "Boy" | "Girl") => ({
 const gen4Set = (n: string) => ({ walk: gen4(n), run: gen4(n, "_run"), bike: gen4(n, "_bike") });
 /** id 는 packages/shared 의 TRAINERS 와 같아야 한다. */
 const HEROES: { id: string; walk: string; run?: string; bike?: string }[] = [
-  { id: "red", walk: gen4("NPC_180_Champion_Red") },
   { id: "ethan", ...gen4Set("NPC_203_Ethan") },
   { id: "lyra", ...gen4Set("NPC_206_Lyra") },
   { id: "lucas", ...gen4Set("NPC_198_Lucas") },

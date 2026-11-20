@@ -530,9 +530,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   type ListQuery = { before?: unknown; limit?: unknown };
 
   app.get(CHAT_GLOBAL_PATH, async (req, reply) => {
-    if (!chatAccount(req, reply)) return reply;
+    const me = chatAccount(req, reply);
+    if (!me) return reply;
     try {
-      return listGlobal(db, req.query as ListQuery);
+      return listGlobal(db, me.id, req.query as ListQuery);
     } catch (e) {
       return chatErr(e, reply);
     }

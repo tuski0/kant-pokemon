@@ -18,19 +18,19 @@ beforeEach(async () => {
 });
 
 describe("/trainer", () => {
-  it("처음엔 null 이고 선택지는 9명", async () => {
+  it("처음엔 null 이고 선택지는 8명", async () => {
     const r = await app.inject({ method: "GET", url: "/trainer", headers: auth() });
     expect(r.statusCode).toBe(200);
     const b = r.json() as TrainerResponse;
     expect(b.trainer).toBeNull();
-    expect(b.options).toHaveLength(9);
+    expect(b.options).toHaveLength(8);
     expect(b.options.map((o) => o.id)).toEqual(TRAINERS.map((t) => t.id));
   });
   it("저장하면 GET 이 값을 돌려주고, 두 번째 저장은 409", async () => {
     const put = await app.inject({ method: "PUT", url: "/trainer", headers: auth(), payload: { trainer: "bw-girl" } });
     expect(put.statusCode).toBe(200);
     expect(((await app.inject({ method: "GET", url: "/trainer", headers: auth() })).json() as TrainerResponse).trainer).toBe("bw-girl");
-    const again = await app.inject({ method: "PUT", url: "/trainer", headers: auth(), payload: { trainer: "red" } });
+    const again = await app.inject({ method: "PUT", url: "/trainer", headers: auth(), payload: { trainer: "ethan" } });
     expect(again.statusCode).toBe(409);
     expect(again.json()).toEqual({ error: "trainer_already_set" });
     expect(((await app.inject({ method: "GET", url: "/trainer", headers: auth() })).json() as TrainerResponse).trainer).toBe("bw-girl");

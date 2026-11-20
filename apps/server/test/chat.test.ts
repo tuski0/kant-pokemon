@@ -44,8 +44,9 @@ beforeEach(async () => {
   runMigrations(db);
   clock = new TestClock();
   app = buildApp(db, { clock, wsAuthTimeoutMs: 1000, wsPingIntervalMs: 60_000 });
-  for (const id of ["alice", "bob", "carol"]) await createAccount(db, id, "password123", "player");
-  await createAccount(db, "boss", "password123", "admin");
+  // 가입 시각을 아주 옛날로 둔다(전체 채팅은 가입 뒤 글만 보이므로 시계를 옮겨 쓰는 시험에서 모두 보이게).
+  for (const id of ["alice", "bob", "carol"]) await createAccount(db, id, "password123", "player", 0);
+  await createAccount(db, "boss", "password123", "admin", 0);
   seq = 0;
 });
 afterEach(async () => {
@@ -102,6 +103,21 @@ describe("global chat", () => {
     expect(list.messages[0]!.createdAtMs).toBe(5_000_000_000_000);
     expect(list.messages[0]!.id).toBeLessThan(list.messages[1]!.id);
     expect(list.messages[0]!.recipientLoginId).toBeUndefined();
+  });
+
+  it("shows a new account only messages from after it joined, and no unread for earlier ones", async () => {
+    clock.t = 5_000_000_000_000;
+    await say("alice", "가입 전 글 1");
+    await say("bob", "가입 전 글 2");
+    await createAccount(db, "newbie", "password123", "player", clock.t + 1000);
+    clock.t += 2000;
+    await say("alice", "가입 뒤 글");
+    const list = (await call("newbie", "GET", "/chat/global")).json() as ChatListResponse;
+    expect(list.messages.map((m) => m.body)).toEqual(["가입 뒤 글"]);
+    const dms = (await call("newbie", "GET", "/chat/dms")).json() as ChatDmsResponse;
+    expect(dms.globalUnread).toBe(1);
+    const old = (await call("alice", "GET", "/chat/global")).json() as ChatListResponse;
+    expect(old.messages.length).toBe(3);
   });
 
   it("pages with before/limit", async () => {
