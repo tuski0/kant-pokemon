@@ -7,7 +7,7 @@ region: plaza
 section: none
 start: 20,21
 building: center 7,5
-building: shop 29,4
+building: shopDs 29,4
 building: caveEntrance 18,5
 door: 8,9 -> plaza-center 센터
 door: 30,9 -> plaza-shop 상점

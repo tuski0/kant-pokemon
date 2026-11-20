@@ -40,6 +40,8 @@ function drawDebug(img: Img, m: GridMap, all: GridMap[]): void {
   }
   // 다른 지도에서 이 지도로 들어올 때 서는 칸(보라)
   for (const o of all) for (const e of o.exits) if (e.target === m.id) for (const c of exitArrivals(e)) blend(img, c.x, c.y, [170, 60, 255, 140]);
+  for (const w of m.warps) blend(img, w.x, w.y, [255, 0, 200, 170]); // 워프 칸(자홍)
+  for (const o of all) for (const w of o.warps) if (w.target === m.id) blend(img, w.to.x, w.to.y, [170, 60, 255, 140]);
   for (const d of buildingDoors(m)) blend(img, d.x, d.y, [255, 230, 0, 170]);
   blend(img, m.start.x, m.start.y, [0, 120, 255, 170]);
 }
@@ -80,6 +82,7 @@ writePng(join(outDir, "_palette-objects-24.png"), galleryImage);
 // 연결로 이어진 지도 덩어리를 한 장으로(칸이 없는 자리는 어두운 회색)
 const layout = layoutWorld(maps);
 const groupIds = [...new Set(layout.groups.values())];
+const usedWorldNames = new Set<string>();
 for (const gi of groupIds) {
   const members = maps.filter((m) => layout.groups.get(m.id) === gi);
   if (members.length < 2) continue;
@@ -92,7 +95,10 @@ for (const gi of groupIds) {
   const count = new Map<string, number>();
   for (const m of members) count.set(m.region, (count.get(m.region) ?? 0) + (m.region === "plaza" ? 0 : 1));
   const region = [...count.entries()].sort((a, b) => b[1] - a[1])[0]![0];
-  const file = join(outDir, `world-${region}-24${debug ? "-debug" : ""}.png`);
+  // 같은 지역의 덩어리가 둘 이상이면(워프로만 이어진 덩어리) 두 번째부터 첫 지도 id 를 붙인다
+  const stem = usedWorldNames.has(region) ? `${region}-${members[0]!.id}` : region;
+  usedWorldNames.add(region);
+  const file = join(outDir, `world-${stem}-24${debug ? "-debug" : ""}.png`);
   writePng(file, img);
   console.log(`월드 ${members.map((m) => m.id).join(" + ")}: ${scene.w}x${scene.h}칸 -> ${file}`);
 }

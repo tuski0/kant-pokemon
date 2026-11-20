@@ -1,0 +1,67 @@
+# 태초 동굴(HGSS 달맞이산 스타일, 1층 한 장). ③ 동굴 입구에서 워프로 들어오고, 북쪽 출구는 워프로 ④ 쪽 길(tc-4-link-a)에 나간다.
+# 입구는 남쪽 가장자리 x6~8, 출구는 북쪽 가장자리 x49~51. 지도 파일 형식의 warp 줄 설명은 docs/field-assets.md 참고.
+# 바닥은 갈색 바위산 그림을 어둡게(: ; 두 가지를 섞음), 벽은 R(윗면)·H(벽 줄무늬)·F(발치), 야생 만남 구역은 , (먼지 바닥, 충돌 종류 grass), 기둥 바위는 o.
+id: tc-cave-1
+name: 태초 동굴
+region: tc
+section: 3
+start: 7,41
+legend: . = caveFloor
+legend: : = caveFloor
+legend: ; = caveFloorB
+legend: R = caveWall
+legend: H = caveWallTop
+legend: F = caveWallFoot
+legend: , = caveDust
+warp: 6,43 -> tc-3 90,7 up
+warp: 7,43 -> tc-3 90,7 up
+warp: 8,43 -> tc-3 90,7 up
+warp: 49,0 -> tc-4-link-a 1,1 right
+warp: 50,0 -> tc-4-link-a 1,1 right
+warp: 51,0 -> tc-4-link-a 1,1 right
+ground:
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRHRRRRRRRRRRRRRRR:;:RRRR
+RRRRRRRRRRHHRRRRRRRRRRRRRRRRRRRHHFHRRRRRRRRRRRRRR;:;RRRR
+RRRRRRHHHHFFHHHHHRRRRRRRRRRRRRRFF:FHHHHHHRRHHHHHH:;:RRRR
+RRRRRHFFFF:;FFFFFHHRRRRRRRRHHHH;:;:FFFFFFHHFFFFFF::;RRRR
+RRRRHF:;:;::;:;::FFHHRRRRRHFFFF:o:;::;:;:FF:;::;:;::HHRR
+RRRRF;::,,,,,,,;::;FFHHHHHF:;:;::;:;::;:;::;:,,,,,;:FFRR
+RRRR;:;,,,,,,,,,;::;:FFFFF;::;:;::o:;::;:;::,,,,,,,;::RR
+RRRR:;,,,,,,,,,,,;::;:;::;:;::;:;::;RRR:;:;:,,,,,o,:;:RR
+RRRR::;,,,o,,,,,;:;::;:;::;:;::;:RRRRRRR:;:;,,,,,,,;:RRR
+RRRRR::;,,,,o,,::;:;::;:;::RR;::;RRRRRRRRR;:;,,,,o::;RRR
+RRRRRR::;:;::;:;RRRRRR:;:;HHH:;::RRRRRRRRRR;:;::;:;:RRRR
+RRRRRRRRRR:;::;HRRRRRRRH;:FFF;:;HRRRRRRRRRRRRRR::;:;RRRR
+RRRRRRRRRR;:;::FRRRRRRRF:;:;::;:FRRRRRRRRRRRRRRH::;:RRRR
+RRRRRRRRRR:;:;::RRRRRRH;::;o;::;:RRRRRRRRRRRRRRF;::;RRRR
+RRRRRRRRRRRH;:;:RRRRRRF:;::;:;::;RRRRRRRRRRRRRR;:;:RRRRR
+RRRRRRHHHHHF:;:;RRRRRR:;:;::;:;::HRRRRRRRRRRRRR:;:;RRRRR
+RRRRRHFFFFF;::;HRRRRRR::;:;::;:;:FRRRRRRRRRRRRR::;:HRRRR
+RRRRHF:;::;:;::FHHRRRRRR:;o;::;:;:RRRRRRRRRRRRR;::;FHRRR
+RRRRF:;:,,,,,;::FFRRRRRR::;:;::;:;RRRRRRRRRRRRRR;::;FRRR
+RRRR;:,,,,,,,,,::;RRRRRRR:RRRR::;:RRRRRRRRRRRRRRR;::;RRR
+RRRR:;,,,,,,,,,;::RRRRRRRRRRRR;::;HRRRRRRRRRRRRRR:;::RRR
+RRRR;:,o,o,,,,,:;RRRRRRRRRRRRH:;::FHHHHRRRRRRRRRH;:;:RRR
+RRRR:;:;,,,,,::;:RRRRRRRRRRRHF;:;::FFFFHHRRRRRRRF:;:RRRR
+RRRRRR;:;::;:;::RRRRRRRRRRHHF::;:;::;:;FFHHHHRHH;::;RRRR
+RRRRRRF;:;::RRRRRRRRRRRRRRFF:;::,o,::;:;:FFFFHFF:;::RRRR
+RRRRRR::;:;RRRRRRRRRRRRRRR::;,,,,,,,,,;:;::;:F::;:;:HHRR
+RRRRRR;::;FRRRRRRRRRRRRRRR;::,,,,,,,,,:;:;::;:;::;:;FFRR
+RRRRRR:;::;RRRRRRRRRRRRRRR:;,,,,,,,,,,,:;:;::;:;,,,:;:RR
+RRRRRRR:;::RRRRRRRRRRRRRRR;:;,,,,,,,,,o::;:;::;,,,,,:;RR
+RRRRRRR;:;:RRRRRRRRRRRRRRR:;:,o,,,,,,,:;::RR;::,,,,,o:RR
+RRRRRHH:;:;HRHRRRRRRRRRRRRRR;:;:,,,;::;RRRRR:;,,,,,,,;RR
+RRRRRFF::;:FHFHRRRRRRRRRRRRRR;:;::;:;::HRRRR;:,,,,,,o:RR
+RRRHH;:;::;:F:FHHRHHHRRRRRRRRRRR;RR;:;:FRRRRR;,,,,,,,:RR
+RRRFF:;:,,,;:;:FFHFFFHRRRRHHRRRRRRRR;:;:RRRRR:;,,,,,:;RR
+RRR:;:,,,,,,,:;::F:;:FHHHHFFHRRRRRHH:;:;HRRRR::,,,,o;:RR
+RRR;:,,o,,,o,,:;::;:;:FFFF::FHRRRHFF::;:FRRRR;::,,,::;RR
+RRR:;,,,,,,,,,;:;::;:;::;:;::FHRRF;:;::;:RRRRRR::;:;:RRR
+RRR::,,,,o,,,,:;:;::;:;:o,,,::FRR::,,,o,;RRRRRR;::;:RRRR
+RRR;::,,,,,,,;::;:RR:;:;,,,o,::RRR:,,,,,:RRRRRRR;R:;RRRR
+RRRRR::;,,,:;:;RRRRRR:;:,,,,:;RRRR;,o,,;:RRRRRRRRRRRRRRR
+RRRRR;::;:;::;RRRRRRRRR;:;::;RRRRR:;::;:RRRRRRRRRRRRRRRR
+RRRRRR;::;RRRRRRRRRRRRRRRRR:RRRRRRRRRR:RRRRRRRRRRRRRRRRR
+RRRRRR:;:RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRR;:;RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+end
