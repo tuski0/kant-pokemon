@@ -74,7 +74,8 @@ export const AUTH_RESET_PASSWORD_PATH = "/auth/reset-password";
 export const ADMIN_INVITES_PATH = "/admin/invites";
 export const ADMIN_ACCOUNTS_PATH = "/admin/accounts";
 /** 계정 id 를 넣어 경로를 만든다. 서버 라우트는 `/admin/accounts/:id/reset-code`. */
-export const adminResetCodePath = (accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}/reset-code`;
+export const adminAccountPath = (accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}`;
+export const adminResetCodePath =(accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}/reset-code`;
 
 export interface SignupRequest {
   inviteCode: string;

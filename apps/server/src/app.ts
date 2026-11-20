@@ -103,6 +103,7 @@ import {
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
+import { deleteAccount } from "./account-delete.js";
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
@@ -1059,6 +1060,23 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return { error: "not_found" };
     }
     return { code };
+  });
+
+  app.delete(`${ADMIN_ACCOUNTS_PATH}/:id`, async (req, reply): Promise<FastifyReply | { error: string }> => {
+    const admin = requireRole(db, req, reply, "admin");
+    if (!admin) return reply;
+    const id = (req.params as { id: string }).id;
+    const r = deleteAccount(db, id, admin.id);
+    if (!r.ok) {
+      reply.code(r.error === "not_found" ? 404 : 403);
+      return { error: r.error };
+    }
+    // 접속 중이면 연결을 닫는다(닫힐 때 위치·목록에서도 빠진다). 접속이 없어도 위치 기록은 지운다.
+    wsRegistry.notifySessionInvalid(id);
+    presence.leave(id);
+    pushRoster();
+    app.log.info({ loginId: r.loginId }, "account deleted");
+    return reply.code(204).send();
   });
 
   return app;

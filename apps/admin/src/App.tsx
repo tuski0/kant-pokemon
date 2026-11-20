@@ -5,6 +5,7 @@ import {
   AUTH_LOGIN_PATH,
   AUTH_LOGOUT_PATH,
   HEALTH_PATH,
+  adminAccountPath,
   adminResetCodePath,
   type AdminAccountItem,
   type HealthResponse,
@@ -36,10 +37,11 @@ function writeStore(key: string, value: string | null) {
 
 class UnauthorizedError extends Error {}
 
-async function api<T>(token: string, method: "GET" | "POST", path: string): Promise<T> {
+async function api<T>(token: string, method: "GET" | "POST" | "DELETE", path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 401) throw new UnauthorizedError();
   if (!res.ok) throw new Error(`요청 실패 (${res.status})`);
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
@@ -143,6 +145,8 @@ function Dashboard({ token, onUnauthorized }: { token: string; onUnauthorized: (
   const [accounts, setAccounts] = useState<AdminAccountItem[]>([]);
   const [newInvite, setNewInvite] = useState<string | null>(null);
   const [resetShown, setResetShown] = useState<{ accountId: string; code: string } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteText, setDeleteText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const guard = useCallback(
@@ -185,6 +189,19 @@ function Dashboard({ token, onUnauthorized }: { token: string; onUnauthorized: (
     if (!confirm(`${a.loginId} 의 재설정 코드를 발급합니다. 이전 재설정 코드는 무효가 됩니다. 계속할까요?`)) return;
     const r = await guard(() => api<ResetCodeResponse>(token, "POST", adminResetCodePath(a.id)));
     if (r) setResetShown({ accountId: a.id, code: r.code });
+  }
+
+  async function confirmDelete(a: AdminAccountItem) {
+    const r = await guard(async () => {
+      await api<void>(token, "DELETE", adminAccountPath(a.id));
+      return true;
+    });
+    if (r) {
+      setDeleting(null);
+      setDeleteText("");
+      setResetShown(null);
+      void refreshAccounts();
+    }
   }
 
   return (
@@ -245,6 +262,36 @@ function Dashboard({ token, onUnauthorized }: { token: string; onUnauthorized: (
                 <td style={td}>{fmtTime(a.createdAt)}</td>
                 <td style={td}>
                   <button onClick={() => void issueReset(a)}>재설정 코드 발급</button>
+                  {a.role === "player" && deleting !== a.id && (
+                    <button
+                      style={{ marginLeft: 8 }}
+                      onClick={() => {
+                        setDeleting(a.id);
+                        setDeleteText("");
+                      }}
+                    >
+                      삭제
+                    </button>
+                  )}
+                  {deleting === a.id && (
+                    <div style={{ marginTop: 6, fontSize: 13 }}>
+                      <div style={{ color: "#b00" }}>
+                        계정과 포켓몬·가방·채팅 등 모든 데이터가 영구히 지워지며 되돌릴 수 없습니다. 확인하려면 아이디 <b>{a.loginId}</b> 를 그대로 입력하세요.
+                      </div>
+                      <input value={deleteText} onChange={(e) => setDeleteText(e.target.value)} placeholder={a.loginId} />{" "}
+                      <button disabled={deleteText !== a.loginId} onClick={() => void confirmDelete(a)}>
+                        영구 삭제
+                      </button>{" "}
+                      <button
+                        onClick={() => {
+                          setDeleting(null);
+                          setDeleteText("");
+                        }}
+                      >
+                        취소
+                      </button>
+                    </div>
+                  )}
                   {resetShown?.accountId === a.id && (
                     <span style={{ marginLeft: 12 }}>
                       <span style={{ fontFamily: "monospace", fontSize: 20 }}>{resetShown.code}</span>{" "}
