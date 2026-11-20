@@ -5,6 +5,7 @@ import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
+import { buildRoster } from "./roster.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
 import { MovesError, getMoves, learnMove } from "./moves.js";
@@ -630,6 +631,26 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     }
   });
 
+  // ---- 접속 중인 친구들의 대표 포켓몬 목록 ----
+  // 접속·종료 때와 60초마다 모든 접속자에게 "나를 뺀" 목록을 보낸다(대표를 바꾼 것도 곧 반영된다).
+  // 바뀐 사람에게만 보낸다(처음 접속했는데 빈 목록이면 아무것도 보내지 않는다).
+  const rosterSent = new Map<string, string>();
+  const pushRoster = () => {
+    const online = wsRegistry.connectedAccountIds();
+    const all = buildRoster(db, online);
+    for (const id of online) {
+      const players = all.filter((p) => p.id !== id);
+      const key = JSON.stringify(players);
+      if ((rosterSent.get(id) ?? "[]") === key) continue;
+      rosterSent.set(id, key);
+      wsRegistry.sendToAccount(id, { type: "roster", players });
+    }
+    for (const id of [...rosterSent.keys()]) if (!online.includes(id)) rosterSent.delete(id);
+  };
+  const rosterTimer = (opts.clock ?? realClock).setInterval(pushRoster, 60_000);
+  (rosterTimer as { unref?: () => void } | null)?.unref?.();
+  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(rosterTimer));
+
   // ---- 마지막으로 있던 필드 칸 ----
   app.get("/position", async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
@@ -909,7 +930,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           boxTimer.detach(accountId, ws);
           wsRegistry.unregister(accountId, ws);
           // 같은 계정이 새 소켓으로 바뀐 경우에는 위치를 지우지 않는다.
-          if (!wsRegistry.isConnected(accountId)) presence.leave(accountId);
+          if (!wsRegistry.isConnected(accountId)) {
+            presence.leave(accountId);
+            pushRoster();
+          }
         }
       });
       ws.on("error", () => ws.terminate());
@@ -934,6 +958,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           wsRegistry.register(account.id, ws);
           wsRegistry.sendTo(ws, { type: "ready", account });
           boxTimer.attach(account.id, ws);
+          rosterSent.delete(account.id); // 새 연결은 목록을 처음부터 받는다
+          pushRoster();
           return;
         }
         if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });

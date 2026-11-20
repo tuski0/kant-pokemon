@@ -19,7 +19,7 @@ use tauri::{
 
 const LABEL: &str = "pet";
 /// 창 크기(논리 픽셀)
-const SIZE: f64 = 192.0;
+pub(crate) const SIZE: f64 = 192.0;
 /// 위치 저장 디바운스. 드래그 중에는 쓰지 않고 멈춘 뒤 한 번만 쓴다.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
@@ -153,6 +153,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 .and_then(|w| w.scale_factor().ok())
                 .unwrap_or(1.0);
             let (lx, ly) = crate::display::to_logical((p.x, p.y), scale);
+            crate::pals::follow(&handle);
             let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
             let (generation, handle, pos) = (
                 Arc::clone(&generation),
@@ -173,7 +174,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 
 /// macOS: 모든 데스크톱(Spaces)과 다른 앱의 전체화면 위에도 표시한다.
 #[cfg(target_os = "macos")]
-fn macos_overlay(window: &WebviewWindow) {
+pub(crate) fn macos_overlay(window: &WebviewWindow) {
     use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
 
     let Ok(ptr) = window.ns_window() else { return };
@@ -262,6 +263,7 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
         // 이미 보이는 창에 show()를 다시 부르면 macOS 가 그 창을 키 창으로 만들어
         // 게임 창이 키보드를 잃는다(파티 화면이 목록을 받을 때마다 생기던 문제). 보일 때만 바꾼다.
         let shown = w.is_visible().unwrap_or(false);
+        crate::pals::set_visible(app, visible);
         let _ = if visible && !shown { w.show() } else if !visible && shown { crate::input::set_game_focus(crate::input::FOCUS_PET, false); w.hide() } else { Ok(()) };
     }
 }

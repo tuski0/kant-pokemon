@@ -10,6 +10,7 @@ mod creature;
 mod display;
 mod input;
 mod mainwin;
+mod pals;
 mod pet;
 mod presence;
 mod town;
@@ -79,6 +80,7 @@ pub fn run() {
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
             pet::create(app.handle())?;
+            pals::create(app.handle())?;
             tray::create(app.handle())?;
             mainwin::show_at_start(app.handle());
             input::start(app.handle());

@@ -2,6 +2,13 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "기본 창 권한. 서버 HTTP 호출은 웹뷰 fetch 와 CSP connect-src 로 허용하며 별도 플러그인 권한은 필요 없다. 대표 캐릭터 창(pet)은 드래그 이동 권한이 필요하다.",
-  "windows": ["main", "pet"],
-  "permissions": ["core:default", "core:window:allow-start-dragging"]
+  "windows": [
+    "main",
+    "pet",
+    "pals"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ]
 }

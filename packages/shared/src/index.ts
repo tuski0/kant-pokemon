@@ -158,7 +158,17 @@ export type WsServerMessage =
   | { type: "pong" }
   | ({ type: "box" } & BoxState)
   /** 시간 경험치로 레벨이 오른 포켓몬(evolve: 지금 진화할 수 있다) */
+  /** 지금 접속 중인 다른 플레이어와 그 대표 포켓몬(내 바탕화면에 같이 띄운다). 나는 빼고 보낸다. */
+  | { type: "roster"; players: RosterEntry[] }
   | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
+
+export interface RosterEntry {
+  id: string;
+  /** 트레이너 이름(없으면 로그인 ID) */
+  name: string;
+  /** 대표 포켓몬 도감 번호 */
+  speciesId: number;
+}
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
 export const BOX_PATH = "/box";

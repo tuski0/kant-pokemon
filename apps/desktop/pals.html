@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>친구 포켓몬</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        pointer-events: none;
+      }
+      /* 오른쪽(내 대표 창 쪽)부터 채운다 */
+      #row {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: row-reverse;
+        align-items: flex-end;
+        padding-bottom: 2px;
+      }
+      .pal {
+        width: 88px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        flex: none;
+      }
+      .pal img {
+        width: 80px;
+        height: 80px;
+        image-rendering: pixelated;
+        animation: bob 2.4s ease-in-out infinite;
+      }
+      .pal span {
+        max-width: 84px;
+        margin-top: 2px;
+        padding: 0 5px;
+        font-size: 11px;
+        line-height: 16px;
+        color: #20222c;
+        background: rgba(230, 238, 248, 0.92);
+        border: 1px solid #20222c;
+        border-radius: 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      @keyframes bob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-4px); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="row"></div>
+    <script type="module" src="/src/pals.ts"></script>
+  </body>
+</html>
