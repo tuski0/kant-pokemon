@@ -294,4 +294,18 @@ describe("sprites", () => {
       expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
     }
   });
+  it("serves trainer portraits only for allowed ids", async () => {
+    const trainersDir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-trainers-"));
+    for (const n of ["red", "professor", "secret"]) fs.writeFileSync(path.join(trainersDir, `${n}.png`), Buffer.from([1, 2, 3, 4]));
+    const { app } = await setup({ trainersDir });
+    for (const n of ["red", "professor"]) {
+      const r = await app.inject({ method: "GET", url: `/sprites/trainers/${n}.png` });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toBe("image/png");
+    }
+    for (const u of ["secret", "ethan", "..%2Fred", "red.jpg"]) {
+      const url = u.endsWith(".jpg") ? `/sprites/trainers/${u}` : `/sprites/trainers/${u}${u.includes("%") ? "" : ".png"}`;
+      expect((await app.inject({ method: "GET", url })).statusCode).toBe(404);
+    }
+  });
 });

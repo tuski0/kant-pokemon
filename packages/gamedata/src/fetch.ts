@@ -168,6 +168,31 @@ async function main() {
     }
   };
   await Promise.all(Array.from({ length: 8 }, iconWorker));
+  // 트레이너 정면 그림(80x80): 우리 id -> 쇼다운 파일 이름. 박사는 professor.png 로 둔다.
+  const trainerDir = join(outDir, "trainers");
+  mkdirSync(trainerDir, { recursive: true });
+  const trainerFiles: Record<string, string> = {
+    red: "red", ethan: "ethan", lyra: "lyra", lucas: "lucas", dawn: "dawn",
+    "bw-boy": "hilbert", "bw-girl": "hilda", "b2w2-boy": "nate", "b2w2-girl": "rosa", professor: "oak",
+  };
+  let trOk = 0;
+  let trSkipped = 0;
+  const trFailed: string[] = [];
+  for (const [id, remote] of Object.entries(trainerFiles)) {
+    const p = join(trainerDir, `${id}.png`);
+    if (existsSync(p)) {
+      trSkipped++;
+      continue;
+    }
+    try {
+      writeFileSync(p, await download(`https://play.pokemonshowdown.com/sprites/trainers/${remote}.png`));
+      trOk++;
+    } catch {
+      trFailed.push(id);
+    }
+  }
+  console.log(`트레이너 그림: 성공 ${trOk}, 기존 ${trSkipped}, 실패 ${trFailed.length}${trFailed.length ? " -> " + trFailed.join(",") : ""}`);
+  if (trFailed.length > 0) process.exitCode = 1;
   const nums = (a: number[]) => a.sort((x, y) => x - y).join(",");
   console.log(`아이콘: 성공 ${iconOk}, 기존 ${iconSkipped}, 실패 ${iconFailed.length}${iconFailed.length ? " -> " + nums(iconFailed) : ""}, 8세대로 대신 ${iconSub.length}${iconSub.length ? " -> " + nums(iconSub) : ""}`);
   console.log(`스프라이트: 성공 ${ok}, 기존 ${skipped}, 실패 ${failed.length}${failed.length ? " -> " + failed.sort((a, b) => a - b).join(",") : ""}`);

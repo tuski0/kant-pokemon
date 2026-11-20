@@ -7,7 +7,8 @@ import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
 import { FieldView } from "./FieldView";
-import { type ChatView, UiContext } from "./ui";
+import { OnboardTop } from "./Onboarding";
+import { type ChatView, type OnboardScene, UiContext } from "./ui";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
 
@@ -62,6 +63,7 @@ export function Frame() {
   const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
   const [chatView, setChatView] = useState<ChatView | null>(null);
   const [trainer, setTrainer] = useState<string | null>(null);
+  const [scene, setScene] = useState<OnboardScene | null>(null);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -76,7 +78,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, trainer, setTrainer }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, trainer, setTrainer, scene, setScene }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -84,9 +86,11 @@ export function Frame() {
             –
           </button>
         </div>
-        <div className={reward ? "screen screen-top screen-result" : "screen screen-top"}>
-          <FieldView visible={!reward && !summary && !chatView && !worldFocus} fallbackLabel={townName} />
-          {reward ? (
+        <div className={reward || scene ? "screen screen-top screen-result" : "screen screen-top"}>
+          <FieldView visible={!reward && !scene && !summary && !chatView && !worldFocus} fallbackLabel={townName} />
+          {scene ? (
+            <OnboardTop />
+          ) : reward ? (
             <ResultScene reward={reward} onClose={() => setReward(null)} />
           ) : summary ? (
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />

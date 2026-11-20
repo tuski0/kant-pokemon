@@ -110,6 +110,7 @@ cd apps/desktop/src-tauri && cargo test --lib   # 데스크톱 Rust 단위 테�
 pnpm install
 pnpm data:fetch              # PokéAPI CSV + 스프라이트 → data/generated/
 pnpm data:fetch --no-sprites # 이미지는 건너뛰기
+# 트레이너 정면 그림 10장(주인공 9 + 박사)도 data/generated/trainers/ 에 받는다
 pnpm field:walk              # 필드 걷기용 지도·주인공 그림 → data/generated/walk/ (서버 /field 로 제공, 지도를 고치면 다시)
 ```
 

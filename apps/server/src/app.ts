@@ -118,6 +118,8 @@ export interface BuildAppOptions {
   /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
   spritesDir?: string | null;
   iconsDir?: string | null;
+  /** 트레이너 정면 그림 폴더(<id>.png, professor.png). */
+  trainersDir?: string | null;
   /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
   fieldDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
@@ -156,6 +158,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const gameData = opts.gameData ?? null;
   const spritesDir = opts.spritesDir ?? null;
   const iconsDir = opts.iconsDir ?? null;
+  const trainersDir = opts.trainersDir ?? null;
   const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
@@ -258,6 +261,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;
     const file = iconsDir && id >= 1 && id <= 1025 ? path.join(iconsDir, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/sprites/trainers/:file", async (req, reply) => {
+    const m = /^([a-z0-9-]{1,20})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? m[1]! : "";
+    const allowed = id === "professor" || isTrainerId(id);
+    const file = trainersDir && allowed ? path.join(trainersDir, `${id}.png`) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };

@@ -51,6 +51,8 @@ pub fn run() {
             town::set_town,
             town::get_trainer,
             town::set_trainer,
+            town::get_trainer_name,
+            town::set_trainer_name,
             mainwin::hide_main,
             mainwin::toggle_main
         ])

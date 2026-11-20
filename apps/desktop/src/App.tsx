@@ -4,6 +4,8 @@ import { type AuthSnapshot, type Candidate, type StarterState, Sprite, useAuth, 
 import { Game } from "./Game";
 import { useUi } from "./ui";
 import { type TrainerResponse } from "@kant/shared";
+import { GreetStep, LookStep, NameStep } from "./Onboarding";
+import { type OnboardStep, initialStep, nextStep } from "./onboardFlow";
 
 const ID_RULE = "아이디: 3~20자, 영문 소문자·숫자·_";
 const PW_RULE = "비밀번호: 8자 이상";
@@ -157,6 +159,7 @@ const STARTER_ERROR_TEXT: Record<string, string> = {
   already_chosen: "이미 스타팅을 골랐습니다",
   gamedata_missing: "서버에 게임 데이터가 없습니다. 운영자에게 알려 주세요",
   trainer_required: "먼저 주인공을 골라야 합니다",
+  name_required: "이름을 먼저 정해야 합니다",
   not_in_offer: "후보에 없는 포켓몬입니다. 화면을 새로 고칩니다",
   network: "서버에 연결할 수 없습니다",
 };
@@ -219,76 +222,20 @@ function StarterPicker({ state, onChange }: { state: Extract<StarterState, { sta
 }
 
 
-/** 주인공 고르기(최소 구현: 칸 목록 + 확인). 한 번 고르면 바꿀 수 없다. */
-function TrainerPicker({ options, onDone }: { options: TrainerResponse["options"]; onDone: (id: string) => void }) {
-  const url = useServerUrl();
-  const [sel, setSel] = useState(0);
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const cur = options[sel]!;
-  const confirm = async () => {
-    try {
-      await invoke("set_trainer", { trainer: cur.id });
-      onDone(cur.id);
-    } catch (e) {
-      if (String(e) === "trainer_already_set") onDone(cur.id);
-      else setError(starterErrorText(e));
-      setConfirming(false);
-    }
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (confirming) {
-        if (e.key === "Enter" || e.key === "z" || e.key === "Z" || e.key === "y") void confirm();
-        else if (e.key === "Escape" || e.key === "n" || e.key === "x") setConfirming(false);
-        return;
-      }
-      if (e.key === "ArrowRight") setSel((s) => (s + 1) % options.length);
-      else if (e.key === "ArrowLeft") setSel((s) => (s + options.length - 1) % options.length);
-      else if (e.key === "ArrowDown") setSel((s) => Math.min(options.length - 1, s + 3));
-      else if (e.key === "ArrowUp") setSel((s) => Math.max(0, s - 3));
-      else if (e.key === "Enter" || e.key === "z" || e.key === "Z") setConfirming(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-  const stand = (id: string) => (
-    <span style={{ display: "block", width: 48, height: 48, margin: "0 auto", overflow: "hidden" }}>
-      <img src={`${url}/field/hero-${id}-walk.png`} alt="" width={192} height={192} style={{ imageRendering: "pixelated", display: "block" }} />
-    </span>
-  );
-  return (
-    <section style={{ textAlign: "center", fontSize: 12 }}>
-      <div>주인공을 고르세요 (화살표 + Enter)</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4, margin: "6px 0" }}>
-        {options.map((o, i) => (
-          <button key={o.id} onClick={() => { setSel(i); setConfirming(true); }} style={{ padding: 2, fontSize: 10, outline: i === sel ? "2px solid #c33" : "none" }}>
-            {stand(o.id)}
-            {o.nameKo}
-          </button>
-        ))}
-      </div>
-      {confirming ? (
-        <div>
-          {cur.nameKo}: 이 모습으로 할까요? 나중에 바꿀 수 없습니다{" "}
-          <button onClick={() => void confirm()}>예</button> <button onClick={() => setConfirming(false)}>아니요</button>
-        </div>
-      ) : null}
-      {error && <p style={{ color: "#b3261e" }}>{error}</p>}
-    </section>
-  );
-}
-
 /** 로그인 후: 스타팅을 아직 안 골랐으면 선택 화면, 골랐으면 게임 화면(홈·상자 등). */
 function LoggedInContent({ loginId, onLogout, loggingOut }: { loginId: string; onLogout: () => void; loggingOut: boolean }) {
   const [starter, setStarter] = useState<StarterState | null>(null);
   const [trainerInfo, setTrainerInfo] = useState<TrainerResponse | null>(null);
+  const [name, setName] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<OnboardStep | null>(null);
   const { setTrainer } = useUi();
   const refresh = () => {
     invoke<TrainerResponse>("get_trainer")
       .then((t) => { setTrainerInfo(t); setTrainer(t.trainer); })
+      .catch((e) => setError(starterErrorText(e)));
+    invoke<{ name: string | null }>("get_trainer_name")
+      .then((n) => setName(n.name))
       .catch((e) => setError(starterErrorText(e)));
     invoke<StarterState>("get_starter")
       .then((s) => { setStarter(s); setError(null); })
@@ -298,9 +245,14 @@ function LoggedInContent({ loginId, onLogout, loggingOut }: { loginId: string; o
   useEffect(() => () => setTrainer(null), [setTrainer]);
 
   if (error) return <p style={{ color: "#b3261e" }}>{error} <button onClick={refresh}>다시 시도</button></p>;
-  if (!starter || !trainerInfo) return <p>불러오는 중...</p>;
-  if (trainerInfo.trainer === null)
-    return <TrainerPicker options={trainerInfo.options} onDone={(id) => { setTrainer(id); setTrainerInfo({ ...trainerInfo, trainer: id as never }); }} />;
+  if (!starter || !trainerInfo || name === undefined) return <p>불러오는 중...</p>;
+  const ctx = { hasTrainer: trainerInfo.trainer !== null, hasName: name !== null, hasStarter: starter.status !== "choosing" };
+  const cur = step ?? initialStep(ctx);
+  if (cur === "greet") return <GreetStep onDone={() => setStep(nextStep("greet", ctx))} />;
+  if (cur === "look")
+    return <LookStep onDone={(id) => { setTrainerInfo({ ...trainerInfo, trainer: id as never }); setStep(nextStep("look", { ...ctx, hasTrainer: true })); }} />;
+  if (cur === "name")
+    return <NameStep onDone={(n) => { setName(n); setStep(nextStep("name", { ...ctx, hasName: true })); }} />;
   if (starter.status === "choosing") return <StarterPicker state={starter} onChange={refresh} />;
   return <Game loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} />;
 }

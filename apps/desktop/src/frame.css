@@ -185,3 +185,31 @@ body {
   height: 100%;
   image-rendering: pixelated;
 }
+
+/* 처음 시작 흐름(박사 인사·주인공 고르기) */
+.onboard-art { text-align: center; }
+.onboard-slide { animation: onboard-slide 0.25s ease-out; }
+.onboard-fade { animation: onboard-fade 0.3s ease-out; }
+@keyframes onboard-slide { from { transform: translateX(48px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes onboard-fade { from { filter: brightness(4); opacity: 0; } to { filter: none; opacity: 1; } }
+.onboard-caption { margin-top: 6px; color: #fff; font-size: 13px; }
+.onboard-dialog { min-height: 56px; position: relative; }
+.onboard-more { position: absolute; right: 8px; bottom: 4px; font-size: 11px; }
+.onboard-hint { text-align: center; font-size: 12px; color: #5a6478; margin: 12px 0; }
+.onboard-grid { display: grid; grid-template-columns: repeat(3, 64px); gap: 6px; justify-content: center; margin: 8px 0; }
+.onboard-cell { width: 64px; height: 64px; padding: 0; background: #fbfbf8; border: 3px solid #b8c4d8; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.onboard-cell.on { border-color: #f08a24; background: #fff0dc; }
+.onboard-stand { display: block; width: 48px; height: 48px; overflow: hidden; }
+.onboard-yn { display: flex; gap: 8px; justify-content: center; margin: 6px 0; }
+.onboard-yn button { font: inherit; background: transparent; border: 0; padding: 4px 10px; cursor: pointer; color: #26324a; }
+.onboard-yn button.on { background: #fff0dc; outline: 2px solid #f08a24; }
+
+.name-pad { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px 0; }
+.name-row { display: flex; gap: 2px; }
+.name-row.ctl { margin-top: 4px; }
+.name-key { font: inherit; font-size: 15px; width: 36px; height: 28px; padding: 0; background: #fbfbf8; border: 2px solid #b8c4d8; color: #26324a; cursor: pointer; }
+.name-row.ctl .name-key { width: 52px; font-size: 13px; }
+.name-key.active { background: #dfe8f5; }
+.name-key.on { border-color: #f08a24; background: #fff0dc; }
+.name-row.num .name-key { width: 30px; }
+.name-row.num { margin-bottom: 4px; }
