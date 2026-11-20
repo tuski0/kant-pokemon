@@ -40,6 +40,10 @@ import {
   type StarterResponse,
   INPUT_BALANCE_PATH,
   INPUT_SYNC_PATH,
+  ACTIONS_PATH,
+  ACTIONS_STATE_PATH,
+  type ActionRequest,
+  type ActionsStateResponse,
   WS_AUTH_TIMEOUT_MS,
   WS_CLOSE_SESSION_INVALID,
   WS_PATH,
@@ -74,6 +78,7 @@ import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarte
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
 import { moveCreature, PartyError, setRepresentative } from "./party.js";
+import { ActionError, getLastSeq, isActionKind, processAction, validateActionPayload } from "./actions.js";
 import { BoxOpenError, effectiveTown, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 import {
@@ -320,6 +325,33 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     } catch (e) {
       if (e instanceof BoxOpenError)
         return reply.code(e.status).send(e.inputBalance === undefined ? { error: e.code } : { error: e.code, inputBalance: e.inputBalance });
+      throw e;
+    }
+  });
+
+  // ---- 액션 시퀀스 큐: 계정별 순서 번호로 한 번씩만 처리 ----
+  app.get(ACTIONS_STATE_PATH, async (req, reply): Promise<ActionsStateResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return { lastSeq: getLastSeq(db, g.account.id) };
+  });
+
+  app.post(ACTIONS_PATH, async (req, reply): Promise<unknown> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const { seq, kind, payload } = (req.body ?? {}) as Partial<ActionRequest>;
+    if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 1 || seq > Number.MAX_SAFE_INTEGER)
+      return reply.code(400).send({ error: "invalid_request" });
+    if (typeof kind !== "string") return reply.code(400).send({ error: "invalid_request" });
+    if (!isActionKind(kind)) return reply.code(400).send({ error: "unknown_kind" });
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload) || !validateActionPayload(kind, payload))
+      return reply.code(400).send({ error: "invalid_request" });
+    try {
+      const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload);
+      if (out.refreshBox) boxTimer.refresh(g.account.id); // DB 저장 뒤
+      return out.response;
+    } catch (e) {
+      if (e instanceof ActionError) return reply.code(409).send(e.body);
       throw e;
     }
   });

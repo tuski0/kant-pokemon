@@ -287,3 +287,33 @@ export interface InventoryResponse {
 }
 export * from "./world.js";
 export * from "./chat.js";
+
+// ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
+export const ACTIONS_PATH = "/actions";
+export const ACTIONS_STATE_PATH = "/actions/state";
+
+export interface ActionsStateResponse {
+  /** 서버가 처리한 마지막 순서 번호(없으면 0). 다음 요청은 lastSeq + 1 */
+  lastSeq: number;
+}
+
+/** kind 별 payload·result. 새 액션은 여기에 한 줄을 더하고 서버 처리기를 등록한다. */
+export interface ActionKinds {
+  "input.sync": { payload: { delta: number }; result: InputSyncResponse };
+  "box.open": { payload: Record<string, never>; result: BoxOpenResponse };
+}
+export type ActionKind = keyof ActionKinds;
+
+export interface ActionRequest {
+  seq: number;
+  kind: string;
+  payload: Record<string, unknown>;
+}
+export type ActionResponse =
+  | { seq: number; ok: true; result: unknown }
+  | { seq: number; ok: false; error: string; detail?: Record<string, unknown> };
+/** 409 seq_gap 본문 */
+export interface ActionSeqGapResponse {
+  error: "seq_gap";
+  expected: number;
+}

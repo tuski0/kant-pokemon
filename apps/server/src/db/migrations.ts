@@ -7,6 +7,73 @@ export interface Migration {
   up: (db: Database.Database) => void;
 }
 
+function columnNames(db: Database.Database, table: string): Set<string> {
+  return new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((r) => r.name));
+}
+
+/** 마이그레이션 10(파티·PC 박스)의 내용. 맥 브랜치 DB 보수(13)에서도 쓰므로, 열이 이미 있으면 아무것도 하지 않는다. */
+export function applyPartyAndPcBoxes(db: Database.Database): void {
+  // 위치: 파티(party_slot 0~5) 또는 PC 박스(box_no 1~, box_slot 0~29). 둘 다 NULL 인 개체는 없다.
+  const cols = columnNames(db, "creatures");
+  if (cols.has("party_slot") || cols.has("box_no") || cols.has("box_slot")) return; // 이미 있으면 할 일 없음
+  db.exec(`ALTER TABLE creatures ADD COLUMN party_slot INTEGER`);
+  db.exec(`ALTER TABLE creatures ADD COLUMN box_no INTEGER`);
+  db.exec(`ALTER TABLE creatures ADD COLUMN box_slot INTEGER`);
+  db.exec(`CREATE UNIQUE INDEX creatures_party_slot ON creatures(account_id, party_slot) WHERE party_slot IS NOT NULL`);
+  db.exec(`CREATE UNIQUE INDEX creatures_box_slot ON creatures(account_id, box_no, box_slot) WHERE box_no IS NOT NULL`);
+  // 기존 보유분: 대표를 파티 0번, 나머지는 획득 순서로 파티 1~5, 넘치면 박스 1의 0번 칸부터(30칸씩).
+  const accounts = db.prepare(`SELECT DISTINCT account_id FROM creatures`).all() as { account_id: string }[];
+  const upParty = db.prepare(`UPDATE creatures SET party_slot = ? WHERE id = ?`);
+  const upBox = db.prepare(`UPDATE creatures SET box_no = ?, box_slot = ? WHERE id = ?`);
+  for (const { account_id } of accounts) {
+    const rep = (
+      db.prepare(`SELECT representative_creature_id AS r FROM players WHERE id = ?`).get(account_id) as { r: string | null } | undefined
+    )?.r;
+    const ids = (
+      db.prepare(`SELECT id FROM creatures WHERE account_id = ? ORDER BY created_at_ms, id`).all(account_id) as { id: string }[]
+    ).map((r) => r.id);
+    const ordered = rep && ids.includes(rep) ? [rep, ...ids.filter((id) => id !== rep)] : ids;
+    ordered.forEach((id, i) => {
+      if (i < 6) upParty.run(i, id);
+      else upBox.run(1 + Math.floor((i - 6) / 30), (i - 6) % 30, id);
+    });
+  }
+}
+
+/** 마이그레이션 11(채팅)의 내용. 이미 있는 테이블·인덱스는 건너뛴다. */
+export function applyChat(db: Database.Database): void {
+  // 채팅은 일부러 보낸 글이라 보관 기간 동안만 저장한다(chat.ts 정리 함수가 지운다).
+  db.exec(`CREATE TABLE IF NOT EXISTS chat_global (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id TEXT NOT NULL REFERENCES accounts(id),
+    client_message_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    UNIQUE (sender_id, client_message_id)
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS chat_global_created ON chat_global(created_at_ms)`);
+  // pair_key: 두 계정 id 를 정렬해 붙인 값(대화마다 개수를 세기 위함).
+  db.exec(`CREATE TABLE IF NOT EXISTS chat_dm (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id TEXT NOT NULL REFERENCES accounts(id),
+    recipient_id TEXT NOT NULL REFERENCES accounts(id),
+    pair_key TEXT NOT NULL,
+    client_message_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    UNIQUE (sender_id, client_message_id)
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS chat_dm_pair ON chat_dm(pair_key, id)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS chat_dm_recipient ON chat_dm(recipient_id, sender_id, id)`);
+  // conversation: global 또는 1:1 상대의 계정 id.
+  db.exec(`CREATE TABLE IF NOT EXISTS chat_reads (
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    conversation TEXT NOT NULL,
+    last_read_id INTEGER NOT NULL,
+    PRIMARY KEY (account_id, conversation)
+  )`);
+}
+
 /** 버전 오름차순으로 추가만 한다. 이미 적용된 항목은 수정하지 않는다. */
 export const migrations: Migration[] = [
   {
@@ -163,66 +230,38 @@ export const migrations: Migration[] = [
   {
     version: 10,
     name: "party_and_pc_boxes",
-    up(db) {
-      // 위치: 파티(party_slot 0~5) 또는 PC 박스(box_no 1~, box_slot 0~29). 둘 다 NULL 인 개체는 없다.
-      db.exec(`ALTER TABLE creatures ADD COLUMN party_slot INTEGER`);
-      db.exec(`ALTER TABLE creatures ADD COLUMN box_no INTEGER`);
-      db.exec(`ALTER TABLE creatures ADD COLUMN box_slot INTEGER`);
-      db.exec(`CREATE UNIQUE INDEX creatures_party_slot ON creatures(account_id, party_slot) WHERE party_slot IS NOT NULL`);
-      db.exec(`CREATE UNIQUE INDEX creatures_box_slot ON creatures(account_id, box_no, box_slot) WHERE box_no IS NOT NULL`);
-      // 기존 보유분: 대표를 파티 0번, 나머지는 획득 순서로 파티 1~5, 넘치면 박스 1의 0번 칸부터(30칸씩).
-      const accounts = db.prepare(`SELECT DISTINCT account_id FROM creatures`).all() as { account_id: string }[];
-      const upParty = db.prepare(`UPDATE creatures SET party_slot = ? WHERE id = ?`);
-      const upBox = db.prepare(`UPDATE creatures SET box_no = ?, box_slot = ? WHERE id = ?`);
-      for (const { account_id } of accounts) {
-        const rep = (
-          db.prepare(`SELECT representative_creature_id AS r FROM players WHERE id = ?`).get(account_id) as { r: string | null } | undefined
-        )?.r;
-        const ids = (
-          db.prepare(`SELECT id FROM creatures WHERE account_id = ? ORDER BY created_at_ms, id`).all(account_id) as { id: string }[]
-        ).map((r) => r.id);
-        const ordered = rep && ids.includes(rep) ? [rep, ...ids.filter((id) => id !== rep)] : ids;
-        ordered.forEach((id, i) => {
-          if (i < 6) upParty.run(i, id);
-          else upBox.run(1 + Math.floor((i - 6) / 30), (i - 6) % 30, id);
-        });
-      }
-    },
+    up: applyPartyAndPcBoxes,
   },
   {
     version: 11,
     name: "chat",
+    up: applyChat,
+  },
+  {
+    version: 12,
+    name: "actions",
     up(db) {
-      // 채팅은 일부러 보낸 글이라 보관 기간 동안만 저장한다(chat.ts 정리 함수가 지운다).
-      db.exec(`CREATE TABLE chat_global (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sender_id TEXT NOT NULL REFERENCES accounts(id),
-        client_message_id TEXT NOT NULL,
-        body TEXT NOT NULL,
-        created_at_ms INTEGER NOT NULL,
-        UNIQUE (sender_id, client_message_id)
-      )`);
-      db.exec(`CREATE INDEX chat_global_created ON chat_global(created_at_ms)`);
-      // pair_key: 두 계정 id 를 정렬해 붙인 값(대화마다 개수를 세기 위함).
-      db.exec(`CREATE TABLE chat_dm (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sender_id TEXT NOT NULL REFERENCES accounts(id),
-        recipient_id TEXT NOT NULL REFERENCES accounts(id),
-        pair_key TEXT NOT NULL,
-        client_message_id TEXT NOT NULL,
-        body TEXT NOT NULL,
-        created_at_ms INTEGER NOT NULL,
-        UNIQUE (sender_id, client_message_id)
-      )`);
-      db.exec(`CREATE INDEX chat_dm_pair ON chat_dm(pair_key, id)`);
-      db.exec(`CREATE INDEX chat_dm_recipient ON chat_dm(recipient_id, sender_id, id)`);
-      // conversation: global 또는 1:1 상대의 계정 id.
-      db.exec(`CREATE TABLE chat_reads (
+      // 액션 시퀀스 큐: 계정별 마지막 처리 번호와, 번호별 저장 응답(재전송 시 그대로 돌려준다).
+      // 맥 브랜치 DB는 10번으로 이미 만들었을 수 있어 있는 것은 건너뛴다.
+      if (!columnNames(db, "players").has("action_seq")) db.exec(`ALTER TABLE players ADD COLUMN action_seq INTEGER NOT NULL DEFAULT 0`);
+      db.exec(`CREATE TABLE IF NOT EXISTS actions (
         account_id TEXT NOT NULL REFERENCES accounts(id),
-        conversation TEXT NOT NULL,
-        last_read_id INTEGER NOT NULL,
-        PRIMARY KEY (account_id, conversation)
+        seq INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        response_json TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, seq)
       )`);
+    },
+  },
+  {
+    version: 13,
+    name: "repair_mac_branch_db",
+    up(db) {
+      // 맥 브랜치 DB(10=actions, 11=team)는 10·11 이 이미 "적용됨" 으로 기록돼 파티·박스·채팅이 비어 있다.
+      // 10·11 의 내용을 다시 적용한다. 이미 있으면 아무것도 하지 않는다. players.team_json 은 그대로 두고 쓰지 않는다.
+      applyPartyAndPcBoxes(db);
+      applyChat(db);
     },
   },
 ];

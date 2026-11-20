@@ -1,4 +1,5 @@
 use tauri::Manager;
+mod actions;
 mod active_time;
 mod auth;
 mod boxopen;
@@ -52,7 +53,6 @@ pub fn run() {
         .setup(|app| {
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
-            boxopen::manage(app.handle());
             display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;
