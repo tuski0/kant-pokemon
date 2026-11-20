@@ -14,6 +14,7 @@ const csv: MoveCsvTexts = {
     "pokemon_id,version_group_id,move_id,pokemon_move_method_id,level,order,enhancement_level\n" +
     "1,1,33,1,1,1,\n1,1,45,1,3,2,\n1,2,33,1,1,1,\n1,1,45,4,0,3,\n1,3,99,1,5,1,\n152,1,33,1,1,1,\n",
   type_efficacy: "damage_type_id,target_type_id,damage_factor\n1,1,100\n1,2,200\n2,1,50\n",
+  pokemon: "id,identifier,species_id,height,weight,base_experience,order,is_default\n1,bulbasaur,1,7,69,64,1,1\n10033,venusaur-mega,3,24,1555,281,3,0\n152,chikorita,152,9,64,64,152,1\n",
 };
 
 describe("buildMoveData", () => {
@@ -31,6 +32,9 @@ describe("buildMoveData", () => {
     const g = d.moves.find((m) => m.id === 45)!;
     expect([g.power, g.damageClass, g.metaCategory]).toEqual([null, "status", 2]);
     expect(g.statChanges).toEqual([{ stat: "atk", change: -1 }]);
+  });
+  it("기초 경험치는 기본 폼만, 종 번호 제한", () => {
+    expect(d.baseExp).toEqual({ "1": 64 });
   });
   it("타입 상성표는 배율로", () => {
     expect(d.typeChart["1"]).toEqual({ "1": 1, "2": 2 });

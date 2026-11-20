@@ -432,3 +432,44 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
   egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "무언가 태어날 것 같은 알이다. 곧 부화할지도 모른다." },
 };
+
+// ---- 야생 전투 ----
+export const WILD_PATH = "/wild";
+export const WILD_START_PATH = "/wild/start";
+export const WILD_ACTION_PATH = "/wild/action";
+export interface WildMoveView {
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+  pp: number;
+  maxPp: number;
+}
+export interface WildMonView {
+  speciesId: number;
+  nameKo: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  status: string | null;
+  creatureId?: string;
+  moves?: WildMoveView[];
+}
+export interface WildBattleView {
+  turn: number;
+  section: number;
+  /** 파티(앞에서부터) */
+  player: WildMonView[];
+  active: number;
+  enemy: WildMonView;
+  /** 기절한 포켓몬 대신 내보낼 포켓몬을 골라야 한다 */
+  pending: boolean;
+  /** 끝났으면 결과 */
+  result: "win" | "lose" | "fled" | "draw" | null;
+}
+export type WildAction = { kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "run" };
+export interface WildResponse {
+  battle: WildBattleView | null;
+  /** 일어난 일(@kant/battle 의 BattleEvent). 화면이 차례로 보여 준다. */
+  events: unknown[];
+}
+/** 오류 코드: no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */

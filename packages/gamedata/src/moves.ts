@@ -8,6 +8,7 @@ export const MOVE_CSV_FILES = [
   "move_meta_stat_changes",
   "pokemon_moves",
   "type_efficacy",
+  "pokemon",
 ] as const;
 export type MoveCsvName = (typeof MOVE_CSV_FILES)[number];
 export type MoveCsvTexts = Record<MoveCsvName, string>;
@@ -49,6 +50,8 @@ export interface MoveData {
   learnsets: Record<string, [number, number][]>;
   /** typeChart[공격 타입][방어 타입] = 배율(0, 0.5, 1, 2) */
   typeChart: Record<string, Record<string, number>>;
+  /** 종 id → 기초 경험치(base_experience). 전투 경험치 계산에 쓴다. */
+  baseExp: Record<string, number>;
 }
 
 /** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group). 첫 버전은 1세대만. */
@@ -141,5 +144,10 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     const a = r.damage_type_id!;
     (typeChart[a] ??= {})[r.target_type_id!] = num(r.damage_factor) / 100;
   }
-  return { moves, learnsets, typeChart };
+  const baseExp: MoveData["baseExp"] = {};
+  for (const r of rows(csv.pokemon)) {
+    const sid = num(r.species_id);
+    if (sid <= maxSpeciesId && num(r.is_default) === 1 && r.base_experience !== "") baseExp[String(sid)] = num(r.base_experience);
+  }
+  return { moves, learnsets, typeChart, baseExp };
 }

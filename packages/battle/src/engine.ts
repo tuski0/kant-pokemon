@@ -63,7 +63,12 @@ export type BattleEvent =
   | { type: "noeffect"; side: 0 | 1 }
   | { type: "fail" }
   | { type: "faint"; side: 0 | 1 }
-  | { type: "end"; winner: 0 | 1 | "draw" };
+  | { type: "end"; winner: 0 | 1 | "draw" }
+  // 아래는 엔진 바깥(야생 전투 진행)에서 덧붙이는 사건이다.
+  | { type: "run"; ok: boolean }
+  | { type: "exp"; creatureId: string; nameKo: string; amount: number }
+  | { type: "levelup"; creatureId: string; nameKo: string; level: number }
+  | { type: "wiped" };
 
 export interface BattleData {
   move(id: number): MoveInfo | undefined;

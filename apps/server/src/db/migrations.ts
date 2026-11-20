@@ -296,4 +296,21 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 17,
+    name: "battle_state",
+    up(db) {
+      // 개체의 전투 후 상태(NULL = 가득/기본)와 진행 중인 야생 전투(계정당 하나).
+      const cols = columnNames(db, "creatures");
+      if (!cols.has("cur_hp")) db.exec(`ALTER TABLE creatures ADD COLUMN cur_hp INTEGER`);
+      if (!cols.has("moves_json")) db.exec(`ALTER TABLE creatures ADD COLUMN moves_json TEXT`);
+      if (!cols.has("status")) db.exec(`ALTER TABLE creatures ADD COLUMN status TEXT`);
+      db.exec(`CREATE TABLE IF NOT EXISTS wild_battles (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        state_json TEXT NOT NULL,
+        meta_json TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL
+      )`);
+    },
+  },
 ];

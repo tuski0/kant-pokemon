@@ -1,11 +1,12 @@
 import websocket from "@fastify/websocket";
 import { Presence } from "./presence.js";
+import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
 import { ShopError, buyItem, getShop } from "./shop.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
-import type { LoadedGameData } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import {
   ADMIN_ACCOUNTS_PATH,
   ADMIN_INVITES_PATH,
@@ -74,6 +75,9 @@ import {
   TRAINER_PATH,
   SHOP_BUY_PATH,
   SHOP_PATH,
+  WILD_ACTION_PATH,
+  WILD_PATH,
+  WILD_START_PATH,
   TRAINER_NAME_PATH,
   TRAINER_NAME_CHECK_PATH,
   validateTrainerName,
@@ -119,6 +123,8 @@ export interface BuildAppOptions {
   wsPingIntervalMs?: number;
   /** 게임 데이터. 없으면(null/생략) 스타팅·보유 API 는 503 gamedata_missing. */
   gameData?: LoadedGameData | null;
+  /** 전투용 기술·학습 목록·상성표(movedata.json). 없으면 야생 전투 API 가 503 */
+  moveData?: LoadedMoveData | null;
   /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
   spritesDir?: string | null;
   iconsDir?: string | null;
@@ -441,6 +447,47 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   };
   const trainerOptions: TrainerOption[] = TRAINERS.map((t) => ({ id: t.id, nameKo: t.nameKo }));
   const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
+
+  // ---- 야생 전투 ----
+  const wildCtx = (): WildCtx | null =>
+    gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now() } : null;
+  const wildGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    const ctx = wildCtx();
+    if (!ctx) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, ctx };
+  };
+  const wildErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof WildError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  app.get(WILD_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return getWild(db, g.ctx, g.account.id);
+  });
+  app.post(WILD_START_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return startWild(db, g.ctx, g.account.id, ((req.body ?? {}) as { section?: unknown }).section);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  app.post(WILD_ACTION_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return actWild(db, g.ctx, g.account.id, req.body);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
 
   // ---- 상점(임시) ----
   app.get(SHOP_PATH, async (req, reply) => {

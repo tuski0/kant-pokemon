@@ -1,5 +1,5 @@
 import path from "node:path";
-import { loadGameData, type LoadedGameData } from "@kant/gamedata";
+import { loadGameData, loadMoveData, type LoadedGameData, type LoadedMoveData } from "@kant/gamedata";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb, runMigrations } from "./db/index.js";
@@ -13,7 +13,13 @@ try {
 } catch {
   gameData = null;
 }
-const app = buildApp(db, { gameData, boxIntervalMs: config.boxIntervalMs, trustProxy: config.trustProxy, corsOrigin: config.corsOrigin, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites-bw"), iconsDir: path.join(path.dirname(config.gamedataPath), "icons"), trainersDir: path.join(path.dirname(config.gamedataPath), "trainers"), fieldDir: path.join(path.dirname(config.gamedataPath), "walk") });
+let moveData: LoadedMoveData | null = null;
+try {
+  moveData = loadMoveData(path.join(path.dirname(config.gamedataPath), "movedata.json"));
+} catch {
+  moveData = null;
+}
+const app = buildApp(db, { gameData, moveData, boxIntervalMs: config.boxIntervalMs, trustProxy: config.trustProxy, corsOrigin: config.corsOrigin, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites-bw"), iconsDir: path.join(path.dirname(config.gamedataPath), "icons"), trainersDir: path.join(path.dirname(config.gamedataPath), "trainers"), fieldDir: path.join(path.dirname(config.gamedataPath), "walk") });
 if (!gameData) app.log.warn({ gamedataPath: config.gamedataPath }, "게임 데이터가 없습니다. pnpm data:fetch를 실행하세요");
 
 app.log.info({ dbPath: config.dbPath, migrationsApplied: ran }, "database ready");
