@@ -101,6 +101,9 @@ export interface GridMap {
 export const DEFAULT_LEGEND: Record<string, string> = {
   ".": "grass",
   s: "sand",
+  A: "asphalt",
+  W: "sea",
+  L: "streetLamp",
   "#": "townPaving",
   "=": "dirtPath",
   ",": "tallGrass",

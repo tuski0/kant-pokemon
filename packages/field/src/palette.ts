@@ -8,6 +8,7 @@ export type Collision = "walk" | "block" | "grass" | "water" | "ledgeDown" | "le
 /** 그림 파일 이름표 -> data/assets/tiles/ 기준 경로. */
 export const SHEETS = {
   outside: "public-gen4/Gen 4 Pack/Tilesets/Custom Outside tileset.png",
+  urban: "hgss/UrbanRMXP.png",
   autoTallGrass: "public-gen4/Gen 4 Pack/Autotiles/grass.png",
   autoDirtPath: "public-gen4/Gen 4 Pack/Autotiles/dirt path.png",
   autoSnowGrass: "public-gen4/Gen 4 Pack/Autotiles/snow grass.png",
@@ -135,6 +136,8 @@ export const PALETTE = {
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
+  asphalt: { type: "ground", tile: { sheet: "urban", col: 7, row: 1 }, collision: "walk" },
+  sea: { type: "ground", tile: { sheet: "nature", col: 1, row: 20 }, collision: "water" },
   bridgeBoardsH: { type: "ground", tile: o(6, 43), collision: "walk" },
   bridgeBoardsV: { type: "ground", tile: o(2, 43), collision: "walk" },
 
@@ -150,6 +153,12 @@ export const PALETTE = {
   tuftDark: { type: "decal", tile: o(0, 2), collision: "walk" },
 
   // ---- 1칸 소품 ----
+  streetLamp: {
+    type: "object", kind: "prop",
+    region: { sheet: "urban", col: 18, row: 7, cols: 1, rows: 1 },
+    compose: { src: { x: 594, y: 254, w: 14, h: 34 }, scale: 2, dx: 2, dy: -36 },
+    footprint: { x: 0, y: 0, w: 1, h: 1 }, collision: "block",
+  },
   sign: { type: "object", kind: "prop", region: reg(0, 4, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   boulder: { type: "object", kind: "prop", region: reg(1, 35, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   fenceH: { type: "object", kind: "prop", region: reg(1, 33, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
@@ -317,6 +326,8 @@ export const ROCK = {
  */
 export const TILE_FIXES = {
   colorKey: { r: 255, g: 0, b: 255, tolerance: 40 },
+  urbanKeys: NATURE_KEYS,
+  urbanKeyTolerance: NATURE_KEY_TOLERANCE,
   pondRegion: { sheet: "outside", col: 5, row: 189, cols: 3, rows: 3 } as Region,
   pondRecolor: [
     { from: [132, 199, 123], to: null },

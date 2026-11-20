@@ -23,10 +23,10 @@ function fixSheet(id: SheetId, img: Img): Img {
     const near = Math.abs(d[i]! - k.r) <= k.tolerance && Math.abs(d[i + 1]! - k.g) <= k.tolerance && Math.abs(d[i + 2]! - k.b) <= k.tolerance;
     if (near || d[i + 3] === 0) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
   }
-  if (id === "nature" || id === "buildings") {
+  if (id === "nature" || id === "buildings" || id === "urban") {
     for (let i = 0; i < d.length; i += 4)
-      for (const [kr, kg, kb] of NATURE_KEYS)
-        if (Math.abs(d[i]! - kr) + Math.abs(d[i + 1]! - kg) + Math.abs(d[i + 2]! - kb) < NATURE_KEY_TOLERANCE) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+      for (const [kr, kg, kb] of id === "urban" ? TILE_FIXES.urbanKeys : NATURE_KEYS)
+        if (Math.abs(d[i]! - kr) + Math.abs(d[i + 1]! - kg) + Math.abs(d[i + 2]! - kb) < (id === "urban" ? TILE_FIXES.urbanKeyTolerance : NATURE_KEY_TOLERANCE)) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
   }
   const p = TILE_FIXES.pondRegion;
   if (id === p.sheet) {

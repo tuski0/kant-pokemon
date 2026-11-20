@@ -7,7 +7,7 @@ import { buildCollision } from "../src/town.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const real = readdirSync(mapsDir)
-  .filter((f) => f.endsWith(".map"))
+  .filter((f) => f.endsWith(".map") && !f.startsWith("_"))
   .map((f) => parseMap(readFileSync(join(mapsDir, f), "utf8")));
 const byId = (id: string): GridMap => real.find((m) => m.id === id)!;
 
