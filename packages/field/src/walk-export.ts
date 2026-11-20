@@ -3,6 +3,7 @@
 //   world-base.png     오브젝트를 뺀 바닥 그림(칸 24px)
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
+//   npc-nurse/clerk.png          실내 NPC 시트(같은 형식)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -226,6 +227,16 @@ function main(): void {
       writePng(join(outDir, name), to24(readPng(src)));
       made.push(name);
     }
+  }
+  // 실내 NPC 시트(간호사·점원): 주인공과 같은 형식(칸 48px)
+  const npcs = [
+    { id: "nurse", src: gen4("NPC_115_Nurse_1") },
+    { id: "clerk", src: gen4("NPC_114_Mart_F") },
+  ];
+  for (const n of npcs) {
+    if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);
+    writePng(join(outDir, `npc-${n.id}.png`), to24(readPng(n.src)));
+    made.push(`npc-${n.id}.png`);
   }
   console.log(`주인공 시트 ${made.length}개: ${made.join(", ")}`);
   console.log(`지도 ${members.map((m) => m.id).join(", ")} -> ${scene.w}x${scene.h}칸, 오브젝트 ${objects.length}개(종류 ${ids.length}), 시작 ${start.x},${start.y}`);

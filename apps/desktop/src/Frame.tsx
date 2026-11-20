@@ -8,9 +8,10 @@ import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
-import { type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
+import { type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
 import { BattleTop } from "./BattleScreen";
 import { BagTop } from "./BagTop";
+import { InteriorView } from "./InteriorView";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
 
@@ -65,6 +66,7 @@ export function Frame() {
   const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
   const [chatView, setChatView] = useState<ChatView | null>(null);
   const [bagView, setBagView] = useState<BagView | null>(null);
+  const [interior, setInterior] = useState<InteriorState | null>(null);
   const [trainer, setTrainer] = useState<string | null>(null);
   const [owned, setOwned] = useState<string[]>([]);
   const [battle, setBattle] = useState<BattleSession | null>(null);
@@ -84,7 +86,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace, interior, setInterior }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -93,7 +95,8 @@ export function Frame() {
           </button>
         </div>
         <div className={reward || scene ? "screen screen-top screen-result" : "screen screen-top"}>
-          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !worldFocus && !battle} fallbackLabel={townName} />
+          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !worldFocus && !battle && !interior} fallbackLabel={townName} />
+          <InteriorView visible={!!interior && !reward && !scene && !summary && !chatView && !bagView && !worldFocus && !battle} />
           {battle ? (
             <BattleTop session={battle} />
           ) : scene ? (

@@ -1,7 +1,7 @@
 import { PartyIcon } from "./hooks";
 
 /** 파티 패널 하나(파티 화면·전투 교체 화면이 같이 쓴다). */
-export type PanelMon = { speciesId: number; nameKo: string; level: number; hp?: number; maxHp?: number };
+export type PanelMon = { speciesId: number; nameKo: string; level: number; hp?: number; maxHp?: number; /** 다음 레벨까지 진행(0~100). 없으면 막대를 그리지 않는다 */ expPct?: number };
 
 export function PartyPanel({ c, lead, url, state, showHp = true, canEvolve, onClick, disabled }: {
   c: PanelMon | null;
@@ -27,6 +27,7 @@ export function PartyPanel({ c, lead, url, state, showHp = true, canEvolve, onCl
         <span className="p-hp-bar"><i style={{ width: `${hp ? Math.max(0, Math.min(100, ((cur ?? hp) / hp) * 100)) : 100}%`, background: hp && (cur ?? hp) / hp <= 0.2 ? "#e04040" : hp && (cur ?? hp) / hp <= 0.5 ? "#e8c020" : undefined }} /></span>
         {showHp && hp !== undefined ? `${cur}/${hp}` : ""}
       </span>
+      {c.expPct !== undefined && <span className="p-exp"><i style={{ width: `${c.expPct}%` }} /></span>}
     </button>
   );
 }

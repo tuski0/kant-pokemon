@@ -214,3 +214,5 @@
 .pcbox-cell.on { border-color: #f08a24; box-shadow: 0 0 0 1px #fff inset; }
 .pcbox-cell.held { border-style: dashed; opacity: 0.6; }
 .pcbox .party-msg { margin: 2px 0 0; min-height: 16px; }
+.panel .p-exp { grid-column: 2; display: block; height: 4px; background: #26324a; border: 1px solid #fff; margin-top: 1px; }
+.panel .p-exp i { display: block; height: 100%; background: #4aa3f0; }

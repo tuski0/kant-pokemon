@@ -614,3 +614,4 @@ export interface LearnMoveRequest {
   forgetSlot?: number;
 }
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400). */
+export * from "./interiors.js";

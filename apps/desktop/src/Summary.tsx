@@ -23,6 +23,11 @@ function InfoPage({ c, url }: { c: Creature; url: string }) {
         <dt>특성</dt><dd>{c.ability.nameKo}{c.ability.hidden ? " (숨겨진 특성)" : ""}</dd>
         <dt>얻은 곳</dt><dd>{c.acquiredVia === "starter" ? "스타팅" : c.acquiredVia === "box" ? "상자" : "-"}</dd>
         <dt>경험치</dt><dd>{c.exp === undefined ? "-" : c.exp.toLocaleString()}</dd>
+        <dt>다음 레벨</dt>
+        <dd>
+          {c.expToNext === null || c.expToNext === undefined ? "최대 레벨" : `${Math.max(0, c.expToNext - (c.exp ?? 0)).toLocaleString()} 남음`}
+          <span className="sum-exp"><i style={{ width: `${c.expToNext == null || c.levelBaseExp == null || c.exp == null ? 100 : Math.min(100, Math.max(0, ((c.exp - c.levelBaseExp) / Math.max(1, c.expToNext - c.levelBaseExp)) * 100))}%` }} /></span>
+        </dd>
       </dl>
     </div>
   );

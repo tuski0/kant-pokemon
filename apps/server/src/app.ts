@@ -166,9 +166,10 @@ const FIELD_FILES: Record<string, string> = {
 /** hero-<트레이너 id>-<walk|run|bike>.png */
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
-  return m && isTrainerId(m[1]) ? "image/png" : undefined;
+  if (m && isTrainerId(m[1])) return "image/png";
+  return /^npc-(nurse|clerk)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -580,6 +581,14 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     } catch (e) {
       return movesErr(e, reply);
     }
+  });
+
+  // ---- 마지막으로 있던 필드 칸 ----
+  app.get("/position", async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    const r = db.prepare(`SELECT last_x AS x, last_y AS y FROM players WHERE id = ?`).get(account.id) as { x: number | null; y: number | null } | undefined;
+    return { position: r && r.x !== null && r.y !== null ? { x: r.x, y: r.y } : null };
   });
 
   // ---- 진화 ----

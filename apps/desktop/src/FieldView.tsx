@@ -6,7 +6,7 @@ import { fieldKeysEnabled } from "./fieldInput";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import type { WildResponse } from "@kant/shared";
+import { interiorKindOfDoor, type WildResponse } from "@kant/shared";
 import { useUi } from "./ui";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -56,6 +56,27 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+const walkable = (w: WorldJson, x: number, y: number) => ".g".includes(w.collision[y]?.[x] ?? "#");
+
+/** 광장 지도의 한가운데에서 가장 가까운 걸을 수 있는 칸(광장이 없으면 시작 칸). */
+function plazaCenter(w: WorldJson): { x: number; y: number } {
+  const m = w.maps?.find((mm) => mm.id === "plaza");
+  if (!m) return w.start;
+  const cx = m.x + Math.floor(m.w / 2);
+  const cy = m.y + Math.floor(m.h / 2);
+  let best = w.start;
+  let bestD = Infinity;
+  for (let y = m.y; y < m.y + m.h; y++)
+    for (let x = m.x; x < m.x + m.w; x++) {
+      const d = Math.abs(x - cx) + Math.abs(y - cy);
+      if (d < bestD && walkable(w, x, y)) {
+        best = { x, y };
+        bestD = d;
+      }
+    }
+  return best;
+}
+
 async function loadResources(url: string, trainer: string): Promise<Resources> {
   const res = await fetch(`${url}/field/world.json`);
   if (!res.ok) throw new Error(`world.json ${res.status}`);
@@ -85,7 +106,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const url = useServerUrl();
   const urlRef = useRef(url);
   urlRef.current = url;
-  const { trainer, owned, setBattle, setPlace } = useUi();
+  const { trainer, owned, setBattle, setPlace, setInterior } = useUi();
   const encounterBusy = useRef(false);
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
@@ -237,7 +258,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (door) {
       if (door.name.includes("센터")) lastCenter.current = door;
       keys.current = { held: [], run: false, bike: keys.current.bike };
-      setPlace({ kind: door.name.includes("센터") ? "center" : door.name.includes("상점") ? "shop" : "locked", name: door.name });
+      // 센터·상점은 건물 안으로 들어가 NPC 에게 말을 건다. 아직 실내가 없는 건물은 안내만 한다.
+      const kind = interiorKindOfDoor(door.name);
+      if (kind) setInterior({ kind, name: door.name, door: { x: door.x, y: door.y } });
+      else setPlace({ kind: "locked", name: door.name });
       return;
     }
     if (encounterBusy.current || r.world.collision[y]?.[x] !== "g" || Math.random() >= ENCOUNTER_RATE) return;
@@ -338,10 +362,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (!url || !trainer) return;
     let dead = false;
     loadResources(url, trainer)
-      .then((r) => {
+      .then(async (r) => {
+        // 처음에는 광장 한가운데, 그 뒤에는 마지막으로 있던 칸에서 시작한다.
+        const saved = await invoke<{ position: { x: number; y: number } | null }>("get_last_position").then((v) => v.position).catch(() => null);
         if (dead) return;
         res.current = r;
-        walk.current = initialWalk(r.world.start.x, r.world.start.y);
+        const spot = saved && walkable(r.world, saved.x, saved.y) ? saved : plazaCenter(r.world);
+        walk.current = initialWalk(spot.x, spot.y);
         sentKey.current = "";
         announce(walk.current, input());
         setReady(true);
@@ -369,6 +396,20 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     };
     window.addEventListener("kant:whiteout", onWhiteout);
     return () => window.removeEventListener("kant:whiteout", onWhiteout);
+  }, []);
+
+  // 건물 밖으로 나오면 문 바로 앞(아래)에 선다.
+  useEffect(() => {
+    const onExit = (e: Event) => {
+      const door = (e as CustomEvent<{ x: number; y: number }>).detail;
+      keys.current = { held: [], run: false, bike: keys.current.bike };
+      walk.current = initialWalk(door.x, door.y + 1);
+      sentKey.current = "";
+      announce(walk.current, input());
+      kickRef.current();
+    };
+    window.addEventListener("kant:exit-interior", onExit);
+    return () => window.removeEventListener("kant:exit-interior", onExit);
   }, []);
 
   // 처음·보일 때·창 크기가 바뀔 때 한 번 그린다

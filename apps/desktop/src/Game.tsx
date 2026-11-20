@@ -107,6 +107,17 @@ function SubScreen({ title, onBack, children }: { title: string; onBack: () => v
   );
 }
 
+/** 건물 안에 있는 동안의 아래 화면: 조작 안내만 보인다. */
+function InteriorHint({ name }: { name: string }) {
+  return (
+    <div className="home">
+      <p className="hint" style={{ fontSize: 14, textAlign: "center", marginTop: 40 }}>{name} 안</p>
+      <p className="hint" style={{ textAlign: "center" }}>방향키로 걷기 · 카운터 앞에서 직원을 마주 보고 z / Enter 로 말 걸기</p>
+      <p className="hint" style={{ textAlign: "center" }}>아래쪽 빨간 매트를 밟으면 밖으로 나갑니다</p>
+    </div>
+  );
+}
+
 function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number }) {
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
@@ -404,7 +415,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         {slots.map((c, i) => (
           <PartyPanel
             key={i}
-            c={c ? { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp } : null}
+            c={c ? { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: c.expToNext == null || c.levelBaseExp == null || c.exp == null ? undefined : Math.min(100, Math.max(0, ((c.exp - c.levelBaseExp) / Math.max(1, c.expToNext - c.levelBaseExp)) * 100)) } : null}
             lead={i === 0}
             url={url}
             showHp={hasStats}
@@ -725,11 +736,11 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   const g: GameData = { conn, input, active, box, remaining, stopReason };
   const chat = useChat(loginId);
   // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 x·c 를 쓸 수 있는지 정한다.
-  const { setOwned, battle, setBattle, place, setPlace } = useUi();
+  const { setOwned, battle, setBattle, place, setPlace, interior } = useUi();
   const battleRef = useRef(false);
   battleRef.current = !!battle;
   const placeRef = useRef(false);
-  placeRef.current = !!place;
+  placeRef.current = !!place || !!interior;
   // 이어서 하던 야생 전투가 있으면(앱을 껐다 켠 경우) 전투 화면으로 돌아간다.
   useEffect(() => {
     invoke<{ battle: WildBattleView | null }>("wild_get")
@@ -747,9 +758,9 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   // 홈 화면일 때만 위 화면 필드의 걷기 키(화살표·x·c)를 켠다.
   useEffect(() => {
-    setFieldKeysEnabled(screen === "home" && !place);
+    setFieldKeysEnabled(screen === "home" && !place && !interior);
     return () => setFieldKeysEnabled(false);
-  }, [screen, place]);
+  }, [screen, place, interior]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -777,6 +788,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   const home = () => setScreen("home");
   if (battle) return <BattleScreen />;
+  if (!place && interior) return <InteriorHint name={interior.name} />;
   if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => setPlace(null)} />;
   switch (screen) {
     case "box":

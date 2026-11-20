@@ -77,6 +77,11 @@ pub async fn use_bag_item(app: AppHandle, item: String, creature_id: String) -> 
 }
 
 #[tauri::command]
+pub async fn get_last_position(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/position", None).await
+}
+
+#[tauri::command]
 pub async fn get_evolutions(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "GET", "/evolutions", None).await
 }

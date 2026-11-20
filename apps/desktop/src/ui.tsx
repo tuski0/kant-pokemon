@@ -1,4 +1,4 @@
-import type { WildBattleView } from "@kant/shared";
+import type { InteriorKind, WildBattleView } from "@kant/shared";
 import type { FxCall } from "./fxKinds";
 import { createContext, useContext } from "react";
 import type { ChatMessage } from "@kant/shared";
@@ -40,7 +40,13 @@ export type UiState = {
   /** 건물 문에 들어섰을 때 여는 곳(센터·상점). 있으면 아래 화면이 그 화면이 된다. */
   place: Place | null;
   setPlace: (p: Place | null) => void;
+  /** 센터·상점 건물 안. 있으면 위 화면은 실내를 걷는 장면이다(말을 걸면 place 가 열린다). */
+  interior: InteriorState | null;
+  setInterior: (i: InteriorState | null) => void;
 };
+
+/** door: 들어온 문의 월드 칸 좌표(나올 때 그 앞으로 돌아간다). */
+export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number } };
 
 /** healed: 전멸해서 센터로 옮겨진 경우(이미 회복되어 있다). */
 export type Place = { kind: "center" | "shop" | "locked"; name: string; healed?: boolean };
@@ -107,6 +113,8 @@ export const UiContext = createContext<UiState>({
   setBattle: () => {},
   place: null,
   setPlace: () => {},
+  interior: null,
+  setInterior: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

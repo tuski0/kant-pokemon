@@ -332,4 +332,14 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 19,
+    name: "player_position",
+    up(db) {
+      // 필드에서 마지막으로 있던 칸(접속을 끊을 때 저장). 처음에는 비어 있고 광장 한가운데에서 시작한다.
+      const cols = columnNames(db, "players");
+      if (!cols.has("last_x")) db.exec(`ALTER TABLE players ADD COLUMN last_x INTEGER`);
+      if (!cols.has("last_y")) db.exec(`ALTER TABLE players ADD COLUMN last_y INTEGER`);
+    },
+  },
 ];

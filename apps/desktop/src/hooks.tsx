@@ -116,6 +116,9 @@ export type Creature = {
   nature: { id: number; nameKo: string };
   ability: { id: number; nameKo: string; hidden: boolean };
   exp?: number;
+  /** 현재 레벨이 시작되는 누적 경험치와, 다음 레벨이 시작되는 누적 경험치(최대 레벨이면 null) */
+  levelBaseExp?: number;
+  expToNext?: number | null;
   ivs?: StatValues;
   evs?: StatValues;
   /** 서버가 계산한 실제 능력치(아직 없을 수 있다). */

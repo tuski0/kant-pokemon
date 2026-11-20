@@ -77,6 +77,8 @@ export class Presence {
     const cur = this.entries.get(id);
     if (!cur) return;
     this.entries.delete(id);
+    // 다음에 켜면 여기서 시작하도록 마지막 칸을 저장한다(접속을 끊을 때만 쓴다).
+    this.db.prepare(`UPDATE players SET last_x = ?, last_y = ? WHERE id = ?`).run(cur.x, cur.y, id);
     for (const [other, o] of this.entries) if (near(cur, o)) this.reg.sendToAccount(other, { type: "presence_leave", id });
   }
 }

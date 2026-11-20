@@ -132,6 +132,24 @@ export function BattleScreen() {
   const [sel, setSel] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expPopup, setExpPopup] = useState<{ name: string; exp: number; level: number | null }[] | null>(null);
+  // 경험치 팝업: Enter·클릭·3.5초 뒤에 닫히고, 닫힐 때까지 다음 장면으로 넘어가지 않는다.
+  const showExp = (rows: { name: string; exp: number; level: number | null }[]) =>
+    new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        skipRef.current = null;
+        setExpPopup(null);
+        resolve();
+      };
+      const timer = setTimeout(finish, 3500);
+      skipRef.current = finish;
+      sfx("exp");
+      setExpPopup(rows);
+    });
   const sessionRef = useRef(battle);
   sessionRef.current = battle;
   const skipRef = useRef<(() => void) | null>(null);
@@ -165,7 +183,16 @@ export function BattleScreen() {
     let effectK = 0;
     const effect = (e: DistributiveOmit<FxCall, "k">) => set((d) => ({ ...d, effect: { ...e, k: ++effectK + Date.now() } as FxCall }));
     const fx = (side: 0 | 1, cls: string) => set((d) => ({ ...d, fx: side === 0 ? { ...d.fx, me: cls, mk: d.fx.mk + 1 } : { ...d.fx, enemy: cls, ek: d.fx.ek + 1 } }));
+    // 이번 전투에서 포켓몬마다 얻은 경험치(이겼을 때 팝업으로 보여 준다)
+    const gains = new Map<string, { name: string; exp: number; level: number | null }>();
     for (const ev of events) {
+      if (ev.type === "exp") {
+        const g = gains.get(ev.creatureId) ?? { name: ev.nameKo, exp: 0, level: null };
+        gains.set(ev.creatureId, { ...g, exp: g.exp + ev.amount });
+      } else if (ev.type === "levelup") {
+        const g = gains.get(ev.creatureId) ?? { name: ev.nameKo, exp: 0, level: null };
+        gains.set(ev.creatureId, { ...g, level: ev.level });
+      }
       if (ev.type === "move") {
         const mv = [...view.player, view.enemy].flatMap((p) => p.moves ?? []).find((m) => m.moveId === ev.moveId);
         const style = mv ? fxKindFor(mv) : "contact";
@@ -240,6 +267,7 @@ export function BattleScreen() {
         set((d) => ({ ...d, message: text }));
         await wait(STEP_MS * 1.2);
       }
+      if (view.result === "win" && gains.size > 0) await showExp([...gains.values()]);
       closeRef.current = true;
       setBattle(null);
       // 전멸: 마지막에 들른 포켓몬센터로 순간이동한다(회복은 서버가 이미 했다).
@@ -479,6 +507,18 @@ export function BattleScreen() {
             })}
           </div>
         </>
+      )}
+      {expPopup && (
+        <div className="exp-popup" role="status" onClick={() => skipRef.current?.()}>
+          <strong>경험치를 얻었다!</strong>
+          {expPopup.map((r) => (
+            <p key={r.name}>
+              {r.name} <b>+{r.exp.toLocaleString()} EXP</b>
+              {r.level !== null ? <em> ▲ Lv.{r.level}</em> : null}
+            </p>
+          ))}
+          <small>Enter · 클릭으로 닫기</small>
+        </div>
       )}
       <p className="hint bs-hint">{busy ? "Enter 로 빨리 넘기기" : menu === "main" ? "화살표로 고르고 Enter" : "Enter 선택 · x 뒤로"}</p>
       {error && <p className="bs-err">{error}</p>}
