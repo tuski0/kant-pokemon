@@ -49,6 +49,11 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
     void load();
   }, []);
 
+  // 키보드로 고른 줄이 아래에 가려져 있으면 보이게 스크롤한다.
+  useEffect(() => {
+    document.querySelector(".shop-item.on")?.scrollIntoView({ block: "nearest" });
+  }, [sel, shop]);
+
   const item = shop?.items[sel];
   const buy = async () => {
     if (!item) return;
