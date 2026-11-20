@@ -295,6 +295,8 @@ export const MAX_LEVEL = 99;
 export const TIME_EXP_PARTY_PER_MIN = 300;
 export const TIME_EXP_BOX_PER_MIN = 50;
 export const STARTER_LEVEL = 5;
+/** 스타팅을 고르는 신규 회원에게 한 번 주는 몬스터볼 개수(2026-11-20). */
+export const STARTER_POKE_BALLS = 10;
 export const BOX_CREATURE_MIN_LEVEL = 2;
 export const BOX_CREATURE_MAX_LEVEL = 5;
 export const HATCH_LEVEL = 1;

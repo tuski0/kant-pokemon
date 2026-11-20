@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
-import { MAX_STARTER_REROLLS, STARTER_LEVEL, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
+import { MAX_STARTER_REROLLS, STARTER_LEVEL, STARTER_POKE_BALLS, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
 import { NEW_PLAYER_GRACE_MS } from "./inputs.js";
 import { calcStats } from "./stats.js";
 import { expForLevel, expToNext } from "./experience.js";
@@ -179,6 +179,8 @@ export function chooseStarter(
       nowMs - NEW_PLAYER_GRACE_MS,
     );
     db.prepare(`UPDATE players SET representative_creature_id = ? WHERE id = ?`).run(id, accountId);
+    // 신규 회원 선물: 이 분기는 스타팅을 처음 고를 때 한 번만 지나므로 재전송해도 다시 주지 않는다.
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', ?) ON CONFLICT(account_id, item) DO UPDATE SET qty = qty + excluded.qty`).run(accountId, STARTER_POKE_BALLS);
     return toCreature(data, db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as CreatureRow);
   })();
 }

@@ -213,6 +213,16 @@ describe("starter offer", () => {
     expect(c.ivs).toEqual({ hp: 31, atk: 0, def: 15, spa: 1, spd: 2, spe: 3 });
     expect(c.ability).toEqual({ id: 3, nameKo: "가짜특성3", hidden: true });
   });
+  it("스타팅을 처음 고르면 몬스터볼 10개를 받고, 다시 요청해도 늘지 않는다", () => {
+    const db = openDb(":memory:");
+    runMigrations(db);
+    db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES ('a2','a2','x','player',0)`).run();
+    const balls = () => (db.prepare(`SELECT qty FROM player_bag WHERE account_id = 'a2' AND item = 'poke-ball'`).get() as { qty: number } | undefined)?.qty;
+    const first = chooseStarter(db, data, "a2", 1, () => 0, 1000);
+    expect(balls()).toBe(10);
+    expect(chooseStarter(db, data, "a2", 1, () => 0, 2000).id).toBe(first.id);
+    expect(balls()).toBe(10);
+  });
 });
 
 describe("rollAbility", () => {
