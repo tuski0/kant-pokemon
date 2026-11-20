@@ -101,6 +101,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const others = useRef(new Map<string, Other>());
   const sheetCache = useRef(new Map<string, Sheets | "loading">());
   const sentKey = useRef("");
+  const lastCenter = useRef<Resources["world"]["doors"][number] | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
 
@@ -234,6 +235,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     // 문 칸에 도착하면 센터·상점을 열고, 아직 들어갈 수 없는 건물은 안내만 한다.
     const door = r.world.doors?.find((d) => d.x === x && d.y === y);
     if (door) {
+      if (door.name.includes("센터")) lastCenter.current = door;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       setPlace({ kind: door.name.includes("센터") ? "center" : door.name.includes("상점") ? "shop" : "locked", name: door.name });
       return;
@@ -351,6 +353,23 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       dead = true;
     };
   }, [url, trainer]);
+
+  // 전멸하면 마지막에 들른 센터(없으면 첫 센터) 문 앞으로 옮기고 회복 대화를 연다.
+  useEffect(() => {
+    const onWhiteout = () => {
+      const r = res.current;
+      const door = lastCenter.current ?? r?.world.doors?.find((d) => d.name.includes("센터"));
+      if (!r || !door) return;
+      keys.current = { held: [], run: false, bike: keys.current.bike };
+      walk.current = initialWalk(door.x, door.y + 1);
+      sentKey.current = "";
+      announce(walk.current, input());
+      drawRef.current();
+      setPlace({ kind: "center", name: door.name, healed: true });
+    };
+    window.addEventListener("kant:whiteout", onWhiteout);
+    return () => window.removeEventListener("kant:whiteout", onWhiteout);
+  }, []);
 
   // 처음·보일 때·창 크기가 바뀔 때 한 번 그린다
   useEffect(() => {

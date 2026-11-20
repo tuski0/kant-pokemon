@@ -56,6 +56,8 @@ pub fn run() {
             town::center_heal,
             town::get_moves,
             town::learn_move,
+            town::get_evolutions,
+            town::evolve_creature,
             town::use_bag_item,
             town::wild_get,
             town::wild_start,

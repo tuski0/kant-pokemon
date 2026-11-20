@@ -24,11 +24,13 @@ import {
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
 import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
+import { EvolveFlow } from "./EvolveFlow";
+import { PartyPanel } from "./PartyPanel";
 import { getSound, onSoundChange, setSound, sfx } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
-import type { WildBattleView } from "@kant/shared";
+import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { totalUnread } from "./chat";
@@ -241,25 +243,6 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
   );
 }
 
-function PartyPanel({ c, index, url, state, hasStats, onClick }: {
-  c: Creature | null; index: number; url: string; state: "" | "sel" | "moving"; hasStats: boolean; onClick: () => void;
-}) {
-  const cls = ["panel", index === 0 ? "lead" : "", c ? "" : "empty", state === "sel" ? "sel" : "", state === "moving" ? "moving" : ""].filter(Boolean).join(" ");
-  if (!c) return <button className={cls} onClick={onClick} aria-label="빈 칸" />;
-  const hp = c.stats?.hp;
-  return (
-    <button className={cls} onClick={onClick}>
-      <span className="p-sprite"><PartyIcon url={url} speciesId={c.speciesId} box={58} /></span>
-      <span className="p-name">{index === 0 ? "★ " : ""}{c.nameKo}</span>
-      <span className="p-lv">Lv.{c.level}</span>
-      <span className="p-hp">
-        <span className="p-hp-bar"><i style={{ width: `${hp ? Math.max(0, Math.min(100, ((c.hp ?? hp) / hp) * 100)) : 100}%`, background: hp && (c.hp ?? hp) / hp <= 0.2 ? "#e04040" : hp && (c.hp ?? hp) / hp <= 0.5 ? "#e8c020" : undefined }} /></span>
-        {hasStats && hp !== undefined ? `${c.hp ?? hp}/${hp}` : ""}
-      </span>
-    </button>
-  );
-}
-
 /** 4세대식 파티 화면: 아래에 패널 6개, 강점 보기는 위 화면에 요약으로 보인다. */
 function CreaturesScreen({ version, onBack }: { version: number; onBack: () => void }) {
   const url = useServerUrl();
@@ -273,6 +256,17 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const { summaryPage, summary } = useUi();
+  // 진화: 지금 할 수 있는 경로(개체 id → 경로). 진화가 끝나면 다시 받는다.
+  const [evos, setEvos] = useState<Record<string, EvolutionOption[]>>({});
+  const [evoPick, setEvoPick] = useState<EvolutionOption[]>([]);
+  const [evoIdx, setEvoIdx] = useState(0);
+  const [evoOpt, setEvoOpt] = useState<EvolutionOption | null>(null);
+  const [evoVer, setEvoVer] = useState(0);
+  useEffect(() => {
+    invoke<EvolutionsResponse>("get_evolutions")
+      .then((r) => setEvos(Object.fromEntries(Object.entries(r.creatures).map(([id, o]) => [id, o.filter((x) => x.ready)]).filter(([, o]) => (o as EvolutionOption[]).length > 0))))
+      .catch(() => setEvos({}));
+  }, [version, evoVer]);
 
   useEffect(() => {
     invoke<CreaturesState>("get_creatures").then(setData).catch((e) => setMsg({ text: partyErrorText(e), err: true }));
@@ -328,6 +322,16 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
       setMode("summary");
     } else if (action === "moves") {
       setMode("moves");
+    } else if (action === "evolve") {
+      const o = evos[cur.id] ?? [];
+      if (o.length === 1) {
+        setEvoOpt(o[0]!);
+        setMode("evolve");
+      } else if (o.length > 1) {
+        setEvoPick(o);
+        setEvoIdx(0);
+        setMode("evopick");
+      } else setMode("panels");
     } else if (action === "swap") {
       setFrom(sel);
       setMode("swap");
@@ -338,7 +342,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
       setMode("panels");
     }
   };
-  const items = menuItems(sel);
+  const items = menuItems(sel, !!cur && (evos[cur.id]?.length ?? 0) > 0);
 
   const clickPanel = (i: number) => {
     if (busy) return;
@@ -353,7 +357,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy || mode === "moves") return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy || mode === "moves" || mode === "evolve") return;
       const k = e.key;
       const isArrow = k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown";
       const ok = k === "Enter" || k === "z" || k === "Z";
@@ -363,6 +367,13 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         if (k === "ArrowUp" || k === "ArrowDown") setMenuIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length);
         else if (ok) runAction(items[menuIdx]!.action);
         else if (back) setMode(backStep("menu").mode);
+        else handled = false;
+      } else if (mode === "evopick") {
+        if (k === "ArrowUp" || k === "ArrowDown") setEvoIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + evoPick.length) % evoPick.length);
+        else if (ok) {
+          setEvoOpt(evoPick[evoIdx]!);
+          setMode("evolve");
+        } else if (back) setMode("panels");
         else handled = false;
       } else if (mode === "summary") {
         if (k === "ArrowLeft" || k === "ArrowRight") setSummaryPage(wrapPage(summaryPage, k === "ArrowRight" ? 1 : -1));
@@ -403,10 +414,11 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         {slots.map((c, i) => (
           <PartyPanel
             key={i}
-            c={c}
-            index={i}
+            c={c ? { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp } : null}
+            lead={i === 0}
             url={url}
-            hasStats={hasStats}
+            showHp={hasStats}
+            canEvolve={!!c && (evos[c.id]?.length ?? 0) > 0}
             state={mode === "swap" && i === from ? "moving" : i === sel ? "sel" : ""}
             onClick={() => clickPanel(i)}
           />
@@ -419,6 +431,29 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         <button className="btn party-quit" onClick={onBack}>그만두기</button>
       </div>
       </>)}
+      {mode === "evopick" && cur && (
+        <div className="party-menu" role="menu">
+          {evoPick.map((o, i) => (
+            <button key={o.to} role="menuitem" className={i === evoIdx ? "on" : ""} onClick={() => (setEvoOpt(o), setMode("evolve"))}>
+              {o.nameKo}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === "evolve" && cur && evoOpt && (
+        <EvolveFlow
+          creature={cur}
+          option={evoOpt}
+          onDone={(changed) => {
+            setMode("panels");
+            setEvoOpt(null);
+            if (changed) {
+              setEvoVer((n) => n + 1);
+              invoke<CreaturesState>("get_creatures").then(setData).catch(() => {});
+            }
+          }}
+        />
+      )}
       {mode === "menu" && cur && (
         <div className="party-menu" role="menu">
           {items.map((m, i) => (
@@ -432,8 +467,12 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
   );
 }
 
+// 도구 주머니는 상점 종류와 같게 나눈다(볼·회복약·상태 회복·진화). 기술머신은 아직 비어 있다.
 const POCKETS = [
-  { key: "items", label: "도구" },
+  { key: "ball", label: "볼" },
+  { key: "heal", label: "회복약" },
+  { key: "status", label: "상태 회복" },
+  { key: "evo", label: "진화" },
   { key: "tm", label: "기술머신" },
   { key: "key", label: "중요한 물건" },
 ] as const;
@@ -445,15 +484,23 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const [pocket, setPocket] = useState<PocketKey>("key");
+  const [pocket, setPocket] = useState<PocketKey>("ball");
   const [sel, setSel] = useState<Record<string, number>>({});
   // 회복 물건을 쓸 때 고르는 파티(체력 표시)와 결과 문장
   const [picking, setPicking] = useState<BagEntry | null>(null);
-  const [party, setParty] = useState<{ id: string; nameKo: string; level: number; hp: number; maxHp: number; status: string | null }[]>([]);
+  const [party, setParty] = useState<{ id: string; speciesId?: number; nameKo: string; level: number; hp: number; maxHp: number; status: string | null }[]>([]);
+  // 진화의 돌: 고른 포켓몬과 그 진화 경로. 있으면 진화 장면이 아래 화면 위에 뜬다.
+  const [evoMap, setEvoMap] = useState<Record<string, EvolutionOption>>({});
+  const [evolving, setEvolving] = useState<{ id: string; nameKo: string; speciesId: number; option: EvolutionOption } | null>(null);
   const [pSel, setPSel] = useState(0);
   const [note, setNote] = useState<{ text: string; err: boolean } | null>(null);
   const [reload, setReload] = useState(0);
-  const useIt = async (entry: BagEntry, target: { id: string; nameKo: string }) => {
+  const useIt = async (entry: BagEntry, target: { id: string; nameKo: string; speciesId?: number }) => {
+    const evo = evoMap[target.id];
+    if (evo && SHOP_ITEMS.find((i) => i.id === entry.id)?.cat === "evo") {
+      setEvolving({ id: target.id, nameKo: target.nameKo, speciesId: target.speciesId ?? 0, option: evo });
+      return;
+    }
     try {
       const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean }>("use_bag_item", { item: entry.id, creatureId: target.id });
       sfx("heal");
@@ -471,7 +518,18 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     try {
       const st = await invoke<CreaturesState>("get_creatures");
       const ids = st.party ?? [];
-      setParty(ids.flatMap((id) => st.creatures.filter((c) => c.id === id).map((c) => ({ id: c.id, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp ?? 1, maxHp: c.stats?.hp ?? 1, status: c.status ?? null }))));
+      let rows = ids.flatMap((id) => st.creatures.filter((c) => c.id === id).map((c) => ({ id: c.id, speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp ?? 1, maxHp: c.stats?.hp ?? 1, status: c.status ?? null })));
+      if (SHOP_ITEMS.find((i) => i.id === entry.id)?.cat === "evo") {
+        // 진화의 돌은 그 돌로 진화할 수 있는 포켓몬만 고를 수 있다.
+        const ev = await invoke<EvolutionsResponse>("get_evolutions");
+        rows = rows.filter((m) => ev.creatures[m.id]?.some((o) => o.item === entry.id && o.ready));
+        if (rows.length === 0) {
+          setNote({ text: "이 돌로 진화할 수 있는 포켓몬이 파티에 없다", err: true });
+          return;
+        }
+        setEvoMap(Object.fromEntries(rows.map((m) => [m.id, ev.creatures[m.id]!.find((o) => o.item === entry.id && o.ready)!])));
+      }
+      setParty(rows);
       setPSel(0);
       setNote(null);
       setPicking(entry);
@@ -488,8 +546,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
 
   // 주머니별 물건 목록. 기술머신은 아직 비어 있다.
   const entries: BagEntry[] =
-    pocket === "items"
-      ? SHOP_ITEMS.filter((i) => i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
+    pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo"
+      ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
       : pocket === "key"
       ? [
           ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
@@ -509,7 +567,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   // 좌우 = 주머니, 위아래 = 물건
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || evolving) return;
       if (picking) {
         // 누구에게 쓸지 고르는 중: 게임 전체의 Esc(홈으로)보다 먼저 받는다
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -526,12 +584,10 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         }
         return;
       }
-      if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat && picked && pocket === "items") {
-        const def = SHOP_ITEMS.find((i) => i.id === picked.id);
-        if (def && (def.cat === "heal" || def.cat === "status")) {
-          e.preventDefault();
-          void startPick(picked);
-        } else setNote({ text: "볼은 전투에서 던진다", err: false });
+      if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo")) {
+        e.preventDefault();
+        if (pocket === "ball") setNote({ text: "볼은 전투에서 던진다", err: false });
+        else void startPick(picked);
         return;
       }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -547,7 +603,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id]);
+  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap]);
 
   const col = BAG_COLOR[pocket]!;
   const curRef = useRef<HTMLLIElement>(null);
@@ -588,6 +644,20 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
           ))}
         </ul>}
       </div>
+      {evolving && (
+        <EvolveFlow
+          creature={evolving}
+          option={evolving.option}
+          onDone={(changed) => {
+            setEvolving(null);
+            if (changed) {
+              setPicking(null);
+              setReload((n) => n + 1);
+              setNote({ text: `${evolving.nameKo}이(가) 진화했다!`, err: false });
+            }
+          }}
+        />
+      )}
       {note && <p className={note.err ? "bagbw-note err" : "bagbw-note"}>{note.text}</p>}
       <div className="bagbw-foot">
         <button onClick={() => turn(-1)} aria-label="이전 주머니">«</button>
@@ -698,6 +768,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
       } else if (e.key >= "1" && e.key <= String(MENU.length)) {
+        // 채팅처럼 입력칸이 바로 포커스되는 화면으로 가도 이 키 글자가 입력칸에 들어가지 않게 한다.
+        e.preventDefault();
         setScreen(MENU[Number(e.key) - 1]!.key);
       }
     };

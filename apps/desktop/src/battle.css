@@ -15,11 +15,13 @@
 .bt-hp { font-size: 12px; text-align: right; margin-top: 2px; }
 .bt-status { font-size: 10px; background: #8a4fc4; color: #fff; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
 .bt-dialog { min-height: 52px; font-size: 14px; margin: 0; }
-.bs { padding: 10px 14px; }
+.bs { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: 10px 14px; }
 .bs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .bs-btn { font: inherit; font-size: 16px; padding: 18px 8px; background: #fbfbf8; border: 3px solid #b8c4d8; border-radius: 8px; color: #26324a; cursor: pointer; text-align: left; }
 .bs-btn.on { border-color: #f08a24; background: #fff0dc; }
-.bs-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.bs-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
+.bs-party { margin-top: 6px; flex: 1; min-height: 0; overflow-y: auto; }
+.bs-tabs { display: flex; gap: 4px; flex: none; }
 .bs-move { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 15px; padding: 8px 10px; background: #fbfbf8; border: 3px solid #b8c4d8; border-radius: 8px; color: #26324a; cursor: pointer; }
 .bs-move.on { border-color: #f08a24; background: #fff0dc; }
 .bs-type { color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }

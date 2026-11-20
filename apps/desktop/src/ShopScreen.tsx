@@ -64,7 +64,7 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
   // 고른 물건의 이름판·설명은 위 화면에 보인다(가방과 같은 모양).
   useEffect(() => {
     setBagView({
-      pocketKey: cat.id === "key" ? "key" : "items",
+      pocketKey: cat.id,
       pocketLabel: cat.nameKo,
       item: item ? { nameKo: item.nameKo, sprite: item.id, desc: item.hint, count: item.stack ? item.count : null } : null,
     });

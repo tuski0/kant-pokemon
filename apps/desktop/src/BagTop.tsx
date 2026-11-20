@@ -4,6 +4,10 @@ import type { BagView } from "./ui";
 /** 주머니별 색(무난한 톤). bg = 화면 바탕, panel = 위 이름판, body·dark·light = 가방 그림. */
 export const BAG_COLOR: Record<string, { bg: string; panel: string; body: string; dark: string; light: string }> = {
   items: { bg: "#2f3f58", panel: "#9db3d4", body: "#5d7aa6", dark: "#3f557a", light: "#8aa5cf" },
+  ball: { bg: "#4f3434", panel: "#d6a3a3", body: "#a65d5d", dark: "#7a3f3f", light: "#cf8a8a" },
+  heal: { bg: "#2f4f3c", panel: "#9dd4b0", body: "#5da676", dark: "#3f7a55", light: "#8acfa2" },
+  status: { bg: "#2f4a50", panel: "#9dcdd4", body: "#5d9ca6", dark: "#3f6f7a", light: "#8ac4cf" },
+  evo: { bg: "#4a3a2a", panel: "#d4bf9d", body: "#a68a5d", dark: "#7a623f", light: "#cfb08a" },
   tm: { bg: "#43334f", panel: "#bba3cf", body: "#7a5f96", dark: "#563f6e", light: "#a389bd" },
   key: { bg: "#4f4330", panel: "#d2bf94", body: "#a08650", dark: "#6e5a30", light: "#c9ad78" },
 };

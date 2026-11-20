@@ -291,6 +291,9 @@ export const EGG_REWARD_PERCENT = 5;
 
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
+/** 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 파티 전원 300, 박스 50(2026-11-19 확정). */
+export const TIME_EXP_PARTY_PER_MIN = 300;
+export const TIME_EXP_BOX_PER_MIN = 50;
 export const STARTER_LEVEL = 5;
 export const BOX_CREATURE_MIN_LEVEL = 2;
 export const BOX_CREATURE_MAX_LEVEL = 5;
@@ -426,14 +429,49 @@ export const SHOP_ITEMS = [
   { id: "burn-heal", nameKo: "화상치료제", price: 500, hint: "화상 상태를 낫게 한다", stack: true, cat: "status", cures: ["brn"] },
   { id: "ice-heal", nameKo: "얼음상태치료제", price: 500, hint: "얼음 상태를 녹인다", stack: true, cat: "status", cures: ["frz"] },
   { id: "full-heal", nameKo: "만병통치제", price: 1200, hint: "모든 상태이상을 낫게 한다", stack: true, cat: "status", cures: "all" },
+  // 진화의 돌: 진화 물건은 모두 3,000회(원작 가격 3,000원과 같은 숫자)
+  { id: "fire-stone", nameKo: "불꽃의돌", price: 3000, hint: "특정 포켓몬을 불꽃의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "water-stone", nameKo: "물의돌", price: 3000, hint: "특정 포켓몬을 물의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "thunder-stone", nameKo: "천둥의돌", price: 3000, hint: "특정 포켓몬을 전기의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "leaf-stone", nameKo: "리프의돌", price: 3000, hint: "특정 포켓몬을 풀의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "moon-stone", nameKo: "달의돌", price: 3000, hint: "특정 포켓몬을 달빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
 ] as const;
-export type ShopCategory = "ball" | "heal" | "status" | "key";
+export type ShopCategory = "ball" | "heal" | "status" | "evo" | "key";
 export const SHOP_CATEGORIES: { id: ShopCategory; nameKo: string }[] = [
   { id: "ball", nameKo: "볼" },
   { id: "heal", nameKo: "회복약" },
   { id: "status", nameKo: "상태 회복" },
+  { id: "evo", nameKo: "진화" },
   { id: "key", nameKo: "중요한 물건" },
 ];
+
+// ---- 진화 ----
+export const EVOLUTIONS_PATH = "/evolutions";
+export const EVOLVE_PATH = "/creatures/:id/evolve";
+/** 개체 하나가 할 수 있는 진화 하나. ready 면 지금 바로 할 수 있다(요구 레벨 도달, 필요한 물건 보유). */
+export interface EvolutionOption {
+  to: number;
+  nameKo: string;
+  kind: "level" | "trade" | "item";
+  /** level 진화의 요구 레벨 */
+  minLevel: number | null;
+  /** 필요한 물건 id(진화의 돌 등). 없으면 null */
+  item: string | null;
+  itemNameKo: string | null;
+  ready: boolean;
+}
+export interface EvolutionsResponse {
+  /** 개체 id → 진화 경로(진화 계열에 다음 단계가 있는 개체만) */
+  creatures: Record<string, EvolutionOption[]>;
+}
+/** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
+export interface EvolveRequest {
+  to: number;
+}
+export interface EvolveResponse {
+  fromNameKo: string;
+  creature: Creature;
+}
 
 export interface MonState {
   hp: number;

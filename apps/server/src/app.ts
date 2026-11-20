@@ -4,6 +4,8 @@ import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js"
 import { ShopError, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
+import { grantTimeExp } from "./timeexp.js";
+import { EvolveError, evolveCreature, listEvolutions } from "./evolution.js";
 import { MovesError, getMoves, learnMove } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
@@ -78,6 +80,7 @@ import {
   TRAINER_PATH,
   SHOP_BUY_PATH,
   SHOP_PATH,
+  EVOLUTIONS_PATH,
   WILD_ACTION_PATH,
   WILD_PATH,
   WILD_START_PATH,
@@ -186,6 +189,9 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     (ws, msg) => wsRegistry.sendTo(ws, msg),
     opts.clock ?? realClock,
     opts.boxIntervalMs ?? DEFAULT_BOX_INTERVAL_MS,
+    (accountId, ms) => {
+      if (gameData) grantTimeExp(db, gameData, accountId, ms);
+    },
   );
   app.boxTimer = boxTimer;
   app.addHook("onClose", async () => boxTimer.shutdown());
@@ -573,6 +579,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
     } catch (e) {
       return movesErr(e, reply);
+    }
+  });
+
+  // ---- 진화 ----
+  app.get(EVOLUTIONS_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return listEvolutions(db, g.ctx.data, g.ctx.moves, g.account.id);
+  });
+  app.post("/creatures/:id/evolve", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    const b = (req.body ?? {}) as { to?: unknown };
+    try {
+      return evolveCreature(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.to);
+    } catch (e) {
+      if (e instanceof EvolveError) return reply.code(e.status).send({ error: e.code });
+      throw e;
     }
   });
 

@@ -198,3 +198,6 @@
 .shop-root { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 10px 12px 8px; font-size: 13px; }
 .shop-head { flex: none; }
 .shop-list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
+.p-evo { color: #c0392b; font-size: 10px; }
+.panel.faint { filter: grayscale(0.7); opacity: 0.8; }
+.panel:disabled { cursor: default; }

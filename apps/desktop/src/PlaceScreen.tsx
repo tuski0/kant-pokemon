@@ -8,9 +8,9 @@ type Phase = "ask" | "healing" | "done" | "bye";
 const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 /** 포켓몬센터: 파티를 무료로 회복한다. 위 화면은 대화, 아래 화면은 예/아니요와 회복 연출. */
-function CenterScreen({ onClose }: { onClose: () => void }) {
+function CenterScreen({ onClose, healed }: { onClose: () => void; healed?: boolean }) {
   const { setScene } = useUi();
-  const [phase, setPhase] = useState<Phase>("ask");
+  const [phase, setPhase] = useState<Phase>(healed ? "done" : "ask");
   const [yes, setYes] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const closeRef = useRef(onClose);
@@ -18,7 +18,7 @@ function CenterScreen({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const text =
-      phase === "ask" ? "포켓몬센터에 어서 오세요! 포켓몬들을 회복시켜 드릴까요?" : phase === "healing" ? "그럼 포켓몬들을 맡아 두겠습니다..." : phase === "done" ? "기다리셨습니다! 포켓몬들이 모두 건강해졌습니다. 또 오세요!" : "그럼 또 오세요!";
+      phase === "ask" ? "포켓몬센터에 어서 오세요! 포켓몬들을 회복시켜 드릴까요?" : phase === "healing" ? "그럼 포켓몬들을 맡아 두겠습니다..." : phase === "done" && healed ? "정신을 차려 보니 포켓몬센터였다. 포켓몬들이 모두 건강해졌습니다! 또 힘내세요!" : phase === "done" ? "기다리셨습니다! 포켓몬들이 모두 건강해졌습니다. 또 오세요!" : "그럼 또 오세요!";
     setScene({
       art: null,
       artKey: "center",
@@ -96,7 +96,7 @@ function LockedScreen({ name, onClose }: { name: string; onClose: () => void }) 
 }
 
 export function PlaceScreen({ place, balance, onClose }: { place: Place; balance: number | null; onClose: () => void }) {
-  if (place.kind === "center") return <CenterScreen onClose={onClose} />;
+  if (place.kind === "center") return <CenterScreen onClose={onClose} healed={place.healed} />;
   if (place.kind === "shop") return <ShopScreen balance={balance} onBack={onClose} />;
   return <LockedScreen name={place.name} onClose={onClose} />;
 }

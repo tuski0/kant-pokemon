@@ -77,7 +77,7 @@ export function eventTexts(ev: BattleEvent, ctx: TextCtx): string[] {
     case "learnable":
       return [`${withTopicParticle(ev.nameKo)} 새로 떠올릴 수 있는 기술이 생겼다! (포켓몬 → 기술 관리)`];
     case "wiped":
-      return ["눈앞이 캄캄해졌다... 모두 회복했다."];
+      return ["눈앞이 캄캄해졌다..."];
     case "item": {
       const out: string[] = [];
       if (ev.revived) out.push(`${withSubjectParticle(ev.nameKo)} 되살아났다!`);

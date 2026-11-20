@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { BattleEvent } from "@kant/battle";
-import type { WildAction, WildBattleView, WildResponse } from "@kant/shared";
+import { SHOP_CATEGORIES, SHOP_ITEMS, type WildAction, type WildBattleView, type WildResponse } from "@kant/shared";
+import { PartyPanel } from "./PartyPanel";
+import { PARTY_SLOTS, movePanel } from "./party";
 import { eventTexts, type TextCtx } from "./battleText";
 import { useServerUrl } from "./hooks";
 import { playCry, sfx, startBgm, stopBgm } from "./sound";
@@ -240,6 +242,8 @@ export function BattleScreen() {
       }
       closeRef.current = true;
       setBattle(null);
+      // 전멸: 마지막에 들른 포켓몬센터로 순간이동한다(회복은 서버가 이미 했다).
+      if (view.result === "lose") window.dispatchEvent(new CustomEvent("kant:whiteout"));
     }
   };
 
@@ -279,7 +283,12 @@ export function BattleScreen() {
   }, [view?.pending]);
 
   // 전투 가방: 볼과 회복 물건. 볼은 바로 던지고, 회복 물건은 누구에게 쓸지 고른다.
-  const bagEntries = view ? [...view.balls.map((b) => ({ ...b, kind: "ball" as const })), ...view.healItems.map((b) => ({ ...b, kind: "heal" as const }))] : [];
+  // 상점과 같은 종류로 나눈다(볼·회복약·상태 회복). 좌우로 종류를 넘기고 위아래로 물건을 고른다.
+  const BAG_CATS = SHOP_CATEGORIES.filter((c) => c.id === "ball" || c.id === "heal" || c.id === "status");
+  const [bagCat, setBagCat] = useState(0);
+  const catOf = (item: string) => (SHOP_ITEMS.find((i) => i.id === item) as { cat: string } | undefined)?.cat;
+  const allBag = view ? [...view.balls.map((b) => ({ ...b, kind: "ball" as const })), ...view.healItems.map((b) => ({ ...b, kind: "heal" as const }))] : [];
+  const bagEntries = allBag.filter((b) => catOf(b.item) === BAG_CATS[bagCat]!.id);
   const [pendingItem, setPendingItem] = useState<string | null>(null);
   const items = !view
     ? []
@@ -298,8 +307,9 @@ export function BattleScreen() {
         setMenu("moves");
         setSel(0);
       } else if (i === 1) {
-        if (bagEntries.length === 0) setError("쓸 수 있는 물건이 없습니다. 상점에서 살 수 있습니다");
+        if (allBag.length === 0) setError("쓸 수 있는 물건이 없습니다. 상점에서 살 수 있습니다");
         else {
+          setBagCat(Math.max(0, BAG_CATS.findIndex((c) => allBag.some((b) => catOf(b.item) === c.id))));
           setMenu("bag");
           setSel(0);
         }
@@ -346,7 +356,24 @@ export function BattleScreen() {
         return;
       }
       const n = menu === "target" ? (view?.player.length ?? 0) : items.length;
-      const cols = menu === "main" ? 2 : 1;
+      const cols = menu === "main" || menu === "party" ? 2 : 1;
+      if (menu === "bag" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        sfx("select");
+        setBagCat((c) => (c + (e.key === "ArrowRight" ? 1 : -1) + BAG_CATS.length) % BAG_CATS.length);
+        setSel(0);
+        return;
+      }
+      if (menu === "party" && e.key.startsWith("Arrow")) {
+        // 파티 화면과 같은 2열×3줄 패널 이동(빈 칸은 건너뛰지 않고 멈춘다)
+        e.preventDefault();
+        sfx("select");
+        setSel((s) => {
+          const t = movePanel(s, e.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown");
+          return t < (view?.player.length ?? 0) ? t : s;
+        });
+        return;
+      }
       if (e.key.startsWith("Arrow")) {
         e.preventDefault();
         sfx("select");
@@ -369,7 +396,12 @@ export function BattleScreen() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, items.length, menu, sel, view?.pending]);
+  }, [busy, items.length, menu, sel, view?.pending, bagCat]);
+
+  // 고른 줄이 목록 밖이면 그 목록 안에서만 스크롤한다.
+  useEffect(() => {
+    document.querySelector(".bs-list .bs-move.on")?.scrollIntoView({ block: "nearest" });
+  }, [sel, menu, bagCat]);
 
   if (!view || !me) return null;
   return (
@@ -407,7 +439,17 @@ export function BattleScreen() {
         </div>
       )}
       {menu === "bag" && (
+        <div className="bs-tabs" role="tablist">
+          {BAG_CATS.map((c, i) => (
+            <button key={c.id} role="tab" aria-selected={i === bagCat} className={i === bagCat ? "shop-tab on" : "shop-tab"} onClick={() => (setBagCat(i), setSel(0))}>
+              {c.nameKo}
+            </button>
+          ))}
+        </div>
+      )}
+      {menu === "bag" && (
         <div className="bs-list">
+          {bagEntries.length === 0 && <p className="hint">이 종류의 물건이 없습니다</p>}
           {bagEntries.map((b, i) => (
             <button key={b.item} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
               <img src={`${url}/sprites/items/${b.item}.png`} width={24} height={24} alt="" style={{ imageRendering: "pixelated" }} onError={(e) => ((e.currentTarget.style.visibility = "hidden"))} />
@@ -418,15 +460,25 @@ export function BattleScreen() {
         </div>
       )}
       {menu === "party" && (
-        <div className="bs-list">
-          {view.player.map((m, i) => (
-            <button key={m.creatureId ?? i} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
-              <span className="bs-mname">{i === view.active ? "★ " : ""}{m.nameKo} Lv.{m.level}</span>
-              <span className="bs-pp">{m.hp}/{m.maxHp}</span>
-            </button>
-          ))}
+        <>
           {view.pending && <p className="hint">쓰러진 포켓몬 대신 내보낼 포켓몬을 고르세요</p>}
-        </div>
+          <div className="party-grid bs-party">
+            {Array.from({ length: PARTY_SLOTS }, (_, i) => {
+              const m = view.player[i];
+              return (
+                <PartyPanel
+                  key={i}
+                  c={m ? { speciesId: m.speciesId, nameKo: m.nameKo, level: m.level, hp: m.hp, maxHp: m.maxHp } : null}
+                  lead={i === view.active}
+                  url={url}
+                  state={i === sel ? "sel" : ""}
+                  disabled={busy}
+                  onClick={() => m && (setSel(i), choose(i))}
+                />
+              );
+            })}
+          </div>
+        </>
       )}
       <p className="hint bs-hint">{busy ? "Enter 로 빨리 넘기기" : menu === "main" ? "화살표로 고르고 Enter" : "Enter 선택 · x 뒤로"}</p>
       {error && <p className="bs-err">{error}</p>}

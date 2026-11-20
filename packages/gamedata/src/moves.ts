@@ -10,6 +10,8 @@ export const MOVE_CSV_FILES = [
   "type_efficacy",
   "pokemon",
   "pokemon_species",
+  "pokemon_evolution",
+  "items",
 ] as const;
 export type MoveCsvName = (typeof MOVE_CSV_FILES)[number];
 export type MoveCsvTexts = Record<MoveCsvName, string>;
@@ -55,6 +57,17 @@ export interface MoveData {
   baseExp: Record<string, number>;
   /** 종 id → 잡기 쉬운 정도(capture_rate, 3~255). 포획 판정에 쓴다. */
   captureRate: Record<string, number>;
+  /** 종 id → 그 종에서 진화할 수 있는 경로. 특수 조건(시간대·장소·성별 등)이 필요한 경로는 뺐다. */
+  evolutions: Record<string, EvolutionInfo[]>;
+}
+
+/** level: 요구 레벨 이상이면 진화(친밀도 진화는 Lv.20). item: 진화 물건을 쓴다. trade: 교환 없이 직접 진화(item 이 있으면 그 물건을 쓴다). */
+export interface EvolutionInfo {
+  to: number;
+  kind: "level" | "item" | "trade";
+  minLevel: number | null;
+  /** PokéAPI 물건 식별자(예: "fire-stone"). 필요 없으면 null */
+  item: string | null;
 }
 
 /** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group). 첫 버전은 1세대만. */
@@ -157,5 +170,33 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     const sid = num(r.id);
     if (sid <= maxSpeciesId && r.capture_rate !== "") captureRate[String(sid)] = num(r.capture_rate);
   }
-  return { moves, learnsets, typeChart, baseExp, captureRate };
+
+  const itemName = new Map(rows(csv.items).map((r) => [num(r.id), r.identifier!]));
+  const evolutions: MoveData["evolutions"] = {};
+  const special = ["gender_id", "location_id", "time_of_day", "known_move_id", "known_move_type_id", "minimum_beauty", "minimum_affection", "relative_physical_stats", "party_species_id", "party_type_id", "trade_species_id", "needs_overworld_rain", "turn_upside_down"];
+  // 9세대에서 교환 진화를 대신하는 물건 등은 쓰지 않는다(교환 진화는 trade 로 직접 한다).
+  const skipItems = new Set(["linking-cord", "galarica-cuff", "galarica-wreath", "ice-stone"]);
+  const fromOf = new Map<number, number>();
+  for (const r of rows(csv.pokemon_species)) if (r.evolves_from_species_id) fromOf.set(num(r.id), num(r.evolves_from_species_id));
+  for (const r of rows(csv.pokemon_evolution)) {
+    const to = num(r.evolved_species_id);
+    const from = fromOf.get(to);
+    if (from === undefined || to > maxSpeciesId || special.some((k) => r[k] !== undefined && r[k] !== "" && r[k] !== "0")) continue;
+    const trigger = num(r.evolution_trigger_id);
+    let info: EvolutionInfo | null = null;
+    if (trigger === 1) {
+      if (r.held_item_id) continue;
+      if (r.minimum_level) info = { to, kind: "level", minLevel: num(r.minimum_level), item: null };
+      else if (r.minimum_happiness) info = { to, kind: "level", minLevel: 20, item: null };
+    } else if (trigger === 2) {
+      info = { to, kind: "trade", minLevel: null, item: r.held_item_id ? (itemName.get(num(r.held_item_id)) ?? null) : null };
+    } else if (trigger === 3 && r.trigger_item_id) {
+      const it = itemName.get(num(r.trigger_item_id));
+      if (it && !skipItems.has(it)) info = { to, kind: "item", minLevel: null, item: it };
+    }
+    if (!info) continue;
+    const list = (evolutions[String(from)] ??= []);
+    if (!list.some((e) => e.to === info!.to && e.kind === info!.kind && e.item === info!.item)) list.push(info);
+  }
+  return { moves, learnsets, typeChart, baseExp, captureRate, evolutions };
 }

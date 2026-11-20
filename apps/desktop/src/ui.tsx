@@ -42,7 +42,8 @@ export type UiState = {
   setPlace: (p: Place | null) => void;
 };
 
-export type Place = { kind: "center" | "shop" | "locked"; name: string };
+/** healed: 전멸해서 센터로 옮겨진 경우(이미 회복되어 있다). */
+export type Place = { kind: "center" | "shop" | "locked"; name: string; healed?: boolean };
 
 /** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
 export type BattleSession = {

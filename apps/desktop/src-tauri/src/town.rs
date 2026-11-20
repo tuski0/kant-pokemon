@@ -77,6 +77,20 @@ pub async fn use_bag_item(app: AppHandle, item: String, creature_id: String) -> 
 }
 
 #[tauri::command]
+pub async fn get_evolutions(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/evolutions", None).await
+}
+
+#[tauri::command]
+pub async fn evolve_creature(app: AppHandle, creature_id: String, to: u32) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    let path = format!("/creatures/{creature_id}/evolve");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(serde_json::json!({ "to": to }))))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn get_moves(app: AppHandle, creature_id: String) -> Result<Value, String> {
     check_id(&creature_id)?;
     let path = format!("/creatures/{creature_id}/moves");
