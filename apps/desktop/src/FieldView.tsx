@@ -39,7 +39,8 @@ type Resources = {
 type Other = { name: string; trainer: string | null; w: OtherWalker };
 type PresenceEvent =
   | { type: "presence"; id: string; name: string; trainer: string | null; x: number; y: number; dir: Dir; mode: MoveMode; ms: number }
-  | { type: "presence_leave"; id: string };
+  | { type: "presence_leave"; id: string }
+  | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
 type Sheets = Record<MoveMode, HTMLImageElement>;
 
 /** 풀숲 칸에 도착할 때마다 야생 포켓몬을 만날 확률 */
@@ -280,7 +281,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       keys.current = { held: [], run: false, bike: keys.current.bike };
       // 센터·상점은 건물 안으로 들어가 NPC 에게 말을 건다. 아직 실내가 없는 건물은 안내만 한다.
       const kind = interiorKindOfDoor(door.name);
-      if (kind) setInterior({ kind, name: door.name, door: { x: door.x, y: door.y } });
+      if (kind) {
+        invoke("send_presence_hide").catch(() => {}); // 건물 안에서는 다른 플레이어 화면에서 사라진다
+        setInterior({ kind, name: door.name, door: { x: door.x, y: door.y } });
+      }
       else setPlace({ kind: "locked", name: door.name });
       return;
     }
@@ -364,7 +368,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     add(
       listen<PresenceEvent>("presence-event", (e) => {
         const ev = e.payload;
-        if (ev.type === "presence_leave") {
+        if (ev.type === "time_levelup") {
+          // 시간 경험치로 레벨이 올랐다: 어느 화면에서든 보이게 토스트로 알린다.
+          sfx("levelUp");
+          const lines = ev.ups.map((u) => `${u.nameKo} 레벨 ${u.level}로 올랐다!${u.evolve ? " ✦진화할 수 있다" : ""}`);
+          window.dispatchEvent(new CustomEvent("kant:toast", { detail: lines }));
+        } else if (ev.type === "presence_leave") {
           others.current.delete(ev.id);
         } else {
           const prev = others.current.get(ev.id);

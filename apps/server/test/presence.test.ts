@@ -49,6 +49,21 @@ describe("presence", () => {
     ]);
   });
 
+  it("건물에 들어가 숨으면 근처 플레이어에게 사라졌다고 알리고, 나와서 다시 위치를 보내면 다시 보인다", () => {
+    presence.update(ids.bob!, pos(10, 10, 0));
+    presence.update(ids.alice!, pos(12, 10, 0));
+    sent.length = 0;
+    presence.leave(ids.alice!); // pos_hide
+    expect(sent.map(([to, m]) => [to === ids.bob ? "bob" : "alice", m.type])).toEqual([["bob", "presence_leave"]]);
+    sent.length = 0;
+    t += 100;
+    presence.update(ids.alice!, pos(12, 11, 0)); // 건물에서 나옴
+    expect(sent.map(([to, m]) => [to === ids.bob ? "bob" : "alice", m.type])).toEqual([
+      ["bob", "presence"],
+      ["alice", "presence"],
+    ]);
+  });
+
   it("does not tell far players, and sends leave when moving out of range", () => {
     presence.update(ids.bob!, pos(10, 10, 0));
     presence.update(ids.alice!, pos(20, 10));

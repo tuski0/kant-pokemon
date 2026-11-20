@@ -53,6 +53,7 @@ pub fn run() {
             town::get_trainer,
             town::set_trainer,
             presence::send_position,
+            presence::send_presence_hide,
             town::center_heal,
             town::get_moves,
             town::learn_move,

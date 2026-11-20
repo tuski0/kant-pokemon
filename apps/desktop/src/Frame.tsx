@@ -12,6 +12,7 @@ import { type BoxView, type InteriorState, type BagView, type BattleSession, typ
 import { BattleTop } from "./BattleScreen";
 import { BagTop } from "./BagTop";
 import { InteriorView } from "./InteriorView";
+import { Toast } from "./Toast";
 import { BoxPartyTop } from "./BoxPartyTop";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
@@ -117,6 +118,7 @@ export function Frame() {
             <WorldMapView focus={worldFocus} />
           ) : null}
         </div>
+        <Toast />
         <div className="hinge" />
         <div className="screen screen-bottom">
           <App />

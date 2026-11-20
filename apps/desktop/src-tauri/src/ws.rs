@@ -87,7 +87,8 @@ pub fn classify_text(text: &str) -> ServerMsg {
             Some(v) if v.get("message").is_some_and(|m| m.is_object()) => ServerMsg::Chat(v),
             _ => ServerMsg::Other,
         },
-        Some("presence") | Some("presence_leave") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
+        // time_levelup(시간 경험치 레벨업 알림)도 같은 통로로 화면에 넘긴다.
+        Some("presence") | Some("presence_leave") | Some("time_levelup") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
         Some("ready") => ServerMsg::Ready,
         Some("pong") => ServerMsg::Pong,
         Some("session_replaced") => ServerMsg::Fatal(Fatal::Replaced),

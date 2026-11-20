@@ -129,7 +129,9 @@ export type WsClientMessage =
   | { type: "ping" }
   | { type: "pause" }
   | { type: "resume" }
-  | ({ type: "pos" } & PresencePos);
+  | ({ type: "pos" } & PresencePos)
+  /** 건물 안에 들어가 다른 플레이어 화면에서 사라진다(나오면 다시 pos 를 보낸다). */
+  | { type: "pos_hide" };
 
 // ---- 다른 플레이어 보기(필드 위치 중계, 서버 메모리에만 둔다) ----
 /** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
@@ -154,7 +156,9 @@ export type WsServerMessage =
   | { type: "session_replaced" }
   | { type: "session_invalid" }
   | { type: "pong" }
-  | ({ type: "box" } & BoxState);
+  | ({ type: "box" } & BoxState)
+  /** 시간 경험치로 레벨이 오른 포켓몬(evolve: 지금 진화할 수 있다) */
+  | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
 export const BOX_PATH = "/box";

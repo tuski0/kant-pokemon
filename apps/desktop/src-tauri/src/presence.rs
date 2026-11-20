@@ -46,6 +46,12 @@ pub fn send_position(state: tauri::State<'_, Arc<PresenceOut>>, x: u32, y: u32, 
     state.push(msg.to_string());
 }
 
+/// 건물 안에 들어갔다: 다른 플레이어 화면에서 사라진다. 나오면 FieldView 가 위치를 다시 보낸다.
+#[tauri::command]
+pub fn send_presence_hide(state: tauri::State<'_, Arc<PresenceOut>>) {
+    state.push(serde_json::json!({ "type": "pos_hide" }).to_string());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

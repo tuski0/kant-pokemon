@@ -1,12 +1,12 @@
 import websocket from "@fastify/websocket";
 import { Presence } from "./presence.js";
 import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
-import { ShopError, buyItem, getShop } from "./shop.js";
+import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
-import { EvolveError, evolveCreature, listEvolutions } from "./evolution.js";
+import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
 import { MovesError, getMoves, learnMove } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
@@ -194,7 +194,19 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     opts.clock ?? realClock,
     opts.boxIntervalMs ?? DEFAULT_BOX_INTERVAL_MS,
     (accountId, ms) => {
-      if (gameData) grantTimeExp(db, gameData, accountId, ms);
+      if (!gameData) return;
+      const ups = grantTimeExp(db, gameData, accountId, ms);
+      if (ups.length === 0) return;
+      // 레벨이 오른 포켓몬을 앱에 알린다. 지금 바로 진화할 수 있으면 같이 표시한다.
+      const bag = opts.moveData ? bagCounts(db, accountId) : {};
+      wsRegistry.sendToAccount(accountId, {
+        type: "time_levelup",
+        ups: ups.slice(0, 6).map((u) => ({
+          nameKo: u.nameKo,
+          level: u.level,
+          evolve: !!opts.moveData && optionsFor(gameData, opts.moveData, { species_id: u.speciesId, level: u.level }, bag).some((o) => o.ready),
+        })),
+      });
     },
   );
   app.boxTimer = boxTimer;
@@ -928,6 +940,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
         else if (msg?.type === "pos") presence.update(accountId, msg);
+        else if (msg?.type === "pos_hide") presence.leave(accountId);
       });
     });
   });

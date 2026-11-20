@@ -39,7 +39,7 @@ describe("시간 경험치", () => {
   it("레벨이 오르면 올라간 수를 돌려주고 체력도 함께 늘어난다. 쓰러진 포켓몬은 0 그대로", () => {
     add("p", 5, { party: 0 }, 10);
     add("f", 5, { party: 1 }, 0);
-    expect(grantTimeExp(db, data, acc, 10 * 60_000)).toBe(2);
+    expect(grantTimeExp(db, data, acc, 5 * 60_000).map((u) => u.id).sort()).toEqual(["f", "p"]);
     expect(get("p").level).toBeGreaterThan(5);
     expect(get("p").cur_hp).toBeGreaterThan(10);
     expect(get("f").cur_hp).toBe(0);

@@ -16,15 +16,15 @@ interface Row {
 
 /**
  * 게임을 켜 둔 시간(ms)만큼 경험치를 준다. 파티는 분당 300, 박스는 분당 50. 노력값은 주지 않는다.
- * 레벨이 오르면 체력도 늘어난 최대 체력만큼 오른다(쓰러진 포켓몬은 그대로). 올라간 개체 수를 돌려준다.
+ * 레벨이 오르면 체력도 늘어난 최대 체력만큼 오른다(쓰러진 포켓몬은 그대로). 레벨이 오른 개체를 돌려준다.
  */
-export function grantTimeExp(db: Database.Database, data: LoadedGameData, accountId: string, activeMs: number): number {
-  if (!(activeMs > 0)) return 0;
+export function grantTimeExp(db: Database.Database, data: LoadedGameData, accountId: string, activeMs: number): { id: string; speciesId: number; nameKo: string; level: number }[] {
+  if (!(activeMs > 0)) return [];
   const rows = db
     .prepare(`SELECT * FROM creatures WHERE account_id = ? AND (party_slot IS NOT NULL OR box_no IS NOT NULL)`)
     .all(accountId) as Row[];
   const up = db.prepare(`UPDATE creatures SET exp = ?, level = ?, cur_hp = ? WHERE id = ?`);
-  let leveled = 0;
+  const leveled: { id: string; speciesId: number; nameKo: string; level: number }[] = [];
   db.transaction(() => {
     for (const r of rows) {
       const sp = data.speciesById.get(r.species_id);
@@ -36,7 +36,7 @@ export function grantTimeExp(db: Database.Database, data: LoadedGameData, accoun
       while (level < MAX_LEVEL && exp >= expForLevel(data, sp, level + 1)) level++;
       let hp = r.cur_hp;
       if (level > r.level) {
-        leveled++;
+        leveled.push({ id: r.id, speciesId: r.species_id, nameKo: sp.nameKo, level });
         if (hp !== null && hp > 0) {
           const diff = toCreature(data, { ...r, level, exp } as never).stats.hp - toCreature(data, r as never).stats.hp;
           hp = hp + Math.max(0, diff);
