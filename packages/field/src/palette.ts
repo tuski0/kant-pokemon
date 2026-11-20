@@ -149,10 +149,12 @@ export const PALETTE = {
   route3Rock: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, collision: "block" },
   forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
+  beachHgss: { type: "ground", tile: { sheet: "nature", col: 1, row: 8 }, source: { x: 32, y: 272, w: 32, h: 32 }, collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
   asphalt: { type: "ground", tile: { sheet: "urban", col: 7, row: 1 }, collision: "walk" },
   sea: { type: "autotile", sheet: "nature", collision: "water" },
+  ocean: { type: "autotile", sheet: "nature", collision: "water" },
   bridgeBoardsH: { type: "ground", tile: o(6, 43), collision: "walk" },
   bridgeBoardsV: { type: "ground", tile: o(2, 43), collision: "walk" },
 
@@ -185,6 +187,19 @@ export const PALETTE = {
     type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
     compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 1, dx: 0, dy: 0 },
     footprint: { x: 0, y: 0, w: 2, h: 1 }, collision: "walk",
+  },
+  // ③ 동굴을 걸어서 통과하는 출입구.
+  cavePassage: {
+    type: "object", kind: "gate",
+    region: { sheet: "nature", col: 41, row: 4, cols: 2, rows: 2 },
+    footprint: { x: 0, y: 0, w: 2, h: 2 }, passage: { x: 1, y: 0, w: 1, h: 2 },
+  },
+  // 바다에 솟은 HGSS 회색 바위(두 칸).
+  oceanRock: {
+    type: "object", kind: "prop",
+    region: { sheet: "nature", col: 14, row: 14, cols: 2, rows: 2 },
+    compose: { src: { x: 464, y: 464, w: 32, h: 32 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 2, h: 2 }, collision: "block",
   },
   // 여러 칸 소품.
   // 분수: Urban 원형 테두리를 Nature 의 물 위에 합성한다.

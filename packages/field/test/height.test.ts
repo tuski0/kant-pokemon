@@ -152,8 +152,9 @@ describe("실제 태초 ③", () => {
     expect(new Set(m.heights.join(""))).toEqual(new Set(["0", "1", "2", "3"]));
     expect(buildCollision(scene).some((row) => row.includes("#"))).toBe(true);
   });
-  it("동굴과 센터의 문이 지도에 있다", () => {
-    expect(m.doors.map((d) => d.interior).sort()).toEqual(["tc-3-cave", "tc-3-center"]);
+  it("센터 문과 통과할 수 있는 동굴 입구가 있다", () => {
+    expect(m.doors.map((d) => d.interior)).toEqual(["tc-3-center"]);
+    expect(m.buildings.some((b) => b.id === "cavePassage")).toBe(true);
   });
   it("시작 칸에서 동굴 문까지 걸어간다(검증 통과)", () => {
     expect(validateMap(m)).toEqual([]);

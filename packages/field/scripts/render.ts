@@ -187,7 +187,7 @@ function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: n
 }
 
 /** NatureRMXP 의 물가(64×64 외곽과 안쪽 모서리)를 기존 RMXP 분할 번호로 배치한다. */
-function drawSea(dst: Img, q: number[], cx: number, cy: number): void {
+function drawSea(dst: Img, q: number[], cx: number, cy: number, ocean = false): void {
   const parts: Record<number, [number, number]> = {
     13: [16, 624], 15: [32, 624], 16: [48, 624], 18: [64, 624],
     25: [16, 640], 27: [32, 640], 28: [48, 640], 30: [64, 640],
@@ -199,6 +199,15 @@ function drawSea(dst: Img, q: number[], cx: number, cy: number): void {
     const [x, y] = parts[n]!;
     blit(dst, sheet("nature"), x, y, 16, 16, cx * T + (i % 2) * 16, cy * T + Math.floor(i / 2) * 16);
   });
+  if (ocean) {
+    const src = sheet("nature");
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const i = ((cy * T + y) * dst.w + cx * T + x) * 4;
+      if (dst.data[i] !== 104 || dst.data[i + 1] !== 176 || dst.data[i + 2] !== 232) continue;
+      const si = ((812 + Math.floor(y / 2)) * src.w + 666 + Math.floor(x / 2)) * 4;
+      for (let k = 0; k < 3; k++) dst.data[i + k] = src.data[si + k]!;
+    }
+  }
 }
 
 /** compose 가 있는 물체(연구소): 원본 사각형을 잘라 키우고 조각을 덧붙여 그린다. */
@@ -286,7 +295,7 @@ export function renderTown(scene: TownScene): Img {
         return scene.auto[ny]![nx] === id;
       };
       const quarters = autotileQuarters(neighborsFrom(same));
-      if (id === "sea") drawSea(out, quarters, x, y);
+      if (id === "sea" || id === "ocean") drawSea(out, quarters, x, y, id === "ocean");
       else drawAutotile(out, d.sheet, quarters, x, y, id === "forestPath");
     }
   // 3) 연못(3x3을 늘림), 바위산

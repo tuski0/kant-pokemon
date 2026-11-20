@@ -444,7 +444,7 @@ export function compileMap(map: GridMap): Compiled {
   const occupied = new Map<string, string>(); // 막히는 칸 -> 누가
   for (const b of map.buildings) {
     const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[b.id];
-    if (!d || d.type !== "object" || (!BUILDING_KINDS.has(d.kind) && b.id !== "woodenSteps" && b.id !== "forestSteps")) {
+    if (!d || d.type !== "object" || (!BUILDING_KINDS.has(d.kind) && b.id !== "woodenSteps" && b.id !== "forestSteps" && b.id !== "oceanRock")) {
       err(`building ${b.id}: 건물이 아닌 이름`);
       continue;
     }
@@ -459,7 +459,7 @@ export function compileMap(map: GridMap): Compiled {
         const x = b.x + i2;
         const y = b.y + j;
         const ch = map.rows[y]![x]!;
-        if ((def.kind === "gate" ? !".=#:".includes(ch) : ch !== "." && ch !== ":")) err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
+        if ((def.kind === "gate" ? !".=#:".includes(ch) : b.id === "oceanRock" ? ch !== "N" : ch !== "." && ch !== ":")) err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
         const k = cellOf(x, y);
         if (occupied.has(k)) err(`building ${b.id} 가 ${occupied.get(k)} 와 겹친다 (${x},${y})`);
         occupied.set(k, `${b.id}(${b.x},${b.y})`);
