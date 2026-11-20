@@ -29,12 +29,12 @@ beforeEach(async () => {
 });
 
 describe("시간 경험치", () => {
-  it("파티는 분당 300, 박스는 분당 50", () => {
+  it("파티는 분당 150, 박스는 분당 25", () => {
     add("p", 5, { party: 0 });
     add("b", 5, { box: 1 });
     grantTimeExp(db, data, acc, 60_000);
-    expect(get("p").exp).toBe(125 + 300);
-    expect(get("b").exp).toBe(125 + 50);
+    expect(get("p").exp).toBe(125 + 150);
+    expect(get("b").exp).toBe(125 + 25);
   });
   it("레벨이 오르면 올라간 수를 돌려주고 체력도 함께 늘어난다. 쓰러진 포켓몬은 0 그대로", () => {
     add("p", 5, { party: 0 }, 10);
