@@ -151,8 +151,9 @@ export function ShopScreen({ balance, onBack }: { balance: number | null; onBack
           </button>
         ))}
         {(phase === "confirm" || phase === "buying") && item && (
-          <div className="shop-confirm">
+          <div className="shop-confirm" role="dialog" aria-modal="true">
             <p>{item.stack ? `${item.nameKo} ${qty}개를 ${(item.price * qty).toLocaleString()}회에 살까요?` : `${item.nameKo}을(를) ${item.price.toLocaleString()}회에 살까요?`}</p>
+            <p className="shop-confirm-hint">◀ ▶ 로 고르고 Enter · x 취소</p>
             <div className="onboard-yn">
               <button className={yes ? "on" : ""} disabled={phase === "buying"} onClick={() => void buy()}>
                 {yes ? "▶ " : "　"}예

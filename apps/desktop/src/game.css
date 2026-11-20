@@ -157,7 +157,7 @@
 .bagbw-pocket { flex: 1; text-align: center; font-size: 13px; letter-spacing: 1px; }
 .bagbw-back { color: #ff7a6b !important; }
 
-.shop-flash { position: fixed; left: 50%; top: 52%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 22px; border: 4px solid; border-radius: 10px; background: #fbfbf8; color: #26324a; text-align: center; max-width: 330px; box-shadow: 0 4px 0 rgba(0,0,0,0.25); animation: shop-pop 0.25s ease-out; }
+.shop-flash { position: fixed; left: 50%; top: 72%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 22px; border: 4px solid; border-radius: 10px; background: #fbfbf8; color: #26324a; text-align: center; max-width: 330px; box-shadow: 0 4px 0 rgba(0,0,0,0.25); animation: shop-pop 0.25s ease-out; }
 .shop-flash strong { font-size: 20px; }
 .shop-flash span { font-size: 13px; }
 .shop-flash.ok { border-color: #3aa04a; }
@@ -166,3 +166,8 @@
 .shop-flash.fail strong { color: #c03030; }
 @keyframes shop-pop { from { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 @keyframes shop-shake { 0%, 100% { margin-left: 0; } 25% { margin-left: -8px; } 75% { margin-left: 8px; } }
+
+/* 구매 확인: 아래로 밀려 안 보이지 않게 화면 가운데에 띄운다 */
+.shop-confirm { position: fixed; left: 50%; top: 72%; transform: translate(-50%, -50%); z-index: 19; margin: 0; padding: 14px 20px; border: 4px solid #f08a24; border-radius: 10px; background: #fbfbf8; box-shadow: 0 4px 0 rgba(0,0,0,0.25); max-width: 330px; }
+.shop-confirm p { margin: 0 0 6px; }
+.shop-confirm-hint { font-size: 11px; color: #5a6478; }
