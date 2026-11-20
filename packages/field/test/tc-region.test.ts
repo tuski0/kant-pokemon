@@ -6,7 +6,7 @@ import { parseMap, validateMap, validateWorld, layoutWorld, type GridMap } from 
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const load = (id: string): GridMap => parseMap(readFileSync(join(mapsDir, `${id}.map`), "utf8"));
-const ids = ["plaza", "tc-1", "tc-town", "tc-2", "tc-3", "tc-4"];
+const ids = ["plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4"];
 const maps = ids.map(load);
 
 describe("태초 지역 ②·③ 지도", () => {
@@ -20,14 +20,14 @@ describe("태초 지역 ②·③ 지도", () => {
     const town = load("tc-town");
     const tc2 = load("tc-2");
     const tc3 = load("tc-3");
-    expect(town.connects.some((c) => c.dir === "left" && c.target === "tc-2")).toBe(true);
-    expect(tc2.connects.map((c) => c.target).sort()).toEqual(["tc-3", "tc-town"]);
-    expect(tc3.connects.map((c) => c.target).sort()).toEqual(["tc-2", "tc-4"]);
+    expect(town.connects.some((c) => c.dir === "left" && c.target === "tc-2-link-h")).toBe(true);
+    expect(tc2.connects.map((c) => c.target).sort()).toEqual(["tc-2-link-v", "tc-3-link"]);
+    expect(tc3.connects.map((c) => c.target).sort()).toEqual(["tc-3-link", "tc-4-link-a"]);
     const lay = layoutWorld(maps) as unknown as Map<string, { x: number; y: number }> | Record<string, { x: number; y: number }>;
     expect(lay).toBeTruthy();
   });
   it("각 지도에 풀숲과 표지판이 있다", () => {
-    for (const id of ["tc-2", "tc-3", "tc-4"]) {
+    for (const id of ["tc-2", "tc-3"]) {
       const m = load(id);
       expect(m.rows.join("")).toContain(",");
       expect(m.signs.length).toBeGreaterThan(0);

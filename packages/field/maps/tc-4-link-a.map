@@ -1,0 +1,12 @@
+id: tc-4-link-a
+name: 산 동굴 통로
+region: tc
+section: 4
+start: 1,1
+connect: down 1-1 -> tc-3 +89
+connect: right 1-1 -> tc-4-link-h +0
+ground:
+fff
+f..
+f.f
+end

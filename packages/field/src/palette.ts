@@ -8,6 +8,7 @@ export type Collision = "walk" | "block" | "grass" | "water" | "ledgeDown" | "le
 /** 그림 파일 이름표 -> data/assets/tiles/ 기준 경로. */
 export const SHEETS = {
   outside: "public-gen4/Gen 4 Pack/Tilesets/Custom Outside tileset.png",
+  urban: "hgss/UrbanRMXP.png",
   autoTallGrass: "public-gen4/Gen 4 Pack/Autotiles/grass.png",
   autoDirtPath: "public-gen4/Gen 4 Pack/Autotiles/dirt path.png",
   autoSnowGrass: "public-gen4/Gen 4 Pack/Autotiles/snow grass.png",
@@ -41,6 +42,9 @@ export interface Rect {
 export interface GroundDef {
   type: "ground";
   tile: { sheet: SheetId; col: number; row: number };
+  /** 칸 격자에 맞지 않는 원본 좌표와 원작 화면색 보정. */
+  source?: Rect;
+  colorShift?: [number, number, number];
   collision: Collision;
 }
 
@@ -69,6 +73,10 @@ export interface ComposeDef {
   dy: number;
   /** 지울 원본 사각형(src 와 같은 시트 좌표 px) */
   mask?: Rect[];
+  /** 합성 원본에서만 지울 색 범위. */
+  transparentRange?: { min: [number, number, number]; max: [number, number, number] };
+  /** 겹쳐 저장된 그림의 일부에 다른 원본 조각의 투명 모양을 적용한다. */
+  alphaMask?: { sheet: SheetId; src: Rect; x: number; y: number };
   /** 덧붙일 조각: 다른 시트의 사각형(px)을 scale 배로 키워 합성 그림의 (x,y)(키운 크기 기준 px)에 얹는다 */
   overlays?: { sheet: SheetId; src: Rect; x: number; y: number }[];
 }
@@ -80,12 +88,14 @@ export interface ComposeDef {
  */
 export interface ObjectDef {
   type: "object";
-  kind: "tree" | "house" | "center" | "shop" | "gym" | "lab" | "cave" | "prop";
+  kind: "tree" | "house" | "center" | "shop" | "gym" | "lab" | "cave" | "gate" | "prop";
   region: Region;
   /** 있으면 region 대신 이 방식으로 합성해서 그린다(footprint/door 는 합성 그림의 왼쪽 위를 (0,0)으로 한 칸 좌표). */
   compose?: ComposeDef;
   footprint: Rect;
   door?: { x: number; y: number };
+  /** 통과형 건물에서 footprint 안에 뚫린 걸을 수 있는 사각형. */
+  passage?: Rect;
   /** 그릴 때 건너뛸 원본 사각형(px, 타일셋 기준). 이웃 그림이 region에 걸칠 때 쓴다. */
   skip?: Rect[];
   /** 막히는 칸(footprint)이 풀숲·물이면 지정. 기본 block. */
@@ -110,6 +120,8 @@ export interface LedgeDef {
   /** down: [시작, 가운데, 끝] 칸 / left·right: [위, 가운데, 가운데(번갈아 쓰는 같은 조각), 아래] 칸 */
   tiles: { sheet: SheetId; col: number; row: number }[];
   flip: boolean;
+  /** 격자에 맞지 않는 원본 조각(원본 16px에서 32px로 확대). */
+  sourceRects?: Rect[];
 }
 
 /** 갈색 바위 바닥(바위산 위 걷는 흙바닥). 그림은 NatureRMXP 갈색 묶음 가운데 조각(ROCK.floors)이고 그리는 쪽(render.ts)이 칸마다 그린다. */
@@ -132,14 +144,23 @@ const reg = (col: number, row: number, cols: number, rows: number): Region => ({
 export const PALETTE = {
   // ---- 바닥 ----
   grass: { type: "ground", tile: o(0, 0), collision: "walk" },
+  grassHgss: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-8, -8, -16], collision: "walk" },
+  grassForest: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "walk" },
+  route3Rock: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, collision: "block" },
+  forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
+  beachHgss: { type: "ground", tile: { sheet: "nature", col: 1, row: 8 }, source: { x: 32, y: 272, w: 32, h: 32 }, collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
+  asphalt: { type: "ground", tile: { sheet: "urban", col: 7, row: 1 }, collision: "walk" },
+  sea: { type: "autotile", sheet: "nature", collision: "water" },
+  ocean: { type: "autotile", sheet: "nature", collision: "water" },
   bridgeBoardsH: { type: "ground", tile: o(6, 43), collision: "walk" },
   bridgeBoardsV: { type: "ground", tile: o(2, 43), collision: "walk" },
 
   // ---- 오토타일 ----
   dirtPath: { type: "autotile", sheet: "autoDirtPath", collision: "walk" },
+  forestPath: { type: "autotile", sheet: "autoDirtPath", collision: "walk" },
   tallGrass: { type: "autotile", sheet: "autoTallGrass", collision: "grass" },
   snowTallGrass: { type: "autotile", sheet: "autoSnowGrass", collision: "grass" },
 
@@ -149,12 +170,96 @@ export const PALETTE = {
   tuft: { type: "decal", tile: o(0, 1), collision: "walk" },
   tuftDark: { type: "decal", tile: o(0, 2), collision: "walk" },
 
+  // HGSS 1번도로 북쪽 게이트. 가운데 한 칸은 북남 방향으로 걸어 통과한다.
+  routeGate: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+  },
+  routeGateBack: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+  },
+  forestSteps: {
+    type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
+    compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 1, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 2, h: 1 }, collision: "walk",
+  },
+  // ③ 동굴을 걸어서 통과하는 출입구.
+  cavePassage: {
+    type: "object", kind: "gate",
+    region: { sheet: "nature", col: 41, row: 4, cols: 2, rows: 2 },
+    footprint: { x: 0, y: 0, w: 2, h: 2 }, passage: { x: 1, y: 0, w: 1, h: 2 },
+  },
+  // 바다에 솟은 HGSS 회색 바위(두 칸).
+  oceanRock: {
+    type: "object", kind: "prop",
+    region: { sheet: "nature", col: 14, row: 14, cols: 2, rows: 2 },
+    compose: { src: { x: 464, y: 464, w: 32, h: 32 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 2, h: 2 }, collision: "block",
+  },
+  // 여러 칸 소품.
+  // 분수: Urban 원형 테두리를 Nature 의 물 위에 합성한다.
+  fountain: {
+    type: "object", kind: "prop",
+    region: { sheet: "nature", col: 0, row: 19, cols: 4, rows: 4 },
+    compose: {
+      src: { x: 16, y: 624, w: 80, h: 64 }, scale: 2, dx: 0, dy: 0,
+      mask: [
+        { x: 16, y: 624, w: 80, h: 16 }, { x: 16, y: 672, w: 80, h: 16 },
+        { x: 16, y: 640, w: 16, h: 32 }, { x: 80, y: 640, w: 16, h: 32 },
+      ],
+      overlays: [{ sheet: "urban", src: { x: 16, y: 384, w: 80, h: 64 }, x: 0, y: 0 }],
+    },
+    footprint: { x: 0, y: 0, w: 5, h: 4 }, collision: "block",
+  },
+  // 바위 아래로 물이 떨어지는 소형 폭포 그림.
+  waterfall: {
+    type: "object", kind: "prop",
+    region: { sheet: "urban", col: 18, row: 16, cols: 2, rows: 3 },
+    compose: { src: { x: 592, y: 518, w: 32, h: 38 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 2, h: 3 }, collision: "water",
+  },
+  woodenSteps: {
+    type: "object", kind: "prop",
+    region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
+    compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 4, h: 1 }, collision: "walk",
+  },
+  bench: {
+    type: "object", kind: "prop",
+    region: { sheet: "nature", col: 16, row: 10, cols: 4, rows: 1 },
+    compose: { src: { x: 512, y: 320, w: 50, h: 20 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 4, h: 1 }, collision: "block",
+  },
+
   // ---- 1칸 소품 ----
+  streetLamp: {
+    type: "object", kind: "prop",
+    region: { sheet: "urban", col: 18, row: 7, cols: 1, rows: 1 },
+    compose: { src: { x: 594, y: 254, w: 14, h: 34 }, scale: 2, dx: 2, dy: -36 },
+    footprint: { x: 0, y: 0, w: 1, h: 1 }, collision: "block",
+  },
   sign: { type: "object", kind: "prop", region: reg(0, 4, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   boulder: { type: "object", kind: "prop", region: reg(1, 35, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   fenceH: { type: "object", kind: "prop", region: reg(1, 33, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   fenceV: { type: "object", kind: "prop", region: reg(0, 32, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   log: { type: "object", kind: "prop", region: reg(0, 5, 2, 1), footprint: { x: 0, y: 0, w: 2, h: 1 } },
+
+  // HGSS 나무: 원작 1번도로와 같은 나뭇잎 그림. 바닥색만 투명으로 제거한다.
+  treeHgss: {
+    type: "object", kind: "tree",
+    region: { sheet: "nature", col: 10, row: 1, cols: 3, rows: 4 },
+    compose: {
+      src: { x: 320, y: 32, w: 32, h: 48 }, scale: 2, dx: 32, dy: 32,
+      alphaMask: { sheet: "nature", src: { x: 320, y: 0, w: 32, h: 32 }, x: 0, y: 0 },
+      transparentRange: { min: [0, 176, 100], max: [180, 255, 210] },
+    },
+    footprint: { x: 1, y: 2, w: 2, h: 2 },
+  },
 
   // ---- 나무: 3x4 칸(그림은 왼쪽으로 반 칸 튀어나옴), 막히는 곳은 아래 2줄·가운데 2칸 ----
   tree: {
@@ -189,6 +294,13 @@ export const PALETTE = {
     region: reg(0, 58, 7, 8),
     footprint: { x: 0, y: 1, w: 7, h: 6 },
     door: { x: 2, y: 6 },
+  },
+  // HGSS 센터: 3번도로 원작에 쓰인 건물 그림.
+  centerHgss: {
+    type: "object", kind: "center",
+    region: { sheet: "buildings", col: 0, row: 0, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 0, w: 104, h: 112 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 3, w: 6, h: 4 }, door: { x: 3, y: 6 },
   },
   // 포켓몬센터(빨간 지붕, 몬스터볼 창)
   center: {
@@ -257,6 +369,11 @@ export const PALETTE = {
   stair: { type: "stair", collision: "stair" },
 
   // ---- 턱: 가로 3조각(줄 31 열 3~5), 세로 3조각(열 4 줄 20~22, 가운데는 반복) ----
+  // HGSS 자연 타일의 두꺼운 갈색 경계. 물리 판정은 낮은 턱과 동일하다.
+  ledgeHgssDown: { type: "ledge", dir: "down", collision: "ledgeDown", flip: false,
+    tiles: [{ sheet: "nature", col: 0, row: 0 }, { sheet: "nature", col: 0, row: 0 }, { sheet: "nature", col: 0, row: 0 }],
+    sourceRects: [{ x: 604, y: 58, w: 16, h: 16 }, { x: 620, y: 58, w: 16, h: 16 }, { x: 644, y: 58, w: 16, h: 16 }],
+  },
   ledgeDown: { type: "ledge", dir: "down", collision: "ledgeDown", flip: false, tiles: [o(3, 31), o(4, 31), o(5, 31)] },
   ledgeLeft: { type: "ledge", dir: "left", collision: "ledgeLeft", flip: false, tiles: [o(4, 20), o(4, 21), o(4, 21), o(4, 22)] },
   ledgeRight: { type: "ledge", dir: "right", collision: "ledgeRight", flip: true, tiles: [o(4, 20), o(4, 21), o(4, 21), o(4, 22)] },
@@ -317,6 +434,8 @@ export const ROCK = {
  */
 export const TILE_FIXES = {
   colorKey: { r: 255, g: 0, b: 255, tolerance: 40 },
+  urbanKeys: NATURE_KEYS,
+  urbanKeyTolerance: NATURE_KEY_TOLERANCE,
   pondRegion: { sheet: "outside", col: 5, row: 189, cols: 3, rows: 3 } as Region,
   pondRecolor: [
     { from: [132, 199, 123], to: null },

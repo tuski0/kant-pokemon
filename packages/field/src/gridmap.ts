@@ -9,8 +9,9 @@
 //   start: 10,2                   BFS 시작 칸(플레이어가 처음 서는 칸)
 //   legend: x = paletteId         글자 추가·바꾸기(바닥·오토타일·장식·한 칸 소품·나무·울타리만)
 //   building: center 7,5          건물 id(palette.ts)와 막히는 영역(footprint) 왼쪽 위 칸. 지붕은 그 위로 그려짐
+//   building: routeGate 8,4        통과형 게이트: 가운데 통로는 걸을 수 있고 door 줄 없이 connect 로 연결한다.
 //   door: 8,9 -> plaza-center 센터   건물 문 칸 -> 실내 지도 id, 이름(실내는 아직 없음). 건물마다 하나씩 모두 적는다
-//   connect: down 7-12 -> tc-1 +0   끊김 없는 연결: 이 지도의 한 면(up/down/left/right)의 칸 범위(위·아래 면은 x, 왼쪽·오른쪽 면은 y)가
+//   connect: down 11-11 -> tc-1 +0   끊김 없는 연결: 이 지도의 한 면(up/down/left/right)의 칸 범위(위·아래 면은 x, 왼쪽·오른쪽 면은 y)가
 //                                  다른 지도의 맞은편 면에 그대로 이어 붙는다. 마지막 수는 오프셋: 상대 지도의 같은 축 좌표 = 내 좌표 + 오프셋.
 //                                  양쪽 지도에 서로 짝(반대 방향, 오프셋 부호 반대, 같은 칸 범위)을 적는다. 연결 범위의 가장자리 칸은 걸을 수 있어야 하고
 //                                  양쪽이 이어 걸을 수 있어야 한다. 연결 밖 가장자리 칸은 막혀 있어야 한다(나무·절벽·물·울타리·바위 등).
@@ -101,6 +102,9 @@ export interface GridMap {
 export const DEFAULT_LEGEND: Record<string, string> = {
   ".": "grass",
   s: "sand",
+  A: "asphalt",
+  W: "sea",
+  L: "streetLamp",
   "#": "townPaving",
   "=": "dirtPath",
   ",": "tallGrass",
@@ -109,6 +113,7 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   ":": "rockFloor",
   "^": "stair",
   v: "ledgeDown",
+  V: "ledgeHgssDown",
   "<": "ledgeLeft",
   ">": "ledgeRight",
   T: "tree",
@@ -121,7 +126,7 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   '"': "tuftDark",
 };
 
-const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "lab", "cave"]);
+const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "lab", "cave", "gate"]);
 
 export class MapSyntaxError extends Error {}
 
@@ -249,10 +254,13 @@ export function compileMap(map: GridMap): Compiled {
   const W = H > 0 ? map.rows[0]!.length : 0;
   const legend: Record<string, string> = { ...DEFAULT_LEGEND, ...map.legend };
 
+  const baseId = legend["."];
+  const baseDef = (PALETTE as Record<string, { type: string }>)[baseId ?? ""];
+  const baseGround: PaletteId = baseDef?.type === "ground" ? baseId as PaletteId : "grass";
   const scene: TownScene = {
     w: W,
     h: H,
-    ground: Array.from({ length: H }, () => Array<PaletteId>(W).fill("grass")),
+    ground: Array.from({ length: H }, () => Array<PaletteId>(W).fill(baseGround)),
     auto: Array.from({ length: H }, () => Array<PaletteId | null>(W).fill(null)),
     decals: [],
     stretches: [],
@@ -262,7 +270,7 @@ export function compileMap(map: GridMap): Compiled {
 
   // legend 항목 확인
   for (const [ch, id] of Object.entries(map.legend)) {
-    if (id === "fence" || id === "tree") continue;
+    if (id === "fence" || id === "tree" || id === "treeHgss") continue;
     const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[id];
     if (!d) err(`legend '${ch}' = ${id}: 팔레트에 없는 이름`);
     else if (d.type === "object" && !(d.footprint.w === 1 && d.footprint.h === 1 && d.region.cols === 1 && d.region.rows === 1))
@@ -288,7 +296,7 @@ export function compileMap(map: GridMap): Compiled {
   };
 
   const isFence = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && legend[map.rows[y]![x]!] === "fence";
-  const treeCells = new Set<string>();
+  const treeCells = new Map<string, "tree" | "treeHgss">();
   const stretchCells = new Map<string, Set<string>>();
   const ledgeCells = new Map<string, string>(); // 칸 -> 팔레트 id
   const signCells = new Set<string>();
@@ -302,8 +310,8 @@ export function compileMap(map: GridMap): Compiled {
         unknown.add(ch);
         continue;
       }
-      if (id === "tree") {
-        treeCells.add(cellOf(x, y));
+      if (id === "tree" || id === "treeHgss") {
+        treeCells.set(cellOf(x, y), id);
         rockUnder(x, y);
         continue;
       }
@@ -345,13 +353,13 @@ export function compileMap(map: GridMap): Compiled {
       const k = cellOf(x, y);
       if (!treeCells.has(k) || used.has(k)) continue;
       const block = [cellOf(x, y), cellOf(x + 1, y), cellOf(x, y + 1), cellOf(x + 1, y + 1)];
-      if (!block.every((c) => treeCells.has(c) && !used.has(c))) {
+      if (!block.every((c) => treeCells.get(c) === treeCells.get(k) && !used.has(c))) {
         err(`나무 'T' 는 2x2 덩어리여야 한다 (${x},${y} 부근)`);
         continue;
       }
       for (const c of block) used.add(c);
       // 나무 그림은 막히는 영역(2x2)에서 왼쪽 1칸·위 2칸 튀어나온다.
-      scene.objects.push({ id: "tree", x: x - 1, y: y - 2 });
+      scene.objects.push({ id: treeCells.get(k)!, x: x - 1, y: y - 2 });
     }
 
   // 물·절벽·바위산: 직사각형 덩어리(2x2 이상)만 -> stretch
@@ -412,15 +420,19 @@ export function compileMap(map: GridMap): Compiled {
         continue;
       }
     }
-    let tile: { col: number; row: number };
-    if (horiz) tile = !before ? d.tiles[0]! : !after ? d.tiles[2]! : d.tiles[1]!;
-    else {
+    let tile: (typeof d.tiles)[number];
+    let tileIndex = 0;
+    if (horiz) {
+      tileIndex = !before ? 0 : !after ? 2 : 1;
+      tile = d.tiles[tileIndex]!;
+    } else {
       // 줄 안 순번(0부터)에 따라 가운데 조각 두 개를 번갈아 쓴다
       let idx = 0;
       while (same(0, -(idx + 1))) idx++;
       tile = !before ? d.tiles[0]! : !after ? d.tiles[3]! : idx % 2 === 1 ? d.tiles[1]! : d.tiles[2]!;
     }
-    scene.ledges!.push({ id: id as PaletteId, x, y, col: tile.col, row: tile.row, flip: d.flip });
+    const rect = d.sourceRects?.[tileIndex];
+    scene.ledges!.push({ id: id as PaletteId, x, y, col: tile.col, row: tile.row, flip: d.flip, ...(rect ? { source: { sheet: tile.sheet, rect } } : {}) });
   }
 
   // 표지판 글과 S 칸이 서로 맞는지
@@ -432,7 +444,7 @@ export function compileMap(map: GridMap): Compiled {
   const occupied = new Map<string, string>(); // 막히는 칸 -> 누가
   for (const b of map.buildings) {
     const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[b.id];
-    if (!d || d.type !== "object" || !BUILDING_KINDS.has(d.kind)) {
+    if (!d || d.type !== "object" || (!BUILDING_KINDS.has(d.kind) && b.id !== "woodenSteps" && b.id !== "forestSteps" && b.id !== "oceanRock")) {
       err(`building ${b.id}: 건물이 아닌 이름`);
       continue;
     }
@@ -447,7 +459,7 @@ export function compileMap(map: GridMap): Compiled {
         const x = b.x + i2;
         const y = b.y + j;
         const ch = map.rows[y]![x]!;
-        if (ch !== "." && ch !== ":") err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
+        if ((def.kind === "gate" ? !".=#:".includes(ch) : b.id === "oceanRock" ? ch !== "N" : ch !== "." && ch !== ":")) err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
         const k = cellOf(x, y);
         if (occupied.has(k)) err(`building ${b.id} 가 ${occupied.get(k)} 와 겹친다 (${x},${y})`);
         occupied.set(k, `${b.id}(${b.x},${b.y})`);

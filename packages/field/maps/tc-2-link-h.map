@@ -1,0 +1,14 @@
+id: tc-2-link-h
+name: 태초마을 서쪽 길
+region: tc
+section: 2
+
+start: 1,1
+connect: left 1-2 -> tc-2-link-v +26
+connect: right 1-2 -> tc-town +11
+ground:
+ffffffffffffffffffffffff
+========================
+========================
+ffffffffffffffffffffffff
+end

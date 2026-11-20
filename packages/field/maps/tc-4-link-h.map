@@ -1,0 +1,12 @@
+id: tc-4-link-h
+name: 산 동굴 길
+region: tc
+section: 4
+start: 1,1
+connect: left 1-1 -> tc-4-link-a +0
+connect: right 1-1 -> tc-4-link-b +0
+ground:
+ffffffffffffffffffffffffffff
+............................
+ffffffffffffffffffffffffffff
+end
