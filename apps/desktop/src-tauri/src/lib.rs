@@ -58,6 +58,8 @@ pub fn run() {
             town::learn_move,
             town::get_evolutions,
             town::get_last_position,
+            town::get_itemballs,
+            town::pickup_itemball,
             town::evolve_creature,
             town::use_bag_item,
             town::wild_get,

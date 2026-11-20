@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blit, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.js";
-import { layoutWorld, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "./gridmap.js";
+import { layoutWorld, mapToScene, mergeScenes, parseMap, stepOnGrid, validateWorld, type GridMap } from "./gridmap.js";
 import { PALETTE, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type TownScene } from "./town.js";
 import { renderTown } from "../scripts/render.js";
@@ -215,6 +215,25 @@ function main(): void {
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));
+
+  // 아이템볼을 놓을 수 있는 칸: 시작 칸에서 걸어 닿을 수 있고(턱·계단·높이 규칙 포함), 길·풀숲이며, 문 바로 곁이 아닌 칸.
+  const hts = scene.heights!;
+  const seen = new Set<number>([start.y * scene.w + start.x]);
+  const queue: [number, number][] = [[start.x, start.y]];
+  for (let qi = 0; qi < queue.length; qi++) {
+    const [qx, qy] = queue[qi]!;
+    for (const dir of ["up", "down", "left", "right"] as const) {
+      const nx = stepOnGrid(collision, qx, qy, dir, hts);
+      if (nx && !seen.has(nx.y * scene.w + nx.x)) {
+        seen.add(nx.y * scene.w + nx.x);
+        queue.push([nx.x, nx.y]);
+      }
+    }
+  }
+  const nearDoor = (x: number, y: number) => doors.some((d) => Math.abs(d.x - x) <= 1 && Math.abs(d.y - y) <= 2);
+  const spots = queue.filter(([x, y]) => ".g".includes(collision[y]![x]!) && !nearDoor(x, y));
+  writeFileSync(join(outDir, "itemball-spots.json"), JSON.stringify(spots));
+  console.log(`아이템볼 후보 칸 ${spots.length}개`);
 
   // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
   const made: string[] = [];

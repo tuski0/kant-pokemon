@@ -5,6 +5,7 @@ import { ShopError, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
+import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { EvolveError, evolveCreature, listEvolutions } from "./evolution.js";
 import { MovesError, getMoves, learnMove } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
@@ -81,6 +82,8 @@ import {
   SHOP_BUY_PATH,
   SHOP_PATH,
   EVOLUTIONS_PATH,
+  ITEMBALLS_PATH,
+  ITEMBALL_PICKUP_PATH,
   WILD_ACTION_PATH,
   WILD_PATH,
   WILD_START_PATH,
@@ -581,6 +584,37 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
     } catch (e) {
       return movesErr(e, reply);
+    }
+  });
+
+  // ---- 필드의 아이템볼 ----
+  const ballSpots = (() => {
+    const f = fieldDir ? path.join(fieldDir, "itemball-spots.json") : null;
+    try {
+      return f && fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, "utf8")) as [number, number][]) : [];
+    } catch {
+      return [];
+    }
+  })();
+  const itemBalls = new ItemBalls(ballSpots, rng, () => (opts.clock ?? realClock).now());
+  itemBalls.tick(true);
+  const ballTimer = (opts.clock ?? realClock).setInterval(() => itemBalls.tick(), ITEMBALL_SPAWN_MS);
+  (ballTimer as { unref?: () => void } | null)?.unref?.();
+  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(ballTimer));
+  app.get(ITEMBALLS_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return { balls: itemBalls.list() };
+  });
+  app.post(ITEMBALL_PICKUP_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    const b = (req.body ?? {}) as { id?: unknown };
+    try {
+      return itemBalls.pickup(db, account.id, b.id, presence.positionOf(account.id));
+    } catch (e) {
+      if (e instanceof ItemBallError) return reply.code(e.status).send({ error: e.code });
+      throw e;
     }
   });
 

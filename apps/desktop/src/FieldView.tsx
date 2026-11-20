@@ -6,7 +6,8 @@ import { fieldKeysEnabled } from "./fieldInput";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { interiorKindOfDoor, type WildResponse } from "@kant/shared";
+import { interiorKindOfDoor, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
+import { sfx } from "./sound";
 import { useUi } from "./ui";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -106,7 +107,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const url = useServerUrl();
   const urlRef = useRef(url);
   urlRef.current = url;
-  const { trainer, owned, setBattle, setPlace, setInterior } = useUi();
+  const { trainer, owned, setBattle, setPlace, setInterior, setScene } = useUi();
   const encounterBusy = useRef(false);
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
@@ -122,6 +123,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const others = useRef(new Map<string, Other>());
   const sheetCache = useRef(new Map<string, Sheets | "loading">());
   const sentKey = useRef("");
+  const balls = useRef<ItemBallView[]>([]);
+  const ballImg = useRef<HTMLImageElement | null>(null);
   const lastCenter = useRef<Resources["world"]["doors"][number] | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -220,6 +223,23 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         },
       });
     }
+    const bi = ballImg.current;
+    if (bi) {
+      for (const b of balls.current) {
+        if (b.x * T - camX < -T || b.x * T - camX > cw + T || b.y * T - camY < -T || b.y * T - camY > ch + T) continue;
+        actors.push({
+          row: b.y,
+          paint: () => {
+            const bob = Math.sin(nowMs / 400 + b.x * 3 + b.y) * 1.5;
+            ctx.fillStyle = "rgba(0,0,0,0.25)";
+            ctx.beginPath();
+            ctx.ellipse((b.x + 0.5) * T - camX, (b.y + 1) * T - 4 - camY, 7, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(bi, (b.x + 0.5) * T - 10 - camX, (b.y + 1) * T - 22 - camY + bob, 20, 20);
+          },
+        });
+      }
+    }
     actors.sort((p, q) => p.row - q.row);
     let next = 0;
     const top = Math.max(0, Math.floor(camY / T) - 2);
@@ -304,6 +324,30 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     [draw, announce],
   );
 
+  // 발밑이나 바로 앞 칸의 아이템볼을 줍는다(서버가 거리·가방 여유를 확인하고 먼저 주운 사람에게 준다).
+  const say = (text: string) => setScene({ art: null, artKey: `ball-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
+  const pickFront = () => {
+    const st = walk.current;
+    if (!st || st.move || !res.current) return;
+    const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[st.facing];
+    const ball = balls.current.find((b) => (b.x === st.x && b.y === st.y) || (b.x === st.x + v[0]! && b.y === st.y + v[1]!));
+    if (!ball) return;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<ItemBallPickupResponse>("pickup_itemball", { id: ball.id })
+      .then((r) => {
+        balls.current = balls.current.filter((b) => b.id !== ball.id);
+        sfx("pop");
+        say(`${r.nameKo} ${r.qty}개를 주웠다!`);
+      })
+      .catch((e: unknown) => {
+        const code = String(e);
+        if (code === "not_found") {
+          balls.current = balls.current.filter((b) => b.id !== ball.id);
+          say("앗, 이미 누군가 주워 갔다.");
+        } else if (code === "bag_full") say("가방이 가득 차서 주울 수 없다.");
+        sfx("deny");
+      });
+  };
   const kick = useCallback(() => {
     if (raf.current || !res.current || !visibleRef.current) return;
     last.current = performance.now();
@@ -371,6 +415,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         walk.current = initialWalk(spot.x, spot.y);
         sentKey.current = "";
         announce(walk.current, input());
+        loadImage(`${url}/sprites/items/poke-ball.png`).then((img) => ((ballImg.current = img), kickRef.current())).catch(() => {});
         setReady(true);
       })
       .catch((e: unknown) => {
@@ -397,6 +442,24 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     window.addEventListener("kant:whiteout", onWhiteout);
     return () => window.removeEventListener("kant:whiteout", onWhiteout);
   }, []);
+
+  // 필드의 아이템볼: 보이는 동안 20초마다 목록을 다시 받는다(누가 주웠거나 새로 놓인 것을 반영).
+  useEffect(() => {
+    if (!ready) return;
+    const load = () => {
+      if (!visibleRef.current) return;
+      invoke<ItemBallsResponse>("get_itemballs")
+        .then((r) => {
+          balls.current = r.balls;
+          kickRef.current();
+          if (!raf.current) drawRef.current();
+        })
+        .catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 20_000);
+    return () => clearInterval(t);
+  }, [ready]);
 
   // 건물 밖으로 나오면 문 바로 앞(아래)에 선다.
   useEffect(() => {
@@ -449,6 +512,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       } else if (e.code === "KeyX" && ownedRef.current.includes("running-shoes")) {
         keys.current.run = true;
         kick();
+      } else if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat) {
+        pickFront();
       } else if (e.code === "KeyC" && !e.repeat && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();

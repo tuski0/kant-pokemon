@@ -72,6 +72,12 @@ export class Presence {
     }
   }
 
+  /** 중계 중인 마지막 위치(없으면 null). 아이템볼 줍기의 거리 확인에 쓴다. */
+  positionOf(id: string): { x: number; y: number } | null {
+    const e = this.entries.get(id);
+    return e ? { x: e.x, y: e.y } : null;
+  }
+
   /** 접속이 끊겼다. 가까이 있던 플레이어에게 사라졌다고 알린다. */
   leave(id: string) {
     const cur = this.entries.get(id);
