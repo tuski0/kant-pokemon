@@ -342,4 +342,23 @@ export const migrations: Migration[] = [
       if (!cols.has("last_y")) db.exec(`ALTER TABLE players ADD COLUMN last_y INTEGER`);
     },
   },
+  {
+    version: 20,
+    name: "creature_trade_origin",
+    up(db) {
+      // 교환으로 받은 개체 표시(traded)와 원래 주인(어버이) 트레이너 이름. NULL 이면 현재 소유자가 어버이다.
+      const cols = columnNames(db, "creatures");
+      if (!cols.has("traded")) db.exec(`ALTER TABLE creatures ADD COLUMN traded INTEGER NOT NULL DEFAULT 0`);
+      if (!cols.has("original_trainer_name")) db.exec(`ALTER TABLE creatures ADD COLUMN original_trainer_name TEXT`);
+    },
+  },
+  {
+    version: 21,
+    name: "reset_field_positions",
+    up(db) {
+      // 월드 좌표가 바뀌었다(④·동굴 배치). 저장된 마지막 위치가 엉뚱한 곳을 가리키므로 모두 비워 광장 시작 지점에서 다시 시작한다.
+      const cols = columnNames(db, "players");
+      if (cols.has("last_x") && cols.has("last_y")) db.exec(`UPDATE players SET last_x = NULL, last_y = NULL`);
+    },
+  },
 ];

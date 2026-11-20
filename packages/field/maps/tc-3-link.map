@@ -4,21 +4,21 @@ name: 상록숲 북쪽 길
 region: tc
 section: 3
 start: 1,1
-connect: up 1-1 -> tc-3 +9
-connect: down 1-1 -> tc-2 +7
+connect: up 1-2 -> tc-3 +9
+connect: down 1-2 -> tc-2 +6
 ground:
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
-f.f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
+f..f
 end

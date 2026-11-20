@@ -4,20 +4,22 @@ import type { BattleEvent } from "@kant/battle";
 import { SHOP_CATEGORIES, SHOP_ITEMS, type WildAction, type WildBattleView, type WildResponse } from "@kant/shared";
 import { PartyPanel } from "./PartyPanel";
 import { PARTY_SLOTS, movePanel } from "./party";
+import { clsKo, moveGridNext, statText } from "./battleMoves";
 import { eventTexts, type TextCtx } from "./battleText";
 import { useServerUrl } from "./hooks";
+import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, useControls } from "./keymap";
 import { playCry, sfx, startBgm, stopBgm } from "./sound";
 import { BattleFxLayer } from "./BattleFx";
 import { QUAKE, fxKindFor } from "./fxKinds";
 import { type BattleSession, useUi } from "./ui";
 import type { FxCall } from "./fxKinds";
 import "./battle.css";
+import { isTyping } from "./typing";
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 export const TYPE_KO: Record<number, string> = { 1: "노말", 2: "격투", 3: "비행", 4: "독", 5: "땅", 6: "바위", 7: "벌레", 8: "고스트", 9: "강철", 10: "불꽃", 11: "물", 12: "풀", 13: "전기", 14: "에스퍼", 15: "얼음", 16: "드래곤", 17: "악", 18: "페어리" };
 export const TYPE_COLOR: Record<number, string> = { 1: "#a8a878", 2: "#c03028", 3: "#a890f0", 4: "#a040a0", 5: "#e0c068", 6: "#b8a038", 7: "#a8b820", 8: "#705898", 9: "#b8b8d0", 10: "#f08030", 11: "#6890f0", 12: "#78c850", 13: "#f8d030", 14: "#f85888", 15: "#98d8d8", 16: "#7038f8", 17: "#705848", 18: "#ee99ac" };
 const STEP_MS = 900;
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 /** 서버가 준 전투 상태에서 화면 표시용 값을 처음 만든다. */
 export function startSession(view: WildBattleView): BattleSession {
@@ -117,7 +119,18 @@ export function BattleTop({ session }: { session: BattleSession }) {
           </div>
         </div>
       </div>
-      <div className="dialog bt-dialog">{disp.message}</div>
+      {session.moveHint ? (
+        <div className="dialog bt-dialog bt-moveinfo">
+          <span className="bs-type" style={{ background: TYPE_COLOR[session.moveHint.typeId] ?? "#999" }}>{TYPE_KO[session.moveHint.typeId] ?? "?"}</span>
+          <b>{session.moveHint.nameKo}</b>
+          <span>{clsKo(session.moveHint.cls)}</span>
+          <span>위력 {statText(session.moveHint.power)}</span>
+          <span>명중 {statText(session.moveHint.accuracy)}</span>
+          <span>PP {session.moveHint.pp}/{session.moveHint.maxPp}</span>
+        </div>
+      ) : (
+        <div className="dialog bt-dialog">{disp.message}</div>
+      )}
     </div>
   );
 }
@@ -126,6 +139,7 @@ type Menu = "main" | "moves" | "party" | "bag" | "target";
 
 /** 아래 화면: 싸운다 / 가방 / 포켓몬 / 도망, 기술 고르기, 포켓몬 교체. 사건은 위 화면 문장으로 차례로 보여 준다. */
 export function BattleScreen() {
+  useControls();
   const { battle, setBattle } = useUi();
   const url = useServerUrl();
   const [menu, setMenu] = useState<Menu>("main");
@@ -133,7 +147,7 @@ export function BattleScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expPopup, setExpPopup] = useState<{ name: string; exp: number; level: number | null }[] | null>(null);
-  // 경험치 팝업: Enter·클릭·3.5초 뒤에 닫히고, 닫힐 때까지 다음 장면으로 넘어가지 않는다.
+  // 경험치 팝업: A 키·클릭·3.5초 뒤에 닫히고, 닫힐 때까지 다음 장면으로 넘어가지 않는다.
   const showExp = (rows: { name: string; exp: number; level: number | null }[]) =>
     new Promise<void>((resolve) => {
       let done = false;
@@ -375,48 +389,56 @@ export function BattleScreen() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (busy) {
-        if (isAccept(e) || e.key === " ") {
+        if (isA(e) || e.key === " ") {
           e.preventDefault();
           skipRef.current?.();
         }
         return;
       }
+      const ak = arrowOf(e);
       const n = menu === "target" ? (view?.player.length ?? 0) : items.length;
       const cols = menu === "main" || menu === "party" ? 2 : 1;
-      if (menu === "bag" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if (menu === "bag" && (ak === "ArrowLeft" || ak === "ArrowRight")) {
         e.preventDefault();
         sfx("select");
-        setBagCat((c) => (c + (e.key === "ArrowRight" ? 1 : -1) + BAG_CATS.length) % BAG_CATS.length);
+        setBagCat((c) => (c + (ak === "ArrowRight" ? 1 : -1) + BAG_CATS.length) % BAG_CATS.length);
         setSel(0);
         return;
       }
-      if (menu === "party" && e.key.startsWith("Arrow")) {
+      if (menu === "party" && ak) {
         // 파티 화면과 같은 2열×3줄 패널 이동(빈 칸은 건너뛰지 않고 멈춘다)
         e.preventDefault();
         sfx("select");
         setSel((s) => {
-          const t = movePanel(s, e.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown");
+          const t = movePanel(s, ak);
           return t < (view?.player.length ?? 0) ? t : s;
         });
         return;
       }
-      if (e.key.startsWith("Arrow")) {
+      if (menu === "moves" && ak) {
+        // 5세대식 2×2 기술 버튼 이동(빈 칸으로는 가지 않는다)
+        e.preventDefault();
+        sfx("select");
+        setSel((s) => moveGridNext(s, ak, items.length));
+        return;
+      }
+      if (ak) {
         e.preventDefault();
         sfx("select");
         setSel((s) => {
           let t = s;
-          if (e.key === "ArrowLeft" && cols === 2) t = s % 2 === 1 ? s - 1 : s;
-          else if (e.key === "ArrowRight" && cols === 2) t = s % 2 === 0 ? Math.min(n - 1, s + 1) : s;
-          else if (e.key === "ArrowUp") t = Math.max(0, s - cols);
-          else if (e.key === "ArrowDown") t = Math.min(n - 1, s + cols);
+          if (ak === "ArrowLeft" && cols === 2) t = s % 2 === 1 ? s - 1 : s;
+          else if (ak === "ArrowRight" && cols === 2) t = s % 2 === 0 ? Math.min(n - 1, s + 1) : s;
+          else if (ak === "ArrowUp") t = Math.max(0, s - cols);
+          else if (ak === "ArrowDown") t = Math.min(n - 1, s + cols);
           return t;
         });
-      } else if (isAccept(e) && !e.repeat) {
+      } else if (isA(e) && !e.repeat) {
         e.preventDefault();
         chooseRef.current(sel);
-      } else if ((e.key === "x" || e.key === "X" || e.key === "Escape") && menu !== "main" && !view?.pending) {
+      } else if (isB(e) && menu !== "main" && !view?.pending) {
         e.preventDefault();
         setMenu("main");
         setSel(0);
@@ -425,6 +447,16 @@ export function BattleScreen() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [busy, items.length, menu, sel, view?.pending, bagCat]);
+
+  // 기술 고르기: 커서를 올린 기술을 위 화면 정보창에 알린다(메뉴를 벗어나거나 진행 중이면 지운다).
+  const hintMove = menu === "moves" && !busy ? (me?.moves?.[sel] ?? null) : null;
+  useEffect(() => {
+    const cur = sessionRef.current;
+    if (!cur || (cur.moveHint ?? null) === hintMove) return;
+    const next = { ...cur, moveHint: hintMove };
+    sessionRef.current = next;
+    setBattle(next);
+  }, [hintMove]);
 
   // 고른 줄이 목록 밖이면 그 목록 안에서만 스크롤한다.
   useEffect(() => {
@@ -445,15 +477,26 @@ export function BattleScreen() {
         </div>
       )}
       {menu === "moves" && (
-        <div className="bs-list">
-          {(me.moves ?? []).map((m, i) => (
-            <button key={m.moveId} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
-              <span className="bs-type" style={{ background: TYPE_COLOR[m.typeId] ?? "#999" }}>{TYPE_KO[m.typeId] ?? "?"}</span>
-              <span className="bs-mname">{m.nameKo}</span>
-              <span className="bs-pp">PP {m.pp}/{m.maxPp}</span>
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="bs-moves">
+            {(me.moves ?? []).map((m, i) => (
+              <button
+                key={m.moveId}
+                className={`bs-mv${i === sel ? " on" : ""}${m.pp <= 0 ? " empty" : ""}`}
+                style={{ background: TYPE_COLOR[m.typeId] ?? "#999" }}
+                disabled={busy}
+                onClick={() => (setSel(i), choose(i))}
+              >
+                <span className="bs-mv-type">{TYPE_KO[m.typeId] ?? "?"}</span>
+                <span className="bs-mv-name">{m.nameKo}</span>
+                <span className="bs-mv-pp">PP {m.pp}/{m.maxPp}</span>
+              </button>
+            ))}
+          </div>
+          <button className="bs-cancel" disabled={busy} onClick={() => (setMenu("main"), setSel(0))}>
+            취소
+          </button>
+        </>
       )}
       {menu === "target" && (
         <div className="bs-list">
@@ -517,10 +560,10 @@ export function BattleScreen() {
               {r.level !== null ? <em> ▲ Lv.{r.level}</em> : null}
             </p>
           ))}
-          <small>Enter · 클릭으로 닫기</small>
+          <small>{aLabel()} · 클릭으로 닫기</small>
         </div>
       )}
-      <p className="hint bs-hint">{busy ? "Enter 로 빨리 넘기기" : menu === "main" ? "화살표로 고르고 Enter" : "Enter 선택 · x 뒤로"}</p>
+      <p className="hint bs-hint">{busy ? `${aLabel()} 로 빨리 넘기기` : menu === "main" ? `${dirLabel()}로 고르고 ${aLabel()}` : `${aLabel()} 선택 · ${bLabel()} 뒤로`}</p>
       {error && <p className="bs-err">{error}</p>}
     </div>
   );

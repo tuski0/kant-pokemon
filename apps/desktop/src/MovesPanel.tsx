@@ -4,6 +4,8 @@ import type { CreatureMovesResponse, MoveDetail } from "@kant/shared";
 import { MAX_MOVE_SLOTS } from "@kant/shared";
 import { TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { sfx } from "./sound";
+import { aLabel, arrowOf, bLabel, isA, isB, useControls } from "./keymap";
+import { isTyping } from "./typing";
 
 const CLS_KO = { physical: "물리", special: "특수", status: "변화" } as const;
 const ERRORS: Record<string, string> = {
@@ -12,12 +14,12 @@ const ERRORS: Record<string, string> = {
   already_known: "이미 알고 있는 기술이다",
   slots_full: "기술이 가득 차 있다",
 };
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 type Phase = "list" | "forget";
 
 /** 기술 관리: 지금 아는 기술(최대 4개)과 떠올릴 수 있는 기술. 칸이 가득이면 잊을 기술을 고른다(포기도 가능). */
 export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string; nameKo: string; onClose: () => void }) {
+  useControls();
   const [data, setData] = useState<CreatureMovesResponse | null>(null);
   const [sel, setSel] = useState(0);
   const [phase, setPhase] = useState<Phase>("list");
@@ -56,15 +58,16 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || !data) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || !data) return;
+      const ak = arrowOf(e);
       if (phase === "forget") {
-        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        if (ak === "ArrowUp" || ak === "ArrowDown") {
           e.preventDefault();
-          setFSel((n) => Math.min(data.current.length - 1, Math.max(0, n + (e.key === "ArrowDown" ? 1 : -1))));
-        } else if (isAccept(e) && !e.repeat) {
+          setFSel((n) => Math.min(data.current.length - 1, Math.max(0, n + (ak === "ArrowDown" ? 1 : -1))));
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           if (target) void act.current.learn(target, fSel);
-        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") {
+        } else if (isB(e)) {
           e.preventDefault();
           e.stopPropagation();
           setMsg({ text: `${target?.nameKo ?? "새 기술"}을(를) 배우는 것을 포기했다`, err: false });
@@ -73,11 +76,11 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
         }
         return;
       }
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      if (ak === "ArrowUp" || ak === "ArrowDown") {
         e.preventDefault();
         sfx("select");
-        setSel((n) => Math.min(rows.length - 1, Math.max(0, n + (e.key === "ArrowDown" ? 1 : -1))));
-      } else if (isAccept(e) && !e.repeat && cur?.kind === "learn") {
+        setSel((n) => Math.min(rows.length - 1, Math.max(0, n + (ak === "ArrowDown" ? 1 : -1))));
+      } else if (isA(e) && !e.repeat && cur?.kind === "learn") {
         e.preventDefault();
         if (data.current.length < MAX_MOVE_SLOTS) void act.current.learn(cur);
         else {
@@ -85,7 +88,7 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
           setFSel(0);
           setPhase("forget");
         }
-      } else if (e.key === "Escape" || e.key === "x" || e.key === "X" || e.key === "Backspace") {
+      } else if (isB(e)) {
         e.preventDefault();
         e.stopPropagation();
         closeRef.current();
@@ -127,7 +130,7 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
       </ul>
       {cur && phase === "list" && <p className="moves-info">{info(cur)}</p>}
       {msg && <p className={msg.err ? "moves-note err" : "moves-note"}>{msg.text}</p>}
-      <p className="hint moves-hint">{phase === "list" ? "▲ ▼ 고르기 · Enter 로 떠올려 배우기 · x 돌아가기" : "▲ ▼ · Enter 로 잊고 배우기 · x 포기"}</p>
+      <p className="hint moves-hint">{phase === "list" ? `▲ ▼ 고르기 · ${aLabel()} 로 떠올려 배우기 · ${bLabel()} 돌아가기` : `▲ ▼ · ${aLabel()} 로 잊고 배우기 · ${bLabel()} 포기`}</p>
     </div>
   );
 }

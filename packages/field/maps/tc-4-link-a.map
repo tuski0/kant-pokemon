@@ -3,7 +3,7 @@ name: 산 동굴 통로
 region: tc
 section: 4
 start: 1,1
-connect: down 1-1 -> tc-3 +89
+warp: 1,2 -> tc-cave-1 50,1 down
 connect: right 1-1 -> tc-4-link-h +0
 ground:
 fff

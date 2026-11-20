@@ -108,7 +108,7 @@ export async function signup(
       // used_by 가 아직 없는 계정 id 를 가리키므로, 외래 키 검사를 커밋 시점으로 미룬다.
       db.pragma("defer_foreign_keys = ON");
       const used = db
-        .prepare(`UPDATE invite_codes SET used_by = ?, used_at_ms = ? WHERE code = ? AND used_by IS NULL`)
+        .prepare(`UPDATE invite_codes SET used_by = ?, used_at_ms = ? WHERE code = ? AND used_by IS NULL AND used_at_ms IS NULL`)
         .run(id, nowMs, code);
       if (used.changes !== 1) throw new Abort("invite_invalid");
       try {

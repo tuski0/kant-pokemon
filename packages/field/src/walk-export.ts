@@ -1,6 +1,7 @@
 // pnpm field:walk — 걷기용 출력물을 data/generated/walk/ 에 만든다(Git 제외 폴더).
 //   world.json         충돌 격자·높이·시작 칸·지도 위치·오브젝트 배치
 //   world-base.png     오브젝트를 뺀 바닥 그림(칸 24px)
+//   world-mini.png     타운맵용 축소 지도(칸 2px)
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 //   npc-nurse/clerk.png          실내 NPC 시트(같은 형식)
@@ -9,9 +10,10 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blit, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.js";
-import { layoutWorld, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "./gridmap.js";
-import { PALETTE, type ObjectDef, type PaletteId } from "./palette.js";
+import { layoutAll, mapToScene, mergeScenes, parseMap, stepOnGrid, validateWorld, type GridMap } from "./gridmap.js";
+import { PALETTE, isFloorObject, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type TownScene } from "./town.js";
+import { renderMiniMap } from "./minimap.js";
 import { renderTown } from "../scripts/render.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -147,10 +149,11 @@ function main(): void {
   const maps = loadMaps();
   const errors = [...validateWorld(maps)];
   if (errors.length > 0) throw new Error("지도 검증 실패:\n" + errors.join("\n"));
-  const layout = layoutWorld(maps);
-  const townGroup = layout.groups.get("tc-town");
-  if (townGroup === undefined) throw new Error("tc-town 지도가 없다");
-  const members = maps.filter((m) => layout.groups.get(m.id) === townGroup);
+  // 태초마을 덩어리와, 거기서 워프로 닿는 덩어리(동굴·④ 쪽)를 한 좌표계에 놓는다(워프로 닿지 않는 지도는 뺀다).
+  const layout = layoutAll(maps, "tc-town");
+  if (layout.errors.length > 0) throw new Error("월드 배치 실패:\n" + layout.errors.join("\n"));
+  const members = maps.filter((m) => layout.origins.has(m.id));
+  if (!members.some((m) => m.id === "tc-town")) throw new Error("tc-town 지도가 없다");
   const merged = mergeScenes(members.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
   const { scene, covered } = padScene(merged.scene, merged.covered, MARGIN);
 
@@ -186,7 +189,7 @@ function main(): void {
     const d = PALETTE[o.id] as ObjectDef;
     // 지붕 아래까지 통로를 연장한 범위: 이 안의 플레이어를 가리지 않도록 화면에서 게이트만 반투명하게 그린다.
     const passage = d.passage && { x: d.passage.x, y: 0, w: d.passage.w, h: d.passage.y + d.passage.h };
-    return { id: o.id, x: o.x, y: o.y, b: bottom(o), ...(passage ? { passage } : {}) };
+    return { id: o.id, x: o.x, y: o.y, b: bottom(o), ...(isFloorObject(d) ? { floor: true } : {}), ...(passage ? { passage } : {}) };
   });
 
   const town = members.find((m) => m.id === "tc-town")!;
@@ -194,13 +197,22 @@ function main(): void {
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
   const info = members.map((m) => {
     const org = layout.origins.get(m.id)!;
-    return { id: m.id, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+    return { id: m.id, name: m.name, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
   // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
   const doors = members.flatMap((m) => {
     const org = layout.origins.get(m.id)!;
     return m.doors.map((d) => ({ x: org.x - merged.offset.x + MARGIN + d.x, y: org.y - merged.offset.y + MARGIN + d.y, interior: d.interior, name: d.name }));
   });
+  // 워프: 월드 칸 좌표. 걷기에서 (x,y)에 도착하면 (toX,toY)로 옮겨 서고 dir 쪽을 본다.
+  const wx = (id: string, p: { x: number; y: number }) => ({ x: layout.origins.get(id)!.x - merged.offset.x + MARGIN + p.x, y: layout.origins.get(id)!.y - merged.offset.y + MARGIN + p.y });
+  const warps = members.flatMap((m) =>
+    m.warps.map((w) => {
+      const from = wx(m.id, w);
+      const to = wx(w.target, w.to);
+      return { x: from.x, y: from.y, toX: to.x, toY: to.y, dir: w.dir };
+    }),
+  );
   const json = {
     tile: TILE,
     w: scene.w,
@@ -210,11 +222,33 @@ function main(): void {
     heights: scene.heights!.map((r) => r.join("")),
     maps: info,
     doors,
+    warps,
     sprites,
     objects,
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));
+  // 타운맵용 축소 지도(내 위치는 앱이 점으로 겹쳐 그린다)
+  writePng(join(outDir, "world-mini.png"), renderMiniMap(base, collision, TILE));
+
+  // 아이템볼을 놓을 수 있는 칸: 시작 칸에서 걸어 닿을 수 있고(턱·계단·높이 규칙 포함), 길·풀숲이며, 문 바로 곁이 아닌 칸.
+  const hts = scene.heights!;
+  const seen = new Set<number>([start.y * scene.w + start.x]);
+  const queue: [number, number][] = [[start.x, start.y]];
+  for (let qi = 0; qi < queue.length; qi++) {
+    const [qx, qy] = queue[qi]!;
+    for (const dir of ["up", "down", "left", "right"] as const) {
+      const nx = stepOnGrid(collision, qx, qy, dir, hts);
+      if (nx && !seen.has(nx.y * scene.w + nx.x)) {
+        seen.add(nx.y * scene.w + nx.x);
+        queue.push([nx.x, nx.y]);
+      }
+    }
+  }
+  const nearDoor = (x: number, y: number) => doors.some((d) => Math.abs(d.x - x) <= 1 && Math.abs(d.y - y) <= 2);
+  const spots = queue.filter(([x, y]) => ".g".includes(collision[y]![x]!) && !nearDoor(x, y));
+  writeFileSync(join(outDir, "itemball-spots.json"), JSON.stringify(spots));
+  console.log(`아이템볼 후보 칸 ${spots.length}개`);
 
   // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
   const made: string[] = [];

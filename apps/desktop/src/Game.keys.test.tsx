@@ -18,6 +18,9 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => new Promise(() => 
 import { StrictMode, useState, type ReactNode } from "react";
 import { Game } from "./Game";
 import { UiContext } from "./ui";
+import { keyInit } from "./testKeys";
+import { setControls } from "./keymap";
+import { getOverlay, setQuickOpen } from "./chatOverlay";
 
 function Provider({ children }: { children: ReactNode }) {
   const [townName, setTownName] = useState("");
@@ -40,7 +43,7 @@ async function renderGame() {
   await act(async () => {});
 }
 const press = (key: string, target: Element = document.body) => {
-  act(() => { fireEvent.keyDown(target, { key }); });
+  act(() => { fireEvent.keyDown(target, keyInit(key)); });
 };
 const inParty = () => !!document.querySelector(".party");
 const inMenu = () => !!document.querySelector(".party-menu");
@@ -60,10 +63,15 @@ describe("파티 화면 키 (들어가자마자)", () => {
         press("Escape");
         expect(inParty()).toBe(false);
       });
-      it("Enter → 메뉴 열림", async () => {
+      it("z → 메뉴 열림", async () => {
+        await enter();
+        press("z");
+        expect(inMenu()).toBe(true);
+      });
+      it("Enter 는 확인이 아니다", async () => {
         await enter();
         press("Enter");
-        expect(inMenu()).toBe(true);
+        expect(inMenu()).toBe(false);
       });
       it("화살표 → 선택 이동", async () => {
         await enter();
@@ -72,4 +80,84 @@ describe("파티 화면 키 (들어가자마자)", () => {
       });
     });
   }
+});
+
+describe("Enter 전체 채팅 열기", () => {
+  afterEach(() => { act(() => setQuickOpen(false)); setControls("arrows"); });
+  it("홈에서 Enter 를 누르면 빠른 입력이 열린다", async () => {
+    await renderGame();
+    press("Enter");
+    expect(getOverlay().quickOpen).toBe(true);
+  });
+  it("메뉴 화면(파티)에서도 열리고 Enter 가 확인으로 쓰이지 않는다", async () => {
+    await renderGame();
+    press("1");
+    await act(async () => {});
+    press("Enter");
+    expect(getOverlay().quickOpen).toBe(true);
+    expect(inMenu()).toBe(false);
+  });
+  it("글자 입력칸에 포커스가 있으면 열리지 않는다", async () => {
+    await renderGame();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    press("Enter", input);
+    expect(getOverlay().quickOpen).toBe(false);
+    input.remove();
+  });
+  it("열려 있는 동안 입력칸의 w/a/s/d 는 파티 선택을 움직이지 않는다(WASD)", async () => {
+    setControls("wasd");
+    await renderGame();
+    press("1");
+    await act(async () => {});
+    press("Enter");
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    press("s", input);
+    expect(document.querySelectorAll(".panel")[2]!.className).not.toContain("sel");
+    input.remove();
+  });
+});
+
+describe("WASD 조작 방식", () => {
+  afterEach(() => setControls("arrows"));
+  const enter = async () => {
+    setControls("wasd");
+    await renderGame();
+    press("1");
+    await act(async () => {});
+    expect(inParty()).toBe(true);
+  };
+  it(". 로 확인, / 로 돌아가기", async () => {
+    await enter();
+    press(".");
+    expect(inMenu()).toBe(true);
+    press("/");
+    expect(inMenu()).toBe(false);
+  });
+  it("방향키는 이동하지 않고 s 는 이동한다", async () => {
+    await enter();
+    press("ArrowDown");
+    expect(document.querySelectorAll(".panel")[2]!.className).not.toContain("sel");
+    press("s");
+    expect(document.querySelectorAll(".panel")[2]!.className).toContain("sel");
+  });
+  it("z 는 확인이 아니다", async () => {
+    await enter();
+    press("z");
+    expect(inMenu()).toBe(false);
+  });
+  it("한글 입력기에서 key 가 달라도 code 로 동작한다", async () => {
+    await enter();
+    act(() => { fireEvent.keyDown(document.body, { key: "ㄴ", code: "KeyS" }); });
+    expect(document.querySelectorAll(".panel")[2]!.className).toContain("sel");
+  });
+  it("입력칸에서 w/a/s/d 는 움직이지 않는다", async () => {
+    await enter();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    press("s", input);
+    expect(document.querySelectorAll(".panel")[2]!.className).not.toContain("sel");
+    input.remove();
+  });
 });

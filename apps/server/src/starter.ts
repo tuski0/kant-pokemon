@@ -147,6 +147,9 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
     hp: Math.min(calc.hp, (r as { cur_hp?: number | null }).cur_hp ?? calc.hp),
     status: (r as { status?: string | null }).status ?? null,
     acquiredVia: r.acquired_via,
+    ...((r as { traded?: number }).traded === 1
+      ? { traded: true, originalTrainerName: (r as { original_trainer_name?: string | null }).original_trainer_name ?? null }
+      : {}),
     createdAt: r.created_at_ms,
   };
 }

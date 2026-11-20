@@ -1,0 +1,31 @@
+/** 지도 사이 순간 이동(워프) 판정과 화면 어두워짐 타이밍. 순수 함수(상태를 갖지 않는다). */
+import type { Dir } from "@kant/field";
+
+/** world.json 의 워프: 월드 칸 (x,y)에 도착하면 (toX,toY)로 옮겨 서고 dir 쪽을 본다. */
+export type WarpCell = { x: number; y: number; toX: number; toY: number; dir: Dir };
+
+/** 어두워지는 시간과 밝아지는 시간(ms). 합쳐 약 0.4초. */
+export const WARP_OUT_MS = 200;
+export const WARP_IN_MS = 200;
+
+/** (x,y)에 도착했을 때 적용할 워프. 없으면 null. */
+export function warpAt(warps: readonly WarpCell[] | undefined, x: number, y: number): WarpCell | null {
+  return warps?.find((w) => w.x === x && w.y === y) ?? null;
+}
+
+export type WarpFrame = {
+  /** out = 어두워지는 중(입력 막음), in = 밝아지는 중(이미 옮겨 섬), done = 끝 */
+  stage: "out" | "in" | "done";
+  /** 검은 덮개의 불투명도 0~1 */
+  opacity: number;
+  /** true 가 되는 첫 프레임에 위치를 옮긴다(어두워진 가장 어두운 때) */
+  teleport: boolean;
+};
+
+/** 워프를 시작한 뒤 elapsedMs 가 지났을 때의 프레임. */
+export function warpFrame(elapsedMs: number): WarpFrame {
+  const t = Math.max(0, elapsedMs);
+  if (t < WARP_OUT_MS) return { stage: "out", opacity: t / WARP_OUT_MS, teleport: false };
+  if (t < WARP_OUT_MS + WARP_IN_MS) return { stage: "in", opacity: 1 - (t - WARP_OUT_MS) / WARP_IN_MS, teleport: true };
+  return { stage: "done", opacity: 0, teleport: true };
+}

@@ -5,8 +5,9 @@ import type { ChatListResponse, ChatMessage, ChatPlayerItem, ChatPlayersResponse
 import {
   GLOBAL_TAB, type ChatState, type TabKey,
   applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
-  escapeGoesBack, peerDisplayName, peerOfTab, prepareBody, shouldSendOnEnter, tabOrder,
+  escapeGoesBack, isMine, peerDisplayName, peerOfTab, prepareBody, shouldSendOnEnter, tabBadge, tabOrder,
 } from "./chat";
+import { pushRecentChat } from "./chatOverlay";
 import { useUi } from "./ui";
 
 const NO_MESSAGES: ChatMessage[] = [];
@@ -80,6 +81,9 @@ export function useChat(me: string) {
       const kind = type === "chat_global" ? "global" : "dm";
       stateRef.current = applyIncoming(stateRef.current, kind, message, me, openRef.current);
       setState(stateRef.current);
+      // 전체 채팅은 필드의 보낸 사람 머리 위에 말풍선으로도 보인다(귓속말은 제외).
+      if (kind === "global") pushRecentChat(message);
+      if (kind === "global") window.dispatchEvent(new CustomEvent("kant:bubble", { detail: { id: message.senderId, mine: message.senderLoginId === me, body: message.body, msgId: message.id } }));
       const open = openRef.current;
       if (open && message.senderLoginId !== me && (kind === "global" ? open === GLOBAL_TAB : open === dmTab(message.senderLoginId))) {
         markRead(open);
@@ -109,6 +113,7 @@ export function useChat(me: string) {
         const kind = peerOfTab(tab) ? "dm" : "global";
         stateRef.current = applyIncoming(stateRef.current, kind, r.message, me, tab);
         setState(stateRef.current);
+        if (kind === "global") pushRecentChat(r.message);
         return null;
       } catch (e) {
         // 서버가 거절한 글은 같은 id 로 다시 보낼 이유가 없다(네트워크 실패일 때만 유지).
@@ -124,7 +129,7 @@ export function useChat(me: string) {
 export type ChatApi = ReturnType<typeof useChat>;
 
 /** 위 화면: 고른 탭의 대화 내용(오래된 글이 위). */
-export function ChatLog({ title, messages }: { title: string; messages: ChatMessage[] }) {
+export function ChatLog({ title, messages, me }: { title: string; messages: ChatMessage[]; me: string }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -135,9 +140,15 @@ export function ChatLog({ title, messages }: { title: string; messages: ChatMess
       <div className="chatlog-body">
         {messages.length === 0 && <p className="chatlog-empty">아직 글이 없습니다</p>}
         {messages.map((m) => (
-          <p key={m.id} className="chatlog-line">
-            <b>{m.senderName || m.senderLoginId}</b> {m.body}
-          </p>
+          isMine(m, me) ? (
+            <p key={m.id} className="chatlog-line mine">
+              <span className="chatlog-bubble">{m.body}</span>
+            </p>
+          ) : (
+            <p key={m.id} className="chatlog-line">
+              <b>{m.senderName || m.senderLoginId}</b> {m.body}
+            </p>
+          )
         ))}
         <div ref={end} />
       </div>
@@ -179,8 +190,8 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
   const { setChatView } = ui;
   const peerName = peer ? peerDisplayName(state, peer, names) : "";
   useEffect(() => {
-    setChatView({ title: peer ? `${peerName}와(과)의 귓속말` : "전체 채팅", messages });
-  }, [peer, peerName, messages, setChatView]);
+    setChatView({ title: peer ? `${peerName}와(과)의 귓속말` : "전체 채팅", messages, me });
+  }, [peer, peerName, messages, me, setChatView]);
   useEffect(() => () => setChatView(null), [setChatView]);
 
   // 채팅 중에는 메뉴 단축키가 움직이지 않는다(Game 쪽 처리를 끄고, 여기서는 Esc 만 쓴다).
@@ -243,7 +254,7 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
       </div>
       <div className="chat-tabs">
         {tabs.map((t) => {
-          const n = state.unread[t] ?? 0;
+          const n = tabBadge(state, t);
           return (
             <button key={t} className={t === tab ? "btn chat-tab on" : "btn chat-tab"} onClick={() => goTab(t)}>
               {t === GLOBAL_TAB ? "전체" : peerDisplayName(state, peerOfTab(t) ?? "", names)}

@@ -143,6 +143,12 @@ pub fn hide_main(app: AppHandle) {
     }
 }
 
+/// 눈에 보이는 "게임 종료" 버튼. 트레이 메뉴와 같이 `exit(0)` 이라 `RunEvent::Exit` 에서 남은 입력을 보낸다.
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 /// 대표 창의 ≡ 버튼: 숨어 있으면 보이고, 보이면 숨긴다.
 #[tauri::command]
 pub fn toggle_main(app: AppHandle) {

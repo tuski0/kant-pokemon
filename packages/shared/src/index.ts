@@ -74,7 +74,8 @@ export const AUTH_RESET_PASSWORD_PATH = "/auth/reset-password";
 export const ADMIN_INVITES_PATH = "/admin/invites";
 export const ADMIN_ACCOUNTS_PATH = "/admin/accounts";
 /** 계정 id 를 넣어 경로를 만든다. 서버 라우트는 `/admin/accounts/:id/reset-code`. */
-export const adminResetCodePath = (accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}/reset-code`;
+export const adminAccountPath = (accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}`;
+export const adminResetCodePath =(accountId: string) => `${ADMIN_ACCOUNTS_PATH}/${accountId}/reset-code`;
 
 export interface SignupRequest {
   inviteCode: string;
@@ -129,7 +130,9 @@ export type WsClientMessage =
   | { type: "ping" }
   | { type: "pause" }
   | { type: "resume" }
-  | ({ type: "pos" } & PresencePos);
+  | ({ type: "pos" } & PresencePos)
+  /** 건물 안에 들어가 다른 플레이어 화면에서 사라진다(나오면 다시 pos 를 보낸다). */
+  | { type: "pos_hide" };
 
 // ---- 다른 플레이어 보기(필드 위치 중계, 서버 메모리에만 둔다) ----
 /** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
@@ -154,7 +157,19 @@ export type WsServerMessage =
   | { type: "session_replaced" }
   | { type: "session_invalid" }
   | { type: "pong" }
-  | ({ type: "box" } & BoxState);
+  | ({ type: "box" } & BoxState)
+  /** 시간 경험치로 레벨이 오른 포켓몬(evolve: 지금 진화할 수 있다) */
+  /** 지금 접속 중인 다른 플레이어와 그 대표 포켓몬(내 바탕화면에 같이 띄운다). 나는 빼고 보낸다. */
+  | { type: "roster"; players: RosterEntry[] }
+  | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
+
+export interface RosterEntry {
+  id: string;
+  /** 트레이너 이름(없으면 로그인 ID) */
+  name: string;
+  /** 대표 포켓몬 도감 번호 */
+  speciesId: number;
+}
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
 export const BOX_PATH = "/box";
@@ -237,6 +252,10 @@ export interface Creature {
   /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
   stats: StatValues;
   acquiredVia: "starter" | "box";
+  /** 교환으로 받았으면 true(없으면 직접 얻은 것) */
+  traded?: boolean;
+  /** 교환으로 받은 포켓몬의 원래 주인(어버이) 트레이너 이름 */
+  originalTrainerName?: string | null;
   createdAt: number;
   /** 지금 체력과 상태이상(전투 뒤에도 남는다). 센터·회복 물건으로 회복한다. */
   hp: number;
@@ -315,6 +334,8 @@ export interface InventoryResponse {
 }
 export * from "./world.js";
 export * from "./chat.js";
+export * from "./duel.js";
+export * from "./trade.js";
 
 // ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
 export const ACTIONS_PATH = "/actions";
@@ -550,6 +571,10 @@ export interface WildMoveView {
   typeId: number;
   pp: number;
   maxPp: number;
+  /** 위력(변화기 등은 null) */
+  power: number | null;
+  /** 명중(필중기 등은 null) */
+  accuracy: number | null;
 }
 export interface WildMonView {
   speciesId: number;
@@ -617,3 +642,44 @@ export interface LearnMoveRequest {
 }
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400). */
 export * from "./interiors.js";
+
+// ---- 필드의 아이템볼(주우면 물건이 든 볼) ----
+export const ITEMBALLS_PATH = "/itemballs";
+export const ITEMBALL_PICKUP_PATH = "/itemballs/pickup";
+/** 아이템볼을 주울 수 있는 최대 거리(칸, 가로·세로 중 큰 쪽). 걷는 중 위치가 조금 늦게 와도 되게 여유를 둔다. */
+export const ITEMBALL_PICKUP_RANGE = 3;
+export interface ItemBallView {
+  id: string;
+  x: number;
+  y: number;
+}
+export interface ItemBallsResponse {
+  balls: ItemBallView[];
+}
+export interface ItemBallPickupResponse {
+  item: string;
+  nameKo: string;
+  qty: number;
+}
+/** 줍기 오류 코드: not_found(404, 이미 누가 주웠거나 사라짐), too_far(400), bag_full(409, 볼은 그대로 남는다), invalid_request(400). */
+/** 아이템볼 안의 물건: 흔한 물건이 대부분이고 진화의 돌 같은 값비싼 물건은 아주 드물다. */
+export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: number }[] = [
+  { item: "poke-ball", weight: 30, min: 1, max: 3 },
+  { item: "potion", weight: 24, min: 1, max: 2 },
+  { item: "antidote", weight: 8, min: 1, max: 1 },
+  { item: "paralyze-heal", weight: 6, min: 1, max: 1 },
+  { item: "awakening", weight: 6, min: 1, max: 1 },
+  { item: "burn-heal", weight: 6, min: 1, max: 1 },
+  { item: "ice-heal", weight: 4, min: 1, max: 1 },
+  { item: "super-potion", weight: 8, min: 1, max: 1 },
+  { item: "great-ball", weight: 6, min: 1, max: 2 },
+  { item: "full-heal", weight: 2, min: 1, max: 1 },
+  { item: "ultra-ball", weight: 1, min: 1, max: 1 },
+  { item: "hyper-potion", weight: 1, min: 1, max: 1 },
+  { item: "revive", weight: 1, min: 1, max: 1 },
+  { item: "fire-stone", weight: 0.5, min: 1, max: 1 },
+  { item: "water-stone", weight: 0.5, min: 1, max: 1 },
+  { item: "thunder-stone", weight: 0.5, min: 1, max: 1 },
+  { item: "leaf-stone", weight: 0.5, min: 1, max: 1 },
+  { item: "moon-stone", weight: 0.5, min: 1, max: 1 },
+];

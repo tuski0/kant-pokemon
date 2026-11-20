@@ -4,10 +4,11 @@ import { BOX_SIZE, PARTY_SIZE } from "@kant/shared";
 import { PartyIcon, type Creature, type CreaturesState, useServerUrl } from "./hooks";
 import { movePanel, partyErrorText, wrapPage } from "./party";
 import { sfx } from "./sound";
+import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, useControls } from "./keymap";
 import { useUi } from "./ui";
+import { isTyping } from "./typing";
 
 const COLS = 6;
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 type Mode = "browse" | "menu" | "pick";
 type PickKind = "swap" | "deposit";
 
@@ -16,11 +17,12 @@ const expPct = (c: Creature) =>
 
 /**
  * 박스(PC): 30칸 박스를 넘겨 보고 파티와 포켓몬을 옮긴다.
- * 포켓몬에서 Enter → 메뉴(파티와 교체 / 파티에 넣기), 빈 칸에서 Enter → 맡길 파티 포켓몬 고르기.
+ * 포켓몬에서 A → 메뉴(파티와 교체 / 파티에 넣기), 빈 칸에서 A → 맡길 파티 포켓몬 고르기.
  * 고르는 파티 목록은 위 화면에 보인다.
  */
 export function BoxScreen({ version, onBack }: { version: number; onBack: () => void }) {
   const url = useServerUrl();
+  useControls();
   const { setSummary, summaryPage, setSummaryPage, setBoxView } = useUi();
   const [data, setData] = useState<CreaturesState | null>(null);
   const [boxNo, setBoxNo] = useState(1);
@@ -109,19 +111,19 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || busy) return;
-      const k = e.key;
-      const back = k === "Escape" || k === "x" || k === "X" || k === "Backspace";
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy) return;
+      const k = arrowOf(e);
+      const back = isB(e);
       if (mode === "pick") {
         e.preventDefault();
         e.stopPropagation();
-        if (k.startsWith("Arrow")) {
+        if (k) {
           sfx("select");
           setPickSel((s) => {
-            const t = movePanel(s, k as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown");
+            const t = movePanel(s, k);
             return t < party.length ? t : s;
           });
-        } else if (isAccept(e) && !e.repeat) void act.current.confirm(pickSel);
+        } else if (isA(e) && !e.repeat) void act.current.confirm(pickSel);
         else if (back) setMode(pickKind === "swap" ? "menu" : "browse");
         return;
       }
@@ -129,11 +131,11 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
         e.preventDefault();
         e.stopPropagation();
         if (k === "ArrowUp" || k === "ArrowDown") setMenuIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + menuItems.length) % menuItems.length);
-        else if (isAccept(e) && !e.repeat) void act.current.choose(menuItems[menuIdx]!.id);
+        else if (isA(e) && !e.repeat) void act.current.choose(menuItems[menuIdx]!.id);
         else if (back) setMode("browse");
         return;
       }
-      if (k.startsWith("Arrow")) {
+      if (k) {
         e.preventDefault();
         sfx("select");
         const col = cur % COLS;
@@ -152,7 +154,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
           }
         } else if (k === "ArrowUp") setCur(Math.max(0, cur - COLS));
         else setCur(Math.min(BOX_SIZE - 1, cur + COLS));
-      } else if (isAccept(e) && !e.repeat) {
+      } else if (isA(e) && !e.repeat) {
         e.preventDefault();
         if (under) {
           setMenuIdx(0);
@@ -196,7 +198,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
         })}
       </div>
       <p className={msg?.err ? "party-msg err" : "party-msg"}>
-        {msg?.text ?? (under ? `${under.nameKo} Lv.${under.level} · Enter 로 메뉴` : "빈 칸 · Enter 로 파티 포켓몬 맡기기")}
+        {msg?.text ?? (under ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴` : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기`)}
       </p>
       {mode === "menu" && under && (
         <div className="party-menu" role="menu">
@@ -207,7 +209,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
           ))}
         </div>
       )}
-      {mode === "pick" && <p className="hint pcbox-pickhint">위 화면에서 고르기 · 방향키 · Enter 결정 · x 취소</p>}
+      {mode === "pick" && <p className="hint pcbox-pickhint">위 화면에서 고르기 · {dirLabel()} · {aLabel()} 결정 · {bLabel()} 취소</p>}
     </div>
   );
 }

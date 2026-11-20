@@ -1,4 +1,4 @@
-import type { InteriorKind, WildBattleView } from "@kant/shared";
+import type { InteriorKind, WildBattleView, WildMoveView } from "@kant/shared";
 import type { FxCall } from "./fxKinds";
 import { createContext, useContext } from "react";
 import type { ChatMessage } from "@kant/shared";
@@ -57,6 +57,8 @@ export type Place = { kind: "center" | "shop" | "locked"; name: string; healed?:
 /** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
 export type BattleSession = {
   view: WildBattleView;
+  /** 기술 고르기에서 커서를 올린 기술. 있으면 위 화면 아래 칸이 문장 대신 기술 정보를 보인다. */
+  moveHint?: WildMoveView | null;
   disp: {
     active: number;
     hp: number[];
@@ -80,7 +82,7 @@ export type OnboardScene = {
   anim: "slide" | "fade";
   caption?: string;
   text: string;
-  /** 있으면 Enter·z·클릭으로 다 찍힌 뒤 호출 */
+  /** 있으면 A 키·클릭으로 다 찍힌 뒤 호출 */
   onAdvance?: () => void;
 };
 
@@ -96,7 +98,7 @@ export type BagView = {
   pocketLabel: string;
   item: { nameKo: string; sprite: string; desc: string; count: number | null } | null;
 };
-export type ChatView = { title: string; messages: ChatMessage[] };
+export type ChatView = { title: string; messages: ChatMessage[]; me: string };
 
 export const UiContext = createContext<UiState>({
   townName: "",

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@kant/shared";
 import {
   GLOBAL_TAB, applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
-  escapeGoesBack, mergeMessages, peerDisplayName, peerOf, prepareBody, shouldSendOnEnter, tabOrder, totalUnread,
+  escapeGoesBack, mergeMessages, peerDisplayName, peerOf, prepareBody, shouldSendOnEnter, tabOrder, dmUnread, tabBadge,
+  isMine, canOpenQuickChat,
 } from "./chat";
 
 const msg = (id: number, from: string, to?: string, body = "x"): ChatMessage => ({
@@ -29,8 +30,8 @@ describe("applyIncoming", () => {
     expect(s.messages[GLOBAL_TAB]).toHaveLength(1);
   });
   it("열린 탭이거나 내가 보낸 글이면 오르지 않는다", () => {
-    expect(totalUnread(applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", GLOBAL_TAB))).toBe(0);
-    expect(totalUnread(applyIncoming(emptyChat(), "global", msg(1, "me"), "me", null))).toBe(0);
+    expect(dmUnread(applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", GLOBAL_TAB))).toBe(0);
+    expect(dmUnread(applyIncoming(emptyChat(), "global", msg(1, "me"), "me", null))).toBe(0);
   });
   it("같은 글(WebSocket + 응답)이 두 번 와도 한 번만 센다", () => {
     let s = applyIncoming(emptyChat(), "dm", msg(5, "bob", "me"), "me", null);
@@ -41,7 +42,7 @@ describe("applyIncoming", () => {
   it("내가 보낸 귓속말은 상대 탭에 붙고 읽지 않음은 없다", () => {
     const s = applyIncoming(emptyChat(), "dm", msg(7, "me", "bob"), "me", null);
     expect(s.messages[dmTab("bob")]).toHaveLength(1);
-    expect(totalUnread(s)).toBe(0);
+    expect(dmUnread(s)).toBe(0);
   });
 });
 
@@ -54,9 +55,9 @@ describe("applyDms / unread / tabs", () => {
         { peerLoginId: "cy", peerName: "N-cy", last: msg(4, "me", "cy"), unread: 0 },
       ],
     });
-    expect(totalUnread(s)).toBe(5);
+    expect(dmUnread(s)).toBe(3); // 전체(2)는 배지에 넣지 않는다
     expect(tabOrder(s)).toEqual([GLOBAL_TAB, dmTab("bob"), dmTab("cy")]);
-    expect(totalUnread(clearUnread(s, dmTab("bob")))).toBe(2);
+    expect(dmUnread(clearUnread(s, dmTab("bob")))).toBe(0);
   });
   it("글이 없는 새 상대(extra)는 맨 앞 상대 탭으로 둔다", () => {
     const s = applyList(emptyChat(), dmTab("bob"), [msg(2, "bob", "me")]);
@@ -100,5 +101,47 @@ describe("peerDisplayName", () => {
     expect(peerDisplayName(s, "bob", { bob: "목록" })).toBe("N-bob");
     expect(peerDisplayName(emptyChat(), "bob", { bob: "목록" })).toBe("목록");
     expect(peerDisplayName(emptyChat(), "bob")).toBe("bob");
+  });
+});
+
+describe("귓속말 배지", () => {
+  it("전체 채팅의 읽지 않음은 배지(dmUnread)에 넣지 않는다", () => {
+    const s = applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", null);
+    expect(s.unread[GLOBAL_TAB]).toBe(1);
+    expect(dmUnread(s)).toBe(0);
+    expect(tabBadge(s, GLOBAL_TAB)).toBe(0);
+  });
+  it("귓속말 탭만 합산한다", () => {
+    let s = applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", null);
+    s = applyIncoming(s, "dm", msg(2, "bob", "me"), "me", null);
+    s = applyIncoming(s, "dm", msg(3, "cy", "me"), "me", null);
+    expect(dmUnread(s)).toBe(2);
+    expect(tabBadge(s, dmTab("bob"))).toBe(1);
+  });
+});
+
+describe("좌우 정렬 판정", () => {
+  it("내가 보낸 글만 오른쪽", () => {
+    expect(isMine(msg(1, "me"), "me")).toBe(true);
+    expect(isMine(msg(2, "bob"), "me")).toBe(false);
+    expect(isMine(msg(3, "me", "bob"), "me")).toBe(true);
+  });
+});
+
+describe("Enter 빠른 입력", () => {
+  it("가입 전(joined=false)이면 열리지 않는다", () => {
+    expect(canOpenQuickChat({ joined: false, typing: false, open: false })).toBe(false);
+  });
+  it("입력칸에 포커스가 있거나 이미 열려 있으면 열리지 않는다", () => {
+    expect(canOpenQuickChat({ joined: true, typing: true, open: false })).toBe(false);
+    expect(canOpenQuickChat({ joined: true, typing: false, open: true })).toBe(false);
+  });
+  it("그 외에는 열린다", () => {
+    expect(canOpenQuickChat({ joined: true, typing: false, open: false })).toBe(true);
+  });
+  it("한글 조합 중 Enter 는 전송하지 않는다", () => {
+    expect(shouldSendOnEnter({ key: "Enter", isComposing: true, shiftKey: false })).toBe(false);
+    expect(shouldSendOnEnter({ key: "Enter", isComposing: false, keyCode: 229, shiftKey: false })).toBe(false);
+    expect(shouldSendOnEnter({ key: "Enter", isComposing: false, shiftKey: false })).toBe(true);
   });
 });

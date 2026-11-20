@@ -4,10 +4,10 @@ region: tc
 section: 2
 
 start: 1,1
-connect: up 1-1 -> tc-2 +27
+connect: up 1-2 -> tc-2 +26
 connect: right 27-28 -> tc-2-link-h -26
 ground:
-f=ff
+f==f
 f==f
 f==f
 f==f

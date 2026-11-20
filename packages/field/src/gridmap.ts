@@ -17,6 +17,10 @@
 //                                  양쪽이 이어 걸을 수 있어야 한다. 연결 밖 가장자리 칸은 막혀 있어야 한다(나무·절벽·물·울타리·바위 등).
 //   exit: 10,29-11,29 -> tc-1 @10,1 입구 풀숲   (순간 이동) 가장자리 칸 범위 -> 다른 지도 id, 도착 칸. 건물 문·동굴처럼 이동이 필요한 곳에만 쓴다
 //   exit: 0,12-0,13 -> pending 숲   아직 없는 지도(준비 중). 연결 대신 울타리+표지판으로 막는 것을 권장
+//   warp: 90,5 -> tc-cave-1 7,42 up   (순간 이동) 이 지도의 칸(x,y)에 걸어 들어가 도착하면 다른 지도 id 의 칸으로 옮겨 선다(화면은 잠깐 어두워졌다 밝아짐).
+//                                  마지막 낱말은 도착 뒤 바라보는 방향(선택, 기본 up). 워프 칸은 걸을 수 있는 칸이어야 하고(가장자리여도 된다),
+//                                  도착 칸은 대상 지도 안의 걸을 수 있는 칸이며 워프 칸이 아니어야 한다.
+//                                  워프로만 이어진 지도 덩어리는 월드에서 본 월드 오른쪽에 따로 놓인다(layoutAll).
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
@@ -79,6 +83,14 @@ export interface ConnectDef {
   /** 상대 지도의 같은 축 좌표 = 내 좌표 + offset */
   offset: number;
 }
+export interface WarpDef extends Pt {
+  /** 도착할 지도 id */
+  target: string;
+  /** 대상 지도 안 도착 칸 */
+  to: Pt;
+  /** 도착 뒤 바라보는 방향 */
+  dir: Dir;
+}
 export interface SignDef extends Pt {
   text: string;
 }
@@ -96,6 +108,7 @@ export interface GridMap {
   doors: DoorDef[];
   exits: ExitDef[];
   connects: ConnectDef[];
+  warps: WarpDef[];
   signs: SignDef[];
 }
 
@@ -151,6 +164,7 @@ export function parseMap(text: string): GridMap {
     doors: [],
     exits: [],
     connects: [],
+    warps: [],
     signs: [],
   };
   let i = 0;
@@ -203,6 +217,12 @@ export function parseMap(text: string): GridMap {
         const cm = /^(up|down|left|right)\s+(\d+)-(\d+)\s*->\s*(\S+)\s+([+-]?\d+)$/.exec(val);
         if (!cm) throw new MapSyntaxError(`connect 형식 오류: ${line}`);
         map.connects.push({ dir: cm[1] as Dir, from: Number(cm[2]), to: Number(cm[3]), target: cm[4]!, offset: Number(cm[5]) });
+        break;
+      }
+      case "warp": {
+        const wm = /^(-?\d+,-?\d+)\s*->\s*(\S+)\s+(-?\d+,-?\d+)(?:\s+(up|down|left|right))?$/.exec(val);
+        if (!wm) throw new MapSyntaxError(`warp 형식 오류: ${line}`);
+        map.warps.push({ ...pt(wm[1]!, line), target: wm[2]!, to: pt(wm[3]!, line), dir: (wm[4] as Dir | undefined) ?? "up" });
         break;
       }
       case "sign": {
@@ -629,6 +649,20 @@ export function validateMap(map: GridMap): string[] {
     }
   }
 
+  // 워프: 칸이 지도 안이고 걸을 수 있어야 한다(가장자리여도 된다). 같은 칸에 둘 이상 놓을 수 없다.
+  const warpSeen = new Set<string>();
+  for (const w of map.warps) {
+    const label = `warp (${w.x},${w.y}) -> ${w.target}`;
+    if (w.x < 0 || w.y < 0 || w.x >= W || w.y >= H) {
+      err(`${label}: 칸이 지도 밖이다`);
+      continue;
+    }
+    if (!walk(w.x, w.y)) err(`${label}: 워프 칸을 걸을 수 없다 ('${at(w.x, w.y)}')`);
+    if (warpSeen.has(cellOf(w.x, w.y))) err(`${label}: 같은 칸에 워프가 둘 이상이다`);
+    warpSeen.add(cellOf(w.x, w.y));
+    if (w.target === map.id) err(`${label}: 자기 자신으로 워프할 수 없다`);
+  }
+
   // 연결(끊김 없는 이어짐)
   const connCells: Pt[] = [];
   const connKeys = new Set<string>();
@@ -648,7 +682,7 @@ export function validateMap(map: GridMap): string[] {
   }
 
   // 가장자리 칸이 걸을 수 있다면 연결이나 출구여야 한다(밖으로 걸어 나가 버리는 틈 방지)
-  const exitKeys = new Set(map.exits.flatMap((e) => exitCells(e).map((p) => cellOf(p.x, p.y))));
+  const exitKeys = new Set([...map.exits.flatMap((e) => exitCells(e).map((p) => cellOf(p.x, p.y))), ...map.warps.map((w) => cellOf(w.x, w.y))]);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       if (x !== 0 && y !== 0 && x !== W - 1 && y !== H - 1) continue;
@@ -708,6 +742,7 @@ export function validateMap(map: GridMap): string[] {
     ...map.exits.flatMap((e) => exitCells(e).filter((c) => walk(c.x, c.y)).map((c) => ({ p: c, what: `출구 칸 (${c.x},${c.y})` }))),
     ...doorCells.map((dc) => ({ p: dc, what: `${dc.building} 의 문 (${dc.x},${dc.y})` })),
     ...connCells.filter((c) => walk(c.x, c.y)).map((c) => ({ p: c, what: `연결 칸 (${c.x},${c.y})` })),
+    ...map.warps.filter((w) => walk(w.x, w.y)).map((w) => ({ p: { x: w.x, y: w.y }, what: `워프 칸 (${w.x},${w.y})` })),
   ];
   const sources: { p: Pt; name: string }[] = [{ p: map.start, name: "시작 칸" }];
   for (const c of map.connects) {
@@ -764,6 +799,7 @@ export function validateWorld(maps: GridMap[]): string[] {
     }
   }
   errors.push(...validateConnections(maps));
+  errors.push(...validateWarps(maps));
   return errors;
 }
 
@@ -987,4 +1023,171 @@ export function validateConnections(maps: GridMap[]): string[] {
   }
   errors.push(...layoutWorld(maps.filter(okGrid)).errors);
   return errors;
+}
+
+// ---- 워프(순간 이동) ----
+
+/** (지도 id, 칸) 에 걸어 도착하면 이동하는 워프. 없으면 null. */
+export function warpAt(maps: GridMap[], mapId: string, p: Pt): WarpDef | null {
+  const m = maps.find((q) => q.id === mapId);
+  return m?.warps.find((w) => w.x === p.x && w.y === p.y) ?? null;
+}
+
+/**
+ * 워프 검증: 대상 지도와 도착 칸(걸을 수 있고 워프 칸이 아님), 그리고 연결·워프로 이어진 지도 덩어리 안에서
+ * 모든 지도의 시작 칸끼리 서로 걸어(연결 + 워프 칸 밟기) 닿을 수 있는지. 워프가 없는 덩어리는 보지 않는다.
+ */
+export function validateWarps(maps: GridMap[]): string[] {
+  const errors: string[] = [];
+  if (!maps.some((m) => m.warps.length > 0)) return errors;
+  const byId = new Map(maps.map((m) => [m.id, m]));
+  const okGrid = (m: GridMap) => m.rows.length > 0 && m.rows.every((r) => r.length === m.rows[0]!.length);
+  const cols = new Map<string, string[]>();
+  const colOf = (m: GridMap): string[] | null => {
+    if (!okGrid(m)) return null;
+    let c = cols.get(m.id);
+    if (!c) {
+      try {
+        c = buildCollision(mapToScene(m));
+      } catch {
+        return null;
+      }
+      cols.set(m.id, c);
+    }
+    return c;
+  };
+  for (const m of maps) {
+    for (const w of m.warps) {
+      const label = `[${m.id}] warp (${w.x},${w.y}) -> ${w.target} ${w.to.x},${w.to.y}`;
+      const t = byId.get(w.target);
+      if (!t) {
+        errors.push(`${label}: 대상 지도가 없다`);
+        continue;
+      }
+      const tc = colOf(t);
+      if (!tc) continue;
+      const { w: tw, h: th } = sizeOf(t);
+      if (w.to.x < 0 || w.to.y < 0 || w.to.x >= tw || w.to.y >= th) {
+        errors.push(`${label}: 도착 칸이 대상 지도 밖이다`);
+        continue;
+      }
+      if (!WALKABLE.has(tc[w.to.y]![w.to.x]!)) errors.push(`${label}: 도착 칸을 걸을 수 없다 ('${tc[w.to.y]![w.to.x]}')`);
+      if (t.warps.some((b) => b.x === w.to.x && b.y === w.to.y)) errors.push(`${label}: 도착 칸이 대상 지도의 워프 칸이라 왔다갔다 한다`);
+    }
+  }
+
+  // 덩어리(연결·워프를 이웃으로 본다)
+  const parent = new Map<string, string>(maps.map((m) => [m.id, m.id]));
+  const find = (a: string): string => {
+    while (parent.get(a) !== a) a = parent.get(a)!;
+    return a;
+  };
+  const join = (a: string, b: string) => {
+    if (parent.has(a) && parent.has(b)) parent.set(find(a), find(b));
+  };
+  for (const m of maps) {
+    for (const c of m.connects) join(m.id, c.target);
+    for (const w of m.warps) join(m.id, w.target);
+  }
+
+  // 칸 단위 BFS 번호
+  const base = new Map<string, number>();
+  let total = 0;
+  for (const m of maps) {
+    base.set(m.id, total);
+    total += okGrid(m) ? sizeOf(m).w * sizeOf(m).h : 0;
+  }
+  const nodeOf = (id: string, p: Pt) => base.get(id)! + p.y * sizeOf(byId.get(id)!).w + p.x;
+  const reachFrom = (rootMap: GridMap): Set<number> => {
+    const seen = new Set<number>();
+    const queue: { id: string; x: number; y: number }[] = [{ id: rootMap.id, ...rootMap.start }];
+    seen.add(nodeOf(rootMap.id, rootMap.start));
+    const push = (id: string, x: number, y: number) => {
+      const k = nodeOf(id, { x, y });
+      if (seen.has(k)) return;
+      seen.add(k);
+      queue.push({ id, x, y });
+    };
+    for (let qi = 0; qi < queue.length; qi++) {
+      const cur = queue[qi]!;
+      const m = byId.get(cur.id)!;
+      const col = colOf(m);
+      if (!col) continue;
+      const { w, h } = sizeOf(m);
+      for (const d of ["right", "left", "down", "up"] as const) {
+        const n = stepOnGrid(col, cur.x, cur.y, d, undefined);
+        if (n) {
+          push(cur.id, n.x, n.y);
+          continue;
+        }
+        const v = DIR_VEC[d];
+        const nx = cur.x + v.x;
+        const ny = cur.y + v.y;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h) continue;
+        if (!WALKABLE.has(col[cur.y]![cur.x]!)) continue;
+        const a = stepAcross(maps, cur.id, cur, d);
+        if (!a || a.mapId === cur.id) continue;
+        const tc = colOf(byId.get(a.mapId)!);
+        if (tc && WALKABLE.has(tc[a.y]?.[a.x] ?? "#")) push(a.mapId, a.x, a.y);
+      }
+      const warp = m.warps.find((q) => q.x === cur.x && q.y === cur.y);
+      if (warp && byId.has(warp.target)) {
+        const tc = colOf(byId.get(warp.target)!);
+        if (tc && WALKABLE.has(tc[warp.to.y]?.[warp.to.x] ?? "#")) push(warp.target, warp.to.x, warp.to.y);
+      }
+    }
+    return seen;
+  };
+  const comps = new Map<string, GridMap[]>();
+  for (const m of maps) {
+    if (!okGrid(m) || !colOf(m)) continue;
+    const r = find(m.id);
+    comps.set(r, [...(comps.get(r) ?? []), m]);
+  }
+  for (const members of comps.values()) {
+    if (members.length < 2 || !members.some((m) => m.warps.length > 0)) continue;
+    for (const from of members) {
+      if (!WALKABLE.has(colOf(from)![from.start.y]?.[from.start.x] ?? "#")) continue;
+      const seen = reachFrom(from);
+      for (const to of members) if (to !== from && !seen.has(nodeOf(to.id, to.start))) errors.push(`${from.id} 의 시작 칸에서 연결·워프로 ${to.id} 의 시작 칸에 갈 수 없다`);
+    }
+  }
+  return errors;
+}
+
+/**
+ * 월드 전체 배치: layoutWorld 의 덩어리 가운데, 기준 지도(mainId)의 덩어리에서 워프로 닿는 덩어리를 찾아
+ * 기준 덩어리 오른쪽에 위가 맞게 차례로 놓는다(덩어리 사이 gap 칸). 워프로 닿지 않는 지도는 origins 에 없다.
+ */
+export function layoutAll(maps: GridMap[], mainId: string, gap = 20): WorldLayout {
+  const base = layoutWorld(maps);
+  const errors = [...base.errors];
+  const mainGroup = base.groups.get(mainId);
+  if (mainGroup === undefined) return { origins: new Map(), groups: new Map(), errors: [...errors, `기준 지도 ${mainId} 가 없다`] };
+  // 워프로 닿는 덩어리(발견 순서)
+  const order = [mainGroup];
+  for (let qi = 0; qi < order.length; qi++)
+    for (const m of maps) {
+      if (base.groups.get(m.id) !== order[qi]) continue;
+      for (const w of m.warps) {
+        const g = base.groups.get(w.target);
+        if (g !== undefined && !order.includes(g)) order.push(g);
+      }
+    }
+  const origins = new Map<string, Pt>();
+  const groups = new Map<string, number>();
+  let nextX = 0;
+  for (const g of order) {
+    const members = maps.filter((m) => base.groups.get(m.id) === g);
+    const minX = Math.min(...members.map((m) => base.origins.get(m.id)!.x));
+    const minY = Math.min(...members.map((m) => base.origins.get(m.id)!.y));
+    const maxX = Math.max(...members.map((m) => base.origins.get(m.id)!.x + sizeOf(m).w));
+    for (const m of members) {
+      const o = base.origins.get(m.id)!;
+      origins.set(m.id, { x: o.x - minX + nextX, y: o.y - minY });
+      groups.set(m.id, g);
+    }
+    nextX += maxX - minX + gap;
+  }
+  return { origins, groups, errors };
 }

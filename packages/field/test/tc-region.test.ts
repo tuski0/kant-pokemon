@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseMap, validateMap, validateWorld, layoutWorld, type GridMap } from "../src/gridmap.js";
+import { parseMap, validateMap, validateWorld, layoutWorld, mapToScene, stepOnGrid, type GridMap } from "../src/gridmap.js";
+import { buildCollision } from "../src/town.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const load = (id: string): GridMap => parseMap(readFileSync(join(mapsDir, `${id}.map`), "utf8"));
-const ids = ["plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4"];
+const ids = ["plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1"];
 const maps = ids.map(load);
 
 describe("태초 지역 ②·③ 지도", () => {
@@ -16,13 +17,28 @@ describe("태초 지역 ②·③ 지도", () => {
   it("지도 사이 연결 짝과 월드 배치가 맞다", () => {
     expect(validateWorld(maps)).toEqual([]);
   });
+  it("게이트 입구는 2칸 폭이고 두 칸 모두 걸어 지나간다", () => {
+    const gates = maps.flatMap((m) => m.buildings.filter((b) => b.id.startsWith("routeGate")).map((b) => ({ m, b })));
+    expect(gates.length).toBe(4);
+    for (const { m, b } of gates) {
+      const col = buildCollision(mapToScene(m));
+      const [x0, x1] = [b.x + 2, b.x + 3];
+      for (const x of [x0, x1]) {
+        for (let y = b.y; y < b.y + 3; y++) expect(stepOnGrid(col, x, y, "down"), `${m.id} ${b.id} x${x} y${y}`).toEqual({ x, y: y + 1 });
+      }
+      expect(stepOnGrid(col, x0, b.y + 1, "right")).toEqual({ x: x1, y: b.y + 1 });
+      expect(stepOnGrid(col, x0, b.y + 1, "left")).toBeNull();
+      expect(stepOnGrid(col, x1, b.y + 1, "right")).toBeNull();
+    }
+  });
   it("태초마을 서쪽 → ② → ③ 으로 이어진다", () => {
     const town = load("tc-town");
     const tc2 = load("tc-2");
     const tc3 = load("tc-3");
     expect(town.connects.some((c) => c.dir === "left" && c.target === "tc-2-link-h")).toBe(true);
     expect(tc2.connects.map((c) => c.target).sort()).toEqual(["tc-2-link-v", "tc-3-link"]);
-    expect(tc3.connects.map((c) => c.target).sort()).toEqual(["tc-3-link", "tc-4-link-a"]);
+    expect(tc3.connects.map((c) => c.target).sort()).toEqual(["tc-3-link"]); // 동굴 입구는 워프
+    expect(tc3.warps.map((w) => w.target)).toEqual(["tc-cave-1"]);
     const lay = layoutWorld(maps) as unknown as Map<string, { x: number; y: number }> | Record<string, { x: number; y: number }>;
     expect(lay).toBeTruthy();
   });

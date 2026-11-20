@@ -27,6 +27,13 @@ describe("/field", () => {
     expect(p.headers["content-type"]).toBe("image/png");
     expect(p.rawPayload.length).toBe(3);
   });
+  it("타운맵용 축소 지도(world-mini.png)도 내려준다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    fs.writeFileSync(path.join(dir, "world-mini.png"), Buffer.from([9, 8]));
+    const r = await mk(dir).inject({ method: "GET", url: "/field/world-mini.png" });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/png");
+  });
   it("목록에 없는 이름·경로 탈출·없는 파일은 404", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
     fs.writeFileSync(path.join(dir, "world.json"), "{}");

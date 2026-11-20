@@ -133,6 +133,8 @@ pub fn start(app: &AppHandle) {
                                     // 화면이 빠진 글을 다시 받도록 알린다.
                                     let _ = app.emit("chat-connected", ());
                                     let _ = app.emit("presence-connected", ());
+                                    let _ = app.emit("duel-connected", ());
+                                    let _ = app.emit("trade-connected", ());
                                     if let Some(out) = app.try_state::<std::sync::Arc<crate::presence::PresenceOut>>() {
                                         out.resend_last();
                                     }
@@ -164,6 +166,12 @@ pub fn start(app: &AppHandle) {
                         }
                         for ev in c.take_chat() {
                             let _ = app.emit("chat-event", ev);
+                        }
+                        for ev in c.take_duel() {
+                            let _ = app.emit("duel-event", ev);
+                        }
+                        for ev in c.take_trade() {
+                            let _ = app.emit("trade-event", ev);
                         }
                         for ev in c.take_presence() {
                             let _ = app.emit("presence-event", ev);

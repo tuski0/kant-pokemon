@@ -1,11 +1,16 @@
 import websocket from "@fastify/websocket";
+import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { DuelError, DuelManager } from "./duel.js";
+import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
-import { ShopError, buyItem, getShop } from "./shop.js";
+import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
-import { EvolveError, evolveCreature, listEvolutions } from "./evolution.js";
+import { buildRoster } from "./roster.js";
+import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
+import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
 import { MovesError, getMoves, learnMove } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
@@ -81,7 +86,24 @@ import {
   SHOP_BUY_PATH,
   SHOP_PATH,
   EVOLUTIONS_PATH,
+  ITEMBALLS_PATH,
+  ITEMBALL_PICKUP_PATH,
   WILD_ACTION_PATH,
+  TRADE_PATH,
+  TRADE_INVITE_PATH,
+  TRADE_ACCEPT_PATH,
+  TRADE_DECLINE_PATH,
+  TRADE_CANCEL_PATH,
+  TRADE_OFFER_PATH,
+  TRADE_CONFIRM_PATH,
+  DUEL_PATH,
+  DUEL_INVITE_PATH,
+  DUEL_ACCEPT_PATH,
+  DUEL_DECLINE_PATH,
+  DUEL_CANCEL_PATH,
+  DUEL_ACTION_PATH,
+  DUEL_FORFEIT_PATH,
+  DUEL_READY_PATH,
   WILD_PATH,
   WILD_START_PATH,
   TRAINER_NAME_PATH,
@@ -99,6 +121,7 @@ import {
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
+import { deleteAccount } from "./account-delete.js";
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
@@ -140,6 +163,10 @@ export interface BuildAppOptions {
   audioDir?: string | null;
   /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
   fieldDir?: string | null;
+  /** 앱 업데이트 파일 폴더(manifest.json + 설치 파일). 없으면 /updates 는 204·404. */
+  updatesDir?: string | null;
+  /** 업데이트 파일 주소의 기준(없으면 요청의 호스트). 예: https://kant-pokemon.duckdns.org */
+  updatesBaseUrl?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
   /** 상자 지급 간격(ms). 기본 20분. */
@@ -162,6 +189,7 @@ const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
   "world-base.png": "image/png",
   "world-objects.png": "image/png",
+  "world-mini.png": "image/png",
 };
 /** hero-<트레이너 id>-<walk|run|bike>.png */
 const heroFileType = (name: string): string | undefined => {
@@ -191,7 +219,19 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     opts.clock ?? realClock,
     opts.boxIntervalMs ?? DEFAULT_BOX_INTERVAL_MS,
     (accountId, ms) => {
-      if (gameData) grantTimeExp(db, gameData, accountId, ms);
+      if (!gameData) return;
+      const ups = grantTimeExp(db, gameData, accountId, ms);
+      if (ups.length === 0) return;
+      // 레벨이 오른 포켓몬을 앱에 알린다. 지금 바로 진화할 수 있으면 같이 표시한다.
+      const bag = opts.moveData ? bagCounts(db, accountId) : {};
+      wsRegistry.sendToAccount(accountId, {
+        type: "time_levelup",
+        ups: ups.slice(0, 6).map((u) => ({
+          nameKo: u.nameKo,
+          level: u.level,
+          evolve: !!opts.moveData && optionsFor(gameData, opts.moveData, { species_id: u.speciesId, level: u.level }, bag).some((o) => o.ready),
+        })),
+      });
     },
   );
   app.boxTimer = boxTimer;
@@ -259,6 +299,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
 
   // ---- 스프라이트 (인증 없음) ----
   // ---- 필드 걷기 출력물 (인증 없음, 허용 목록만) ----
+  registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
     const type = FIELD_FILES[name] ?? heroFileType(name);
@@ -431,9 +472,21 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     throw e;
   };
 
+  /** 진행 중인 대전이 있으면 포켓몬 상태·명단을 바꾸는 요청을 409 duel_active 로 막는다. */
+  const duelLocked = (accountId: string, reply: FastifyReply) => {
+    if (trades?.active(accountId)) {
+      reply.code(409).send({ error: "trade_active" }); // 교환 중(수락~완료)에도 같은 요청들을 막는다.
+      return true;
+    }
+    if (!duels?.inDuel(accountId)) return false;
+    reply.code(409).send({ error: "duel_active" });
+    return true;
+  };
+
   app.put(CREATURES_MOVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const body = (req.body ?? {}) as Partial<CreatureMoveRequest>;
     try {
       moveCreature(db, g.account.id, body.creatureId, body.to);
@@ -446,6 +499,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.put(CREATURES_REPRESENTATIVE_PATH, async (req, reply): Promise<CreaturesResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     try {
       setRepresentative(db, g.account.id, ((req.body ?? {}) as Partial<CreatureRepresentativeRequest>).creatureId);
       return listCreatures(db, g.data, g.account.id);
@@ -535,6 +589,186 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (e instanceof WildError) return reply.code(e.status).send({ error: e.code });
     throw e;
   };
+  // ---- 플레이어 수동 대전(진행 상태는 서버 메모리, 시작·끝에만 DB) ----
+  const duelClock = opts.clock ?? realClock;
+  const duels: DuelManager | null =
+    gameData && opts.moveData
+      ? new DuelManager(db, { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => duelClock.now() }, wsRegistry, presence, {
+          tradeBusy: (id) => trades?.busy(id) ?? false,
+        })
+      : null;
+  // ---- 플레이어 교환(진행 상태는 서버 메모리, 완료 때만 한 트랜잭션으로 DB) ----
+  const trades: TradeManager | null = gameData
+    ? new TradeManager(db, gameData, wsRegistry, presence, () => duelClock.now(), { duelBusy: (id) => duels?.busy(id) ?? false })
+    : null;
+  if (trades) {
+    const tradeTimer = duelClock.setInterval(() => trades.tick(), 1000);
+    (tradeTimer as { unref?: () => void } | null)?.unref?.();
+    app.addHook("onClose", async () => duelClock.clearInterval(tradeTimer));
+  }
+  const tradeGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    if (!trades) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, trades };
+  };
+  const tradeErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof TradeError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  app.get(TRADE_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    return g.trades.getState(g.account.id);
+  });
+  app.post(TRADE_INVITE_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.invite(g.account.id, ((req.body ?? {}) as Record<string, unknown>).targetId);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_ACCEPT_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { view: g.trades.accept(g.account.id, ((req.body ?? {}) as Record<string, unknown>).inviteId) };
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_DECLINE_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      g.trades.decline(g.account.id, ((req.body ?? {}) as Record<string, unknown>).inviteId);
+      return { ok: true };
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_CANCEL_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.cancel(g.account.id, req.body);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_OFFER_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.offer(g.account.id, req.body);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  app.post(TRADE_CONFIRM_PATH, async (req, reply) => {
+    const g = tradeGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.trades.confirm(g.account.id, req.body);
+    } catch (e) {
+      return tradeErr(e, reply);
+    }
+  });
+  if (duels) {
+    const duelTimer = duelClock.setInterval(() => duels.tick(), 1000);
+    (duelTimer as { unref?: () => void } | null)?.unref?.();
+    app.addHook("onClose", async () => duelClock.clearInterval(duelTimer));
+  }
+  const duelGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    if (!duels) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, duels };
+  };
+  const duelErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof DuelError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  const body = (req: { body?: unknown }) => (req.body ?? {}) as Record<string, unknown>;
+  app.get(DUEL_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    return g.duels.getState(g.account.id);
+  });
+  app.post(DUEL_INVITE_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.duels.invite(g.account.id, body(req).targetId);
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_ACCEPT_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { view: g.duels.accept(g.account.id, body(req).inviteId) };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_DECLINE_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      g.duels.decline(g.account.id, body(req).inviteId);
+      return { ok: true };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_CANCEL_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      g.duels.cancel(g.account.id, body(req).inviteId);
+      return { ok: true };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_ACTION_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return g.duels.act(g.account.id, req.body);
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_READY_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { view: g.duels.readyFor(g.account.id, req.body) };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+  app.post(DUEL_FORFEIT_PATH, async (req, reply) => {
+    const g = duelGate(req, reply);
+    if (!g) return reply;
+    try {
+      return { end: g.duels.forfeit(g.account.id) };
+    } catch (e) {
+      return duelErr(e, reply);
+    }
+  });
+
   app.get(WILD_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
@@ -543,6 +777,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post(WILD_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
       return startWild(db, g.ctx, g.account.id, ((req.body ?? {}) as { section?: unknown }).section);
     } catch (e) {
@@ -576,6 +812,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/creatures/:id/moves/learn", async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { moveId?: unknown; forgetSlot?: unknown };
     try {
       return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
@@ -583,6 +820,57 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return movesErr(e, reply);
     }
   });
+
+  // ---- 필드의 아이템볼 ----
+  const ballSpots = (() => {
+    const f = fieldDir ? path.join(fieldDir, "itemball-spots.json") : null;
+    try {
+      return f && fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, "utf8")) as [number, number][]) : [];
+    } catch {
+      return [];
+    }
+  })();
+  const itemBalls = new ItemBalls(ballSpots, rng, () => (opts.clock ?? realClock).now());
+  itemBalls.tick(true);
+  const ballTimer = (opts.clock ?? realClock).setInterval(() => itemBalls.tick(), ITEMBALL_SPAWN_MS);
+  (ballTimer as { unref?: () => void } | null)?.unref?.();
+  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(ballTimer));
+  app.get(ITEMBALLS_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return { balls: itemBalls.list() };
+  });
+  app.post(ITEMBALL_PICKUP_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    const b = (req.body ?? {}) as { id?: unknown };
+    try {
+      return itemBalls.pickup(db, account.id, b.id, presence.positionOf(account.id));
+    } catch (e) {
+      if (e instanceof ItemBallError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+
+  // ---- 접속 중인 친구들의 대표 포켓몬 목록 ----
+  // 접속·종료 때와 60초마다 모든 접속자에게 "나를 뺀" 목록을 보낸다(대표를 바꾼 것도 곧 반영된다).
+  // 바뀐 사람에게만 보낸다(처음 접속했는데 빈 목록이면 아무것도 보내지 않는다).
+  const rosterSent = new Map<string, string>();
+  const pushRoster = () => {
+    const online = wsRegistry.connectedAccountIds();
+    const all = buildRoster(db, online);
+    for (const id of online) {
+      const players = all.filter((p) => p.id !== id);
+      const key = JSON.stringify(players);
+      if ((rosterSent.get(id) ?? "[]") === key) continue;
+      rosterSent.set(id, key);
+      wsRegistry.sendToAccount(id, { type: "roster", players });
+    }
+    for (const id of [...rosterSent.keys()]) if (!online.includes(id)) rosterSent.delete(id);
+  };
+  const rosterTimer = (opts.clock ?? realClock).setInterval(pushRoster, 60_000);
+  (rosterTimer as { unref?: () => void } | null)?.unref?.();
+  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(rosterTimer));
 
   // ---- 마지막으로 있던 필드 칸 ----
   app.get("/position", async (req, reply) => {
@@ -601,6 +889,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/creatures/:id/evolve", async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { to?: unknown };
     try {
       return evolveCreature(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.to);
@@ -614,6 +903,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/bag/use", async (req, reply) => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { item?: unknown; creatureId?: unknown };
     try {
       return useItemOn(db, g.data, g.account.id, b.item, b.creatureId);
@@ -627,6 +917,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post("/center/heal", async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
+    if (duelLocked(account.id, reply)) return reply;
     try {
       return healParty(db, account.id);
     } catch (e) {
@@ -863,7 +1154,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           boxTimer.detach(accountId, ws);
           wsRegistry.unregister(accountId, ws);
           // 같은 계정이 새 소켓으로 바뀐 경우에는 위치를 지우지 않는다.
-          if (!wsRegistry.isConnected(accountId)) presence.leave(accountId);
+          if (!wsRegistry.isConnected(accountId)) {
+            duels?.onDisconnect(accountId);
+            trades?.onDisconnect(accountId);
+            presence.leave(accountId);
+            pushRoster();
+          }
         }
       });
       ws.on("error", () => ws.terminate());
@@ -886,14 +1182,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
           clearTimeout(authTimer);
           accountId = account.id;
           wsRegistry.register(account.id, ws);
+          duels?.onConnect(account.id);
           wsRegistry.sendTo(ws, { type: "ready", account });
           boxTimer.attach(account.id, ws);
+          rosterSent.delete(account.id); // 새 연결은 목록을 처음부터 받는다
+          pushRoster();
           return;
         }
         if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });
         else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
         else if (msg?.type === "pos") presence.update(accountId, msg);
+        else if (msg?.type === "pos_hide") presence.leave(accountId);
       });
     });
   });
@@ -986,6 +1286,23 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return { error: "not_found" };
     }
     return { code };
+  });
+
+  app.delete(`${ADMIN_ACCOUNTS_PATH}/:id`, async (req, reply): Promise<FastifyReply | { error: string }> => {
+    const admin = requireRole(db, req, reply, "admin");
+    if (!admin) return reply;
+    const id = (req.params as { id: string }).id;
+    const r = deleteAccount(db, id, admin.id);
+    if (!r.ok) {
+      reply.code(r.error === "not_found" ? 404 : 403);
+      return { error: r.error };
+    }
+    // 접속 중이면 연결을 닫는다(닫힐 때 위치·목록에서도 빠진다). 접속이 없어도 위치 기록은 지운다.
+    wsRegistry.notifySessionInvalid(id);
+    presence.leave(id);
+    pushRoster();
+    app.log.info({ loginId: r.loginId }, "account deleted");
+    return reply.code(204).send();
   });
 
   return app;

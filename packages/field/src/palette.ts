@@ -147,6 +147,13 @@ export const PALETTE = {
   grassHgss: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-8, -8, -16], collision: "walk" },
   grassForest: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "walk" },
   route3Rock: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, collision: "block" },
+  // 동굴 시안(maps-drafts)용. 갈색 바위산 그림(NatureRMXP x736~863)을 어둡게 써서 동굴 바닥·벽으로 쓴다.
+  caveFloor: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, colorShift: [-64, -22, 6], collision: "walk" },
+  caveFloorB: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 816, y: 16, w: 32, h: 32 }, colorShift: [-64, -22, 6], collision: "walk" },
+  caveDust: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 1040, y: 16, w: 32, h: 32 }, colorShift: [-60, -40, -18], collision: "grass" },
+  caveWall: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, colorShift: [-128, -84, -50], collision: "block" },
+  caveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 784, y: 250, w: 32, h: 22 }, colorShift: [-110, -76, -48], collision: "block" },
+  caveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 284, w: 32, h: 20 }, colorShift: [-112, -80, -52], collision: "block" },
   forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
   beachHgss: { type: "ground", tile: { sheet: "nature", col: 1, row: 8 }, source: { x: 32, y: 272, w: 32, h: 32 }, collision: "walk" },
@@ -175,13 +182,13 @@ export const PALETTE = {
     type: "object", kind: "gate",
     region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
-    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
   },
   routeGateBack: {
     type: "object", kind: "gate",
     region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
-    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 3, y: 4, w: 1, h: 4 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
   },
   forestSteps: {
     type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
@@ -310,11 +317,36 @@ export const PALETTE = {
     footprint: { x: 0, y: 1, w: 4, h: 5 },
     door: { x: 1, y: 5 },
   },
+  // 센터 통일용(③ 산기슭): center 와 같은 그림인데 지붕 맨 윗줄은 막지 않아 바위 지형 위에 놓을 수 있다(막는 칸 4x4, 문 칸 같음).
+  centerDs: {
+    type: "object",
+    kind: "center",
+    region: reg(0, 97, 4, 7),
+    footprint: { x: 0, y: 2, w: 4, h: 4 },
+    door: { x: 1, y: 5 },
+  },
   // 상점(파란 지붕 집)
   shop: {
     type: "object",
     kind: "shop",
     region: reg(0, 154, 5, 7),
+    footprint: { x: 0, y: 0, w: 5, h: 6 },
+    door: { x: 1, y: 5 },
+  },
+  // 상점(프렌들리숍 느낌): 파란 지붕 집 그림에 지붕 가운데 몬스터볼 마크, 입구 옆 둥근 관목 화분을 얹었다. 크기·문 칸은 shop 과 같다.
+  // 원본: Custom Outside tileset 건물 x0 y4928 160x224. 관목 x2 y1296 28x46 / x34 y1296 28x46, 마크 = 아이템 그림 x104 y6286 16x16.
+  shopDs: {
+    type: "object",
+    kind: "shop",
+    region: reg(0, 154, 5, 7),
+    compose: {
+      src: { x: 0, y: 4928, w: 160, h: 224 }, scale: 1, dx: 0, dy: 0,
+      overlays: [
+        { sheet: "outside", src: { x: 104, y: 6286, w: 16, h: 16 }, x: 62, y: 70 },
+        { sheet: "outside", src: { x: 2, y: 1296, w: 28, h: 46 }, x: 0, y: 166 },
+        { sheet: "outside", src: { x: 34, y: 1296, w: 28, h: 46 }, x: 52, y: 170 },
+      ],
+    },
     footprint: { x: 0, y: 0, w: 5, h: 6 },
     door: { x: 1, y: 5 },
   },
@@ -380,6 +412,11 @@ export const PALETTE = {
 } as const satisfies Record<string, PaletteEntry>;
 
 export type PaletteId = keyof typeof PALETTE;
+
+/** 걸어 다닐 수 있는 바닥 장식(계단 등)인가. 캐릭터보다 먼저(아래에) 그려야 한다. 막히는 물체·건물 통로(gate)는 아니다. */
+export function isFloorObject(def: Pick<ObjectDef, "kind" | "collision">): boolean {
+  return def.kind !== "gate" && def.collision === "walk";
+}
 
 /** nature 시트에서 빈 칸으로 쓰는 색(분홍·노랑). 읽은 직후 투명으로 바꾼다. */
 export const NATURE_KEYS: [number, number, number][] = [

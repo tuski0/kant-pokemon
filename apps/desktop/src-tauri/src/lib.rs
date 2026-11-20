@@ -8,11 +8,15 @@ mod chat;
 mod connection;
 mod creature;
 mod display;
+mod duel;
+mod trade;
 mod input;
 mod mainwin;
+mod pals;
 mod pet;
 mod presence;
 mod town;
+mod updater;
 mod tray;
 mod ws;
 #[cfg(windows)]
@@ -23,6 +27,7 @@ mod wincore;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             input::get_input_state,
             input::sync_input_now,
@@ -48,16 +53,34 @@ pub fn run() {
             boxopen::get_inventory,
             pet::set_pet_box_slot,
             chat::chat_call,
+            duel::duel_get,
+            duel::duel_invite,
+            duel::duel_accept,
+            duel::duel_decline,
+            duel::duel_cancel,
+            duel::duel_ready,
+            duel::duel_action,
+            duel::duel_forfeit,
+            trade::trade_get,
+            trade::trade_invite,
+            trade::trade_accept,
+            trade::trade_decline,
+            trade::trade_cancel,
+            trade::trade_offer,
+            trade::trade_confirm,
             town::get_towns,
             town::set_town,
             town::get_trainer,
             town::set_trainer,
             presence::send_position,
+            presence::send_presence_hide,
             town::center_heal,
             town::get_moves,
             town::learn_move,
             town::get_evolutions,
             town::get_last_position,
+            town::get_itemballs,
+            town::pickup_itemball,
             town::evolve_creature,
             town::use_bag_item,
             town::wild_get,
@@ -67,15 +90,21 @@ pub fn run() {
             town::buy_item,
             town::get_trainer_name,
             town::set_trainer_name,
+            updater::get_app_version,
+            updater::update_check,
+            updater::update_install,
             mainwin::hide_main,
+            mainwin::quit_app,
             mainwin::toggle_main
         ])
         .setup(|app| {
+            app.manage(updater::PendingUpdate::default());
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
             pet::create(app.handle())?;
+            pals::create(app.handle())?;
             tray::create(app.handle())?;
             mainwin::show_at_start(app.handle());
             input::start(app.handle());

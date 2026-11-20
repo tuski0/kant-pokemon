@@ -76,7 +76,7 @@ describe("야생 전투 시작", () => {
     cid = addCreature(50, 0);
     const r = startWild(db, ctx, acc, 1);
     expect(r.battle!.player).toHaveLength(1);
-    expect(r.battle!.player[0]!.moves![0]).toMatchObject({ moveId: 1, nameKo: "몸통박치기", pp: 35 });
+    expect(r.battle!.player[0]!.moves![0]).toMatchObject({ moveId: 1, nameKo: "몸통박치기", pp: 35, power: 40, accuracy: 100 });
     const ids = ENCOUNTERS[1]!.map((e) => e.id);
     expect(ids).toContain(r.battle!.enemy.speciesId);
     expect(r.battle!.enemy.level).toBeGreaterThanOrEqual(3);

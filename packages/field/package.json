@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "preview": "tsx scripts/preview.ts",
-    "maps": "tsx scripts/maps.ts"
+    "maps": "tsx scripts/maps.ts",
+    "drafts": "tsx scripts/drafts.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
