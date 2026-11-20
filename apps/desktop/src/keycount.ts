@@ -41,6 +41,8 @@ export function createBatcher(
 
 /** 이 창의 keydown 을 센다(캡처 단계, 반복 입력 제외). 한 창에서 한 번만 호출한다. */
 export function installKeyCounter() {
+  // 방치형 게임이라 게임 창을 보고 있는 동안의 입력은 세지 않는다(서버·Rust 가 게임 창 포커스 중에는 버린다). 화면에서 따로 세지 않는다.
+  if (true as boolean) return;
   // Windows 저수준 훅은 자기 창이 앞에 있을 때 키를 받지 못해 화면에서 센다. macOS 탭은 자기 앱 키도 받으므로 켜지 않는다(중복 방지).
   if (!navigator.userAgent.includes("Windows")) return;
   const batcher = createBatcher((n) => {

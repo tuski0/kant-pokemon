@@ -105,6 +105,9 @@ pub fn start(app: &AppHandle) {
                         c.close();
                     }
                     crate::boxtimer::clear(&app);
+                    if let Some(out) = app.try_state::<std::sync::Arc<crate::presence::PresenceOut>>() {
+                        out.clear();
+                    }
                     last_connect = None;
                     if health_due(last_health, healthy) {
                         healthy = ping(&agent, &url);
@@ -127,6 +130,12 @@ pub fn start(app: &AppHandle) {
                                 Ok(c) => {
                                     client = Some((token.clone(), c));
                                     healthy = true;
+                                    // 화면이 빠진 글을 다시 받도록 알린다.
+                                    let _ = app.emit("chat-connected", ());
+                                    let _ = app.emit("presence-connected", ());
+                                    if let Some(out) = app.try_state::<std::sync::Arc<crate::presence::PresenceOut>>() {
+                                        out.resend_last();
+                                    }
                                 }
                                 Err(ConnectError::Fatal(f)) => {
                                     healthy = false;
@@ -144,9 +153,20 @@ pub fn start(app: &AppHandle) {
                         }
                     }
                     if let Some((t, c)) = client.as_mut() {
+                        if let Some(out) = app.try_state::<std::sync::Arc<crate::presence::PresenceOut>>() {
+                            for m in out.drain() {
+                                c.send_text(&m);
+                            }
+                        }
                         let polled = c.poll(crate::active_time::screen_paused());
                         if let Some(b) = c.take_box() {
                             crate::boxtimer::update(&app, b);
+                        }
+                        for ev in c.take_chat() {
+                            let _ = app.emit("chat-event", ev);
+                        }
+                        for ev in c.take_presence() {
+                            let _ = app.emit("presence-event", ev);
                         }
                         match polled {
                             Poll::Alive => healthy = true,

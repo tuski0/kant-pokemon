@@ -1,3 +1,4 @@
+import { MAX_STARTER_REROLLS } from "@kant/shared";
 import fs from "node:fs";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 import os from "node:os";
@@ -74,6 +75,7 @@ beforeEach(() => {
 const setup = async (opts: Parameters<typeof buildApp>[1] = {}, role: "player" | "admin" = "player", loginId = "alice") => {
   const app = buildApp(db, { gameData: data, spritesDir, ...opts });
   await createAccount(db, loginId, "password123", role);
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer, trainer_name, trainer_name_key) SELECT id, 0, 0, 'lucas', login_id, lower(login_id) FROM accounts WHERE login_id = ? ON CONFLICT(id) DO UPDATE SET trainer = 'lucas', trainer_name = excluded.trainer_name, trainer_name_key = excluded.trainer_name_key`).run(loginId);
   const res = await app.inject({ method: "POST", url: "/auth/login", payload: { loginId, password: "password123" } });
   return { app, token: (res.json() as LoginResponse).token };
 };
@@ -88,7 +90,7 @@ describe("starter offer", () => {
     const { app, token } = await setup();
     const a = (await get(app, "/starter", token)).json() as Extract<StarterResponse, { status: "choosing" }>;
     expect(a.status).toBe("choosing");
-    expect(a.rerollsLeft).toBe(2);
+    expect(a.rerollsLeft).toBe(MAX_STARTER_REROLLS);
     expect(new Set(ids(a.candidates)).size).toBe(3);
     expect(ids(a.candidates).every((i) => i >= 1 && i <= 27)).toBe(true);
     expect(a.candidates[0]!.types[0]!.nameKo).toMatch(/^가짜타입/);
@@ -96,20 +98,41 @@ describe("starter offer", () => {
     expect(b).toEqual(a);
   });
 
-  it("allows two rerolls then returns 400", async () => {
+  it("allows exactly MAX_STARTER_REROLLS rerolls then returns 400 (첫 버전은 0번)", async () => {
     const { app, token } = await setup();
     await get(app, "/starter", token);
-    const r1 = await post(app, "/starter/reroll", token);
-    expect(r1.statusCode).toBe(200);
-    expect((r1.json() as { rerollsLeft: number }).rerollsLeft).toBe(1);
-    const r2 = (await post(app, "/starter/reroll", token)).json() as Extract<StarterResponse, { status: "choosing" }>;
-    expect(r2.rerollsLeft).toBe(0);
-    expect(new Set(ids(r2.candidates)).size).toBe(3);
-    const r3 = await post(app, "/starter/reroll", token);
-    expect(r3.statusCode).toBe(400);
-    expect(r3.json()).toEqual({ error: "no_rerolls_left" });
+    let last: unknown = (await get(app, "/starter", token)).json();
+    for (let i = 1; i <= MAX_STARTER_REROLLS; i++) {
+      const r = await post(app, "/starter/reroll", token);
+      expect(r.statusCode).toBe(200);
+      const body = r.json() as Extract<StarterResponse, { status: "choosing" }>;
+      expect(body.rerollsLeft).toBe(MAX_STARTER_REROLLS - i);
+      expect(new Set(ids(body.candidates)).size).toBe(3);
+      last = body;
+    }
+    const over = await post(app, "/starter/reroll", token);
+    expect(over.statusCode).toBe(400);
+    expect(over.json()).toEqual({ error: "no_rerolls_left" });
     // 리롤 결과도 저장된다.
-    expect((await get(app, "/starter", token)).json()).toEqual(r2);
+    expect((await get(app, "/starter", token)).json()).toEqual(last);
+  });
+
+  it("트레이너를 고르기 전에는 스타팅을 못 고른다(409 trainer_required)", async () => {
+    const { app, token } = await setup();
+    db.prepare(`UPDATE players SET trainer = NULL`).run();
+    const a = (await get(app, "/starter", token)).json() as { candidates: Candidate[] };
+    const res = await post(app, "/starter/choose", token, { speciesId: a.candidates[0]!.speciesId });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "trainer_required" });
+  });
+
+  it("이름을 정하기 전에는 스타팅을 못 고른다(409 name_required)", async () => {
+    const { app, token } = await setup();
+    db.prepare(`UPDATE players SET trainer_name = NULL, trainer_name_key = NULL`).run();
+    const a = (await get(app, "/starter", token)).json() as { candidates: Candidate[] };
+    const res = await post(app, "/starter/choose", token, { speciesId: a.candidates[0]!.speciesId });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "name_required" });
   });
 
   it("rejects a species that is not offered", async () => {
@@ -260,6 +283,33 @@ describe("sprites", () => {
     expect(r.rawPayload.length).toBe(3);
     for (const u of ["/sprites/items/other.png", "/sprites/items/master-ball.png", "/sprites/items/..%2F1.png", "/sprites/items/poke-ball.jpg"]) {
       expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
+    }
+  });
+  it("serves menu icons and rejects bad names", async () => {
+    const iconsDir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-icons-"));
+    fs.writeFileSync(path.join(iconsDir, "5.png"), Buffer.from([1, 2, 3]));
+    fs.writeFileSync(path.join(iconsDir, "1026.png"), "x");
+    const { app } = await setup({ iconsDir });
+    const r = await app.inject({ method: "GET", url: "/sprites/icons/5.png" });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/png");
+    expect(r.rawPayload.length).toBe(3);
+    for (const u of ["/sprites/icons/6.png", "/sprites/icons/0.png", "/sprites/icons/1026.png", "/sprites/icons/abc.png", "/sprites/icons/5.jpg", "/sprites/icons/..%2F5.png"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
+    }
+  });
+  it("serves trainer portraits only for allowed ids", async () => {
+    const trainersDir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-trainers-"));
+    for (const n of ["lucas", "professor", "secret"]) fs.writeFileSync(path.join(trainersDir, `${n}.png`), Buffer.from([1, 2, 3, 4]));
+    const { app } = await setup({ trainersDir });
+    for (const n of ["lucas", "professor"]) {
+      const r = await app.inject({ method: "GET", url: `/sprites/trainers/${n}.png` });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toBe("image/png");
+    }
+    for (const u of ["secret", "ethan", "..%2Flucas", "lucas.jpg"]) {
+      const url = u.endsWith(".jpg") ? `/sprites/trainers/${u}` : `/sprites/trainers/${u}${u.includes("%") ? "" : ".png"}`;
+      expect((await app.inject({ method: "GET", url })).statusCode).toBe(404);
     }
   });
 });

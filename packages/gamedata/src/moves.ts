@@ -1,0 +1,202 @@
+// 기술 데이터: 기술 표, 종별 레벨업 학습 목록, 타입 상성표. 전투 엔진이 쓴다.
+// 첫 버전은 1세대 종만 다루고, 학습 목록은 그 종이 처음 나온 작품(레드·블루·옐로)의 것이다.
+
+export const MOVE_CSV_FILES = [
+  "moves",
+  "move_names",
+  "move_meta",
+  "move_meta_stat_changes",
+  "pokemon_moves",
+  "type_efficacy",
+  "pokemon",
+  "pokemon_species",
+  "pokemon_evolution",
+  "items",
+] as const;
+export type MoveCsvName = (typeof MOVE_CSV_FILES)[number];
+export type MoveCsvTexts = Record<MoveCsvName, string>;
+
+export type DamageClass = "status" | "physical" | "special";
+export type BattleStat = "atk" | "def" | "spa" | "spd" | "spe" | "acc" | "eva";
+
+export interface MoveInfo {
+  id: number;
+  identifier: string;
+  nameKo: string;
+  typeId: number;
+  /** 변화 기술은 null */
+  power: number | null;
+  pp: number;
+  /** 필중 기술은 null */
+  accuracy: number | null;
+  priority: number;
+  damageClass: DamageClass;
+  /** PokéAPI target_id (10 = 상대 하나, 7 = 자신 등) */
+  target: number;
+  /** PokéAPI move_meta: 종류(0 damage, 1 ailment, 2 net-good-stats ...), 상태이상, 확률, 흡수, 회복, 급소 단계, 연타 */
+  metaCategory: number;
+  ailment: number;
+  ailmentChance: number;
+  flinchChance: number;
+  statChance: number;
+  drain: number;
+  healing: number;
+  critRate: number;
+  minHits: number | null;
+  maxHits: number | null;
+  statChanges: { stat: BattleStat; change: number }[];
+}
+
+export interface MoveData {
+  moves: MoveInfo[];
+  /** 종 id → [레벨, 기술 id] (레벨 오름차순). 레벨 1 은 처음부터 아는 기술이다. */
+  learnsets: Record<string, [number, number][]>;
+  /** typeChart[공격 타입][방어 타입] = 배율(0, 0.5, 1, 2) */
+  typeChart: Record<string, Record<string, number>>;
+  /** 종 id → 기초 경험치(base_experience). 전투 경험치 계산에 쓴다. */
+  baseExp: Record<string, number>;
+  /** 종 id → 잡기 쉬운 정도(capture_rate, 3~255). 포획 판정에 쓴다. */
+  captureRate: Record<string, number>;
+  /** 종 id → 그 종에서 진화할 수 있는 경로. 특수 조건(시간대·장소·성별 등)이 필요한 경로는 뺐다. */
+  evolutions: Record<string, EvolutionInfo[]>;
+}
+
+/** level: 요구 레벨 이상이면 진화(친밀도 진화는 Lv.20). item: 진화 물건을 쓴다. trade: 교환 없이 직접 진화(item 이 있으면 그 물건을 쓴다). */
+export interface EvolutionInfo {
+  to: number;
+  kind: "level" | "item" | "trade";
+  minLevel: number | null;
+  /** PokéAPI 물건 식별자(예: "fire-stone"). 필요 없으면 null */
+  item: string | null;
+}
+
+/** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group). 첫 버전은 1세대만. */
+export const FIRST_VERSION_GROUPS: Record<number, number[]> = { 1: [1, 2] };
+
+const STAT_BY_ID: Record<number, BattleStat> = { 2: "atk", 3: "def", 4: "spa", 5: "spd", 6: "spe", 7: "acc", 8: "eva" };
+const CLASS_BY_ID: Record<number, DamageClass> = { 1: "status", 2: "physical", 3: "special" };
+
+type Row = Record<string, string>;
+function rows(text: string): Row[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
+  const head = lines[0]!.split(",");
+  return lines.slice(1).map((l) => {
+    const cells = l.split(",");
+    const r: Row = {};
+    head.forEach((h, i) => (r[h] = cells[i] ?? ""));
+    return r;
+  });
+}
+const num = (s: string | undefined): number => Number(s ?? "");
+const numOrNull = (s: string | undefined): number | null => (s === undefined || s === "" ? null : Number(s));
+
+/** @param maxSpeciesId 이 번호까지의 종만 학습 목록을 만든다(1세대 = 151). */
+export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generation = 1): MoveData {
+  const groups = new Set(FIRST_VERSION_GROUPS[generation] ?? []);
+
+  // 학습 목록: 레벨업(방법 1), 종마다 같은 기술은 가장 낮은 레벨
+  const best = new Map<number, Map<number, number>>();
+  for (const r of rows(csv.pokemon_moves)) {
+    const pid = num(r.pokemon_id);
+    if (pid > maxSpeciesId || num(r.pokemon_move_method_id) !== 1 || !groups.has(num(r.version_group_id))) continue;
+    const m = best.get(pid) ?? new Map<number, number>();
+    const lv = num(r.level);
+    const mv = num(r.move_id);
+    if (!m.has(mv) || lv < m.get(mv)!) m.set(mv, lv);
+    best.set(pid, m);
+  }
+  const learnsets: MoveData["learnsets"] = {};
+  const used = new Set<number>();
+  for (const [pid, m] of best) {
+    learnsets[String(pid)] = [...m.entries()].map(([mv, lv]): [number, number] => [lv, mv]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const mv of m.keys()) used.add(mv);
+  }
+
+  const names = new Map<number, string>();
+  for (const r of rows(csv.move_names)) if (num(r.local_language_id) === 3) names.set(num(r.move_id), r.name!);
+  const meta = new Map<number, Row>();
+  for (const r of rows(csv.move_meta)) meta.set(num(r.move_id), r);
+  const stat = new Map<number, { stat: BattleStat; change: number }[]>();
+  for (const r of rows(csv.move_meta_stat_changes)) {
+    const s = STAT_BY_ID[num(r.stat_id)];
+    if (!s) continue;
+    const list = stat.get(num(r.move_id)) ?? [];
+    list.push({ stat: s, change: num(r.change) });
+    stat.set(num(r.move_id), list);
+  }
+
+  const moves: MoveInfo[] = [];
+  for (const r of rows(csv.moves)) {
+    const id = num(r.id);
+    if (!used.has(id)) continue;
+    const m = meta.get(id);
+    moves.push({
+      id,
+      identifier: r.identifier!,
+      nameKo: names.get(id) ?? r.identifier!,
+      typeId: num(r.type_id),
+      power: numOrNull(r.power),
+      pp: num(r.pp),
+      accuracy: numOrNull(r.accuracy),
+      priority: num(r.priority),
+      damageClass: CLASS_BY_ID[num(r.damage_class_id)] ?? "status",
+      target: num(r.target_id),
+      metaCategory: num(m?.meta_category_id),
+      ailment: num(m?.meta_ailment_id),
+      ailmentChance: num(m?.ailment_chance),
+      flinchChance: num(m?.flinch_chance),
+      statChance: num(m?.stat_chance),
+      drain: num(m?.drain),
+      healing: num(m?.healing),
+      critRate: num(m?.crit_rate),
+      minHits: numOrNull(m?.min_hits),
+      maxHits: numOrNull(m?.max_hits),
+      statChanges: stat.get(id) ?? [],
+    });
+  }
+
+  const typeChart: MoveData["typeChart"] = {};
+  for (const r of rows(csv.type_efficacy)) {
+    const a = r.damage_type_id!;
+    (typeChart[a] ??= {})[r.target_type_id!] = num(r.damage_factor) / 100;
+  }
+  const baseExp: MoveData["baseExp"] = {};
+  for (const r of rows(csv.pokemon)) {
+    const sid = num(r.species_id);
+    if (sid <= maxSpeciesId && num(r.is_default) === 1 && r.base_experience !== "") baseExp[String(sid)] = num(r.base_experience);
+  }
+  const captureRate: MoveData["captureRate"] = {};
+  for (const r of rows(csv.pokemon_species)) {
+    const sid = num(r.id);
+    if (sid <= maxSpeciesId && r.capture_rate !== "") captureRate[String(sid)] = num(r.capture_rate);
+  }
+
+  const itemName = new Map(rows(csv.items).map((r) => [num(r.id), r.identifier!]));
+  const evolutions: MoveData["evolutions"] = {};
+  const special = ["gender_id", "location_id", "time_of_day", "known_move_id", "known_move_type_id", "minimum_beauty", "minimum_affection", "relative_physical_stats", "party_species_id", "party_type_id", "trade_species_id", "needs_overworld_rain", "turn_upside_down"];
+  // 9세대에서 교환 진화를 대신하는 물건 등은 쓰지 않는다(교환 진화는 trade 로 직접 한다).
+  const skipItems = new Set(["linking-cord", "galarica-cuff", "galarica-wreath", "ice-stone"]);
+  const fromOf = new Map<number, number>();
+  for (const r of rows(csv.pokemon_species)) if (r.evolves_from_species_id) fromOf.set(num(r.id), num(r.evolves_from_species_id));
+  for (const r of rows(csv.pokemon_evolution)) {
+    const to = num(r.evolved_species_id);
+    const from = fromOf.get(to);
+    if (from === undefined || to > maxSpeciesId || special.some((k) => r[k] !== undefined && r[k] !== "" && r[k] !== "0")) continue;
+    const trigger = num(r.evolution_trigger_id);
+    let info: EvolutionInfo | null = null;
+    if (trigger === 1) {
+      if (r.held_item_id) continue;
+      if (r.minimum_level) info = { to, kind: "level", minLevel: num(r.minimum_level), item: null };
+      else if (r.minimum_happiness) info = { to, kind: "level", minLevel: 20, item: null };
+    } else if (trigger === 2) {
+      info = { to, kind: "trade", minLevel: null, item: r.held_item_id ? (itemName.get(num(r.held_item_id)) ?? null) : null };
+    } else if (trigger === 3 && r.trigger_item_id) {
+      const it = itemName.get(num(r.trigger_item_id));
+      if (it && !skipItems.has(it)) info = { to, kind: "item", minLevel: null, item: it };
+    }
+    if (!info) continue;
+    const list = (evolutions[String(from)] ??= []);
+    if (!list.some((e) => e.to === info!.to && e.kind === info!.kind && e.item === info!.item)) list.push(info);
+  }
+  return { moves, learnsets, typeChart, baseExp, captureRate, evolutions };
+}

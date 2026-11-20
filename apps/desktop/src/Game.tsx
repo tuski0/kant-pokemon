@@ -5,6 +5,7 @@ import {
   type Creature,
   type TownsState,
   CropSprite,
+  PartyIcon,
   ItemImage,
   formatDuration,
   useActiveTime,
@@ -15,11 +16,25 @@ import {
   useServerUrl,
 } from "./hooks";
 import { useUi } from "./ui";
+import { setFieldKeysEnabled } from "./fieldInput";
 import {
   type Pick, PICKS, PICK_COLS, PLAZA,
   getRegion, regionByGeneration, sectionOrderText, stepPick, townCell,
 } from "@kant/shared";
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
+import { ChatScreen, useChat } from "./ChatScreen";
+import { ShopScreen } from "./ShopScreen";
+import { EvolveFlow } from "./EvolveFlow";
+import { PartyPanel } from "./PartyPanel";
+import { BoxScreen } from "./BoxScreen";
+import { getSound, onSoundChange, setSound, sfx } from "./sound";
+import { BattleScreen, startSession } from "./BattleScreen";
+import { PlaceScreen } from "./PlaceScreen";
+import { MovesPanel } from "./MovesPanel";
+import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
+import { BAG_COLOR, BagArt } from "./BagTop";
+import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
+import { totalUnread } from "./chat";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -28,7 +43,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "settings";
+type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings";
 
 const icon = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -42,7 +57,7 @@ const MENU: { key: Exclude<Screen, "home">; label: string; svg: ReactNode }[] = 
   { key: "dex", label: "도감", svg: icon(<><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" /><path d="M9 8h6M9 12h6" /></>) },
   { key: "box", label: "박스", svg: icon(<><path d="M4 9h16v11H4z" /><path d="M3 5h18v4H3z" /><path d="M10 13h4" /></>) },
   { key: "towns", label: "타운맵", svg: icon(<><path d="M4 11l8-6 8 6" /><path d="M6 10v10h12V10" /><path d="M10 20v-5h4v5" /></>) },
-  { key: "settings", label: "설정", svg: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>) },
+  { key: "chat", label: "채팅", svg: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
 ];
 
 type GameData = {
@@ -92,7 +107,18 @@ function SubScreen({ title, onBack, children }: { title: string; onBack: () => v
   );
 }
 
-function Home({ g, onGo }: { g: GameData; onGo: (s: Screen) => void }) {
+/** 건물 안에 있는 동안의 아래 화면: 조작 안내만 보인다. */
+function InteriorHint({ name }: { name: string }) {
+  return (
+    <div className="home">
+      <p className="hint" style={{ fontSize: 14, textAlign: "center", marginTop: 40 }}>{name} 안</p>
+      <p className="hint" style={{ textAlign: "center" }}>방향키로 걷기 · 카운터 앞에서 직원을 마주 보고 z / Enter 로 말 걸기</p>
+      <p className="hint" style={{ textAlign: "center" }}>아래쪽 빨간 매트를 밟으면 밖으로 나갑니다</p>
+    </div>
+  );
+}
+
+function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number }) {
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
   return (
@@ -115,16 +141,15 @@ function Home({ g, onGo }: { g: GameData; onGo: (s: Screen) => void }) {
           <span className="cell-label">입력</span>
           <strong>{input ? input.count.toLocaleString() : "-"}</strong>
         </div>
-        <div className="cell">
-          <span className="cell-label">다음 상자</span>
-          <strong>{remaining === null ? "-" : formatDuration(remaining)}</strong>
-          {stopReason && <span className="cell-note">{stopReason}</span>}
-        </div>
         <div className={canOpen ? "cell cell-hot" : "cell"}>
-          <span className="cell-label">상자</span>
-          <strong>{box?.hasBox ? "있음" : "없음"}</strong>
-          {box?.hasBox && <span className="cell-note">대표 옆에서 열기</span>}
+          <span className="cell-label">다음 상자</span>
+          <strong>{box?.hasBox ? "도착!" : remaining === null ? "-" : formatDuration(remaining)}</strong>
+          {box?.hasBox ? <span className="cell-note">대표 옆에서 열기</span> : stopReason && <span className="cell-note">{stopReason}</span>}
         </div>
+        <button className="cell cell-btn" onClick={() => onGo("settings")} aria-label="설정">
+          <span className="cell-label">7</span>
+          <strong>설정</strong>
+        </button>
       </div>
       <div className="menu">
         {MENU.map((m, i) => (
@@ -132,18 +157,11 @@ function Home({ g, onGo }: { g: GameData; onGo: (s: Screen) => void }) {
             <span className="menu-num">{i + 1}</span>
             {m.svg}
             <span>{m.label}</span>
+            {m.key === "chat" && chatUnread > 0 && <span className="badge menu-badge">{chatUnread > 99 ? "99+" : chatUnread}</span>}
           </button>
         ))}
       </div>
     </div>
-  );
-}
-
-function BoxScreen({ onBack }: { onBack: () => void }) {
-  return (
-    <SubScreen title="박스" onBack={onBack}>
-      <p className="hint">준비 중</p>
-    </SubScreen>
   );
 }
 
@@ -162,7 +180,7 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
     }
   }, [curRegion]);
   const townNameOf = useCallback(
-    (gen: number) => towns.data?.towns.find((t) => t.generation === gen)?.nameKo || `${gen}세대`,
+    (gen: number) => towns.data?.towns.find((t) => t.generation === gen)?.nameKo || "???",
     [towns.data],
   );
   const nameOf = useCallback((p: Pick) => (p === "plaza" ? PLAZA.name : townNameOf(getRegion(p).generation)), [townNameOf]);
@@ -194,6 +212,8 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
     ? `체육관(${region.gymType} 타입) · 포켓몬센터 · 상점`
     : `포켓몬센터 · 상점 · 챔피언로드(뱃지 ${PLAZA.championRoadBadges}개)`;
   const here = curRegion?.id;
+  // 첫 버전은 1세대만이라 서버가 마을 목록에 주지 않은 지역은 아직 열리지 않았다(업데이트로 연다).
+  const locked = !!towns.data && region !== null && !towns.data.towns.some((t) => t.generation === region.generation);
   return (
     <SubScreen title="타운맵" onBack={onBack}>
       <div className="tm-picks" role="group" aria-label="지역 고르기" style={{ gridTemplateColumns: `repeat(${PICK_COLS}, 1fr)` }}>
@@ -206,34 +226,21 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
       </div>
       <div className="tm-card">
         <p className="tm-title">{nameOf(pick)}{here === pick && <span className="tm-here">지금 여기</span>}</p>
-        <p className="tm-row">{mood}</p>
-        <p className="tm-row">{facilities}</p>
-        {region && <p className="tm-order">{sectionOrderText(region)}</p>}
+        {locked ? (
+          <p className="tm-row">아직 열리지 않았습니다. 업데이트로 열릴 예정입니다.</p>
+        ) : (
+          <>
+            <p className="tm-row">{mood}</p>
+            <p className="tm-row">{facilities}</p>
+            {region && <p className="tm-order">{sectionOrderText(region)}</p>}
+          </>
+        )}
       </div>
       <p className="hint">방향키·클릭으로 지역 고르기 · x 돌아가기</p>
       {towns.error && (
         <p className="warn">{towns.error} <button className="btn" onClick={towns.reload}>다시 시도</button></p>
       )}
     </SubScreen>
-  );
-}
-
-function PartyPanel({ c, index, url, state, hasStats, onClick }: {
-  c: Creature | null; index: number; url: string; state: "" | "sel" | "moving"; hasStats: boolean; onClick: () => void;
-}) {
-  const cls = ["panel", index === 0 ? "lead" : "", c ? "" : "empty", state === "sel" ? "sel" : "", state === "moving" ? "moving" : ""].filter(Boolean).join(" ");
-  if (!c) return <button className={cls} onClick={onClick} aria-label="빈 칸" />;
-  const hp = c.stats?.hp;
-  return (
-    <button className={cls} onClick={onClick}>
-      <span className="p-sprite"><CropSprite url={url} speciesId={c.speciesId} size={144} box={58} /></span>
-      <span className="p-name">{index === 0 ? "★ " : ""}{c.nameKo}</span>
-      <span className="p-lv">Lv.{c.level}</span>
-      <span className="p-hp">
-        <span className="p-hp-bar"><i /></span>
-        {hasStats && hp !== undefined ? `${hp}/${hp}` : ""}
-      </span>
-    </button>
   );
 }
 
@@ -250,6 +257,17 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const { summaryPage, summary } = useUi();
+  // 진화: 지금 할 수 있는 경로(개체 id → 경로). 진화가 끝나면 다시 받는다.
+  const [evos, setEvos] = useState<Record<string, EvolutionOption[]>>({});
+  const [evoPick, setEvoPick] = useState<EvolutionOption[]>([]);
+  const [evoIdx, setEvoIdx] = useState(0);
+  const [evoOpt, setEvoOpt] = useState<EvolutionOption | null>(null);
+  const [evoVer, setEvoVer] = useState(0);
+  useEffect(() => {
+    invoke<EvolutionsResponse>("get_evolutions")
+      .then((r) => setEvos(Object.fromEntries(Object.entries(r.creatures).map(([id, o]) => [id, o.filter((x) => x.ready)]).filter(([, o]) => (o as EvolutionOption[]).length > 0))))
+      .catch(() => setEvos({}));
+  }, [version, evoVer]);
 
   useEffect(() => {
     invoke<CreaturesState>("get_creatures").then(setData).catch((e) => setMsg({ text: partyErrorText(e), err: true }));
@@ -303,6 +321,18 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
       setShowing(true);
       setSummary(cur);
       setMode("summary");
+    } else if (action === "moves") {
+      setMode("moves");
+    } else if (action === "evolve") {
+      const o = evos[cur.id] ?? [];
+      if (o.length === 1) {
+        setEvoOpt(o[0]!);
+        setMode("evolve");
+      } else if (o.length > 1) {
+        setEvoPick(o);
+        setEvoIdx(0);
+        setMode("evopick");
+      } else setMode("panels");
     } else if (action === "swap") {
       setFrom(sel);
       setMode("swap");
@@ -313,7 +343,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
       setMode("panels");
     }
   };
-  const items = menuItems(sel);
+  const items = menuItems(sel, !!cur && (evos[cur.id]?.length ?? 0) > 0);
 
   const clickPanel = (i: number) => {
     if (busy) return;
@@ -328,7 +358,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy || mode === "moves" || mode === "evolve") return;
       const k = e.key;
       const isArrow = k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown";
       const ok = k === "Enter" || k === "z" || k === "Z";
@@ -338,6 +368,13 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         if (k === "ArrowUp" || k === "ArrowDown") setMenuIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length);
         else if (ok) runAction(items[menuIdx]!.action);
         else if (back) setMode(backStep("menu").mode);
+        else handled = false;
+      } else if (mode === "evopick") {
+        if (k === "ArrowUp" || k === "ArrowDown") setEvoIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + evoPick.length) % evoPick.length);
+        else if (ok) {
+          setEvoOpt(evoPick[evoIdx]!);
+          setMode("evolve");
+        } else if (back) setMode("panels");
         else handled = false;
       } else if (mode === "summary") {
         if (k === "ArrowLeft" || k === "ArrowRight") setSummaryPage(wrapPage(summaryPage, k === "ArrowRight" ? 1 : -1));
@@ -371,14 +408,18 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
 
   return (
     <div className="party">
+      {mode === "moves" && cur ? (
+        <MovesPanel creatureId={cur.id} nameKo={cur.nameKo} onClose={() => setMode("panels")} />
+      ) : (<>
       <div className="party-grid">
         {slots.map((c, i) => (
           <PartyPanel
             key={i}
-            c={c}
-            index={i}
+            c={c ? { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: c.expToNext == null || c.levelBaseExp == null || c.exp == null ? undefined : Math.min(100, Math.max(0, ((c.exp - c.levelBaseExp) / Math.max(1, c.expToNext - c.levelBaseExp)) * 100)) } : null}
+            lead={i === 0}
             url={url}
-            hasStats={hasStats}
+            showHp={hasStats}
+            canEvolve={!!c && (evos[c.id]?.length ?? 0) > 0}
             state={mode === "swap" && i === from ? "moving" : i === sel ? "sel" : ""}
             onClick={() => clickPanel(i)}
           />
@@ -390,6 +431,30 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         </p>
         <button className="btn party-quit" onClick={onBack}>그만두기</button>
       </div>
+      </>)}
+      {mode === "evopick" && cur && (
+        <div className="party-menu" role="menu">
+          {evoPick.map((o, i) => (
+            <button key={o.to} role="menuitem" className={i === evoIdx ? "on" : ""} onClick={() => (setEvoOpt(o), setMode("evolve"))}>
+              {o.nameKo}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === "evolve" && cur && evoOpt && (
+        <EvolveFlow
+          creature={cur}
+          option={evoOpt}
+          onDone={(changed) => {
+            setMode("panels");
+            setEvoOpt(null);
+            if (changed) {
+              setEvoVer((n) => n + 1);
+              invoke<CreaturesState>("get_creatures").then(setData).catch(() => {});
+            }
+          }}
+        />
+      )}
       {mode === "menu" && cur && (
         <div className="party-menu" role="menu">
           {items.map((m, i) => (
@@ -403,59 +468,205 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
   );
 }
 
+// 도구 주머니는 상점 종류와 같게 나눈다(볼·회복약·상태 회복·진화). 기술머신은 아직 비어 있다.
 const POCKETS = [
-  { key: "items", label: "도구" },
+  { key: "ball", label: "볼" },
+  { key: "heal", label: "회복약" },
+  { key: "status", label: "상태 회복" },
+  { key: "evo", label: "진화" },
   { key: "tm", label: "기술머신" },
   { key: "key", label: "중요한 물건" },
 ] as const;
 type PocketKey = (typeof POCKETS)[number]["key"];
 
+type BagEntry = { id: string; nameKo: string; sprite: string; desc: string; count: number | null };
+
 function BagScreen({ version, onBack }: { version: number; onBack: () => void }) {
-  const url = useServerUrl();
+  const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
-  const [pocket, setPocket] = useState<PocketKey>("items");
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [pocket, setPocket] = useState<PocketKey>("ball");
+  const [sel, setSel] = useState<Record<string, number>>({});
+  // 회복 물건을 쓸 때 고르는 파티(체력 표시)와 결과 문장
+  const [picking, setPicking] = useState<BagEntry | null>(null);
+  const [party, setParty] = useState<{ id: string; speciesId?: number; nameKo: string; level: number; hp: number; maxHp: number; status: string | null }[]>([]);
+  // 진화의 돌: 고른 포켓몬과 그 진화 경로. 있으면 진화 장면이 아래 화면 위에 뜬다.
+  const [evoMap, setEvoMap] = useState<Record<string, EvolutionOption>>({});
+  const [evolving, setEvolving] = useState<{ id: string; nameKo: string; speciesId: number; option: EvolutionOption } | null>(null);
+  const [pSel, setPSel] = useState(0);
+  const [note, setNote] = useState<{ text: string; err: boolean } | null>(null);
+  const [reload, setReload] = useState(0);
+  const useIt = async (entry: BagEntry, target: { id: string; nameKo: string; speciesId?: number }) => {
+    const evo = evoMap[target.id];
+    if (evo && SHOP_ITEMS.find((i) => i.id === entry.id)?.cat === "evo") {
+      setEvolving({ id: target.id, nameKo: target.nameKo, speciesId: target.speciesId ?? 0, option: evo });
+      return;
+    }
+    try {
+      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean }>("use_bag_item", { item: entry.id, creatureId: target.id });
+      sfx("heal");
+      setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status } : m)));
+      setNote({ text: r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
+      setReload((n) => n + 1);
+      setPicking(null);
+    } catch (e) {
+      sfx("deny");
+      const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
+      setNote({ text: why[String(e)] ?? "쓸 수 없었다", err: true });
+    }
+  };
+  const startPick = async (entry: BagEntry) => {
+    try {
+      const st = await invoke<CreaturesState>("get_creatures");
+      const ids = st.party ?? [];
+      let rows = ids.flatMap((id) => st.creatures.filter((c) => c.id === id).map((c) => ({ id: c.id, speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp ?? 1, maxHp: c.stats?.hp ?? 1, status: c.status ?? null })));
+      if (SHOP_ITEMS.find((i) => i.id === entry.id)?.cat === "evo") {
+        // 진화의 돌은 그 돌로 진화할 수 있는 포켓몬만 고를 수 있다.
+        const ev = await invoke<EvolutionsResponse>("get_evolutions");
+        rows = rows.filter((m) => ev.creatures[m.id]?.some((o) => o.item === entry.id && o.ready));
+        if (rows.length === 0) {
+          setNote({ text: "이 돌로 진화할 수 있는 포켓몬이 파티에 없다", err: true });
+          return;
+        }
+        setEvoMap(Object.fromEntries(rows.map((m) => [m.id, ev.creatures[m.id]!.find((o) => o.item === entry.id && o.ready)!])));
+      }
+      setParty(rows);
+      setPSel(0);
+      setNote(null);
+      setPicking(entry);
+    } catch {
+      setNote({ text: "서버에 연결할 수 없습니다", err: true });
+    }
+  };
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
-  }, [version]);
-  // 좌우 화살표 키로 주머니를 넘긴다.
+    invoke<{ items: { id: string; stack: boolean; count: number }[] }>("get_shop")
+      .then((s) => setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count]))))
+      .catch(() => {});
+  }, [version, reload]);
+
+  // 주머니별 물건 목록. 기술머신은 아직 비어 있다.
+  const entries: BagEntry[] =
+    pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo"
+      ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
+      : pocket === "key"
+      ? [
+          ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
+          ...(eggs > 0 && KEY_ITEM_INFO.egg ? [{ ...KEY_ITEM_INFO.egg, count: eggs }] : []),
+        ]
+      : [];
+  const cur = Math.min(sel[pocket] ?? 0, Math.max(0, entries.length - 1));
+  const label = POCKETS.find((p) => p.key === pocket)!.label;
+  const picked = entries[cur] ?? null;
+
+  // 위 화면: 가방 그림 + 고른 물건 설명
+  useEffect(() => {
+    setBagView({ pocketKey: pocket, pocketLabel: label, item: picked ? { nameKo: picked.nameKo, sprite: picked.sprite, desc: picked.desc, count: picked.count ?? 1 } : null });
+  }, [pocket, label, picked?.id, picked?.count, setBagView]);
+  useEffect(() => () => setBagView(null), [setBagView]);
+
+  // 좌우 = 주머니, 위아래 = 물건
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      setPocket((cur) => {
-        const i = POCKETS.findIndex((p) => p.key === cur);
-        const n = (i + (e.key === "ArrowRight" ? 1 : -1) + POCKETS.length) % POCKETS.length;
-        return POCKETS[n]!.key;
-      });
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || evolving) return;
+      if (picking) {
+        // 누구에게 쓸지 고르는 중: 게임 전체의 Esc(홈으로)보다 먼저 받는다
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          setPSel((n) => Math.min(party.length - 1, Math.max(0, n + (e.key === "ArrowDown" ? 1 : -1))));
+        } else if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat) {
+          e.preventDefault();
+          const t = party[pSel];
+          if (t) void useIt(picking, t);
+        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") {
+          e.preventDefault();
+          e.stopPropagation();
+          setPicking(null);
+        }
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo")) {
+        e.preventDefault();
+        if (pocket === "ball") setNote({ text: "볼은 전투에서 던진다", err: false });
+        else void startPick(picked);
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        setPocket((c) => {
+          const i = POCKETS.findIndex((p) => p.key === c);
+          return POCKETS[(i + (e.key === "ArrowRight" ? 1 : -1) + POCKETS.length) % POCKETS.length]!.key;
+        });
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setSel((m) => ({ ...m, [pocket]: Math.min(Math.max(0, entries.length - 1), Math.max(0, cur + (e.key === "ArrowDown" ? 1 : -1))) }));
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap]);
+
+  const col = BAG_COLOR[pocket]!;
+  const curRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    curRef.current?.scrollIntoView({ block: "nearest" });
+  }, [cur, pocket]);
+  const turn = (d: number) => setPocket((c) => POCKETS[(POCKETS.findIndex((p) => p.key === c) + d + POCKETS.length) % POCKETS.length]!.key);
   return (
-    <SubScreen title="가방" onBack={onBack}>
-      <div className="pockets" role="tablist" aria-label="가방 주머니">
-        {POCKETS.map((p) => (
-          <button
-            key={p.key}
-            role="tab"
-            aria-selected={pocket === p.key}
-            className={pocket === p.key ? "btn pocket on" : "btn pocket"}
-            onClick={() => setPocket(p.key)}
-          >
-            {p.label}
-          </button>
-        ))}
+    <div className="bagbw" style={{ backgroundColor: col.bg }}>
+      <div className="bagbw-main">
+        <div className="bagbw-art">
+          <BagArt pocket={pocket} size={144} />
+        </div>
+        {picking && (
+          <ul className="bagbw-list">
+            <li className="bagbw-empty">{picking.nameKo}을(를) 누구에게 쓸까요?</li>
+            {party.map((m, i) => (
+              <li key={m.id}>
+                <button className={i === pSel ? "bagbw-row on" : "bagbw-row"} onClick={() => (setPSel(i), void useIt(picking, m))}>
+                  <span className="bagbw-dot" />
+                  <span className="bagbw-name">{m.nameKo} Lv.{m.level}</span>
+                  <span className="bagbw-n">{m.hp}/{m.maxHp}{m.status ? ` ${m.status}` : ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!picking && <ul className="bagbw-list">
+          {entries.length === 0 && <li className="bagbw-empty">비어 있음</li>}
+          {entries.map((it, i) => (
+            <li key={it.id} ref={i === cur ? curRef : undefined}>
+              <button className={i === cur ? "bagbw-row on" : "bagbw-row"} onClick={() => setSel((m) => ({ ...m, [pocket]: i }))}>
+                <span className="bagbw-dot" />
+                <span className="bagbw-name">{it.nameKo}</span>
+                {it.count !== null && <span className="bagbw-n">×{it.count}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>}
       </div>
-      {pocket === "key" && eggs > 0 ? (
-        <p style={{ margin: "8px 0 0", display: "flex", alignItems: "center", gap: 8 }}>
-          <ItemImage url={url} name="egg" size={32} />
-          <span>알 ×{eggs}</span>
-        </p>
-      ) : (
-        <p className="hint">비어 있음</p>
+      {evolving && (
+        <EvolveFlow
+          creature={evolving}
+          option={evolving.option}
+          onDone={(changed) => {
+            setEvolving(null);
+            if (changed) {
+              setPicking(null);
+              setReload((n) => n + 1);
+              setNote({ text: `${evolving.nameKo}이(가) 진화했다!`, err: false });
+            }
+          }}
+        />
       )}
-    </SubScreen>
+      {note && <p className={note.err ? "bagbw-note err" : "bagbw-note"}>{note.text}</p>}
+      <div className="bagbw-foot">
+        <button onClick={() => turn(-1)} aria-label="이전 주머니">«</button>
+        <span className="bagbw-pocket">{label}</span>
+        <button onClick={() => turn(1)} aria-label="다음 주머니">»</button>
+        <button className="bagbw-back" onClick={onBack} aria-label="돌아가기">✕</button>
+      </div>
+    </div>
   );
 }
 
@@ -468,8 +679,15 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
       .catch(() => {}) // 결과·실패 사유는 lastStatus 로 표시된다
       .finally(() => setSyncing(false));
   };
+  const [snd, setSnd] = useState(getSound());
+  useEffect(() => onSoundChange(() => setSnd({ ...getSound() })), []);
   return (
     <SubScreen title="설정" onBack={onBack}>
+      <p className="row">
+        소리: <button className="btn small" onClick={() => setSound({ muted: !snd.muted })}>{snd.muted ? "꺼짐" : "켜짐"}</button>{" "}
+        크기 <button className="btn small" onClick={() => setSound({ volume: snd.volume - 0.1 })}>−</button> {Math.round(snd.volume * 100)}%{" "}
+        <button className="btn small" onClick={() => setSound({ volume: snd.volume + 0.1 })}>＋</button>
+      </p>
       <p className="row">
         로그인: <strong>{loginId}</strong>{" "}
         <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>
@@ -516,13 +734,46 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
             : ""
       : "";
   const g: GameData = { conn, input, active, box, remaining, stopReason };
+  const chat = useChat(loginId);
+  // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 x·c 를 쓸 수 있는지 정한다.
+  const { setOwned, battle, setBattle, place, setPlace, interior } = useUi();
+  const battleRef = useRef(false);
+  battleRef.current = !!battle;
+  const placeRef = useRef(false);
+  placeRef.current = !!place || !!interior;
+  // 이어서 하던 야생 전투가 있으면(앱을 껐다 켠 경우) 전투 화면으로 돌아간다.
+  useEffect(() => {
+    invoke<{ battle: WildBattleView | null }>("wild_get")
+      .then((r) => r.battle && setBattle(startSession(r.battle)))
+      .catch(() => {});
+  }, [setBattle]);
+  useEffect(() => {
+    invoke<{ items: { id: string; owned: boolean }[] }>("get_shop")
+      .then((s) => setOwned(s.items.filter((i) => i.owned).map((i) => i.id)))
+      .catch(() => {});
+  }, [setOwned]);
+  // 채팅 화면에서는 메뉴 단축키를 끄기 위해 현재 화면을 ref 로도 들고 있다.
+  const screenRef = useRef<Screen>(screen);
+  screenRef.current = screen;
+
+  // 홈 화면일 때만 위 화면 필드의 걷기 키(화살표·x·c)를 켠다.
+  useEffect(() => {
+    setFieldKeysEnabled(screen === "home" && !place && !interior);
+    return () => setFieldKeysEnabled(false);
+  }, [screen, place, interior]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (screenRef.current === "chat" || battleRef.current || placeRef.current) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
       if (e.key === "Escape" || e.key === "Backspace") {
         setScreen("home");
-      } else if (e.key >= "1" && e.key <= "6") {
+      } else if (e.key === "7") {
+        e.preventDefault();
+        setScreen("settings");
+      } else if (e.key >= "1" && e.key <= String(MENU.length)) {
+        // 채팅처럼 입력칸이 바로 포커스되는 화면으로 가도 이 키 글자가 입력칸에 들어가지 않게 한다.
+        e.preventDefault();
         setScreen(MENU[Number(e.key) - 1]!.key);
       }
     };
@@ -536,9 +787,12 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   }, [ui.reward]);
 
   const home = () => setScreen("home");
+  if (battle) return <BattleScreen />;
+  if (!place && interior) return <InteriorHint name={interior.name} />;
+  if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => setPlace(null)} />;
   switch (screen) {
     case "box":
-      return <BoxScreen onBack={home} />;
+      return <BoxScreen version={version} onBack={home} />;
     case "towns":
       return <TownMapScreen towns={towns} onBack={home} />;
     case "creatures":
@@ -551,9 +805,11 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
           <p className="hint">준비 중</p>
         </SubScreen>
       );
+    case "chat":
+      return <ChatScreen chat={chat} me={loginId} onBack={home} />;
     case "settings":
       return <SettingsScreen g={g} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
-      return <Home g={g} onGo={setScreen} />;
+      return <Home g={g} onGo={setScreen} chatUnread={totalUnread(chat.state)} />;
   }
 }

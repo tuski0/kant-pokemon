@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { openDb, runMigrations, schemaVersion } from "../src/db/index.js";
+import { migrations } from "../src/db/migrations.js";
+import { getLastSeq, processAction } from "../src/actions.js";
+
+const tables = (db: ReturnType<typeof openDb>) =>
+  new Set((db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((r) => r.name));
+const columns = (db: ReturnType<typeof openDb>, t: string) =>
+  new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((r) => r.name));
+
+describe("migrations", () => {
+  it("새 DB: 1~19 가 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
+    const db = openDb(":memory:");
+    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(schemaVersion(db)).toBe(19);
+    expect(runMigrations(db)).toEqual([]);
+    const names = db.prepare(`SELECT name FROM schema_migrations ORDER BY version`).all() as { name: string }[];
+    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db", "trainer", "trainer_name", "player_items", "battle_state", "bag_items", "player_position"]);
+    expect(columns(db, "players").has("action_seq")).toBe(true);
+    expect(columns(db, "players").has("trainer")).toBe(true);
+    expect(columns(db, "players").has("trainer_name")).toBe(true);
+    expect(columns(db, "players").has("trainer_name_key")).toBe(true);
+    expect(columns(db, "creatures").has("party_slot")).toBe(true);
+    expect(tables(db).has("actions")).toBe(true);
+    expect(tables(db).has("chat_global")).toBe(true);
+  });
+
+  it("맥 브랜치 DB(10=actions, 11=team)도 12~19 로 고쳐진다", () => {
+    const db = openDb(":memory:");
+    runMigrations(db, migrations.filter((m) => m.version <= 9));
+    // 맥 브랜치의 10(actions)·11(team)을 그대로 흉내 낸다.
+    db.exec(`ALTER TABLE players ADD COLUMN action_seq INTEGER NOT NULL DEFAULT 0`);
+    db.exec(`CREATE TABLE actions (
+      account_id TEXT NOT NULL REFERENCES accounts(id),
+      seq INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (account_id, seq)
+    )`);
+    db.exec(`ALTER TABLE players ADD COLUMN team_json TEXT`);
+    const rec = db.prepare(`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`);
+    rec.run(10, "actions", "2026-11-19");
+    rec.run(11, "team", "2026-11-19");
+
+    // 기존 개체 8마리: 10번 규칙대로 대표(c3)가 파티 0번, 나머지는 획득 순서.
+    db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES ('a1', 'u1', 'x', 'player', 1)`).run();
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, representative_creature_id) VALUES ('a1', 0, 0, 'c3')`).run();
+    const ins = db.prepare(
+      `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden,
+         iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
+       VALUES (?, 'a1', 1, 5, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 'starter', ?)`,
+    );
+    for (let i = 1; i <= 8; i++) ins.run(`c${i}`, i);
+
+    expect(runMigrations(db)).toEqual([12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(schemaVersion(db)).toBe(19);
+    expect(tables(db).has("chat_global")).toBe(true);
+    expect(tables(db).has("chat_dm")).toBe(true);
+    expect(tables(db).has("chat_reads")).toBe(true);
+    expect(columns(db, "creatures").has("party_slot")).toBe(true);
+    expect(columns(db, "players").has("team_json")).toBe(true); // 그대로 둔다
+
+    const rows = db.prepare(`SELECT id, party_slot, box_no, box_slot FROM creatures ORDER BY id`).all() as {
+      id: string;
+      party_slot: number | null;
+      box_no: number | null;
+      box_slot: number | null;
+    }[];
+    const by: Record<string, (typeof rows)[number]> = Object.fromEntries(rows.map((r) => [r.id, r]));
+    expect(by.c3!.party_slot).toBe(0);
+    expect([by.c1!.party_slot, by.c2!.party_slot, by.c4!.party_slot, by.c5!.party_slot, by.c6!.party_slot]).toEqual([1, 2, 3, 4, 5]);
+    expect([by.c7!, by.c8!].map((r) => [r.box_no, r.box_slot])).toEqual([
+      [1, 0],
+      [1, 1],
+    ]);
+    // 큐가 동작한다: 번호 1 처리 -> 같은 번호 재전송은 저장된 응답.
+    const first = processAction(db, {} as never, () => 0, "a1", 1, "input.sync", { delta: 0 });
+    expect(first.response.ok).toBe(true);
+    expect(getLastSeq(db, "a1")).toBe(1);
+    expect(processAction(db, {} as never, () => 0, "a1", 1, "input.sync", { delta: 0 }).response).toEqual(first.response);
+    expect(runMigrations(db)).toEqual([]);
+  });
+
+  it("14번 DB 에 15번이 적용되고 기존 행이 유지되며, 다시 실행해도 안전하다", () => {
+    const db = openDb(":memory:");
+    runMigrations(db, migrations.filter((m) => m.version <= 14));
+    db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES ('a1', 'u1', 'x', 'player', 1)`).run();
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) VALUES ('a1', 5, 0, 'red')`).run();
+    expect(runMigrations(db)).toEqual([15, 16, 17, 18, 19]);
+    expect(columns(db, "players").has("trainer_name")).toBe(true);
+    expect(db.prepare(`SELECT input_balance, trainer, trainer_name FROM players WHERE id = 'a1'`).get()).toEqual({ input_balance: 5, trainer: "red", trainer_name: null });
+    // 같은 키는 UNIQUE 로 막히고 NULL 은 여럿 허용.
+    db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES ('a2', 'u2', 'x', 'player', 1)`).run();
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms) VALUES ('a2', 0, 0)`).run();
+    db.prepare(`UPDATE players SET trainer_name_key = 'k' WHERE id = 'a1'`).run();
+    expect(() => db.prepare(`UPDATE players SET trainer_name_key = 'k' WHERE id = 'a2'`).run()).toThrow();
+    expect(migrations.find((m) => m.version === 15)).toBeDefined();
+    migrations.find((m) => m.version === 15)!.up(db);
+  });
+});

@@ -1,0 +1,41 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildApp } from "../src/app.js";
+import { openDb, runMigrations } from "../src/db/index.js";
+
+const mk = (fieldDir: string | null) => {
+  const db = openDb(":memory:");
+  runMigrations(db);
+  return buildApp(db, { fieldDir });
+};
+
+describe("/field", () => {
+  it("허용한 파일을 인증 없이 내려준다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    fs.writeFileSync(path.join(dir, "world.json"), '{"w":1}');
+    fs.writeFileSync(path.join(dir, "hero-lucas-walk.png"), Buffer.from([1, 2, 3]));
+    const app = mk(dir);
+    const j = await app.inject({ method: "GET", url: "/field/world.json" });
+    expect(j.statusCode).toBe(200);
+    expect(j.headers["content-type"]).toBe("application/json");
+    expect(j.json()).toEqual({ w: 1 });
+    const p = await app.inject({ method: "GET", url: "/field/hero-lucas-walk.png" });
+    expect(p.statusCode).toBe(200);
+    expect(p.headers["content-type"]).toBe("image/png");
+    expect(p.rawPayload.length).toBe(3);
+  });
+  it("목록에 없는 이름·경로 탈출·없는 파일은 404", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    fs.writeFileSync(path.join(dir, "world.json"), "{}");
+    fs.writeFileSync(path.join(dir, "secret.txt"), "x");
+    const app = mk(dir);
+    for (const u of ["/field/secret.txt", "/field/..%2Fworld.json", "/field/hero-lucas-run.png", "/field/hero-nobody-walk.png", "/field/hero-walk.png", "/field/world.json.bak", "/field/%2e%2e%2fsecret.txt"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode, u).toBe(404);
+    }
+  });
+  it("폴더가 설정되지 않으면 404", async () => {
+    expect((await mk(null).inject({ method: "GET", url: "/field/world.json" })).statusCode).toBe(404);
+  });
+});

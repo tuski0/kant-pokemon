@@ -1,53 +1,56 @@
-# 태초마을: 모험이 시작되는 조용한 들판. 작은 마을. 위 면이 태초 ①에 끊김 없이 이어지고, 남쪽은 바다(물가)다.
-# 서쪽(왼쪽, y 12~13)은 태초 ② 숲 입구 모양이지만 아직 지도가 없어 울타리+표지판으로 막아 두었다.
+# 태초마을(HGSS 태초마을 그대로 + 동쪽 시설 구역). 왼쪽(x0~27)은 원작 태초마을 배치: 위 왼쪽·오른쪽 집 2채, 가운데 오른쪽 연구소,
+# 울타리 꽃밭과 표지판, 왼쪽 아래 물, 아래 가운데 울타리·모래·표지판. 원작 칸 위치에 x+1 을 더했다(위 연결 틈이 x12~17 이라서).
+# 오른쪽(x28~39)은 원작에 없는 시설(포켓몬센터·상점·체육관)을 풀밭에 띄엄띄엄 둔 구역. 나무 줄(x26~27)로 나누고 y12~13 에 길을 낸다.
+# 위 면이 태초 ①에, 서쪽(왼쪽, y 12~13)이 태초 ② 숲에 끊김 없이 이어진다. 흙길은 출입구 앞에만 짧게.
 id: tc-town
 name: 태초마을
 region: tc
 section: town
 start: 14,12
-building: houseRed 3,6
-building: center 9,6
-building: shop 17,5
-building: houseRed 23,6
-building: houseRed 3,15
-building: gym 17,15
-door: 4,10 -> tc-town-house-1 주민 집
-door: 10,10 -> tc-town-center 센터
-door: 18,10 -> tc-town-shop 상점
-door: 24,10 -> tc-town-house-2 주민 집
-door: 4,19 -> tc-town-house-3 주민 집
-door: 21,20 -> tc-town-gym 체육관(바위)
-connect: up 12-17 -> tc-1 -4
-sign: 13,9 태초마을. 모험이 시작되는 조용한 들판.
-sign: 23,21 바위 체육관. 단단한 마음으로 도전하라.
-sign: 2,11 태초 ② 숲으로 가는 길. 아직 길이 막혀 있다.
+building: houseRed 6,4
+building: houseRed 17,4
+building: lab 17,12
+building: center 29,6
+building: shop 35,6
+building: gym 31,17
+door: 7,8 -> tc-town-house-1 주민 집
+door: 18,8 -> tc-town-house-2 주민 집
+door: 20,16 -> tc-town-lab 연구소
+door: 30,10 -> tc-town-center 센터
+door: 36,11 -> tc-town-shop 상점
+door: 35,22 -> tc-town-gym 체육관(바위)
+connect: up 12-17 -> tc-1 -1
+connect: left 12-13 -> tc-2-link-h -11
+sign: 11,13 꽃밭을 밟지 마세요.
+sign: 20,20 태초마을. 모험이 시작되는 조용한 들판.
+sign: 33,23 바위 체육관. 단단한 마음으로 도전하라.
 ground:
-CCCCCCCCCCTT..==..TTTTTTTTCCCC
-CCCCCCCCCCTT..==..TTTTTTTTCCCC
-CCCCCCCCCCTT'.==..TTTTTTTTCCCC
-CCCCCCCCCCTT..==..TTTTTTTTCCCC
-TT............==............TT
-TT............==......".....TT
-TT............==............TT
-TT............==............TT
-TT............==............TT
-TT...........S==......".....TT
-TT......'.....==............TT
-TTS.=.....=...==..=.....=...TT
-f===========================TT
-f===========================TT
-CC......=.....==............CC
-CC......=.....=='.........TTCC
-CC......=~~~~.==..........TTCC
-CC......=~~~~.==..........TTCC
-CC".....=~~~~.==..........TTCC
-CC......=~~~~+==..........TTCC
-CC..=====*....==..........TTCC
-CC...........'=========S.'..CC
-CCssssssssssssssssssssssssssCC
-CCssssssssssssssssssssssssssCC
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TTTTTTTTTTTT..==..TTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTT..==..TTTTTTTTTTTTTTTTTTTTTTTT
+TT............==..........TT............TT
+TT............==..........TT........."..TT
+TT........................TT..'.........TT
+TT............'...........TT............TT
+TT.'......................TT............TT
+TT........................TT............TT
+TT........................TT............TT
+TT........................TT............TT
+TT...".................'..TT............TT
+TT........................TT..==........TT
+===.......................============..TT
+===....ffffS..............============..TT
+TT.....*+*+...............TT.....'......TT
+TT.....+*+*...............TT............TT
+TT..'...................".TT.*+.........TT
+TT.......'................TT............TT
+TTTTTTTT..................TT............TT
+TTTTTTTT~~~~".............TTTT.........'TT
+TTTTTTTT~~~~.....fffSfff..TTTT..........TT
+TTTTTTTT~~~~...ssssssssss.TT............TT
+TTTTTTTT~~~~..*+.*+.......TT............TT
+TTTTTTTT~~~~ffffffff......TT.....S.==...TT
+TTTTTTTT~~~~........TTTTTTTT.......==...TT
+TTTTTTTT~~~~........TTTTTTTT.........*..TT
+TTTTTTTT~~~~TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTT~~~~TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
 end

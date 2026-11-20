@@ -23,8 +23,12 @@ export interface ChatMessage {
   id: number;
   senderId: string;
   senderLoginId: string;
+  /** 보낸 사람 트레이너 이름. 아직 없으면 로그인 ID. */
+  senderName: string;
   /** 1:1 글일 때만. */
   recipientLoginId?: string;
+  /** 1:1 글일 때만. 받는 사람 트레이너 이름(없으면 로그인 ID). */
+  recipientName?: string;
   body: string;
   /** 서버 시각(ms). */
   createdAtMs: number;
@@ -57,6 +61,8 @@ export interface ChatReadResponse {
 
 export interface ChatDmConversation {
   peerLoginId: string;
+  /** 상대 트레이너 이름(없으면 로그인 ID). */
+  peerName: string;
   last: ChatMessage;
   unread: number;
 }
@@ -68,6 +74,8 @@ export interface ChatDmsResponse {
 
 export interface ChatPlayerItem {
   loginId: string;
+  /** 트레이너 이름(없으면 로그인 ID). */
+  name: string;
   online: boolean;
 }
 export interface ChatPlayersResponse {

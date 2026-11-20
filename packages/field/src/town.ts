@@ -1,5 +1,5 @@
 // 샘플 마을 장면(팔레트만으로 구성)과 충돌 지도 계산. 순수 데이터·함수.
-import { PALETTE, type Collision, type ObjectDef, type PaletteId } from "./palette.js";
+import { PALETTE, type Collision, type ObjectDef, type PaletteId, type Rect, type SheetId } from "./palette.js";
 
 export interface Placed {
   id: PaletteId;
@@ -26,6 +26,8 @@ export interface TownScene {
   objects: Placed[];
   /** 턱 칸(그림 조각까지 정해진 것). 없으면 빈 배열 */
   ledges?: LedgePlaced[];
+  /** 높이층 0~3(칸마다). 없으면 모두 0. 높이가 다른 이웃 칸 사이는 걸을 수 없고(계단·턱·문 제외), 높은 단의 남쪽 가장자리는 벽면이 된다. */
+  heights?: number[][];
 }
 export interface LedgePlaced {
   id: PaletteId;
@@ -35,6 +37,7 @@ export interface LedgePlaced {
   col: number;
   row: number;
   flip: boolean;
+  source?: { sheet: SheetId; rect: Rect };
 }
 
 export function sampleTown(): TownScene {
@@ -90,11 +93,41 @@ export function sampleTown(): TownScene {
   return { w: W, h: H, ground, auto, decals, stretches, objects };
 }
 
-/** 충돌 문자: . 걷기, # 막힘, g 풀숲, ~ 물, D 건물 문(들어가는 칸), v 턱(아래로만), < 턱(왼쪽으로만), > 턱(오른쪽으로만) */
+/** 칸의 높이(범위 밖·heights 없음은 0). */
+export function heightAt(scene: Pick<TownScene, "heights">, x: number, y: number): number {
+  return scene.heights?.[y]?.[x] ?? 0;
+}
+
+export type WallKind = "top" | "foot";
+
+/**
+ * 벽면 칸 계산. 높은 단의 남쪽 가장자리: 아래 칸이 더 낮은 칸이 발치(foot), 그 바로 위 같은 높이 칸이 윗줄(top). 벽면은 2칸 높이다.
+ * 계단·턱 칸은 벽이 아니고(그 칸 자체가 길이므로), 그 칸 위는 벽 윗줄이 되지 않는다. 지도 아래 가장자리 칸은 발치가 되지 않는다.
+ */
+export function wallKinds(scene: TownScene): (WallKind | null)[][] {
+  const special = new Set<string>();
+  for (let y = 0; y < scene.h; y++)
+    for (let x = 0; x < scene.w; x++) {
+      const g = PALETTE[scene.ground[y]![x]!];
+      if (g.type === "stair") special.add(`${x},${y}`);
+    }
+  for (const l of scene.ledges ?? []) special.add(`${l.x},${l.y}`);
+  const isSpecial = (x: number, y: number) => special.has(`${x},${y}`);
+  const foot = (x: number, y: number) => y + 1 < scene.h && !isSpecial(x, y) && heightAt(scene, x, y) > heightAt(scene, x, y + 1);
+  const out: (WallKind | null)[][] = Array.from({ length: scene.h }, () => Array<WallKind | null>(scene.w).fill(null));
+  for (let y = 0; y < scene.h; y++)
+    for (let x = 0; x < scene.w; x++) {
+      if (foot(x, y)) out[y]![x] = "foot";
+      else if (!isSpecial(x, y) && y + 1 < scene.h && heightAt(scene, x, y) === heightAt(scene, x, y + 1) && foot(x, y + 1)) out[y]![x] = "top";
+    }
+  return out;
+}
+
+/** 충돌 문자: . 걷기, # 막힘, g 풀숲, ~ 물, D 건물 문(들어가는 칸), v 턱(아래로만), < 턱(왼쪽으로만), > 턱(오른쪽으로만), ^ 계단(위아래로만 높이 1 차이 이동). 높이층·벽면은 heights 와 wallKinds 가 따로 정한다(벽면 칸은 # 로 들어간다) */
 export function buildCollision(scene: TownScene): string[] {
   const grid: string[][] = Array.from({ length: scene.h }, () => Array<string>(scene.w).fill("."));
   const ch = (c: Collision) =>
-    c === "walk" ? "." : c === "block" ? "#" : c === "grass" ? "g" : c === "ledgeDown" ? "v" : c === "ledgeLeft" ? "<" : c === "ledgeRight" ? ">" : "~";
+    c === "walk" ? "." : c === "block" ? "#" : c === "grass" ? "g" : c === "ledgeDown" ? "v" : c === "ledgeLeft" ? "<" : c === "ledgeRight" ? ">" : c === "stair" ? "^" : "~";
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < scene.w && y < scene.h;
   const set = (x: number, y: number, c: string) => {
     if (inside(x, y)) grid[y]![x] = c;
@@ -102,13 +135,15 @@ export function buildCollision(scene: TownScene): string[] {
   for (let y = 0; y < scene.h; y++)
     for (let x = 0; x < scene.w; x++) {
       const g = PALETTE[scene.ground[y]![x]!];
-      if (g.type === "ground") set(x, y, ch(g.collision));
+      if (g.type === "ground" || g.type === "rockFloor" || g.type === "stair") set(x, y, ch(g.collision));
       const a = scene.auto[y]![x];
       if (a) {
         const d = PALETTE[a];
         if (d.type === "autotile") set(x, y, ch(d.collision));
       }
     }
+  const walls = wallKinds(scene);
+  for (let y = 0; y < scene.h; y++) for (let x = 0; x < scene.w; x++) if (walls[y]![x]) set(x, y, "#");
   for (const s of scene.stretches) {
     const d = PALETTE[s.id];
     if (d.type !== "stretch") continue;
@@ -123,6 +158,7 @@ export function buildCollision(scene: TownScene): string[] {
     const c = ch(d.collision ?? "block");
     for (let j = 0; j < d.footprint.h; j++)
       for (let i = 0; i < d.footprint.w; i++) set(p.x + d.footprint.x + i, p.y + d.footprint.y + j, c);
+    if (d.passage) for (let y = 0; y < d.passage.h; y++) for (let x = 0; x < d.passage.w; x++) set(p.x + d.passage.x + x, p.y + d.passage.y + y, ".");
     if (d.door) set(p.x + d.door.x, p.y + d.door.y, "D");
   }
   return grid.map((r) => r.join(""));

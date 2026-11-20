@@ -116,11 +116,17 @@ export type Creature = {
   nature: { id: number; nameKo: string };
   ability: { id: number; nameKo: string; hidden: boolean };
   exp?: number;
+  /** 현재 레벨이 시작되는 누적 경험치와, 다음 레벨이 시작되는 누적 경험치(최대 레벨이면 null) */
+  levelBaseExp?: number;
+  expToNext?: number | null;
   ivs?: StatValues;
   evs?: StatValues;
   /** 서버가 계산한 실제 능력치(아직 없을 수 있다). */
   stats?: StatValues;
-  acquiredVia?: "starter" | "box";
+  /** 지금 체력과 상태이상(전투 뒤에도 남는다) */
+  hp?: number;
+  status?: string | null;
+  acquiredVia?: "starter" | "box" | "wild";
 };
 export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =
@@ -172,6 +178,27 @@ export function CropSprite({ url, speciesId, size, box }: { url: string; species
         height={size}
         alt=""
         style={{ imageRendering: "pixelated", position: "absolute", left: (box - size) / 2, top: (box - size) / 2 + 4 }}
+      />
+    </div>
+  );
+}
+
+/** 파티 패널용 작은 메뉴 아이콘(40×30). 정수 배율, 잘라 내지 않고 가운데. 없으면 정면 그림으로 대신한다. */
+export function PartyIcon({ url, speciesId, box }: { url: string; speciesId: number; box: number }) {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => setMissing(false), [speciesId]);
+  if (!url) return <div style={{ width: box, height: box }} />;
+  if (missing) return <CropSprite url={url} speciesId={speciesId} size={96} box={box} />;
+  return (
+    <div style={{ width: box, height: box, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <img
+        className="p-icon"
+        src={`${url}/sprites/icons/${speciesId}.png`}
+        width={40}
+        height={30}
+        alt=""
+        style={{ imageRendering: "pixelated" }}
+        onError={() => setMissing(true)}
       />
     </div>
   );

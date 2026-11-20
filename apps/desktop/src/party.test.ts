@@ -18,8 +18,9 @@ describe("movePanel", () => {
 
 describe("menuItems", () => {
   it("1번이면 대표로를 숨긴다", () => {
-    expect(menuItems(0).map((m) => m.action)).toEqual(["summary", "swap", "close"]);
-    expect(menuItems(2).map((m) => m.action)).toEqual(["summary", "swap", "leader", "close"]);
+    expect(menuItems(0).map((m) => m.action)).toEqual(["summary", "moves", "swap", "close"]);
+    expect(menuItems(0, true).map((m) => m.action)).toEqual(["summary", "moves", "evolve", "swap", "close"]);
+    expect(menuItems(2).map((m) => m.action)).toEqual(["summary", "moves", "swap", "leader", "close"]);
   });
 });
 

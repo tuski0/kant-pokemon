@@ -5,7 +5,14 @@ import { App } from "./App";
 import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "./hooks";
 import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
-import { UiContext } from "./ui";
+import { ChatLog } from "./ChatScreen";
+import { FieldView } from "./FieldView";
+import { OnboardTop } from "./Onboarding";
+import { type BoxView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
+import { BattleTop } from "./BattleScreen";
+import { BagTop } from "./BagTop";
+import { InteriorView } from "./InteriorView";
+import { BoxPartyTop } from "./BoxPartyTop";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
 
@@ -58,6 +65,15 @@ export function Frame() {
   const [summary, setSummary] = useState<Creature | null>(null);
   const [summaryPage, setSummaryPage] = useState(0);
   const [worldFocus, setWorldFocus] = useState<WorldFocus | null>(null);
+  const [chatView, setChatView] = useState<ChatView | null>(null);
+  const [bagView, setBagView] = useState<BagView | null>(null);
+  const [boxView, setBoxView] = useState<BoxView | null>(null);
+  const [interior, setInterior] = useState<InteriorState | null>(null);
+  const [trainer, setTrainer] = useState<string | null>(null);
+  const [owned, setOwned] = useState<string[]>([]);
+  const [battle, setBattle] = useState<BattleSession | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [scene, setScene] = useState<OnboardScene | null>(null);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -72,7 +88,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, boxView, setBoxView, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace, interior, setInterior }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -80,16 +96,26 @@ export function Frame() {
             –
           </button>
         </div>
-        <div className={reward ? "screen screen-top screen-result" : "screen screen-top"}>
-          {reward ? (
+        <div className={reward || scene ? "screen screen-top screen-result" : "screen screen-top"}>
+          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle && !interior} fallbackLabel={townName} />
+          <InteriorView visible={!!interior && !reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle} />
+          {battle ? (
+            <BattleTop session={battle} />
+          ) : scene ? (
+            <OnboardTop />
+          ) : reward ? (
             <ResultScene reward={reward} onClose={() => setReward(null)} />
+          ) : boxView ? (
+            <BoxPartyTop view={boxView} />
           ) : summary ? (
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
+          ) : chatView ? (
+            <ChatLog title={chatView.title} messages={chatView.messages} />
+          ) : bagView ? (
+            <BagTop view={bagView} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
-          ) : (
-            <div className="sign">{townName || "필드 준비 중"}</div>
-          )}
+          ) : null}
         </div>
         <div className="hinge" />
         <div className="screen screen-bottom">

@@ -1,53 +1,73 @@
-# 태초 지역 구간 1: 입구 풀숲. 광장(위)에서 태초마을(아래)로 이어지는 세로로 긴 길.
-# 위·아래 면이 끊김 없이 이어진다. 턱(v, <)은 한쪽으로만 뛰어내리는 지름길이고, 오른쪽 아래 막다른 공간은 풀숲을 지나야만 갈 수 있다.
+# HGSS 1번도로 배치를 현재 타일로 옮긴 태초 ①. 위는 광장 게이트, 아래는 태초마을.
 id: tc-1
-name: 태초 ① 입구 풀숲
+name: 태초 ① 1번도로
 region: tc
 section: 1
-start: 10,2
-connect: up 7-12 -> plaza +0
-connect: down 8-13 -> tc-town +4
-sign: 11,3 태초 지역 입구 풀숲. 풀숲에서는 야생 크리처가 튀어나온다.
-sign: 9,37 이 길 끝에 태초마을이 있다. 낮은 절벽은 아래로만 뛰어내릴 수 있다.
+start: 11,2
+legend: T = treeHgss
+legend: . = grassHgss
+building: routeGate 8,4
+building: woodenSteps 3,18
+building: woodenSteps 22,18
+building: woodenSteps 2,31
+building: woodenSteps 20,31
+connect: up 11-11 -> plaza +0
+connect: down 11-16 -> tc-town +1
+sign: 11,45 태초마을과 광장을 잇는 길.
 ground:
-CCCCCCC..==..fTTTTTT
-CCCCCCC..==..fTTTTTT
-CCCCCCC..==..fTTTTTT
-CCCCCCC..==S.fTTTTTT
-TT.......==.+..'..TT
-TT..'.+..==..,,,,,TT
-TT,,,,,,.==..,,,,,TT
-TT,,,,,,.==..,,,,,TT
-TT,,,,,,.==..,,,,,TT
-TT,,,,,,.==.",,,,,TT
-TT,,,,,,.=="......TT
-TT,,,,,,'==.......TT
-TT......+========.TT
-TT.......========'TT
-CCCCCCC..==...<==.TT
-CCCCCCC..==...<==.TT
-CCCCCCC..==...<==.TT
-CCCCCCCvvvvvvvo==.TT
-CCCCCCC.......o==.TT
-CCCCCCC.,,,,,.o==.TT
-CCCCCCC*,,,,,.o==.TT
-CCCCCCC.......o==.TT
-TTTTTTTT.========.TT
-TTTTTTTT.========.TT
-TT.,,,,,.==.TTTTTTTT
-TT.,,,,,.==.TTTTTTTT
-TT.,,,,,.=======..oo
-TT.,,,,,.==.TTTTTTTT
-TT.......==.TTTTTTTT
-TT.========.TTTTTTTT
-~~~========.TTTTTTTT
-~~~==.......TTTTTTTT
-~~~==vvvvvvvTTTTTTTT
-~~~==.......TT....TT
-~~~==.*....*TT'..oTT
-~~~=========,,.+..TT
-TT.=========,,..*.TT
-TT.......S==ff..*.TT
-TTTTTTTT..==..TTTTTT
-TTTTTTTT..==..TTTToo
+TTTTTTTTooo=ooTTTTTTTTTTTToTT
+TTTTTTTT..==..TTTTTTTTTTTT.TT
+TTTTTTTT..==..TTTTTTTTTTTT.TT
+TTTTTTTT..==..TTTTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT........==....TTTTTTTTTT.TT
+TT.+......===..............TT
+TT...+....===...+..+.......TT
+TT....TT..===.........+....TT
+TT....TT..==============...TT
+TT....TT..==============...TT
+TT....TT............====...TT
+TT....TT.,,,,,,,,,,,,,,,...TT
+TT....TT.,,,,,,,,,,,,,,,...TT
+TT....TT.,,,,,,,,,,,,,,,...TT
+TT....TT..,,,,,,,,,,,,,,...TT
+TT......TTTTVVVVVVVVVV.....TT
+TT......TTTT..........==...TT
+TT......TTTT....========...TT
+TT......TTTT....==,,,,==...TT
+TT.vvvvv....vvvv==,,,,,,...TT
+TT..............==,,,,,,...TT
+TT......TTTTTTTTTT,,,,,,...TT
+TT......TTTTTTTTTT,,,,,,...TT
+TT.vvvvv........==,,,,,,...TT
+TT...+....+.....==,,,,,,...TT
+TT.===============..,,,,...TT
+TT.===============.........TT
+TT.==......................TT
+TT....VVVVVVVVVVVVVV....VV.TT
+TT.==......................TT
+TT.==......................TT
+TT.========......+..+..+...TT
+TT.=========...............TT
+TT.......=================.TT
+TT.......=================.TT
+TTTTTTTTTTTTTTTTTT.....===.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TTTTTTTTTTTTTTTTTT,,,,,,vv.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TTTTTTTTTTTTTTTTTT,,,,,,==.TT
+TT.=======================.TT
+TT.=======.S====vvvvvvv==..TT
+TT.,,,,,,,...===...,,,,,,,.TT
+TT,,,,,,,,...===...,,,,,,,.TT
+TT,,,,,,,....===,,,,,,,,,,.TT
+TT,,,,,,,....===,,,,,,,,,..TT
+TT,,,,,,,....===...,,,,,,..TT
+TT...........===...........TT
+TTTTTTTT.....===..TTTTTTTT.TT
+TTTTTTTT.....===..TTTTTTTT.TT
+ooooooooooo..===.oooooooooooo
 end

@@ -72,7 +72,7 @@ pub fn on_auth_changed(app: &AppHandle, logged_in: bool) {
 }
 
 /// 인증이 필요한 서버 호출. 응답 JSON 을 그대로 돌려준다. 실패는 서버 오류 코드 또는 "network".
-fn request(app: &AppHandle, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+pub(crate) fn request(app: &AppHandle, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
     let (_, token) = current_session(app).ok_or_else(|| "session_invalid".to_string())?;
     let agent = ureq::AgentBuilder::new().timeout(REQUEST_TIMEOUT).build();
     let req = agent

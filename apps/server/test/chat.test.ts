@@ -44,8 +44,9 @@ beforeEach(async () => {
   runMigrations(db);
   clock = new TestClock();
   app = buildApp(db, { clock, wsAuthTimeoutMs: 1000, wsPingIntervalMs: 60_000 });
-  for (const id of ["alice", "bob", "carol"]) await createAccount(db, id, "password123", "player");
-  await createAccount(db, "boss", "password123", "admin");
+  // 가입 시각을 아주 옛날로 둔다(전체 채팅은 가입 뒤 글만 보이므로 시계를 옮겨 쓰는 시험에서 모두 보이게).
+  for (const id of ["alice", "bob", "carol"]) await createAccount(db, id, "password123", "player", 0);
+  await createAccount(db, "boss", "password123", "admin", 0);
   seq = 0;
 });
 afterEach(async () => {
@@ -102,6 +103,21 @@ describe("global chat", () => {
     expect(list.messages[0]!.createdAtMs).toBe(5_000_000_000_000);
     expect(list.messages[0]!.id).toBeLessThan(list.messages[1]!.id);
     expect(list.messages[0]!.recipientLoginId).toBeUndefined();
+  });
+
+  it("shows a new account only messages from after it joined, and no unread for earlier ones", async () => {
+    clock.t = 5_000_000_000_000;
+    await say("alice", "가입 전 글 1");
+    await say("bob", "가입 전 글 2");
+    await createAccount(db, "newbie", "password123", "player", clock.t + 1000);
+    clock.t += 2000;
+    await say("alice", "가입 뒤 글");
+    const list = (await call("newbie", "GET", "/chat/global")).json() as ChatListResponse;
+    expect(list.messages.map((m) => m.body)).toEqual(["가입 뒤 글"]);
+    const dms = (await call("newbie", "GET", "/chat/dms")).json() as ChatDmsResponse;
+    expect(dms.globalUnread).toBe(1);
+    const old = (await call("alice", "GET", "/chat/global")).json() as ChatListResponse;
+    expect(old.messages.length).toBe(3);
   });
 
   it("pages with before/limit", async () => {
@@ -177,8 +193,8 @@ describe("whispers", () => {
   it("lists players with online flag, players only, not self", async () => {
     const r1 = (await call("alice", "GET", "/chat/players")).json() as ChatPlayersResponse;
     expect(r1.players).toEqual([
-      { loginId: "bob", online: false },
-      { loginId: "carol", online: false },
+      { loginId: "bob", name: "bob", online: false },
+      { loginId: "carol", name: "carol", online: false },
     ]);
     await app.ready();
     const ws = (await app.injectWS("/ws")) as WebSocket;
@@ -303,5 +319,59 @@ describe("realtime events", () => {
     a.ws.close();
     b.ws.close();
     c.ws.close();
+  });
+});
+
+describe("trainer names in chat", () => {
+  const setName = async (who: string, name: string) => {
+    const r = await call(who, "PUT", "/trainer/name", { name });
+    expect(r.statusCode).toBe(200);
+  };
+
+  it("messages, players and dms carry names, falling back to the login id", async () => {
+    await setName("alice", "앨리스");
+    await setName("bob", "Bob7");
+    const sent = (await say("alice", "안녕")).json() as ChatSendResponse;
+    expect(sent.message.senderName).toBe("앨리스");
+    expect(sent.message.senderLoginId).toBe("alice");
+    const list = (await call("carol", "GET", "/chat/global")).json() as ChatListResponse;
+    expect(list.messages[0]!.senderName).toBe("앨리스");
+    // 이름 없는 계정은 로그인 ID.
+    expect(((await say("carol", "hi")).json() as ChatSendResponse).message.senderName).toBe("carol");
+
+    const dm = (await whisper("alice", "bob", "비밀")).json() as ChatSendResponse;
+    expect(dm.message.senderName).toBe("앨리스");
+    expect(dm.message.recipientName).toBe("Bob7");
+    expect(dm.message.recipientLoginId).toBe("bob");
+    await whisper("alice", "carol", "너도");
+    const dms = (await call("alice", "GET", "/chat/dms")).json() as ChatDmsResponse;
+    expect(dms.conversations.map((c) => [c.peerLoginId, c.peerName])).toEqual([
+      ["carol", "carol"],
+      ["bob", "Bob7"],
+    ]);
+    const dmList = (await call("bob", "GET", "/chat/dm/alice")).json() as ChatListResponse;
+    expect(dmList.messages[0]!.senderName).toBe("앨리스");
+    const players = (await call("carol", "GET", "/chat/players")).json() as ChatPlayersResponse;
+    expect(players.players.map((p) => [p.loginId, p.name])).toEqual([
+      ["alice", "앨리스"],
+      ["bob", "Bob7"],
+    ]);
+  });
+
+  it("websocket events carry names", async () => {
+    await setName("alice", "앨리스");
+    await app.ready();
+    const ws = (await app.injectWS("/ws")) as WebSocket;
+    const events: ChatWsMessage[] = [];
+    ws.on("message", (d: Buffer) => {
+      const m = JSON.parse(d.toString());
+      if (m.type === "chat_global") events.push(m);
+    });
+    ws.send(JSON.stringify({ type: "auth", token: await tokenOf("bob") }));
+    await new Promise((r) => setTimeout(r, 60));
+    await say("alice", "모두에게");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(events.map((e) => e.message.senderName)).toEqual(["앨리스"]);
+    ws.close();
   });
 });

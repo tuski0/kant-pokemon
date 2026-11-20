@@ -4,23 +4,25 @@
 //! - 입력마다 화면 갱신·네트워크·디스크 쓰기를 하지 않는다. 횟수는 원자 카운터에만 쌓는다.
 //!   디스크에는 2초마다(바뀌었을 때만) 반영한다. 화면에는 입력이 들어오면 리포터를 깨워 바로 보내되, 최대 50ms 간격으로 묶는다(바뀌었을 때만).
 //! - 서버에는 쓸 때만 보낸다: 로그인 직후, 직접 로그아웃, 앱 종료, 그리고 `sync_input_now`(상자 개봉 등 입력 소모 직전 호출 예정). 주기 동기화는 없다.
-//!   전송은 묶음 번호(batch_id)를 붙여 재전송해도 서버가 한 번만 더한다.
+//!   전송은 액션 큐(`actions.rs`)로 한다: 로컬 입력을 `input.sync` 액션(순서 번호 seq)으로 옮겨 쌓고,
+//!   번호 순서대로 보낸다. 재전송해도 서버가 같은 번호는 한 번만 처리한다.
 
 use std::{
-    collections::hash_map::RandomState,
     fs,
-    hash::{BuildHasher, Hasher},
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         Arc, Mutex, OnceLock,
     },
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
+
+use crate::actions::{HttpTransport, Queue, Transport, TxError, KIND_BOX_OPEN, KIND_INPUT_SYNC};
 
 /// 대표 캐릭터 반응 이벤트의 최소 간격.
 const PULSE_MIN_INTERVAL_MS: u64 = 60;
@@ -30,9 +32,10 @@ const REPORT_MIN_INTERVAL: Duration = Duration::from_millis(50);
 const REPORT_FALLBACK: Duration = Duration::from_secs(1);
 const SAVE_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_BALANCE: u64 = 60_000;
-const SYNC_PATH: &str = "/input/sync";
-const BALANCE_PATH: &str = "/input/balance";
+/// 응답을 못 받았을 때 같은 번호로 다시 보내기 전 대기.
+const RETRY_DELAY: Duration = Duration::from_millis(500);
 
+/// 0.1.0 이하의 묶음(업그레이드 직후 한 번만 예전 경로로 보내고 비운다).
 #[derive(Serialize, Deserialize, Clone)]
 struct Batch {
     id: String,
@@ -44,15 +47,41 @@ struct Batch {
 #[serde(rename_all = "camelCase")]
 struct Persist {
     pending: u64,
+    /// 예전 버전이 남긴 전송 중 묶음(읽기만 하고 다시 쓰지 않는다).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     in_flight: Option<Batch>,
+    #[serde(default)]
+    queue: Queue,
     server_balance: u64,
 }
 
 #[derive(Default)]
 struct SyncData {
-    in_flight: Option<Batch>,
+    /// 예전 버전이 남긴 묶음. 첫 동기화에서 `/input/sync` 로 보내고 비운다.
+    legacy: Option<Batch>,
+    queue: Queue,
+    /// 이번 로그인에서 서버의 `lastSeq` 와 번호를 맞췄는지.
+    ready: bool,
     server_balance: u64,
     last_status: String,
+}
+
+/// 큐를 어떻게 돌릴지.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Plan {
+    /// 로컬 입력을 큐에 넣고 보낸다. 보낼 것이 없으면 잔액만 읽는다.
+    Sync,
+    /// 로컬 입력을 큐에 넣고 보낸다(로그아웃·종료용, 잔액 조회 없음).
+    Flush,
+    /// 입력 → 상자 개봉 순으로 큐에 넣고 보낸다. 앞서 못 끝낸 개봉이 있으면 그것을 다시 보낸다.
+    BoxOpen,
+}
+
+/// 액션 하나의 처리 결과.
+pub(crate) struct Done {
+    pub kind: String,
+    /// 성공이면 서버 result, 처리 결과로서의 실패(또는 버려진 액션)면 오류 코드.
+    pub outcome: Result<Value, String>,
 }
 
 pub struct InputState {
@@ -90,11 +119,6 @@ pub struct InputSnapshot {
     pub in_flight: u64,
     pub listening: bool,
     pub last_status: String,
-}
-
-#[derive(Deserialize)]
-struct SyncResponse {
-    balance: u64,
 }
 
 impl InputState {
@@ -139,7 +163,9 @@ impl InputState {
         self.pending.store(persist.pending, Ordering::Relaxed);
         {
             let mut s = self.sync.lock().unwrap();
-            s.in_flight = persist.in_flight;
+            s.legacy = persist.in_flight;
+            s.queue = persist.queue;
+            s.ready = false;
             s.server_balance = persist.server_balance;
             s.last_status = "아직 동기화 안 함".into();
         }
@@ -196,10 +222,11 @@ impl InputState {
         self.snapshot()
     }
 
-    fn snapshot(&self) -> InputSnapshot {
-        let pending = self.pending.load(Ordering::Relaxed);
+    pub(crate) fn snapshot(&self) -> InputSnapshot {
         let s = self.sync.lock().unwrap();
-        let in_flight = s.in_flight.as_ref().map_or(0, |b| b.delta);
+        // 입력이 큐로 옮겨지는 순간(같은 잠금 안)과 겹치지 않게 잠근 뒤에 읽는다.
+        let pending = self.pending.load(Ordering::Relaxed);
+        let in_flight = s.legacy.as_ref().map_or(0, |b| b.delta) + s.queue.in_flight();
         InputSnapshot {
             count: (s.server_balance + in_flight + pending).min(MAX_BALANCE),
             server_balance: s.server_balance,
@@ -218,7 +245,8 @@ impl InputState {
             let s = self.sync.lock().unwrap();
             Persist {
                 pending: self.pending.load(Ordering::Relaxed),
-                in_flight: s.in_flight.clone(),
+                in_flight: s.legacy.clone(),
+                queue: s.queue.clone(),
                 server_balance: s.server_balance,
             }
         };
@@ -232,63 +260,166 @@ impl InputState {
         }
     }
 
-    /// 서버와 동기화한다. 전송 중이던 묶음이 있으면 같은 번호로 다시 보낸다.
-    /// 보낼 것이 없으면 잔액만 읽어 온다.
-    fn sync_now(&self, session: &(String, String), timeout: Duration) -> Result<(), SyncError> {
-        let _gate = self.gate.lock().unwrap();
-        if self.account.lock().unwrap().as_deref() != Some(session.0.as_str()) {
-            return Err(SyncError::Other("로그인 필요".into()));
+    /// 로컬 입력을 `input.sync` 액션으로 옮긴다. 옮기는 순간(카운터 비우기 + 큐에 넣기)이 한 잠금 안이라
+    /// 입력이 두 번 세어지거나 사라지지 않는다.
+    fn enqueue_input(&self) {
+        let mut s = self.sync.lock().unwrap();
+        let delta = self.pending.swap(0, Ordering::Relaxed);
+        if delta > 0 {
+            s.queue.push(KIND_INPUT_SYNC, serde_json::json!({ "delta": delta }));
         }
-        let bearer = format!("Bearer {}", session.1);
-        let agent = ureq::AgentBuilder::new().timeout(timeout).build();
+    }
 
-        // 보낼 묶음 결정: 기존 전송 중 묶음 > 새 묶음 > 없음
-        let batch = {
-            let mut s = self.sync.lock().unwrap();
-            if s.in_flight.is_none() {
-                let delta = self.pending.swap(0, Ordering::Relaxed);
-                if delta > 0 {
-                    s.in_flight = Some(Batch { id: new_batch_id(), delta });
+    /// 이번 로그인의 첫 전송 전에: 예전 묶음을 보내고, 서버 `lastSeq` 로 큐 번호를 맞춘다.
+    fn ensure_ready(&self, tx: &mut dyn Transport) -> Result<(), SyncError> {
+        if self.sync.lock().unwrap().ready {
+            return Ok(());
+        }
+        let legacy = self.sync.lock().unwrap().legacy.clone();
+        if let Some(b) = legacy {
+            match tx.legacy_sync(&b.id, b.delta) {
+                Ok(balance) => {
+                    let mut s = self.sync.lock().unwrap();
+                    s.server_balance = balance;
+                    s.legacy = None;
                 }
+                // 서버가 받을 수 없는 묶음(4xx)은 버린다. 계속 막히지 않게.
+                Err(TxError::Status(code, _)) if (400..500).contains(&code) => {
+                    self.sync.lock().unwrap().legacy = None;
+                }
+                Err(e) => return Err(e.into()),
             }
-            s.in_flight.clone()
-        };
-        self.save(); // 보내기 전에 저장: 응답을 못 받고 꺼져도 같은 번호로 재전송된다.
-
-        let result = match &batch {
-            Some(b) => agent
-                .post(&format!("{}{}", self.server_url, SYNC_PATH))
-                .set("Authorization", &bearer)
-                .send_json(serde_json::json!({ "batchId": b.id, "delta": b.delta })),
-            None => agent
-                .get(&format!("{}{}", self.server_url, BALANCE_PATH))
-                .set("Authorization", &bearer)
-                .call(),
-        };
-
-        let outcome = result
-            .map_err(|e| match e {
-                ureq::Error::Status(401, _) => SyncError::Unauthorized,
-                other => SyncError::Other(other.to_string()),
-            })
-            .and_then(|r| r.into_json::<SyncResponse>().map_err(|e| SyncError::Other(e.to_string())));
+            self.save();
+        }
+        let last = tx.last_seq()?;
         {
             let mut s = self.sync.lock().unwrap();
-            match &outcome {
-                Ok(r) => {
-                    s.server_balance = r.balance;
-                    s.in_flight = None;
-                    s.last_status = match &batch {
-                        Some(b) => format!("동기화 완료 (+{})", b.delta),
-                        None => "동기화 완료".into(),
-                    };
+            s.queue.reconcile(last);
+            s.ready = true;
+        }
+        self.save();
+        Ok(())
+    }
+
+    /// 같은 번호로 보낸다. 응답을 못 받으면(네트워크) `retries` 번까지 다시 보낸다.
+    fn post_with_retry(&self, tx: &mut dyn Transport, a: &crate::actions::Action, retries: u32) -> Result<Value, TxError> {
+        let mut left = retries;
+        loop {
+            match tx.post(a) {
+                Err(TxError::Network) if left > 0 => {
+                    left -= 1;
+                    thread::sleep(RETRY_DELAY);
+                }
+                other => return other,
+            }
+        }
+    }
+
+    /// 큐를 번호 순서대로 한 번에 하나씩 비운다. 네트워크 오류·세션 끊김이면 멈추고 남은 액션은 큐(파일)에 둔다.
+    fn drain(&self, account: &str, tx: &mut dyn Transport, plan: Plan, retries: u32) -> Result<Vec<Done>, SyncError> {
+        let _gate = self.gate.lock().unwrap();
+        if self.account.lock().unwrap().as_deref() != Some(account) {
+            return Err(SyncError::Other("로그인 필요".into()));
+        }
+        let result = self.drain_locked(tx, plan, retries);
+        {
+            let mut s = self.sync.lock().unwrap();
+            match &result {
+                Ok(done) => {
+                    s.last_status = if done.is_empty() { "동기화 완료".into() } else { format!("동기화 완료 ({}건)", done.len()) };
                 }
                 Err(SyncError::Unauthorized) => s.last_status = "세션이 끊겼습니다".into(),
                 Err(SyncError::Other(e)) => s.last_status = format!("동기화 실패: {e}"),
             }
         }
+        self.save();
         self.dirty.store(true, Ordering::Relaxed);
-        outcome.map(|_| ())
+        result
+    }
+
+    fn drain_locked(&self, tx: &mut dyn Transport, plan: Plan, retries: u32) -> Result<Vec<Done>, SyncError> {
+        self.ensure_ready(tx)?;
+        match plan {
+            Plan::Sync | Plan::Flush => self.enqueue_input(),
+            Plan::BoxOpen => {
+                let mut s = self.sync.lock().unwrap();
+                // 앞서 응답을 못 받은 개봉이 큐에 남아 있으면 새로 넣지 않고 그것을 다시 보낸다.
+                if !s.queue.has_kind(KIND_BOX_OPEN) {
+                    let delta = self.pending.swap(0, Ordering::Relaxed);
+                    if delta > 0 {
+                        s.queue.push(KIND_INPUT_SYNC, serde_json::json!({ "delta": delta }));
+                    }
+                    s.queue.push(KIND_BOX_OPEN, serde_json::json!({}));
+                }
+            }
+        }
+        self.save(); // 보내기 전에 저장: 응답을 못 받고 꺼져도 같은 번호로 재전송된다.
+
+        let mut done = Vec::new();
+        let mut regapped = false;
+        loop {
+            let Some(action) = self.sync.lock().unwrap().queue.front().cloned() else { break };
+            match self.post_with_retry(tx, &action, retries) {
+                Ok(body) => {
+                    regapped = false;
+                    let outcome = self.apply_response(&action, &body)?;
+                    done.push(Done { kind: action.kind.clone(), outcome });
+                }
+                Err(TxError::Status(409, code)) if code == "seq_gap" && !regapped => {
+                    // 앞 번호가 빠졌다: 서버 번호를 다시 받아 맞춘 뒤 같은 액션을 다시 보낸다.
+                    regapped = true;
+                    let last = tx.last_seq()?;
+                    self.sync.lock().unwrap().queue.reconcile(last);
+                }
+                Err(TxError::Status(status, code))
+                    if (status == 409 && code == "seq_conflict")
+                        || (status == 400 && (code == "invalid_request" || code == "unknown_kind")) =>
+                {
+                    // 서버가 받을 수 없는 액션: 버리고 오류로 알린다(로그에는 번호와 종류만).
+                    eprintln!("action dropped: seq={} kind={} error={code}", action.seq, action.kind);
+                    self.sync.lock().unwrap().queue.ack(action.seq);
+                    done.push(Done { kind: action.kind.clone(), outcome: Err(code) });
+                }
+                Err(e) => return Err(e.into()),
+            }
+            self.save();
+        }
+
+        // 보낼 것이 하나도 없었으면 잔액만 읽어 온다.
+        if plan == Plan::Sync && done.is_empty() {
+            let balance = tx.balance()?;
+            self.sync.lock().unwrap().server_balance = balance;
+        }
+        Ok(done)
+    }
+
+    /// 200 응답을 큐에 반영한다. 처리 결과로서의 실패(`ok:false`)도 번호를 소비한다.
+    fn apply_response(&self, action: &crate::actions::Action, body: &Value) -> Result<Result<Value, String>, SyncError> {
+        let Some(ok) = body.get("ok").and_then(Value::as_bool) else {
+            return Err(SyncError::Other("bad_response".into()));
+        };
+        let mut s = self.sync.lock().unwrap();
+        s.queue.ack(action.seq);
+        if !ok {
+            let code = body.get("error").and_then(Value::as_str).unwrap_or("unknown").to_string();
+            return Ok(Err(code));
+        }
+        let result = body.get("result").cloned().unwrap_or(Value::Null);
+        let balance_key = if action.kind == KIND_BOX_OPEN { "inputBalance" } else { "balance" };
+        if let Some(b) = result.get(balance_key).and_then(Value::as_u64) {
+            s.server_balance = b;
+        }
+        Ok(Ok(result))
+    }
+}
+
+impl From<TxError> for SyncError {
+    fn from(e: TxError) -> Self {
+        match e {
+            TxError::Unauthorized => SyncError::Unauthorized,
+            TxError::Network => SyncError::Other("network".into()),
+            TxError::Status(_, code) => SyncError::Other(code),
+        }
     }
 }
 
@@ -326,12 +457,6 @@ fn should_discard_on(err: &SyncError) -> bool {
     matches!(err, SyncError::Unauthorized)
 }
 
-pub(crate) fn new_batch_id() -> String {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let random = RandomState::new().build_hasher().finish();
-    format!("{nanos:x}-{random:x}")
-}
-
 /// 서버 주소: 실행 시 `KANT_SERVER_URL` → 빌드 시 `KANT_DEFAULT_SERVER_URL` → 로컬 개발 서버.
 pub(crate) fn server_url() -> String {
     resolve_server_url(std::env::var("KANT_SERVER_URL").ok(), option_env!("KANT_DEFAULT_SERVER_URL"))
@@ -351,19 +476,43 @@ pub fn get_input_state(state: tauri::State<'_, Arc<InputState>>) -> InputSnapsho
     state.snapshot()
 }
 
-/// 현재 로그인 세션으로 동기화한다. 401 이면 세션 끊김 처리(미전송 폐기·로그아웃 상태)를 한다.
-fn sync_with_session(app: &AppHandle, state: &InputState, timeout: Duration) -> Result<(), String> {
+/// 현재 로그인 세션으로 큐를 돌린다. 401 이면 세션 끊김 처리(미전송 폐기·로그아웃 상태)를 한다.
+fn run_with_session(
+    app: &AppHandle,
+    state: &InputState,
+    plan: Plan,
+    timeout: Duration,
+    retries: u32,
+) -> Result<Vec<Done>, SyncError> {
     let Some(session) = crate::auth::current_session(app) else {
-        return Err("로그인 필요".into());
+        return Err(SyncError::Other("로그인 필요".into()));
     };
-    match state.sync_now(&session, timeout) {
-        Ok(()) => Ok(()),
-        Err(e) => {
-            if should_discard_on(&e) {
-                crate::auth::session_invalid(app, &session.1);
-            }
-            Err(e.to_string())
+    let mut tx = HttpTransport::new(&state.server_url, &session.1, timeout);
+    let result = state.drain(&session.0, &mut tx, plan, retries);
+    if let Err(e) = &result {
+        if should_discard_on(e) {
+            crate::auth::session_invalid(app, &session.1);
         }
+    }
+    result
+}
+
+fn sync_with_session(app: &AppHandle, state: &InputState, timeout: Duration) -> Result<(), String> {
+    run_with_session(app, state, Plan::Sync, timeout, 1).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// 상자 열기: 남은 입력(`input.sync`)과 `box.open` 을 순서대로 처리하고 개봉 결과(서버 result)를 돌려준다.
+/// 실패는 서버 오류 코드 또는 "network" / "session_invalid".
+pub(crate) fn open_box_blocking(app: &AppHandle, state: &InputState) -> Result<Value, String> {
+    match run_with_session(app, state, Plan::BoxOpen, Duration::from_secs(5), 1) {
+        Ok(done) => done
+            .into_iter()
+            .rev()
+            .find(|d| d.kind == KIND_BOX_OPEN)
+            .map_or_else(|| Err("network".to_string()), |d| d.outcome),
+        Err(SyncError::Unauthorized) => Err("session_invalid".into()),
+        Err(SyncError::Other(e)) if e == "로그인 필요" => Err("session_invalid".into()),
+        Err(SyncError::Other(_)) => Err("network".into()),
     }
 }
 
@@ -426,16 +575,15 @@ pub fn deactivate(app: &AppHandle, discard: bool) {
 /// 직접 로그아웃 직전: 남은 입력을 그 계정으로 보낸다(실패해도 진행).
 pub fn flush_before_logout(app: &AppHandle) {
     if let Some(state) = app.try_state::<Arc<InputState>>() {
-        let _ = sync_with_session(app, &state, Duration::from_secs(3));
+        let _ = run_with_session(app, &state, Plan::Flush, Duration::from_secs(3), 0);
     }
 }
 
 /// 앱 종료 직전: 로그인 상태면 남은 입력을 서버로 보내고 저장한다. 서버가 안 되면 로컬 파일에 남는다.
 pub fn flush_on_exit(app: &AppHandle) {
     if let Some(state) = app.try_state::<Arc<InputState>>() {
-        if let Some(session) = crate::auth::current_session(app) {
-            let _ = state.sync_now(&session, Duration::from_secs(2));
-        }
+        // 짧게 한 번만 보낸다. 못 보내면 큐가 파일에 남아 다음 로그인 때 이어서 보낸다.
+        let _ = run_with_session(app, &state, Plan::Flush, Duration::from_secs(2), 0);
         state.save();
     }
 }
@@ -467,8 +615,26 @@ pub fn count_own_keys(state: tauri::State<'_, Arc<InputState>>, n: u64) {
     record_n(&state, *EPOCH.get_or_init(Instant::now), n);
 }
 
+/// 게임 창(게임·대표 포켓몬)이 포커스를 잡고 있는지를 창마다 한 비트로 둔다. 방치형 게임이라 게임을 하는 동안의
+/// 입력은 세지 않는다(공부·일하면서 친 입력만 센다. 2026-11-20 사용자 결정).
+static GAME_FOCUS: AtomicU8 = AtomicU8::new(0);
+pub const FOCUS_MAIN: u8 = 1;
+pub const FOCUS_PET: u8 = 2;
+
+pub fn set_game_focus(bit: u8, focused: bool) {
+    if focused {
+        GAME_FOCUS.fetch_or(bit, Ordering::Relaxed);
+    } else {
+        GAME_FOCUS.fetch_and(!bit, Ordering::Relaxed);
+    }
+}
+
+pub fn game_focused() -> bool {
+    GAME_FOCUS.load(Ordering::Relaxed) != 0
+}
+
 fn record_n(state: &InputState, epoch: Instant, n: u64) {
-    if !state.accepting() {
+    if !state.accepting() || game_focused() {
         return;
     }
     state.pending.fetch_add(n, Ordering::Relaxed);
@@ -750,6 +916,262 @@ mod tests {
         st.activate("a", Some(account_file(&dir, "a")));
         assert_eq!(st.pending.load(Ordering::Relaxed), 0);
         st.deactivate(false);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ---- 액션 큐 ----
+
+    use crate::actions::Action;
+    use std::collections::VecDeque;
+
+    /// 가짜 서버: 미리 정한 응답을 차례로 준다. 보낸 (seq, kind)를 기록한다.
+    struct Fake {
+        last_seq: u64,
+        post_replies: VecDeque<Result<Value, TxError>>,
+        sent: Vec<(u64, String)>,
+        legacy_sent: Vec<(String, u64)>,
+        state_calls: u32,
+    }
+
+    impl Fake {
+        fn new(last_seq: u64) -> Self {
+            Fake { last_seq, post_replies: VecDeque::new(), sent: vec![], legacy_sent: vec![], state_calls: 0 }
+        }
+    }
+
+    impl Transport for Fake {
+        fn last_seq(&mut self) -> Result<u64, TxError> {
+            self.state_calls += 1;
+            Ok(self.last_seq)
+        }
+        fn post(&mut self, a: &Action) -> Result<Value, TxError> {
+            self.sent.push((a.seq, a.kind.clone()));
+            self.post_replies.pop_front().expect("예상 밖의 전송")
+        }
+        fn balance(&mut self) -> Result<u64, TxError> {
+            Ok(42)
+        }
+        fn legacy_sync(&mut self, id: &str, delta: u64) -> Result<u64, TxError> {
+            self.legacy_sent.push((id.into(), delta));
+            Ok(100)
+        }
+    }
+
+    fn ok_sync(balance: u64) -> Result<Value, TxError> {
+        Ok(serde_json::json!({"seq":0,"ok":true,"result":{"balance":balance}}))
+    }
+
+    fn ok_box(balance: u64) -> Result<Value, TxError> {
+        Ok(serde_json::json!({"seq":0,"ok":true,"result":{"reward":{"kind":"egg"},"inputBalance":balance,"eggs":1}}))
+    }
+
+    fn active_state(name: &str) -> (InputState, PathBuf) {
+        let dir = temp_dir(name);
+        let _ = fs::remove_dir_all(&dir);
+        let st = InputState::new("http://127.0.0.1:1".into());
+        st.activate("a", Some(account_file(&dir, "a")));
+        (st, dir)
+    }
+
+    #[test]
+    fn input_then_box_open_sent_in_order_from_last_seq() {
+        let (st, dir) = active_state("order");
+        st.pending.store(30, Ordering::Relaxed);
+        let mut tx = Fake::new(4);
+        tx.post_replies.push_back(ok_sync(30));
+        tx.post_replies.push_back(ok_box(5));
+        let done = st.drain("a", &mut tx, Plan::BoxOpen, 0).ok().unwrap();
+        assert_eq!(tx.sent, vec![(5, "input.sync".to_string()), (6, "box.open".to_string())]);
+        assert_eq!(done.len(), 2);
+        assert!(done[1].outcome.is_ok());
+        let snap = st.snapshot();
+        assert_eq!((snap.server_balance, snap.pending, snap.in_flight), (5, 0, 0));
+        assert_eq!(st.sync.lock().unwrap().queue.last_acked, 6);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_double_count_when_response_lost() {
+        let (st, dir) = active_state("lost");
+        st.pending.store(10, Ordering::Relaxed);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Network));
+        assert!(st.drain("a", &mut tx, Plan::Sync, 0).is_err());
+        // 큐로 옮겨졌고 로컬 대기는 0, 화면 합계는 그대로.
+        let snap = st.snapshot();
+        assert_eq!((snap.pending, snap.in_flight, snap.count), (0, 10, 10));
+        // 입력이 더 쌓여도 같은 번호(1)로 먼저 다시 보내고, 새 입력은 다음 번호(2).
+        st.pending.store(3, Ordering::Relaxed);
+        let mut tx2 = Fake::new(0);
+        tx2.post_replies.push_back(ok_sync(10));
+        tx2.post_replies.push_back(ok_sync(13));
+        st.drain("a", &mut tx2, Plan::Sync, 0).ok().unwrap();
+        assert_eq!(tx2.sent, vec![(1, "input.sync".to_string()), (2, "input.sync".to_string())]);
+        assert_eq!(st.snapshot().count, 13);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn network_retry_resends_same_seq() {
+        let (st, dir) = active_state("retry");
+        st.pending.store(7, Ordering::Relaxed);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Network));
+        tx.post_replies.push_back(ok_sync(7));
+        st.drain("a", &mut tx, Plan::Sync, 1).ok().unwrap();
+        assert_eq!(tx.sent, vec![(1, "input.sync".to_string()), (1, "input.sync".to_string())]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn startup_reconcile_drops_processed_and_continues() {
+        let (st, dir) = active_state("reconcile");
+        {
+            let mut s = st.sync.lock().unwrap();
+            s.queue.last_acked = 2;
+            s.queue.push("input.sync", serde_json::json!({"delta": 5})); // seq 3: 서버가 이미 처리
+            s.queue.push("input.sync", serde_json::json!({"delta": 6})); // seq 4: 아직
+        }
+        let mut tx = Fake::new(3);
+        tx.post_replies.push_back(ok_sync(11));
+        st.drain("a", &mut tx, Plan::Flush, 0).ok().unwrap();
+        assert_eq!(tx.sent, vec![(4, "input.sync".to_string())]);
+        assert_eq!(st.sync.lock().unwrap().queue.next_seq(), 5);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seq_gap_realigns_and_retries() {
+        let (st, dir) = active_state("gap");
+        {
+            // 로컬은 5번까지 처리됐다고 알지만 서버는 2번까지만 받은 상태(서버 쪽이 되돌려짐).
+            let mut s = st.sync.lock().unwrap();
+            s.queue.last_acked = 5;
+            s.ready = true;
+        }
+        st.pending.store(4, Ordering::Relaxed);
+        let mut tx = Fake::new(2);
+        tx.post_replies.push_back(Err(TxError::Status(409, "seq_gap".into())));
+        tx.post_replies.push_back(ok_sync(4));
+        st.drain("a", &mut tx, Plan::Sync, 0).ok().unwrap();
+        // 6번으로 보냈다가 갭 응답 → 서버 lastSeq(2) 로 다시 맞춰 3번으로 재전송.
+        assert_eq!(tx.sent, vec![(6, "input.sync".to_string()), (3, "input.sync".to_string())]);
+        assert_eq!(tx.state_calls, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seq_gap_twice_gives_up_without_loop() {
+        let (st, dir) = active_state("gap2");
+        st.pending.store(4, Ordering::Relaxed);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Status(409, "seq_gap".into())));
+        tx.post_replies.push_back(Err(TxError::Status(409, "seq_gap".into())));
+        assert!(st.drain("a", &mut tx, Plan::Sync, 0).is_err());
+        assert_eq!(st.snapshot().in_flight, 4); // 큐에 남는다
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn business_failure_consumes_seq_and_conflict_is_dropped() {
+        let (st, dir) = active_state("fail");
+        st.pending.store(1, Ordering::Relaxed);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(ok_sync(1));
+        tx.post_replies.push_back(Ok(serde_json::json!({"seq":2,"ok":false,"error":"no_box"})));
+        let done = st.drain("a", &mut tx, Plan::BoxOpen, 0).ok().unwrap();
+        assert_eq!(done[1].outcome.as_ref().err().map(String::as_str), Some("no_box"));
+        assert!(st.sync.lock().unwrap().queue.pending.is_empty());
+        assert_eq!(st.sync.lock().unwrap().queue.last_acked, 2);
+
+        // seq_conflict: 버리고 오류로 보고, 다음 번호는 계속 이어진다.
+        let mut tx = Fake::new(2);
+        tx.post_replies.push_back(Err(TxError::Status(409, "seq_conflict".into())));
+        let done = st.drain("a", &mut tx, Plan::BoxOpen, 0).ok().unwrap();
+        assert_eq!(done[0].outcome.as_ref().err().map(String::as_str), Some("seq_conflict"));
+        assert!(st.sync.lock().unwrap().queue.pending.is_empty());
+        assert_eq!(st.sync.lock().unwrap().queue.next_seq(), 4);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pending_box_open_is_resent_not_duplicated() {
+        let (st, dir) = active_state("boxreuse");
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Network));
+        assert!(st.drain("a", &mut tx, Plan::BoxOpen, 0).is_err());
+        st.pending.store(9, Ordering::Relaxed); // 그 사이 쌓인 입력은 이번 개봉 뒤로
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(ok_box(3));
+        let done = st.drain("a", &mut tx, Plan::BoxOpen, 0).ok().unwrap();
+        assert_eq!(tx.sent, vec![(1, "box.open".to_string())]);
+        assert_eq!(done.len(), 1);
+        assert_eq!(st.pending.load(Ordering::Relaxed), 9);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unauthorized_stops_and_queue_survives_until_discard() {
+        let (st, dir) = active_state("unauth");
+        st.pending.store(8, Ordering::Relaxed);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Unauthorized));
+        assert!(matches!(st.drain("a", &mut tx, Plan::Sync, 0), Err(SyncError::Unauthorized)));
+        st.deactivate(true); // 세션 끊김: 큐도 함께 버린다
+        assert!(!account_file(&dir, "a").exists());
+        st.activate("a", Some(account_file(&dir, "a")));
+        assert_eq!(st.snapshot().count, 0);
+        assert!(st.sync.lock().unwrap().queue.pending.is_empty());
+        st.deactivate(false);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn queue_persists_across_restart() {
+        let (st, dir) = active_state("persist");
+        st.pending.store(12, Ordering::Relaxed);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Network));
+        assert!(st.drain("a", &mut tx, Plan::Sync, 0).is_err());
+        drop(st);
+        // 앱을 껐다 켠 것처럼 새 상태로 같은 파일을 읽는다.
+        let st2 = InputState::new("http://127.0.0.1:1".into());
+        st2.activate("a", Some(account_file(&dir, "a")));
+        assert_eq!(st2.snapshot().in_flight, 12);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(ok_sync(12));
+        st2.drain("a", &mut tx, Plan::Flush, 0).ok().unwrap();
+        assert_eq!(tx.sent, vec![(1, "input.sync".to_string())]);
+        assert_eq!(st2.snapshot().count, 12);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_in_flight_is_sent_once_via_old_path() {
+        let dir = temp_dir("legacy");
+        let _ = fs::remove_dir_all(&dir);
+        let file = account_file(&dir, "a");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&file, r#"{"pending":2,"inFlight":{"id":"b1","delta":9},"serverBalance":1}"#).unwrap();
+        let st = InputState::new("http://127.0.0.1:1".into());
+        st.activate("a", Some(file.clone()));
+        assert_eq!(st.snapshot().in_flight, 9);
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(ok_sync(102));
+        st.drain("a", &mut tx, Plan::Sync, 0).ok().unwrap();
+        assert_eq!(tx.legacy_sent, vec![("b1".to_string(), 9)]);
+        assert_eq!(tx.sent, vec![(1, "input.sync".to_string())]); // 남은 로컬 입력 2
+        assert!(!fs::read_to_string(&file).unwrap().contains("inFlight"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_sync_reads_balance_only() {
+        let (st, dir) = active_state("balance");
+        let mut tx = Fake::new(0);
+        st.drain("a", &mut tx, Plan::Sync, 0).ok().unwrap();
+        assert!(tx.sent.is_empty());
+        assert_eq!(st.snapshot().server_balance, 42);
         let _ = fs::remove_dir_all(&dir);
     }
 }

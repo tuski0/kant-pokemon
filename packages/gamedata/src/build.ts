@@ -13,7 +13,7 @@ import type {
 } from "./types.js";
 
 /** 수록 상한 세대(2026-11-19: DS 세대까지). 올리면 스타팅·마을·후보가 다시 늘어난다. 종 데이터 자체는 전체를 유지한다. */
-export const MAX_GENERATION = 5;
+export const MAX_GENERATION = 1;
 
 /** 세대별 [풀, 불, 물] 스타팅 전체(1~9세대). 실제 수록은 STARTERS. */
 const ALL_STARTERS: [number, number, number][] = [

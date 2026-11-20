@@ -1,0 +1,12 @@
+id: tc-4-link-b
+name: 해안 게이트 통로
+region: tc
+section: 4
+start: 1,1
+connect: left 1-1 -> tc-4-link-h +0
+connect: down 1-1 -> tc-4 +18
+ground:
+fff
+..f
+f.f
+end

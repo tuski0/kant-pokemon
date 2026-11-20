@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { type AuthSnapshot, type Candidate, type StarterState, Sprite, useAuth, useServerUrl } from "./hooks";
+import { type AuthSnapshot, type StarterState, useAuth } from "./hooks";
 import { Game } from "./Game";
+import { useUi } from "./ui";
+import { type TrainerResponse } from "@kant/shared";
+import { GreetStep, LookStep, NameStep } from "./Onboarding";
+import { StarterStep } from "./StarterStep";
+import { type OnboardStep, initialStep, nextStep } from "./onboardFlow";
 
 const ID_RULE = "아이디: 3~20자, 영문 소문자·숫자·_";
 const PW_RULE = "비밀번호: 8자 이상";
@@ -154,6 +159,8 @@ const STARTER_ERROR_TEXT: Record<string, string> = {
   no_rerolls_left: "더 이상 다시 뽑을 수 없습니다",
   already_chosen: "이미 스타팅을 골랐습니다",
   gamedata_missing: "서버에 게임 데이터가 없습니다. 운영자에게 알려 주세요",
+  trainer_required: "먼저 주인공을 골라야 합니다",
+  name_required: "이름을 먼저 정해야 합니다",
   not_in_offer: "후보에 없는 포켓몬입니다. 화면을 새로 고칩니다",
   network: "서버에 연결할 수 없습니다",
 };
@@ -162,74 +169,38 @@ function starterErrorText(e: unknown): string {
   return STARTER_ERROR_TEXT[String(e)] ?? "서버에 연결할 수 없습니다";
 }
 
-function StarterPicker({ state, onChange }: { state: Extract<StarterState, { status: "choosing" }>; onChange: () => void }) {
-  const url = useServerUrl();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(starterErrorText(e));
-      if (String(e) === "already_chosen" || String(e) === "not_in_offer") onChange();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const reroll = () => run(async () => { await invoke("reroll_starter"); onChange(); });
-  const choose = (c: Candidate) => {
-    if (!confirm(`${c.nameKo}(으)로 시작할까요? 한 번 고르면 바꿀 수 없습니다.`)) return;
-    run(async () => { await invoke("choose_starter", { speciesId: c.speciesId }); onChange(); });
-  };
-
-  return (
-    <section>
-      <h2>첫 포켓몬을 고르세요</h2>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-        {state.candidates.map((c) => (
-          <div key={c.speciesId} style={{ border: "1px solid #ccc", borderRadius: 8, padding: 12, width: 200, textAlign: "center" }}>
-            <Sprite url={url} speciesId={c.speciesId} size={192} />
-            <div style={{ fontSize: 18, fontWeight: "bold", margin: "8px 0" }}>{c.nameKo}</div>
-            <div style={{ marginBottom: 8 }}>
-              {c.types.map((t) => (
-                <span key={t.id} style={{ background: "#eee", borderRadius: 10, padding: "2px 8px", marginRight: 4, fontSize: 13 }}>
-                  {t.nameKo}
-                </span>
-              ))}
-            </div>
-            <button onClick={() => choose(c)} disabled={busy}>이 포켓몬으로 시작</button>
-          </div>
-        ))}
-      </div>
-      <p>
-        <button onClick={reroll} disabled={busy || state.rerollsLeft <= 0}>
-          다시 뽑기 (남은 횟수 {state.rerollsLeft})
-        </button>
-      </p>
-      {error && <p style={{ color: "#b3261e" }}>{error}</p>}
-    </section>
-  );
-}
-
-
 /** 로그인 후: 스타팅을 아직 안 골랐으면 선택 화면, 골랐으면 게임 화면(홈·상자 등). */
 function LoggedInContent({ loginId, onLogout, loggingOut }: { loginId: string; onLogout: () => void; loggingOut: boolean }) {
   const [starter, setStarter] = useState<StarterState | null>(null);
+  const [trainerInfo, setTrainerInfo] = useState<TrainerResponse | null>(null);
+  const [name, setName] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<OnboardStep | null>(null);
+  const { setTrainer } = useUi();
   const refresh = () => {
+    invoke<TrainerResponse>("get_trainer")
+      .then((t) => { setTrainerInfo(t); setTrainer(t.trainer); })
+      .catch((e) => setError(starterErrorText(e)));
+    invoke<{ name: string | null }>("get_trainer_name")
+      .then((n) => setName(n.name))
+      .catch((e) => setError(starterErrorText(e)));
     invoke<StarterState>("get_starter")
       .then((s) => { setStarter(s); setError(null); })
       .catch((e) => setError(starterErrorText(e)));
   };
   useEffect(refresh, []);
+  useEffect(() => () => setTrainer(null), [setTrainer]);
 
   if (error) return <p style={{ color: "#b3261e" }}>{error} <button onClick={refresh}>다시 시도</button></p>;
-  if (!starter) return <p>불러오는 중...</p>;
-  if (starter.status === "choosing") return <StarterPicker state={starter} onChange={refresh} />;
+  if (!starter || !trainerInfo || name === undefined) return <p>불러오는 중...</p>;
+  const ctx = { hasTrainer: trainerInfo.trainer !== null, hasName: name !== null, hasStarter: starter.status !== "choosing" };
+  const cur = step ?? initialStep(ctx);
+  if (cur === "greet") return <GreetStep onDone={() => setStep(nextStep("greet", ctx))} />;
+  if (cur === "look")
+    return <LookStep onDone={(id) => { setTrainerInfo({ ...trainerInfo, trainer: id as never }); setStep(nextStep("look", { ...ctx, hasTrainer: true })); }} />;
+  if (cur === "name")
+    return <NameStep onDone={(n) => { setName(n); setStep(nextStep("name", { ...ctx, hasName: true })); }} />;
+  if (starter.status === "choosing") return <StarterStep state={starter} onChange={refresh} />;
   return <Game loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} />;
 }
 

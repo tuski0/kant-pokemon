@@ -13,6 +13,7 @@ beforeEach(async () => {
   runMigrations(db);
   app = buildApp(db, { wsAuthTimeoutMs: 100, wsPingIntervalMs: 60_000 });
   await createAccount(db, "alice", "password123", "player");
+  await createAccount(db, "bob", "password123", "player");
 });
 afterEach(async () => {
   await app.close();
@@ -114,5 +115,26 @@ describe("websocket", () => {
     c.ws.send(JSON.stringify({ type: "ping" }));
     expect(await nextMsg(c)).toEqual({ type: "pong" });
     c.ws.close();
+  });
+
+  it("relays pos between two nearby sockets and announces leaving on close", async () => {
+    const tok = async (n: string) =>
+      ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: n, password: "password123" } })).json() as LoginResponse).token;
+    const a = await authWs(await tok("alice"));
+    const b = await authWs(await tok("bob"));
+    await nextMsg(a); // ready
+    await nextMsg(b);
+    b.ws.send(JSON.stringify({ type: "pos", x: 30, y: 30, dir: "down", mode: "walk", ms: 0 }));
+    await new Promise((r) => setTimeout(r, 40));
+    a.ws.send(JSON.stringify({ type: "pos", x: 31, y: 30, dir: "left", mode: "walk", ms: 270 }));
+    const seenByB = (await nextMsg(b)) as unknown as { type: string; name: string; x: number };
+    expect([seenByB.type, seenByB.name, seenByB.x]).toEqual(["presence", "alice", 31]);
+    const seenByA = (await nextMsg(a)) as unknown as { type: string; name: string };
+    expect([seenByA.type, seenByA.name]).toEqual(["presence", "bob"]);
+    a.ws.terminate();
+    await a.closed;
+    const left = (await nextMsg(b)) as unknown as { type: string };
+    expect(left.type).toBe("presence_leave");
+    b.ws.terminate();
   });
 });

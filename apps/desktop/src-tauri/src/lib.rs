@@ -1,14 +1,17 @@
 use tauri::Manager;
+mod actions;
 mod active_time;
 mod auth;
 mod boxopen;
 mod boxtimer;
+mod chat;
 mod connection;
 mod creature;
 mod display;
 mod input;
 mod mainwin;
 mod pet;
+mod presence;
 mod town;
 mod tray;
 mod ws;
@@ -44,15 +47,33 @@ pub fn run() {
             boxopen::open_box_from_pet,
             boxopen::get_inventory,
             pet::set_pet_box_slot,
+            chat::chat_call,
             town::get_towns,
             town::set_town,
+            town::get_trainer,
+            town::set_trainer,
+            presence::send_position,
+            town::center_heal,
+            town::get_moves,
+            town::learn_move,
+            town::get_evolutions,
+            town::get_last_position,
+            town::evolve_creature,
+            town::use_bag_item,
+            town::wild_get,
+            town::wild_start,
+            town::wild_action,
+            town::get_shop,
+            town::buy_item,
+            town::get_trainer_name,
+            town::set_trainer_name,
             mainwin::hide_main,
             mainwin::toggle_main
         ])
         .setup(|app| {
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
-            boxopen::manage(app.handle());
+            app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
             pet::create(app.handle())?;
             tray::create(app.handle())?;

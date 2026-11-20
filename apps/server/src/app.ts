@@ -1,9 +1,17 @@
 import websocket from "@fastify/websocket";
+import { Presence } from "./presence.js";
+import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
+import { ShopError, buyItem, getShop } from "./shop.js";
+import { CenterError, healParty } from "./center.js";
+import { BagError, useItemOn } from "./bag.js";
+import { grantTimeExp } from "./timeexp.js";
+import { EvolveError, evolveCreature, listEvolutions } from "./evolution.js";
+import { MovesError, getMoves, learnMove } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
-import type { LoadedGameData } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import {
   ADMIN_ACCOUNTS_PATH,
   ADMIN_INVITES_PATH,
@@ -40,6 +48,10 @@ import {
   type StarterResponse,
   INPUT_BALANCE_PATH,
   INPUT_SYNC_PATH,
+  ACTIONS_PATH,
+  ACTIONS_STATE_PATH,
+  type ActionRequest,
+  type ActionsStateResponse,
   WS_AUTH_TIMEOUT_MS,
   WS_CLOSE_SESSION_INVALID,
   WS_PATH,
@@ -65,6 +77,25 @@ import {
   CHAT_PLAYERS_PATH,
   type ChatReadRequest,
   type ChatSendRequest,
+  TRAINER_PATH,
+  SHOP_BUY_PATH,
+  SHOP_PATH,
+  EVOLUTIONS_PATH,
+  WILD_ACTION_PATH,
+  WILD_PATH,
+  WILD_START_PATH,
+  TRAINER_NAME_PATH,
+  TRAINER_NAME_CHECK_PATH,
+  validateTrainerName,
+  type TrainerNameResponse,
+  type TrainerNameSetRequest,
+  type TrainerNameCheckResponse,
+  TRAINERS,
+  isTrainerId,
+  type TrainerId,
+  type TrainerOption,
+  type TrainerResponse,
+  type TrainerSetRequest,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
@@ -74,6 +105,7 @@ import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarte
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
 import { moveCreature, PartyError, setRepresentative } from "./party.js";
+import { ActionError, getLastSeq, isActionKind, processAction, validateActionPayload } from "./actions.js";
 import { BoxOpenError, effectiveTown, getEggs, openBox } from "./box-open.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 import {
@@ -97,8 +129,17 @@ export interface BuildAppOptions {
   wsPingIntervalMs?: number;
   /** 게임 데이터. 없으면(null/생략) 스타팅·보유 API 는 503 gamedata_missing. */
   gameData?: LoadedGameData | null;
+  /** 전투용 기술·학습 목록·상성표(movedata.json). 없으면 야생 전투 API 가 503 */
+  moveData?: LoadedMoveData | null;
   /** 스프라이트 PNG 폴더. 없으면 /sprites 는 404. */
   spritesDir?: string | null;
+  iconsDir?: string | null;
+  /** 트레이너 정면 그림 폴더(<id>.png, professor.png). */
+  trainersDir?: string | null;
+  /** 울음소리·배경음악 폴더(audio/cries/<id>.ogg, audio/bgm/battle.mp3) */
+  audioDir?: string | null;
+  /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
+  fieldDir?: string | null;
   /** 난수 주입(테스트용). 기본은 crypto.randomInt. */
   rng?: RandomInt;
   /** 상자 지급 간격(ms). 기본 20분. */
@@ -117,15 +158,31 @@ export interface BuiltApp extends FastifyInstance {
 }
 
 const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
-const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg"]);
+const FIELD_FILES: Record<string, string> = {
+  "world.json": "application/json",
+  "world-base.png": "image/png",
+  "world-objects.png": "image/png",
+};
+/** hero-<트레이너 id>-<walk|run|bike>.png */
+const heroFileType = (name: string): string | undefined => {
+  const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
+  if (m && isTrainerId(m[1])) return "image/png";
+  return /^npc-(nurse|clerk)\.png$/.test(name) ? "image/png" : undefined;
+};
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
   const pingIntervalMs = opts.wsPingIntervalMs ?? WS_PING_INTERVAL_MS;
   const gameData = opts.gameData ?? null;
   const spritesDir = opts.spritesDir ?? null;
+  const iconsDir = opts.iconsDir ?? null;
+  const trainersDir = opts.trainersDir ?? null;
+  const audioDir = opts.audioDir ?? null;
+  const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
+  const presence = new Presence(db, wsRegistry);
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -133,6 +190,9 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     (ws, msg) => wsRegistry.sendTo(ws, msg),
     opts.clock ?? realClock,
     opts.boxIntervalMs ?? DEFAULT_BOX_INTERVAL_MS,
+    (accountId, ms) => {
+      if (gameData) grantTimeExp(db, gameData, accountId, ms);
+    },
   );
   app.boxTimer = boxTimer;
   app.addHook("onClose", async () => boxTimer.shutdown());
@@ -198,6 +258,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
 
   // ---- 스프라이트 (인증 없음) ----
+  // ---- 필드 걷기 출력물 (인증 없음, 허용 목록만) ----
+  app.get("/field/:file", async (req, reply) => {
+    const name = (req.params as { file: string }).file;
+    const type = FIELD_FILES[name] ?? heroFileType(name);
+    const file = fieldDir && type ? path.join(fieldDir, name) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", type!).header("cache-control", "no-cache");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/items/:file", async (req, reply) => {
     const m = /^([a-z-]+)\.png$/.exec((req.params as { file: string }).file);
     const name = m && ITEM_SPRITES.has(m[1]!) ? m[1]! : null;
@@ -209,6 +281,85 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
     return fs.readFileSync(file);
   });
+  app.get("/sprites/icons/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = iconsDir && id >= 1 && id <= 1025 ? path.join(iconsDir, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/sprites/trainers/:file", async (req, reply) => {
+    const m = /^([a-z0-9-]{1,20})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? m[1]! : "";
+    const allowed = id === "professor" || isTrainerId(id);
+    const file = trainersDir && allowed ? path.join(trainersDir, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/audio/cries/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.ogg$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = audioDir && id >= 1 && id <= 1025 ? path.join(audioDir, "cries", `${id}.ogg`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "audio/ogg").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/audio/bgm/:file", async (req, reply) => {
+    const name = (req.params as { file: string }).file;
+    const file = audioDir && name === "battle.mp3" ? path.join(audioDir, "bgm", name) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "audio/mpeg").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+
+  app.get("/sprites/animated/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", `${id}.gif`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/gif").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/sprites/animated/back/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", "back", `${id}.gif`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/gif").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+  app.get("/sprites/back/:file", async (req, reply) => {
+    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "back", `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    return fs.readFileSync(file);
+  });
+
   app.get("/sprites/:file", async (req, reply) => {
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;
@@ -255,6 +406,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post(STARTER_CHOOSE_PATH, async (req, reply): Promise<StarterChooseResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (getTrainer(g.account.id) === null) return reply.code(409).send({ error: "trainer_required" });
+    if (getTrainerName(g.account.id) === null) return reply.code(409).send({ error: "name_required" });
     const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
     if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
     try {
@@ -324,10 +477,239 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     }
   });
 
+  // ---- 액션 시퀀스 큐: 계정별 순서 번호로 한 번씩만 처리 ----
+  app.get(ACTIONS_STATE_PATH, async (req, reply): Promise<ActionsStateResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return { lastSeq: getLastSeq(db, g.account.id) };
+  });
+
+  app.post(ACTIONS_PATH, async (req, reply): Promise<unknown> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const { seq, kind, payload } = (req.body ?? {}) as Partial<ActionRequest>;
+    if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 1 || seq > Number.MAX_SAFE_INTEGER)
+      return reply.code(400).send({ error: "invalid_request" });
+    if (typeof kind !== "string") return reply.code(400).send({ error: "invalid_request" });
+    if (!isActionKind(kind)) return reply.code(400).send({ error: "unknown_kind" });
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload) || !validateActionPayload(kind, payload))
+      return reply.code(400).send({ error: "invalid_request" });
+    try {
+      const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload);
+      if (out.refreshBox) boxTimer.refresh(g.account.id); // DB 저장 뒤
+      return out.response;
+    } catch (e) {
+      if (e instanceof ActionError) return reply.code(409).send(e.body);
+      throw e;
+    }
+  });
+
   app.get(INVENTORY_PATH, async (req, reply): Promise<InventoryResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
     return { eggs: getEggs(db, g.account.id) };
+  });
+
+  const getTrainer = (accountId: string): TrainerId | null => {
+    const r = db.prepare(`SELECT trainer AS t FROM players WHERE id = ?`).get(accountId) as { t: string | null } | undefined;
+    return r?.t != null && isTrainerId(r.t) ? r.t : null;
+  };
+  const trainerOptions: TrainerOption[] = TRAINERS.map((t) => ({ id: t.id, nameKo: t.nameKo }));
+  const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
+
+  // ---- 야생 전투 ----
+  const wildCtx = (): WildCtx | null =>
+    gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now() } : null;
+  const wildGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return null;
+    const ctx = wildCtx();
+    if (!ctx) {
+      reply.code(503).send({ error: "gamedata_missing" });
+      return null;
+    }
+    return { account, ctx };
+  };
+  const wildErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof WildError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  app.get(WILD_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return getWild(db, g.ctx, g.account.id);
+  });
+  app.post(WILD_START_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return startWild(db, g.ctx, g.account.id, ((req.body ?? {}) as { section?: unknown }).section);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  app.post(WILD_ACTION_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return actWild(db, g.ctx, g.account.id, req.body);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+
+  // ---- 기술 관리(떠올리기) ----
+  const movesErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof MovesError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  app.get("/creatures/:id/moves", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return getMoves(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+  app.post("/creatures/:id/moves/learn", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    const b = (req.body ?? {}) as { moveId?: unknown; forgetSlot?: unknown };
+    try {
+      return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+
+  // ---- 마지막으로 있던 필드 칸 ----
+  app.get("/position", async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    const r = db.prepare(`SELECT last_x AS x, last_y AS y FROM players WHERE id = ?`).get(account.id) as { x: number | null; y: number | null } | undefined;
+    return { position: r && r.x !== null && r.y !== null ? { x: r.x, y: r.y } : null };
+  });
+
+  // ---- 진화 ----
+  app.get(EVOLUTIONS_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return listEvolutions(db, g.ctx.data, g.ctx.moves, g.account.id);
+  });
+  app.post("/creatures/:id/evolve", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    const b = (req.body ?? {}) as { to?: unknown };
+    try {
+      return evolveCreature(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.to);
+    } catch (e) {
+      if (e instanceof EvolveError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+
+  // ---- 가방: 전투 밖에서 회복 물건 쓰기 ----
+  app.post("/bag/use", async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const b = (req.body ?? {}) as { item?: unknown; creatureId?: unknown };
+    try {
+      return useItemOn(db, g.data, g.account.id, b.item, b.creatureId);
+    } catch (e) {
+      if (e instanceof BagError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+
+  // ---- 포켓몬센터 ----
+  app.post("/center/heal", async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    try {
+      return healParty(db, account.id);
+    } catch (e) {
+      if (e instanceof CenterError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+
+  // ---- 상점(임시) ----
+  app.get(SHOP_PATH, async (req, reply) => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return getShop(db, account.id);
+  });
+  app.post(SHOP_BUY_PATH, async (req, reply) => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    try {
+      const b = (req.body ?? {}) as { item?: unknown; qty?: unknown; requestId?: unknown };
+      return buyItem(db, account.id, b.item, chatClock.now(), { qty: b.qty, requestId: b.requestId });
+    } catch (e) {
+      if (e instanceof ShopError) {
+        reply.code(e.status);
+        return { error: e.code, ...(e.balance !== undefined ? { balance: e.balance } : {}) };
+      }
+      throw e;
+    }
+  });
+
+  app.get(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return { trainer: getTrainer(account.id), options: trainerOptions };
+  });
+
+  app.put(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const trainer = ((req.body ?? {}) as Partial<TrainerSetRequest>).trainer;
+    if (!isTrainerId(trainer)) return reply.code(400).send({ error: "invalid_request" });
+    // players 행은 처음 쓸 때 만들어진다. NULL 일 때만 저장한다(조건부 UPDATE 로 동시 요청도 한 번만).
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(account.id, Date.now());
+    const r = db.prepare(`UPDATE players SET trainer = ? WHERE id = ? AND trainer IS NULL`).run(trainer, account.id);
+    if (r.changes === 0) return reply.code(409).send({ error: "trainer_already_set" });
+    return { trainer, options: trainerOptions };
+  });
+
+  const getTrainerName = (accountId: string): string | null =>
+    (db.prepare(`SELECT trainer_name AS n FROM players WHERE id = ?`).get(accountId) as { n: string | null } | undefined)?.n ?? null;
+  const nameTaken = (key: string) => db.prepare(`SELECT 1 FROM players WHERE trainer_name_key = ?`).get(key) !== undefined;
+
+  app.get(TRAINER_NAME_PATH, async (req, reply): Promise<TrainerNameResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return { name: getTrainerName(account.id) };
+  });
+
+  app.get(TRAINER_NAME_CHECK_PATH, async (req, reply): Promise<TrainerNameCheckResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const v = validateTrainerName((req.query as { name?: unknown }).name);
+    if (!v) return { ok: false, reason: "invalid_name" };
+    const mine = getTrainerName(account.id);
+    if (nameTaken(v.key) && mine?.toLowerCase() !== v.key) return { ok: false, reason: "name_taken" };
+    return { ok: true };
+  });
+
+  app.put(TRAINER_NAME_PATH, async (req, reply): Promise<TrainerNameResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const v = validateTrainerName(((req.body ?? {}) as Partial<TrainerNameSetRequest>).name);
+    if (!v) return reply.code(400).send({ error: "invalid_name" });
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(account.id, Date.now());
+    if (getTrainerName(account.id) !== null) return reply.code(409).send({ error: "name_already_set" });
+    if (nameTaken(v.key)) return reply.code(409).send({ error: "name_taken" });
+    try {
+      // NULL 일 때만 저장. 같은 이름 동시 요청은 UNIQUE 인덱스가 하나만 통과시킨다.
+      const r = db.prepare(`UPDATE players SET trainer_name = ?, trainer_name_key = ? WHERE id = ? AND trainer_name IS NULL`).run(v.name, v.key, account.id);
+      if (r.changes === 0) return reply.code(409).send({ error: "name_already_set" });
+    } catch (e) {
+      if ((e as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") return reply.code(409).send({ error: "name_taken" });
+      throw e;
+    }
+    return { name: v.name };
   });
 
   const hasStarter = (accountId: string) =>
@@ -366,9 +748,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   type ListQuery = { before?: unknown; limit?: unknown };
 
   app.get(CHAT_GLOBAL_PATH, async (req, reply) => {
-    if (!chatAccount(req, reply)) return reply;
+    const me = chatAccount(req, reply);
+    if (!me) return reply;
     try {
-      return listGlobal(db, req.query as ListQuery);
+      return listGlobal(db, me.id, req.query as ListQuery);
     } catch (e) {
       return chatErr(e, reply);
     }
@@ -478,6 +861,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (accountId) {
           boxTimer.detach(accountId, ws);
           wsRegistry.unregister(accountId, ws);
+          // 같은 계정이 새 소켓으로 바뀐 경우에는 위치를 지우지 않는다.
+          if (!wsRegistry.isConnected(accountId)) presence.leave(accountId);
         }
       });
       ws.on("error", () => ws.terminate());
@@ -507,6 +892,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });
         else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
+        else if (msg?.type === "pos") presence.update(accountId, msg);
       });
     });
   });

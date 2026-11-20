@@ -37,6 +37,8 @@ interface Session {
   hasBox: boolean;
   starter: boolean;
   timer: unknown;
+  /** 시간 경험치용: 켜 둔 시간을 마지막으로 정산한 시각. 멈춰 있거나 스타팅이 없으면 null. */
+  expSince: number | null;
 }
 
 /**
@@ -52,7 +54,22 @@ export class BoxTimer {
     private send: (ws: WebSocket, msg: WsServerMessage) => void,
     private clock: Clock = realClock,
     readonly intervalMs: number = DEFAULT_BOX_INTERVAL_MS,
+    /** 켜 둔 시간(ms)을 정산할 때마다 부른다(체크포인트·일시정지·연결 종료). 상자 보유와 무관하게 흐른다. */
+    private onActive: ((accountId: string, ms: number) => void) | null = null,
   ) {}
+
+  /** 켜 둔 시간을 정산해 onActive 로 넘긴다. */
+  private flushActive(accountId: string, s: Session) {
+    if (s.expSince === null) return;
+    const now = this.clock.now();
+    const ms = now - s.expSince;
+    s.expSince = this.isActive(s) ? now : null;
+    if (ms > 0) this.onActive?.(accountId, ms);
+  }
+
+  private isActive(s: Session): boolean {
+    return !s.paused && s.starter;
+  }
 
   private hasStarter(accountId: string): boolean {
     return (
@@ -148,7 +165,9 @@ export class BoxTimer {
       hasBox: row.has_box === 1,
       starter: this.hasStarter(accountId),
       timer: null,
+      expSince: null,
     };
+    s.expSince = this.isActive(s) ? this.clock.now() : null;
     this.sessions.set(accountId, s);
     this.reschedule(accountId, s);
     this.startCheckpoint();
@@ -166,6 +185,8 @@ export class BoxTimer {
     if (!s) return;
     if (s.timer !== null) this.clock.clearTimeout(s.timer);
     s.timer = null;
+    this.flushActive(accountId, s);
+    s.expSince = null;
     this.settle(s);
     s.since = null;
     if (s.progress >= this.intervalMs && !s.hasBox) {
@@ -180,8 +201,10 @@ export class BoxTimer {
   setPaused(accountId: string, ws: WebSocket, paused: boolean) {
     const s = this.sessions.get(accountId);
     if (!s || s.ws !== ws || s.paused === paused) return;
+    this.flushActive(accountId, s);
     this.settle(s);
     s.paused = paused;
+    s.expSince = this.isActive(s) ? this.clock.now() : null;
     this.reschedule(accountId, s);
     if (this.sessions.get(accountId) === s) {
       if (paused) this.persist(accountId, s);
@@ -198,6 +221,7 @@ export class BoxTimer {
     s.hasBox = row.has_box === 1;
     s.since = null;
     s.starter = this.hasStarter(accountId);
+    if (s.expSince === null && this.isActive(s)) s.expSince = this.clock.now();
     this.reschedule(accountId, s);
     if (this.sessions.get(accountId) === s) this.notify(s);
   }
@@ -214,6 +238,7 @@ export class BoxTimer {
     if (this.checkpoint !== null) return;
     this.checkpoint = this.clock.setInterval(() => {
       for (const [id, s] of this.sessions) {
+        this.flushActive(id, s);
         if (this.isRunning(s)) {
           this.settle(s);
           this.persist(id, s);

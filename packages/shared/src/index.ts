@@ -128,7 +128,26 @@ export type WsClientMessage =
   | { type: "auth"; token: string }
   | { type: "ping" }
   | { type: "pause" }
-  | { type: "resume" };
+  | { type: "resume" }
+  | ({ type: "pos" } & PresencePos);
+
+// ---- 다른 플레이어 보기(필드 위치 중계, 서버 메모리에만 둔다) ----
+/** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
+export const PRESENCE_RANGE = 24;
+export const PRESENCE_MAX_COORD = 511;
+export type PresenceMode = "walk" | "run" | "bike";
+export type PresenceDir = "up" | "down" | "left" | "right";
+/** x,y = 걷기 시작한 칸의 도착 칸(제자리면 지금 칸), ms = 그 한 칸에 걸리는 시간(0 = 서 있음). */
+export interface PresencePos {
+  x: number;
+  y: number;
+  dir: PresenceDir;
+  mode: PresenceMode;
+  ms: number;
+}
+export type PresenceWsMessage =
+  | ({ type: "presence"; id: string; name: string; trainer: string | null } & PresencePos)
+  | { type: "presence_leave"; id: string };
 
 export type WsServerMessage =
   | { type: "ready"; account: AccountInfo }
@@ -177,7 +196,8 @@ export const STARTER_CHOOSE_PATH = "/starter/choose";
 export const CREATURES_PATH = "/creatures";
 /** 스프라이트 경로. 인증 없음. id 는 1~1025 정수. */
 export const spritePath = (speciesId: number) => `/sprites/${speciesId}.png`;
-export const MAX_STARTER_REROLLS = 2;
+/** 첫 버전은 스타팅이 3마리 고정이라 리롤이 없다(2026-11-20). 세대를 넓히면 2로 되돌린다. */
+export const MAX_STARTER_REROLLS = 0;
 
 export interface TypeRef {
   id: number;
@@ -218,6 +238,9 @@ export interface Creature {
   stats: StatValues;
   acquiredVia: "starter" | "box";
   createdAt: number;
+  /** 지금 체력과 상태이상(전투 뒤에도 남는다). 센터·회복 물건으로 회복한다. */
+  hp: number;
+  status: string | null;
 }
 
 export type StarterResponse =
@@ -268,6 +291,9 @@ export const EGG_REWARD_PERCENT = 5;
 
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
+/** 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 파티 전원 300, 박스 50(2026-11-19 확정). */
+export const TIME_EXP_PARTY_PER_MIN = 300;
+export const TIME_EXP_BOX_PER_MIN = 50;
 export const STARTER_LEVEL = 5;
 export const BOX_CREATURE_MIN_LEVEL = 2;
 export const BOX_CREATURE_MAX_LEVEL = 5;
@@ -287,3 +313,305 @@ export interface InventoryResponse {
 }
 export * from "./world.js";
 export * from "./chat.js";
+
+// ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
+export const ACTIONS_PATH = "/actions";
+export const ACTIONS_STATE_PATH = "/actions/state";
+
+export interface ActionsStateResponse {
+  /** 서버가 처리한 마지막 순서 번호(없으면 0). 다음 요청은 lastSeq + 1 */
+  lastSeq: number;
+}
+
+/** kind 별 payload·result. 새 액션은 여기에 한 줄을 더하고 서버 처리기를 등록한다. */
+export interface ActionKinds {
+  "input.sync": { payload: { delta: number }; result: InputSyncResponse };
+  "box.open": { payload: Record<string, never>; result: BoxOpenResponse };
+}
+export type ActionKind = keyof ActionKinds;
+
+export interface ActionRequest {
+  seq: number;
+  kind: string;
+  payload: Record<string, unknown>;
+}
+export type ActionResponse =
+  | { seq: number; ok: true; result: unknown }
+  | { seq: number; ok: false; error: string; detail?: Record<string, unknown> };
+/** 409 seq_gap 본문 */
+export interface ActionSeqGapResponse {
+  error: "seq_gap";
+  expected: number;
+}
+
+// ---- 트레이너(주인공 모습) ----
+export const TRAINER_PATH = "/trainer";
+/** 고를 수 있는 주인공. id 는 필드 그림 파일 이름(hero-<id>-walk|run|bike.png)에도 쓴다. */
+export const TRAINERS = [
+  // 레드는 달리기·자전거 그림이 없어 뺐다(그림을 구하면 다시 넣는다).
+  { id: "ethan", nameKo: "히비키", hasRun: true },
+  { id: "lyra", nameKo: "코토네", hasRun: true },
+  { id: "lucas", nameKo: "광휘", hasRun: true },
+  { id: "dawn", nameKo: "빛나", hasRun: true },
+  { id: "bw-boy", nameKo: "블랙·화이트 남자 주인공", hasRun: true },
+  { id: "bw-girl", nameKo: "블랙·화이트 여자 주인공", hasRun: true },
+  { id: "b2w2-boy", nameKo: "블랙2·화이트2 남자 주인공", hasRun: true },
+  { id: "b2w2-girl", nameKo: "블랙2·화이트2 여자 주인공", hasRun: true },
+] as const;
+export type TrainerId = (typeof TRAINERS)[number]["id"];
+export const isTrainerId = (v: unknown): v is TrainerId => TRAINERS.some((t) => t.id === v);
+export interface TrainerOption {
+  id: TrainerId;
+  nameKo: string;
+}
+export interface TrainerResponse {
+  /** null 이면 아직 고르지 않음 */
+  trainer: TrainerId | null;
+  options: TrainerOption[];
+}
+export interface TrainerSetRequest {
+  trainer: string;
+}
+
+// ---- 트레이너 이름(닉네임) ----
+export const TRAINER_NAME_PATH = "/trainer/name";
+export const TRAINER_NAME_CHECK_PATH = "/trainer/name/check";
+export const TRAINER_NAME_MAX_LENGTH = 7;
+export const TRAINER_NAME_MAX_HANGUL = 5;
+export type TrainerNameReason = "invalid_name" | "name_taken";
+export interface TrainerNameResponse {
+  /** null 이면 아직 정하지 않음 */
+  name: string | null;
+}
+export interface TrainerNameSetRequest {
+  name: string;
+}
+export interface TrainerNameCheckResponse {
+  ok: boolean;
+  reason?: TrainerNameReason;
+}
+
+/**
+ * 이름 규칙: 완성형 한글(가~힣)·영문·숫자만, 1~7자, 한글은 5자까지. 앞뒤 공백은 잘라서 검사한다.
+ * 통과하면 잘린 이름과 중복 비교용 키(소문자)를, 아니면 null 을 돌려준다.
+ */
+export function validateTrainerName(raw: unknown): { name: string; key: string } | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim();
+  if (!/^[가-힣A-Za-z0-9]+$/.test(name)) return null;
+  const chars = [...name];
+  if (chars.length < 1 || chars.length > TRAINER_NAME_MAX_LENGTH) return null;
+  if (chars.filter((c) => /[가-힣]/.test(c)).length > TRAINER_NAME_MAX_HANGUL) return null;
+  return { name, key: name.toLowerCase() };
+}
+
+// ---- 상점(임시): 러닝슈즈·자전거를 입력 횟수로 산다 ----
+export const SHOP_PATH = "/shop";
+export const SHOP_BUY_PATH = "/shop/buy";
+export const SHOP_ITEMS = [
+  // 중요한 물건
+  { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다", stack: false, cat: "key" },
+  { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다", stack: false, cat: "key" },
+  // 볼: 원작 가격(원) × 2 = 입력 횟수
+  { id: "poke-ball", nameKo: "몬스터볼", price: 400, hint: "야생 포켓몬에게 던져 잡는 볼", stack: true, cat: "ball" },
+  { id: "great-ball", nameKo: "슈퍼볼", price: 1200, hint: "몬스터볼보다 잘 잡히는 볼", stack: true, cat: "ball" },
+  { id: "ultra-ball", nameKo: "하이퍼볼", price: 2400, hint: "슈퍼볼보다 더 잘 잡히는 볼", stack: true, cat: "ball" },
+  // 회복약
+  { id: "potion", nameKo: "상처약", price: 600, hint: "포켓몬의 체력을 20 회복한다", stack: true, cat: "heal", heal: 20 },
+  { id: "super-potion", nameKo: "좋은상처약", price: 1400, hint: "포켓몬의 체력을 50 회복한다", stack: true, cat: "heal", heal: 50 },
+  { id: "hyper-potion", nameKo: "고급상처약", price: 2400, hint: "포켓몬의 체력을 200 회복한다", stack: true, cat: "heal", heal: 200 },
+  { id: "max-potion", nameKo: "풀회복약", price: 5000, hint: "포켓몬의 체력을 모두 회복한다", stack: true, cat: "heal", heal: "full" },
+  { id: "revive", nameKo: "기력의조각", price: 3000, hint: "쓰러진 포켓몬을 체력 절반으로 되살린다", stack: true, cat: "heal", revive: true },
+  // 상태 회복
+  { id: "antidote", nameKo: "해독제", price: 200, hint: "독 상태를 낫게 한다", stack: true, cat: "status", cures: ["psn", "tox"] },
+  { id: "paralyze-heal", nameKo: "마비치료제", price: 400, hint: "마비 상태를 낫게 한다", stack: true, cat: "status", cures: ["par"] },
+  { id: "awakening", nameKo: "잠깨는약", price: 500, hint: "잠든 상태를 깨운다", stack: true, cat: "status", cures: ["slp"] },
+  { id: "burn-heal", nameKo: "화상치료제", price: 500, hint: "화상 상태를 낫게 한다", stack: true, cat: "status", cures: ["brn"] },
+  { id: "ice-heal", nameKo: "얼음상태치료제", price: 500, hint: "얼음 상태를 녹인다", stack: true, cat: "status", cures: ["frz"] },
+  { id: "full-heal", nameKo: "만병통치제", price: 1200, hint: "모든 상태이상을 낫게 한다", stack: true, cat: "status", cures: "all" },
+  // 진화의 돌: 진화 물건은 모두 3,000회(원작 가격 3,000원과 같은 숫자)
+  { id: "fire-stone", nameKo: "불꽃의돌", price: 3000, hint: "특정 포켓몬을 불꽃의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "water-stone", nameKo: "물의돌", price: 3000, hint: "특정 포켓몬을 물의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "thunder-stone", nameKo: "천둥의돌", price: 3000, hint: "특정 포켓몬을 전기의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "leaf-stone", nameKo: "리프의돌", price: 3000, hint: "특정 포켓몬을 풀의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "moon-stone", nameKo: "달의돌", price: 3000, hint: "특정 포켓몬을 달빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
+] as const;
+export type ShopCategory = "ball" | "heal" | "status" | "evo" | "key";
+export const SHOP_CATEGORIES: { id: ShopCategory; nameKo: string }[] = [
+  { id: "ball", nameKo: "볼" },
+  { id: "heal", nameKo: "회복약" },
+  { id: "status", nameKo: "상태 회복" },
+  { id: "evo", nameKo: "진화" },
+  { id: "key", nameKo: "중요한 물건" },
+];
+
+// ---- 진화 ----
+export const EVOLUTIONS_PATH = "/evolutions";
+export const EVOLVE_PATH = "/creatures/:id/evolve";
+/** 개체 하나가 할 수 있는 진화 하나. ready 면 지금 바로 할 수 있다(요구 레벨 도달, 필요한 물건 보유). */
+export interface EvolutionOption {
+  to: number;
+  nameKo: string;
+  kind: "level" | "trade" | "item";
+  /** level 진화의 요구 레벨 */
+  minLevel: number | null;
+  /** 필요한 물건 id(진화의 돌 등). 없으면 null */
+  item: string | null;
+  itemNameKo: string | null;
+  ready: boolean;
+}
+export interface EvolutionsResponse {
+  /** 개체 id → 진화 경로(진화 계열에 다음 단계가 있는 개체만) */
+  creatures: Record<string, EvolutionOption[]>;
+}
+/** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
+export interface EvolveRequest {
+  to: number;
+}
+export interface EvolveResponse {
+  fromNameKo: string;
+  creature: Creature;
+}
+
+export interface MonState {
+  hp: number;
+  maxHp: number;
+  status: string | null;
+}
+export type ItemUse =
+  | { ok: true; hp: number; status: string | null; healed: number; cured: boolean; revived: boolean }
+  | { ok: false; reason: "not_usable" | "fainted" | "full" | "no_effect" };
+
+/** 회복 물건을 포켓몬에게 쓴 결과(순수 함수: 서버 전투·가방이 같이 쓴다). */
+export function applyItem(itemId: string, mon: MonState): ItemUse {
+  const def = SHOP_ITEMS.find((i) => i.id === itemId) as { cat: string; heal?: number | "full"; revive?: boolean; cures?: readonly string[] | "all" } | undefined;
+  if (!def || (def.cat !== "heal" && def.cat !== "status")) return { ok: false, reason: "not_usable" };
+  if (def.revive) {
+    if (mon.hp > 0) return { ok: false, reason: "no_effect" };
+    const hp = Math.max(1, Math.floor(mon.maxHp / 2));
+    return { ok: true, hp, status: null, healed: hp, cured: false, revived: true };
+  }
+  if (mon.hp <= 0) return { ok: false, reason: "fainted" };
+  if (def.heal !== undefined) {
+    if (mon.hp >= mon.maxHp) return { ok: false, reason: "full" };
+    const hp = def.heal === "full" ? mon.maxHp : Math.min(mon.maxHp, mon.hp + def.heal);
+    return { ok: true, hp, status: mon.status, healed: hp - mon.hp, cured: false, revived: false };
+  }
+  const cures = def.cures;
+  if (!mon.status || !(cures === "all" || (cures ?? []).includes(mon.status))) return { ok: false, reason: "no_effect" };
+  return { ok: true, hp: mon.hp, status: null, healed: 0, cured: true, revived: false };
+}
+export const MAX_STACK = 99;
+export type ShopItemId = (typeof SHOP_ITEMS)[number]["id"];
+export const isShopItemId = (v: unknown): v is ShopItemId => SHOP_ITEMS.some((i) => i.id === v);
+export interface ShopResponse {
+  balance: number;
+  /** stack 물건은 count(가진 개수), 아니면 owned */
+  items: { id: ShopItemId; nameKo: string; price: number; hint: string; stack: boolean; cat: ShopCategory; owned: boolean; count: number }[];
+}
+export interface ShopBuyRequest {
+  item: string;
+  /** 쌓이는 물건의 개수(1~99). 중요한 물건은 무시한다. */
+  qty?: number;
+  /** 쌓이는 물건은 요청마다 고유 값을 보낸다. 같은 값을 다시 받으면 두 번 차감하지 않는다. */
+  requestId?: string;
+}
+/** 구매 오류 코드: invalid_item(400), invalid_qty(400), request_id_required(400), already_owned(409), not_enough_input(400, balance 포함). */
+
+// ---- 가방: 중요한 물건 그림·설명 ----
+export type BagPocketKey = "items" | "tm" | "key";
+export interface BagItemInfo {
+  id: string;
+  nameKo: string;
+  /** /sprites/items/<sprite>.png */
+  sprite: string;
+  desc: string;
+}
+/** 아직 상점에서 사는 중요한 물건. 설명은 새로 쓴 문장이다. */
+export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
+  "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
+  bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
+  egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "무언가 태어날 것 같은 알이다. 곧 부화할지도 모른다." },
+};
+
+// ---- 야생 전투 ----
+export const WILD_PATH = "/wild";
+export const WILD_START_PATH = "/wild/start";
+export const WILD_ACTION_PATH = "/wild/action";
+export interface WildMoveView {
+  moveId: number;
+  /** 기술 영어 이름(연출 구분용) */
+  identifier: string;
+  /** 물리·특수·변화(연출 구분용) */
+  cls: "physical" | "special" | "status";
+  nameKo: string;
+  typeId: number;
+  pp: number;
+  maxPp: number;
+}
+export interface WildMonView {
+  speciesId: number;
+  nameKo: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  status: string | null;
+  creatureId?: string;
+  moves?: WildMoveView[];
+}
+export interface WildBattleView {
+  turn: number;
+  section: number;
+  /** 파티(앞에서부터) */
+  player: WildMonView[];
+  active: number;
+  enemy: WildMonView;
+  /** 기절한 포켓몬 대신 내보낼 포켓몬을 골라야 한다 */
+  pending: boolean;
+  /** 가진 볼(도구 주머니에서 던진다) */
+  balls: { item: string; nameKo: string; count: number }[];
+  /** 가진 회복 물건(체력·상태 회복). 쓰면 한 턴을 쓴다. */
+  healItems: { item: string; nameKo: string; count: number }[];
+  /** 끝났으면 결과 */
+  result: "win" | "lose" | "fled" | "draw" | "caught" | null;
+}
+/** turn 은 화면이 알고 있는 전투 턴 번호. 같은 요청이 다시 와도(재전송) 두 번 진행되지 않게 서버가 맞는지 확인한다(어긋나면 409 stale_turn). */
+export type WildAction = ({ kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "run" } | { kind: "ball"; item: string } | { kind: "item"; item: string; target: number }) & { turn: number };
+export interface WildResponse {
+  battle: WildBattleView | null;
+  /** 일어난 일(@kant/battle 의 BattleEvent). 화면이 차례로 보여 준다. */
+  events: unknown[];
+}
+/** 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
+
+// ---- 기술 관리(떠올리기) ----
+export const MAX_MOVE_SLOTS = 4;
+export interface MoveDetail {
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+  cls: "physical" | "special" | "status";
+  power: number | null;
+  accuracy: number | null;
+  /** 기본 PP(최대) */
+  pp: number;
+}
+export interface MoveSlotView extends MoveDetail {
+  /** 지금 남은 PP */
+  curPp: number;
+}
+export interface CreatureMovesResponse {
+  creatureId: string;
+  nameKo: string;
+  level: number;
+  current: MoveSlotView[];
+  /** 지금 떠올릴 수 있는 기술(레벨 이하에서 배우는데 아직 모르는 것). level = 배우는 레벨 */
+  learnable: (MoveDetail & { level: number })[];
+}
+export interface LearnMoveRequest {
+  moveId: number;
+  /** 슬롯이 가득일 때 잊을 칸(0~3) */
+  forgetSlot?: number;
+}
+/** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400). */
+export * from "./interiors.js";

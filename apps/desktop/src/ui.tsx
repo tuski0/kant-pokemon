@@ -1,4 +1,7 @@
+import type { InteriorKind, WildBattleView } from "@kant/shared";
+import type { FxCall } from "./fxKinds";
 import { createContext, useContext } from "react";
+import type { ChatMessage } from "@kant/shared";
 import type { BoxReward, Creature } from "./hooks";
 import type { WorldFocus } from "./WorldMap";
 
@@ -17,7 +20,83 @@ export type UiState = {
   /** 타운맵: 위 화면에 세계 지도를 보인다. null 이면 필드. */
   worldFocus: WorldFocus | null;
   setWorldFocus: (f: WorldFocus | null) => void;
+  /** 채팅 화면: 위 화면에 고른 탭의 대화를 보인다. null 이면 필드. */
+  chatView: ChatView | null;
+  setChatView: (v: ChatView | null) => void;
+  /** 가방 화면: 위 화면에 가방 그림과 고른 물건 설명을 보인다. null 이면 필드. */
+  bagView: BagView | null;
+  setBagView: (v: BagView | null) => void;
+  /** 박스 화면: 위 화면에 파티 목록을 보이고 고르게 한다. null 이면 보통 화면. */
+  boxView: BoxView | null;
+  setBoxView: (v: BoxView | null) => void;
+  /** 내 주인공 모습 id. 고르기 전·로그아웃 상태는 null. 필드가 이 그림으로 걷는다. */
+  trainer: string | null;
+  setTrainer: (t: string | null) => void;
+  scene: OnboardScene | null;
+  setScene: (s: OnboardScene | null) => void;
+  /** 가진 중요한 물건 id(러닝슈즈·자전거). 사기 전에는 x·c 가 안 된다. */
+  owned: string[];
+  setOwned: (o: string[]) => void;
+  /** 진행 중인 야생 전투. 있으면 위 화면은 전투 장면, 아래 화면은 전투 메뉴다. */
+  battle: BattleSession | null;
+  setBattle: (b: BattleSession | null) => void;
+  /** 건물 문에 들어섰을 때 여는 곳(센터·상점). 있으면 아래 화면이 그 화면이 된다. */
+  place: Place | null;
+  setPlace: (p: Place | null) => void;
+  /** 센터·상점 건물 안. 있으면 위 화면은 실내를 걷는 장면이다(말을 걸면 place 가 열린다). */
+  interior: InteriorState | null;
+  setInterior: (i: InteriorState | null) => void;
 };
+
+/** door: 들어온 문의 월드 칸 좌표(나올 때 그 앞으로 돌아간다). */
+export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number } };
+
+/** healed: 전멸해서 센터로 옮겨진 경우(이미 회복되어 있다). */
+export type Place = { kind: "center" | "shop" | "locked"; name: string; healed?: boolean };
+
+/** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
+export type BattleSession = {
+  view: WildBattleView;
+  disp: {
+    active: number;
+    hp: number[];
+    status: (string | null)[];
+    enemyHp: number;
+    enemyStatus: string | null;
+    message: string;
+    /** 스프라이트 연출: CSS 클래스 이름. mk·ek 가 바뀔 때마다 그쪽 연출을 다시 시작한다. */
+    fx: { me: string; enemy: string; mk: number; ek: number };
+    /** 기술·상태 연출(알갱이 효과). k 가 바뀔 때마다 한 번 재생한다. */
+    effect: FxCall | null;
+  };
+};
+
+/** 처음 시작 흐름의 위 화면 장면. null 이면 보통 화면. */
+export type OnboardScene = {
+  /** 서버 주소 뒤에 붙는 그림 경로 */
+  art: string | null;
+  /** 바뀔 때마다 등장 연출이 다시 돈다 */
+  artKey: string;
+  anim: "slide" | "fade";
+  caption?: string;
+  text: string;
+  /** 있으면 Enter·z·클릭으로 다 찍힌 뒤 호출 */
+  onAdvance?: () => void;
+};
+
+export type BoxView = {
+  title: string;
+  rows: { speciesId: number; nameKo: string; level: number; hp?: number; maxHp?: number; expPct?: number }[];
+  sel: number;
+  onSelect: (i: number) => void;
+};
+
+export type BagView = {
+  pocketKey: string;
+  pocketLabel: string;
+  item: { nameKo: string; sprite: string; desc: string; count: number | null } | null;
+};
+export type ChatView = { title: string; messages: ChatMessage[] };
 
 export const UiContext = createContext<UiState>({
   townName: "",
@@ -30,6 +109,24 @@ export const UiContext = createContext<UiState>({
   setSummaryPage: () => {},
   worldFocus: null,
   setWorldFocus: () => {},
+  chatView: null,
+  setChatView: () => {},
+  bagView: null,
+  setBagView: () => {},
+  boxView: null,
+  setBoxView: () => {},
+  trainer: null,
+  setTrainer: () => {},
+  scene: null,
+  setScene: () => {},
+  owned: [],
+  setOwned: () => {},
+  battle: null,
+  setBattle: () => {},
+  place: null,
+  setPlace: () => {},
+  interior: null,
+  setInterior: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

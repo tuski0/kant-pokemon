@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGameData, CSV_FILES, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
 import { loadGameData } from "./load.js";
+import { buildMoveData, MOVE_CSV_FILES, type MoveCsvTexts } from "./moves.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const outDir = join(root, "data/generated");
@@ -60,6 +61,20 @@ async function main() {
     }
     csv[name] = readFileSync(p, "utf8");
   }
+
+  // 기술 데이터(전투용): 1세대 종의 레벨업 학습 목록과 기술 표, 타입 상성표
+  const moveCsv = {} as MoveCsvTexts;
+  for (const name of MOVE_CSV_FILES) {
+    const p = join(cacheDir, `${name}.csv`);
+    if (!existsSync(p)) {
+      writeFileSync(p, await download(`https://raw.githubusercontent.com/${REPO}/${sha}/data/v2/csv/${name}.csv`));
+      downloaded++;
+    }
+    moveCsv[name] = readFileSync(p, "utf8");
+  }
+  const moveData = buildMoveData(moveCsv, 151, MAX_GENERATION);
+  writeFileSync(join(outDir, "movedata.json"), JSON.stringify(moveData));
+  console.log(`기술 ${moveData.moves.length}개, 학습 목록 ${Object.keys(moveData.learnsets).length}종, 상성표 ${Object.keys(moveData.typeChart).length}행`);
 
   const data = buildGameData(csv, { repo: REPO, ref: sha, generatedAt: new Date().toISOString() });
   const jsonPath = join(outDir, "gamedata.json");
@@ -122,7 +137,7 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["poke-ball", "master-ball", "egg"]) {
+  for (const name of ["master-ball", "egg", "bicycle", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;
@@ -136,6 +151,166 @@ async function main() {
       itemFailed.push(name);
     }
   }
+  // 전투 화면용 뒷모습(내 포켓몬). 수록 세대의 종만 받는다.
+  const backDir = join(spDir, "back");
+  mkdirSync(backDir, { recursive: true });
+  const backIds = data.species.filter((x) => x.generation <= MAX_GENERATION).map((x) => x.id);
+  let backOk = 0;
+  let backSkipped = 0;
+  const backFailed: number[] = [];
+  let bi = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (bi < backIds.length) {
+        const id = backIds[bi++]!;
+        const p = join(backDir, `${id}.png`);
+        if (existsSync(p)) {
+          backSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/back/${id}.png`));
+          backOk++;
+        } catch {
+          backFailed.push(id);
+        }
+      }
+    }),
+  );
+  console.log(`뒷모습: 성공 ${backOk}, 기존 ${backSkipped}, 실패 ${backFailed.length}`);
+  // 전투용 움직이는 그림(5세대 블랙·화이트 GIF): 앞모습·뒷모습. 없는 종은 정지 그림으로 대신한다.
+  for (const sub of ["animated", "animated/back"]) mkdirSync(join(spDir, sub), { recursive: true });
+  let anOk = 0;
+  let anSkipped = 0;
+  const anFailed: string[] = [];
+  const anJobs = backIds.flatMap((id) => [`animated/${id}.gif`, `animated/back/${id}.gif`]);
+  let ai = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (ai < anJobs.length) {
+        const rel = anJobs[ai++]!;
+        const p = join(spDir, rel);
+        if (existsSync(p)) {
+          anSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(p, await download(`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${rel}`));
+          anOk++;
+        } catch {
+          anFailed.push(rel);
+        }
+      }
+    }),
+  );
+  console.log(`움직이는 그림: 성공 ${anOk}, 기존 ${anSkipped}, 실패 ${anFailed.length}`);
+  // 소리: 포켓몬 울음소리(원작 것, 없으면 최신)와 전투 배경음악. 수록 세대의 종만 받고, 저장소에 넣지 않는다.
+  const audioDir = join(outDir, "audio");
+  mkdirSync(join(audioDir, "cries"), { recursive: true });
+  mkdirSync(join(audioDir, "bgm"), { recursive: true });
+  let cryOk = 0;
+  let crySkipped = 0;
+  const cryFailed: number[] = [];
+  let ci = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (ci < backIds.length) {
+        const id = backIds[ci++]!;
+        const p = join(audioDir, "cries", `${id}.ogg`);
+        if (existsSync(p)) {
+          crySkipped++;
+          continue;
+        }
+        try {
+          let buf: Buffer;
+          try {
+            buf = await download(`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/legacy/${id}.ogg`);
+          } catch {
+            buf = await download(`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/${id}.ogg`);
+          }
+          writeFileSync(p, buf);
+          cryOk++;
+        } catch {
+          cryFailed.push(id);
+        }
+      }
+    }),
+  );
+  const bgmPath = join(audioDir, "bgm", "battle.mp3");
+  let bgmState = "기존";
+  if (!existsSync(bgmPath)) {
+    try {
+      writeFileSync(bgmPath, await download("https://play.pokemonshowdown.com/audio/hgss-kanto-trainer.mp3"));
+      bgmState = "받음";
+    } catch {
+      bgmState = "실패";
+    }
+  }
+  console.log(`울음소리: 성공 ${cryOk}, 기존 ${crySkipped}, 실패 ${cryFailed.length} / 전투 음악: ${bgmState}`);
+  // 직접 그린 그림(러닝슈즈)은 저장소에 있고 받은 그림 옆으로 복사한다.
+  const ownItems = new URL("../assets/items/", import.meta.url);
+  for (const f of readdirSync(ownItems)) {
+    if (f.endsWith(".png")) copyFileSync(new URL(f, ownItems), join(itemDir, f));
+  }
+  // 파티 패널용 작은 메뉴 아이콘(1~5세대). 7세대 아이콘이 없으면 8세대로 대신한다.
+  const iconDir = join(outDir, "icons");
+  mkdirSync(iconDir, { recursive: true });
+  let iconOk = 0;
+  let iconSkipped = 0;
+  const iconFailed: number[] = [];
+  const iconSub: number[] = [];
+  let iconNext = 1;
+  const iconBase = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions";
+  const iconWorker = async () => {
+    while (iconNext <= BW_LAST_ID) {
+      const id = iconNext++;
+      const p = join(iconDir, `${id}.png`);
+      if (existsSync(p)) {
+        iconSkipped++;
+        continue;
+      }
+      try {
+        writeFileSync(p, await download(`${iconBase}/generation-vii/icons/${id}.png`, 2));
+        iconOk++;
+      } catch {
+        try {
+          writeFileSync(p, await download(`${iconBase}/generation-viii/icons/${id}.png`, 2));
+          iconOk++;
+          iconSub.push(id);
+        } catch {
+          iconFailed.push(id);
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, iconWorker));
+  // 트레이너 정면 그림(80x80): 우리 id -> 쇼다운 파일 이름. 박사는 professor.png 로 둔다.
+  const trainerDir = join(outDir, "trainers");
+  mkdirSync(trainerDir, { recursive: true });
+  const trainerFiles: Record<string, string> = {
+    ethan: "ethan", lyra: "lyra", lucas: "lucas", dawn: "dawn",
+    "bw-boy": "hilbert", "bw-girl": "hilda", "b2w2-boy": "nate", "b2w2-girl": "rosa", professor: "oak",
+  };
+  let trOk = 0;
+  let trSkipped = 0;
+  const trFailed: string[] = [];
+  for (const [id, remote] of Object.entries(trainerFiles)) {
+    const p = join(trainerDir, `${id}.png`);
+    if (existsSync(p)) {
+      trSkipped++;
+      continue;
+    }
+    try {
+      writeFileSync(p, await download(`https://play.pokemonshowdown.com/sprites/trainers/${remote}.png`));
+      trOk++;
+    } catch {
+      trFailed.push(id);
+    }
+  }
+  console.log(`트레이너 그림: 성공 ${trOk}, 기존 ${trSkipped}, 실패 ${trFailed.length}${trFailed.length ? " -> " + trFailed.join(",") : ""}`);
+  if (trFailed.length > 0) process.exitCode = 1;
+  const nums = (a: number[]) => a.sort((x, y) => x - y).join(",");
+  console.log(`아이콘: 성공 ${iconOk}, 기존 ${iconSkipped}, 실패 ${iconFailed.length}${iconFailed.length ? " -> " + nums(iconFailed) : ""}, 8세대로 대신 ${iconSub.length}${iconSub.length ? " -> " + nums(iconSub) : ""}`);
   console.log(`스프라이트: 성공 ${ok}, 기존 ${skipped}, 실패 ${failed.length}${failed.length ? " -> " + failed.sort((a, b) => a - b).join(",") : ""}`);
   console.log(`아이템 이미지: 성공 ${itemOk}, 기존 ${itemSkipped}, 실패 ${itemFailed.length}${itemFailed.length ? " -> " + itemFailed.join(",") : ""}`);
   if (failed.length > 0 || itemFailed.length > 0) process.exitCode = 1;

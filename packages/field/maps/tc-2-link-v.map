@@ -1,0 +1,41 @@
+id: tc-2-link-v
+name: 상록숲 남쪽 길
+region: tc
+section: 2
+
+start: 1,1
+connect: up 1-1 -> tc-2 +27
+connect: right 27-28 -> tc-2-link-h -26
+ground:
+f=ff
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f==f
+f===
+f===
+f==f
+ffff
+end

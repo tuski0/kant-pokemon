@@ -1,0 +1,240 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { MoveInfo } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata";
+import type { WildResponse } from "@kant/shared";
+import { createAccount } from "../src/accounts.js";
+import { openDb, runMigrations } from "../src/db/index.js";
+import { ENCOUNTERS, defaultMoves, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
+import { FAKE_EXPERIENCE } from "./fake-experience.js";
+
+const species: SpeciesData[] = Array.from({ length: 60 }, (_, i) => ({
+  id: i + 1, nameKo: `종${i + 1}`, nameEn: `s${i + 1}`, generation: 1, isLegendary: false, isMythical: false, growth: "medium-fast" as const,
+  evolvesFromId: null, evolutionChainId: i + 1, types: [1], baseStats: { hp: 45, atk: 45, def: 45, spa: 45, spd: 45, spe: 45 }, abilities: { normal: [1], hidden: null },
+}));
+const natures = [{ id: 1, identifier: "n", nameKo: "성격", increasedStat: null, decreasedStat: null }];
+const data = {
+  source: { repo: "f", ref: "f", generatedAt: "t" }, species, experience: FAKE_EXPERIENCE, types: [{ id: 1, identifier: "t", nameKo: "노말" }],
+  abilities: [{ id: 1, identifier: "a", nameKo: "특성" }], natures, starters: [], towns: [], townCandidates: {}, eggCandidates: [], review: [],
+  speciesById: new Map(species.map((s) => [s.id, s])), typeById: new Map([[1, { id: 1, identifier: "t", nameKo: "노말" }]]),
+  abilityById: new Map([[1, { id: 1, identifier: "a", nameKo: "특성" }]]), natureById: new Map(natures.map((n) => [n.id, n])),
+} as unknown as LoadedGameData;
+const tackle: MoveInfo = {
+  id: 1, identifier: "tackle", nameKo: "몸통박치기", typeId: 1, power: 40, pp: 35, accuracy: 100, priority: 0, damageClass: "physical", target: 10, metaCategory: 0,
+  ailment: 0, ailmentChance: 0, flinchChance: 0, statChance: 0, drain: 0, healing: 0, critRate: 0, minHits: null, maxHits: null, statChanges: [],
+};
+const moves = {
+  moves: [tackle],
+  learnsets: Object.fromEntries(species.map((s) => [String(s.id), [[1, 1]]])),
+  typeChart: {},
+  baseExp: Object.fromEntries(species.map((s) => [String(s.id), 64])),
+  moveById: new Map([[1, tackle]]),
+} as unknown as LoadedMoveData;
+
+let db: ReturnType<typeof openDb>;
+let now: number;
+let ctx: WildCtx;
+let acc: string;
+let cid: string;
+const rng = (v: number) => ({ int: (n: number) => Math.min(v, n - 1) });
+
+const addCreature = (level: number, slot: number, speciesId = 1) => {
+  const id = `c${slot}`;
+  db.prepare(
+    `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot)
+     VALUES (?, ?, ?, ?, ?, 1, 1, 0, 31, 31, 31, 31, 31, 31, 'starter', 0, ?)`,
+  ).run(id, acc, speciesId, level, FAKE_EXPERIENCE["medium-fast"][level - 1], slot);
+  return id;
+};
+const row = (id: string) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as { cur_hp: number | null; exp: number; level: number; status: string | null; moves_json: string | null };
+
+beforeEach(async () => {
+  db = openDb(":memory:");
+  runMigrations(db);
+  await createAccount(db, "alice", "password123", "player", 0);
+  acc = (db.prepare(`SELECT id FROM accounts WHERE login_id = 'alice'`).get() as { id: string }).id;
+  now = 1_000_000;
+  ctx = { data, moves, rng: rng(0), now: () => now };
+});
+const turnNow = () => getWild(db, ctx, acc).battle?.turn ?? 0;
+const err = (f: () => unknown) => {
+  try {
+    f();
+  } catch (e) {
+    return e as WildError;
+  }
+  return null;
+};
+
+describe("야생 전투 시작", () => {
+  it("파티가 없으면 400, 모르는 구간은 400", () => {
+    expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("no_party");
+    cid = addCreature(50, 0);
+    expect(err(() => startWild(db, ctx, acc, 9))?.code).toBe("invalid_section");
+  });
+
+  it("시작하면 파티와 상대가 보이고, 같은 구간 표의 종·레벨이 나온다", () => {
+    cid = addCreature(50, 0);
+    const r = startWild(db, ctx, acc, 1);
+    expect(r.battle!.player).toHaveLength(1);
+    expect(r.battle!.player[0]!.moves![0]).toMatchObject({ moveId: 1, nameKo: "몸통박치기", pp: 35 });
+    const ids = ENCOUNTERS[1]!.map((e) => e.id);
+    expect(ids).toContain(r.battle!.enemy.speciesId);
+    expect(r.battle!.enemy.level).toBeGreaterThanOrEqual(3);
+    expect(getWild(db, ctx, acc).battle!.turn).toBe(0);
+  });
+
+  it("진행 중이면 409, 끝난 뒤 바로 다시 시작하면 429", () => {
+    cid = addCreature(50, 0);
+    startWild(db, ctx, acc, 1);
+    expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("battle_active");
+    actWild(db, ctx, acc, { kind: "run", turn: turnNow() });
+    expect(getWild(db, ctx, acc).battle).toBeNull();
+    expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("too_soon");
+    now += MIN_ENCOUNTER_GAP_MS;
+    expect(startWild(db, ctx, acc, 1).battle).not.toBeNull();
+  });
+
+  it("전원 기절한 파티로는 시작할 수 없다", () => {
+    cid = addCreature(50, 0);
+    db.prepare(`UPDATE creatures SET cur_hp = 0 WHERE id = ?`).run(cid);
+    expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("party_fainted");
+  });
+});
+
+describe("야생 전투 진행", () => {
+  const play = (): WildResponse => {
+    let r: WildResponse = { battle: null, events: [] };
+    for (let i = 0; i < 40; i++) {
+      r = actWild(db, ctx, acc, { kind: "move", slot: 0, turn: turnNow() });
+      if (r.battle!.result) break;
+    }
+    return r;
+  };
+
+  it("이기면 경험치를 받고 체력·PP 가 저장되고 전투가 끝난다", () => {
+    cid = addCreature(50, 0);
+    startWild(db, ctx, acc, 1);
+    const r = play();
+    expect(r.battle!.result).toBe("win");
+    expect((r.events as { type: string }[]).some((e) => e.type === "exp")).toBe(true);
+    expect(getWild(db, ctx, acc).battle).toBeNull();
+    const c = row(cid);
+    expect(c.exp).toBeGreaterThan(FAKE_EXPERIENCE["medium-fast"][49]!);
+    expect(c.cur_hp).not.toBeNull();
+    expect(JSON.parse(c.moves_json!)[0].pp).toBeLessThan(35);
+  });
+
+  it("지면 파티가 회복되고 wiped 사건이 나온다", () => {
+    cid = addCreature(1, 0);
+    db.prepare(`UPDATE creatures SET cur_hp = 1 WHERE id = ?`).run(cid);
+    startWild(db, { ...ctx, rng: rng(0) }, acc, 3); // 구간 3: 레벨 15~ 상대
+    const r = play();
+    expect(r.battle!.result).toBe("lose");
+    expect((r.events as { type: string }[]).some((e) => e.type === "wiped")).toBe(true);
+    expect(row(cid).cur_hp).toBeNull();
+  });
+
+  it("도망: 속도가 같거나 빠르면 성공", () => {
+    cid = addCreature(50, 0);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, ctx, acc, { kind: "run", turn: turnNow() });
+    expect(r.battle!.result).toBe("fled");
+    expect((r.events as { type: string; ok?: boolean }[])[0]).toEqual({ type: "run", ok: true });
+  });
+
+  it("잘못된 행동은 400, 전투가 없으면 404", () => {
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0, turn: turnNow() }))?.code).toBe("no_battle");
+    cid = addCreature(50, 0);
+    startWild(db, ctx, acc, 1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 9, turn: turnNow() }))?.code).toBe("invalid_action");
+    expect(err(() => actWild(db, ctx, acc, { kind: "switch", to: 0, turn: turnNow() }))?.code).toBe("invalid_action");
+    expect(err(() => actWild(db, ctx, acc, null))?.code).toBe("invalid_action");
+  });
+});
+
+describe("재전송", () => {
+  it("같은 턴 번호로 다시 보내면 한 번만 진행된다(409 stale_turn)", () => {
+    cid = addCreature(5, 0); // 한 번에 끝나지 않게 낮은 레벨
+    startWild(db, ctx, acc, 1);
+    const t = turnNow();
+    actWild(db, ctx, acc, { kind: "move", slot: 0, turn: t });
+    const pp = JSON.parse(row(cid).moves_json ?? "null");
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0, turn: t }))?.code).toBe("stale_turn");
+    expect(pp).toBeNull(); // 아직 끝나지 않았으니 저장 전
+    expect(getWild(db, ctx, acc).battle!.turn).toBe(t + 1);
+  });
+});
+
+describe("포획", () => {
+  const giveBalls = (n: number) => db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', ?)`).run(acc, n);
+  const creatureCount = () => (db.prepare(`SELECT COUNT(*) AS n FROM creatures WHERE account_id = ?`).get(acc) as { n: number }).n;
+  it("볼이 없으면 400, 모르는 볼이면 400", () => {
+    cid = addCreature(50, 0);
+    startWild(db, ctx, acc, 1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: turnNow() }))?.code).toBe("no_ball");
+    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "master-ball", turn: turnNow() }))?.code).toBe("invalid_action");
+  });
+  it("잡으면 볼 하나를 쓰고 파티에 들어오며 전투가 끝난다", () => {
+    cid = addCreature(50, 0);
+    giveBalls(2);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });
+    expect(r.battle!.result).toBe("caught");
+    expect((r.events as { type: string }[]).map((e) => e.type)).toEqual(["ball", "shake", "caught"]);
+    expect(creatureCount()).toBe(2);
+    expect((db.prepare(`SELECT qty FROM player_bag WHERE account_id = ?`).get(acc) as { qty: number }).qty).toBe(1);
+    expect(getWild(db, ctx, acc).battle).toBeNull();
+  });
+  it("놓치면 볼은 줄고 상대가 공격하며 전투가 이어진다", () => {
+    cid = addCreature(50, 0);
+    giveBalls(1);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, { ...ctx, rng: rng(65535) }, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });
+    expect(r.battle!.result).toBeNull();
+    expect((r.events as { type: string }[]).map((e) => e.type).slice(0, 3)).toEqual(["ball", "shake", "broke"]);
+    expect(creatureCount()).toBe(1);
+    expect(r.battle!.balls).toEqual([]);
+  });
+});
+
+describe("전투 중 회복 물건", () => {
+  const give = (item: string, n: number) => db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, ?)`).run(acc, item, n);
+  it("상처약을 쓰면 체력이 오르고 한 개 줄며 상대가 한 턴 공격한다", () => {
+    cid = addCreature(50, 0);
+    db.prepare(`UPDATE creatures SET cur_hp = 5 WHERE id = ?`).run(cid);
+    give("potion", 2);
+    startWild(db, ctx, acc, 1);
+    const r = actWild(db, ctx, acc, { kind: "item", item: "potion", target: 0, turn: turnNow() });
+    const types = (r.events as { type: string }[]).map((e) => e.type);
+    expect(types[0]).toBe("item");
+    expect(types).toContain("move"); // 상대의 공격
+    const ev = r.events[0] as { healed: number };
+    expect(ev.healed).toBe(20);
+    expect(r.battle!.healItems).toEqual([{ item: "potion", nameKo: "상처약", count: 1 }]);
+  });
+  it("쓸 수 없으면(체력 가득) 400이고 물건은 줄지 않는다", () => {
+    cid = addCreature(50, 0);
+    give("potion", 1);
+    startWild(db, ctx, acc, 1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "item", item: "potion", target: 0, turn: turnNow() }))?.code).toBe("full");
+    expect((db.prepare(`SELECT qty FROM player_bag WHERE account_id = ?`).get(acc) as { qty: number }).qty).toBe(1);
+    expect(err(() => actWild(db, ctx, acc, { kind: "item", item: "poke-ball", target: 0, turn: turnNow() }))?.code).toBe("invalid_action");
+  });
+});
+
+describe("수록 범위 밖 종", () => {
+  it("학습 목록이 없으면 몸통박치기(33)를 쓴다", () => {
+    const t33 = { ...tackle, id: 33 };
+    const m = { ...moves, moveById: new Map([[33, t33]]), learnsets: {} } as unknown as LoadedMoveData;
+    expect(defaultMoves(m, 155, 5)).toEqual([{ moveId: 33, pp: 35, maxPp: 35 }]);
+  });
+});
+
+describe("경험치 공식", () => {
+  it("상대 레벨이 높을수록 많이, 3배로 준다", () => {
+    expect(expGain(64, 5, 5)).toBeGreaterThan(0);
+    expect(expGain(64, 20, 5)).toBeGreaterThan(expGain(64, 5, 5));
+    expect(expGain(64, 5, 50)).toBeLessThan(expGain(64, 5, 5));
+    expect(expGain(100, 10, 10)).toBe((Math.floor((100 * 10) / 5) + 1) * 3);
+  });
+});

@@ -1,0 +1,246 @@
+// pnpm field:walk — 걷기용 출력물을 data/generated/walk/ 에 만든다(Git 제외 폴더).
+//   world.json         충돌 격자·높이·시작 칸·지도 위치·오브젝트 배치
+//   world-base.png     오브젝트를 뺀 바닥 그림(칸 24px)
+//   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
+//   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
+//   npc-nurse/clerk.png          실내 NPC 시트(같은 형식)
+// 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { blit, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.js";
+import { layoutWorld, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "./gridmap.js";
+import { PALETTE, type ObjectDef, type PaletteId } from "./palette.js";
+import { buildCollision, type TownScene } from "./town.js";
+import { renderTown } from "../scripts/render.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../../..");
+const mapsDir = join(here, "../maps");
+const outDir = join(root, "data/generated/walk");
+const HERO_DIR = join(root, "data/assets/overworld/ultimate-gen4/Ultimate Gen 4 Overworlds Pack/All Official Overworlds");
+const G5_DIR = join(root, "data/assets/overworld/gen5-in-gen4/OW PACK");
+const gen4 = (n: string, suffix = "") => join(HERO_DIR, `${n}${suffix}.png`);
+const gen5 = (dir: string, who: "Boy" | "Girl") => ({
+  walk: join(G5_DIR, dir, `trProtag_${who}Walk.png`),
+  run: join(G5_DIR, dir, `trProtag_${who}Run.png`),
+  bike: join(G5_DIR, dir, `trProtag_${who}Bike.png`),
+});
+const gen4Set = (n: string) => ({ walk: gen4(n), run: gen4(n, "_run"), bike: gen4(n, "_bike") });
+/** id 는 packages/shared 의 TRAINERS 와 같아야 한다. */
+const HEROES: { id: string; walk: string; run?: string; bike?: string }[] = [
+  { id: "ethan", ...gen4Set("NPC_203_Ethan") },
+  { id: "lyra", ...gen4Set("NPC_206_Lyra") },
+  { id: "lucas", ...gen4Set("NPC_198_Lucas") },
+  { id: "dawn", ...gen4Set("NPC_201_Dawn") },
+  { id: "bw-boy", ...gen5("BW Protagonists", "Boy") },
+  { id: "bw-girl", ...gen5("BW Protagonists", "Girl") },
+  { id: "b2w2-boy", ...gen5("B2W2 Protagonists", "Boy") },
+  { id: "b2w2-girl", ...gen5("B2W2 Protagonists", "Girl") },
+];
+const T = 32; // renderTown 의 칸 크기
+const TILE = 24; // 출력 칸 크기
+/** 지도 둘레 나무 테두리 두께(칸). 짝수여야 나무 2x2 가 맞는다. 화면 반(가로 8·세로 6칸)보다 크다. */
+const MARGIN = 10;
+
+/** 32px -> 24px (절반으로 줄인 뒤 1.5배). */
+const to24 = (img: Img): Img => {
+  const half = scaleNearest(img, img.w / 2, img.h / 2);
+  return scaleNearest(half, Math.round(half.w * 1.5), Math.round(half.h * 1.5));
+};
+
+function loadMaps(): GridMap[] {
+  return readdirSync(mapsDir)
+    .filter((f) => f.endsWith(".map"))
+    .sort()
+    .map((f) => parseMap(readFileSync(join(mapsDir, f), "utf8")));
+}
+
+/** 장면을 margin 칸 키우고(바깥은 기본 풀), 덮이지 않은 곳에 나무를 심는다. */
+function padScene(scene: TownScene, covered: boolean[][], margin: number): { scene: TownScene; covered: boolean[][] } {
+  const W = scene.w + margin * 2;
+  const H = scene.h + margin * 2;
+  const out: TownScene = {
+    w: W,
+    h: H,
+    ground: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => scene.ground[y - margin]?.[x - margin] ?? ("grass" as PaletteId))),
+    auto: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => scene.auto[y - margin]?.[x - margin] ?? null)),
+    decals: scene.decals.map((d) => ({ ...d, x: d.x + margin, y: d.y + margin })),
+    stretches: scene.stretches.map((s) => ({ ...s, x: s.x + margin, y: s.y + margin })),
+    objects: scene.objects.map((o) => ({ ...o, x: o.x + margin, y: o.y + margin })),
+    ledges: (scene.ledges ?? []).map((l) => ({ ...l, x: l.x + margin, y: l.y + margin })),
+    heights: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => scene.heights?.[y - margin]?.[x - margin] ?? 0)),
+  };
+  const cov = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => covered[y - margin]?.[x - margin] ?? false));
+  const col0 = buildCollision(out);
+  const isCov = (x: number, y: number) => cov[y]?.[x] ?? false;
+  // 나무(3x4칸 그림, 막히는 곳은 가운데 아래 2x2). 발 영역이 모두 빈 곳이고, 그림이 덮는 칸은 빈 곳이거나 이미 막힌 칸일 때만 심는다.
+  for (let fy = 0; fy + 1 < H; fy += 2)
+    for (let fx = 0; fx + 1 < W; fx += 2) {
+      let ok = true;
+      for (let y = fy; y <= fy + 1 && ok; y++) for (let x = fx; x <= fx + 1; x++) if (isCov(x, y)) ok = false;
+      for (let y = fy - 2; y <= fy + 1 && ok; y++)
+        for (let x = fx - 1; x <= fx + 1; x++) if (isCov(x, y) && col0[y]?.[x] !== "#") ok = false;
+      if (ok) out.objects.push({ id: "tree", x: fx - 1, y: fy - 2 });
+    }
+  return { scene: out, covered: cov };
+}
+
+interface SpriteInfo {
+  ax: number;
+  ay: number;
+  w: number;
+  h: number;
+  /** 오브젝트 기준 칸 왼쪽 위(24px 단위 픽셀)에서 그림 왼쪽 위까지 */
+  ox: number;
+  oy: number;
+}
+
+/** 오브젝트 종류마다 그림만 뽑는다: 바탕을 둘로 바꿔 그려 달라지는 픽셀 = 오브젝트 픽셀. */
+function extractSprite(id: PaletteId): { img: Img; ox: number; oy: number } {
+  const SW = 20;
+  const SH = 16;
+  const OX = 3;
+  const OY = 8;
+  const mk = (ground: PaletteId, withObj: boolean): Img => {
+    const scene: TownScene = {
+      w: SW,
+      h: SH,
+      ground: Array.from({ length: SH }, () => Array<PaletteId>(SW).fill(ground)),
+      auto: Array.from({ length: SH }, () => Array<PaletteId | null>(SW).fill(null)),
+      decals: [],
+      stretches: [],
+      objects: withObj ? [{ id, x: OX, y: OY }] : [],
+    };
+    return renderTown(scene);
+  };
+  const [b1, b2, r1, r2] = [mk("grass", false), mk("sand", false), mk("grass", true), mk("sand", true)];
+  const w = SW * T;
+  const h = SH * T;
+  const diff = (a: Img, b: Img, i: number) => a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2];
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (diff(r1, b1, i) || diff(r2, b2, i)) {
+        mask[y * w + x] = 1;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+    }
+  if (x1 < 0) throw new Error(`오브젝트 ${id} 그림이 비어 있다`);
+  const tx0 = Math.floor(x0 / T), ty0 = Math.floor(y0 / T);
+  const tx1 = Math.floor(x1 / T) + 1, ty1 = Math.floor(y1 / T) + 1;
+  const img = makeImg((tx1 - tx0) * T, (ty1 - ty0) * T);
+  for (let y = ty0 * T; y < ty1 * T; y++)
+    for (let x = tx0 * T; x < tx1 * T; x++) {
+      if (!mask[y * w + x]) continue;
+      const si = (y * w + x) * 4;
+      const di = ((y - ty0 * T) * img.w + (x - tx0 * T)) * 4;
+      for (let k = 0; k < 3; k++) img.data[di + k] = r1.data[si + k]!;
+      img.data[di + 3] = 255;
+    }
+  return { img, ox: (tx0 - OX) * TILE, oy: (ty0 - OY) * TILE };
+}
+
+function main(): void {
+  const maps = loadMaps();
+  const errors = [...validateWorld(maps)];
+  if (errors.length > 0) throw new Error("지도 검증 실패:\n" + errors.join("\n"));
+  const layout = layoutWorld(maps);
+  const townGroup = layout.groups.get("tc-town");
+  if (townGroup === undefined) throw new Error("tc-town 지도가 없다");
+  const members = maps.filter((m) => layout.groups.get(m.id) === townGroup);
+  const merged = mergeScenes(members.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
+  const { scene, covered } = padScene(merged.scene, merged.covered, MARGIN);
+
+  // 충돌: 지도가 없는 칸은 막힘
+  const collision = buildCollision(scene).map((row, y) => row.split("").map((c, x) => (covered[y]![x] ? c : "#")).join(""));
+
+  // 바닥 그림(오브젝트 제외)
+  const base = to24(renderTown({ ...scene, objects: [] }));
+  writePng(join(outDir, "world-base.png"), base);
+
+  // 오브젝트 그림 모음
+  const ids = [...new Set(scene.objects.map((o) => o.id))].sort();
+  const parts = ids.map((id) => ({ id, ...extractSprite(id) }));
+  const scaled = parts.map((p) => ({ ...p, img: to24(p.img) }));
+  const atlasW = Math.max(...scaled.map((p) => p.img.w));
+  const atlasH = scaled.reduce((s, p) => s + p.img.h, 0);
+  const atlas = makeImg(atlasW, atlasH);
+  const sprites: Record<string, SpriteInfo> = {};
+  let ay = 0;
+  for (const p of scaled) {
+    blit(atlas, p.img, 0, 0, p.img.w, p.img.h, 0, ay);
+    sprites[p.id] = { ax: 0, ay, w: p.img.w, h: p.img.h, ox: p.ox, oy: p.oy };
+    ay += p.img.h;
+  }
+  writePng(join(outDir, "world-objects.png"), atlas);
+
+  // 그리는 순서: renderTown 과 같게 발밑(footprint 아래 줄)이 위일수록 먼저
+  const bottom = (o: { id: PaletteId; y: number }) => {
+    const d = PALETTE[o.id] as ObjectDef;
+    return o.y + d.footprint.y + d.footprint.h;
+  };
+  const objects = [...scene.objects].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
+    const d = PALETTE[o.id] as ObjectDef;
+    // 지붕 아래까지 통로를 연장한 범위: 이 안의 플레이어를 가리지 않도록 화면에서 게이트만 반투명하게 그린다.
+    const passage = d.passage && { x: d.passage.x, y: 0, w: d.passage.w, h: d.passage.y + d.passage.h };
+    return { id: o.id, x: o.x, y: o.y, b: bottom(o), ...(passage ? { passage } : {}) };
+  });
+
+  const town = members.find((m) => m.id === "tc-town")!;
+  const o = layout.origins.get("tc-town")!;
+  const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
+  const info = members.map((m) => {
+    const org = layout.origins.get(m.id)!;
+    return { id: m.id, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+  });
+  // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
+  const doors = members.flatMap((m) => {
+    const org = layout.origins.get(m.id)!;
+    return m.doors.map((d) => ({ x: org.x - merged.offset.x + MARGIN + d.x, y: org.y - merged.offset.y + MARGIN + d.y, interior: d.interior, name: d.name }));
+  });
+  const json = {
+    tile: TILE,
+    w: scene.w,
+    h: scene.h,
+    start,
+    collision,
+    heights: scene.heights!.map((r) => r.join("")),
+    maps: info,
+    doors,
+    sprites,
+    objects,
+  };
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, "world.json"), JSON.stringify(json));
+
+  // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
+  const made: string[] = [];
+  for (const h of HEROES) {
+    for (const mode of ["walk", "run", "bike"] as const) {
+      const src = h[mode];
+      if (src === undefined) continue;
+      if (!existsSync(src)) throw new Error(`주인공 그림이 없다: ${src}`);
+      const name = `hero-${h.id}-${mode}.png`;
+      writePng(join(outDir, name), to24(readPng(src)));
+      made.push(name);
+    }
+  }
+  // 실내 NPC 시트(간호사·점원): 주인공과 같은 형식(칸 48px)
+  const npcs = [
+    { id: "nurse", src: gen4("NPC_115_Nurse_1") },
+    { id: "clerk", src: gen4("NPC_114_Mart_F") },
+  ];
+  for (const n of npcs) {
+    if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);
+    writePng(join(outDir, `npc-${n.id}.png`), to24(readPng(n.src)));
+    made.push(`npc-${n.id}.png`);
+  }
+  console.log(`주인공 시트 ${made.length}개: ${made.join(", ")}`);
+  console.log(`지도 ${members.map((m) => m.id).join(", ")} -> ${scene.w}x${scene.h}칸, 오브젝트 ${objects.length}개(종류 ${ids.length}), 시작 ${start.x},${start.y}`);
+  console.log(`출력: ${outDir}`);
+}
+
+main();

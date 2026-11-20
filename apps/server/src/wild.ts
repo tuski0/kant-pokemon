@@ -1,0 +1,346 @@
+import type Database from "better-sqlite3";
+import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
+import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
+import { MAX_LEVEL, SHOP_ITEMS, applyItem, type StatValues, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { expForLevel } from "./experience.js";
+import { getLayout } from "./party.js";
+import { calcStats } from "./stats.js";
+import { bagCounts, useBagItem } from "./shop.js";
+import { insertCreature, toCreature } from "./starter.js";
+
+export class WildError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(code);
+  }
+}
+
+/** 구간별 야생 출현(이 게임에서 새로 정한 표). weight 는 상대 확률. 4구간(해안)과 5구간(섬)은 아직 풀숲이 없다. */
+export const ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
+  1: [
+    { id: 19, weight: 35, min: 3, max: 6 },
+    { id: 16, weight: 35, min: 3, max: 6 },
+    { id: 10, weight: 15, min: 3, max: 5 },
+    { id: 13, weight: 10, min: 4, max: 6 },
+    { id: 25, weight: 5, min: 4, max: 6 },
+  ],
+  2: [
+    { id: 10, weight: 20, min: 8, max: 12 },
+    { id: 13, weight: 20, min: 8, max: 12 },
+    { id: 11, weight: 12, min: 9, max: 13 },
+    { id: 14, weight: 12, min: 9, max: 13 },
+    { id: 16, weight: 26, min: 10, max: 14 },
+    { id: 25, weight: 10, min: 10, max: 14 },
+  ],
+  3: [
+    { id: 41, weight: 30, min: 15, max: 22 },
+    { id: 74, weight: 25, min: 16, max: 24 },
+    { id: 46, weight: 15, min: 18, max: 25 },
+    { id: 50, weight: 15, min: 18, max: 25 },
+    { id: 27, weight: 10, min: 20, max: 26 },
+    { id: 35, weight: 5, min: 22, max: 28 },
+  ],
+};
+/** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
+export const MIN_ENCOUNTER_GAP_MS = 3000;
+const EXP_MULT = 3;
+
+export interface WildCtx {
+  data: LoadedGameData;
+  moves: LoadedMoveData;
+  rng: Rng;
+  now: () => number;
+}
+
+interface Meta {
+  section: number;
+  creatureIds: string[];
+  attempts: number;
+}
+interface Saved {
+  state: BattleState;
+  meta: Meta;
+}
+interface Row {
+  id: string;
+  species_id: number;
+  level: number;
+  exp: number;
+  cur_hp: number | null;
+  moves_json: string | null;
+  status: string | null;
+}
+
+const lastStart = new Map<string, number>();
+
+/** 처음 아는 기술: 그 레벨까지 배우는 기술 중 가장 나중 4개. */
+export function defaultMoves(moves: LoadedMoveData, speciesId: number, level: number): { moveId: number; pp: number; maxPp: number }[] {
+  const learned: number[] = [];
+  for (const [lv, id] of moves.learnsets[String(speciesId)] ?? []) {
+    if (lv <= level && !learned.includes(id)) learned.push(id);
+  }
+  // 수록 범위 밖 종(이전에 얻은 개체)은 학습 목록이 없다: 몸통박치기만 쓰게 한다.
+  if (learned.length === 0 && moves.moveById.has(33)) learned.push(33);
+  return learned.slice(-4).map((id) => {
+    const pp = moves.moveById.get(id)?.pp ?? 10;
+    return { moveId: id, pp, maxPp: pp };
+  });
+}
+
+function playerMon(ctx: WildCtx, row: Row, creature: ReturnType<typeof toCreature>): Mon {
+  const sp = ctx.data.speciesById.get(row.species_id)!;
+  const own = row.moves_json ? (JSON.parse(row.moves_json) as { moveId: number; pp: number; maxPp: number }[]) : defaultMoves(ctx.moves, row.species_id, row.level);
+  const stats = creature.stats;
+  return makeMon({
+    speciesId: row.species_id,
+    nameKo: sp.nameKo,
+    level: row.level,
+    types: sp.types,
+    stats,
+    moves: own,
+    hp: Math.min(stats.hp, row.cur_hp ?? stats.hp),
+    status: (row.status as Mon["status"]) ?? null,
+  });
+}
+
+function enemyMon(ctx: WildCtx, speciesId: number, level: number): Mon {
+  const sp = ctx.data.speciesById.get(speciesId)!;
+  const iv = () => ctx.rng.int(32);
+  const ivs: StatValues = { hp: iv(), atk: iv(), def: iv(), spa: iv(), spd: iv(), spe: iv() };
+  const evs: StatValues = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  return makeMon({
+    speciesId,
+    nameKo: sp.nameKo,
+    level,
+    types: sp.types,
+    stats: calcStats(sp.baseStats, ivs, evs, level, undefined),
+    moves: defaultMoves(ctx.moves, speciesId, level),
+  });
+}
+
+function pickEncounter(rng: Rng, section: number) {
+  const table = ENCOUNTERS[section];
+  if (!table) throw new WildError(400, "invalid_section");
+  const total = table.reduce((s, e) => s + e.weight, 0);
+  let r = rng.int(total);
+  for (const e of table) {
+    if (r < e.weight) return { id: e.id, level: e.min + rng.int(e.max - e.min + 1) };
+    r -= e.weight;
+  }
+  return { id: table[0]!.id, level: table[0]!.min };
+}
+
+const load = (db: Database.Database, id: string): Saved | null => {
+  const r = db.prepare(`SELECT state_json, meta_json FROM wild_battles WHERE account_id = ?`).get(id) as { state_json: string; meta_json: string } | undefined;
+  return r ? { state: JSON.parse(r.state_json), meta: JSON.parse(r.meta_json) } : null;
+};
+const save = (db: Database.Database, id: string, s: Saved, now: number) =>
+  db
+    .prepare(
+      `INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, ?, ?, ?)
+       ON CONFLICT(account_id) DO UPDATE SET state_json = excluded.state_json, meta_json = excluded.meta_json`,
+    )
+    .run(id, JSON.stringify(s.state), JSON.stringify(s.meta), now);
+
+function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
+  return {
+    speciesId: m.speciesId,
+    nameKo: m.nameKo,
+    level: m.level,
+    hp: m.hp,
+    maxHp: m.stats.hp,
+    status: m.status,
+    ...(creatureId ? { creatureId } : {}),
+    // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
+    moves: m.moves.map((mv) => {
+      const info = ctx.moves.moveById.get(mv.moveId);
+      return { moveId: mv.moveId, identifier: info?.identifier ?? "struggle", cls: info?.damageClass ?? "physical", nameKo: info?.nameKo ?? "?", typeId: info?.typeId ?? 0, pp: mv.pp, maxPp: mv.maxPp };
+    }),
+  };
+}
+
+const BALLS = ["poke-ball", "great-ball", "ultra-ball"];
+const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => i.cat === "heal" || i.cat === "status").map((i) => i.id);
+
+function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
+  const bag = bagCounts(db, accountId);
+  const me = s.state.sides[0];
+  const foe = s.state.sides[1];
+  return {
+    turn: s.state.turn,
+    section: s.meta.section,
+    player: me.mons.map((m, i) => monView(ctx, m, s.meta.creatureIds[i])),
+    active: me.active,
+    enemy: monView(ctx, foe.mons[foe.active]!),
+    pending: s.state.pending.includes(0),
+    balls: BALLS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
+    healItems: HEAL_ITEMS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
+    result,
+  };
+}
+
+export function getWild(db: Database.Database, ctx: WildCtx, accountId: string): WildResponse {
+  const s = load(db, accountId);
+  return { battle: s ? view(db, accountId, ctx, s, null) : null, events: [] };
+}
+
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown): WildResponse {
+  if (typeof section !== "number" || !ENCOUNTERS[section]) throw new WildError(400, "invalid_section");
+  return db.transaction(() => {
+    if (load(db, accountId)) throw new WildError(409, "battle_active");
+    const now = ctx.now();
+    if (now - (lastStart.get(accountId) ?? 0) < MIN_ENCOUNTER_GAP_MS) throw new WildError(429, "too_soon");
+    const ids = getLayout(db, accountId).party;
+    if (ids.length === 0) throw new WildError(400, "no_party");
+    const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
+    const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
+    if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
+    const enc = pickEncounter(ctx.rng, section);
+    const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level)]);
+    const saved: Saved = { state: st, meta: { section, creatureIds: ids, attempts: 0 } };
+    lastStart.set(accountId, now);
+    save(db, accountId, saved, now);
+    return { battle: view(db, accountId, ctx, saved, null), events: [] };
+  })();
+}
+
+/** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 3배). */
+export function expGain(baseExp: number, foeLevel: number, ownLevel: number): number {
+  const scaled = Math.floor((baseExp * foeLevel) / 5) * Math.pow((2 * foeLevel + 10) / (foeLevel + ownLevel + 10), 2.5);
+  return (Math.floor(scaled) + 1) * EXP_MULT;
+}
+
+function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s: Saved, result: WildBattleView["result"], events: unknown[]) {
+  const me = s.state.sides[0].mons;
+  const foe = s.state.sides[1].mons[0]!;
+  const upd = db.prepare(`UPDATE creatures SET cur_hp = ?, moves_json = ?, status = ?, exp = ?, level = ? WHERE id = ?`);
+  me.forEach((m, i) => {
+    const id = s.meta.creatureIds[i]!;
+    const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row;
+    const sp = ctx.data.speciesById.get(row.species_id)!;
+    let { exp, level } = row;
+    let hp = m.hp;
+    if (result === "win") {
+      const gain = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level);
+      const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
+      const before = level;
+      exp = Math.min(cap, exp + gain);
+      while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
+      events.push({ type: "exp", creatureId: id, nameKo: m.nameKo, amount: gain });
+      if (level > before) {
+        const oldMax = m.stats.hp;
+        const c = toCreature(ctx.data, { ...row, level, exp } as never);
+        if (hp > 0) hp += c.stats.hp - oldMax;
+        events.push({ type: "levelup", creatureId: id, nameKo: m.nameKo, level });
+        // 이번에 새로 떠올릴 수 있게 된 기술(배우는 레벨이 방금 오른 구간에 있는 것)
+        const fresh = (ctx.moves.learnsets[String(row.species_id)] ?? []).filter(([lv]) => lv > before && lv <= level).length;
+        if (fresh > 0) events.push({ type: "learnable", creatureId: id, nameKo: m.nameKo, count: fresh });
+      }
+    }
+    upd.run(hp, JSON.stringify(m.moves), m.status, exp, level, id);
+  });
+  if (result === "lose") {
+    // 센터가 생기기 전까지는 전멸하면 바로 회복시켜 준다(원작의 "센터로 돌아가기").
+    for (let i = 0; i < me.length; i++) {
+      const id = s.meta.creatureIds[i]!;
+      const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row;
+      const mv = defaultMoves(ctx.moves, row.species_id, row.level);
+      const own = row.moves_json ? (JSON.parse(row.moves_json) as { moveId: number; pp: number; maxPp: number }[]) : mv;
+      db.prepare(`UPDATE creatures SET cur_hp = NULL, status = NULL, moves_json = ? WHERE id = ?`).run(JSON.stringify(own.map((x) => ({ ...x, pp: x.maxPp }))), id);
+    }
+    events.push({ type: "wiped" });
+  }
+  db.prepare(`DELETE FROM wild_battles WHERE account_id = ?`).run(accountId);
+}
+
+export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, action: unknown): WildResponse {
+  return db.transaction(() => {
+    const s = load(db, accountId);
+    if (!s) throw new WildError(404, "no_battle");
+    const a = (action ?? {}) as { kind?: string; slot?: unknown; to?: unknown; turn?: unknown; item?: unknown; target?: unknown };
+    const st = s.state;
+    if (typeof a.turn !== "number") throw new WildError(400, "invalid_action");
+    if (a.turn !== st.turn) throw new WildError(409, "stale_turn");
+    const me = st.sides[0];
+    const foe = st.sides[1];
+    const events: unknown[] = [];
+    const battleData = { move: (id: number) => ctx.moves.moveById.get(id), typeChart: ctx.moves.typeChart };
+    let result: WildBattleView["result"] = null;
+
+    if (st.pending.includes(0)) {
+      const to = a.to;
+      if (a.kind !== "switch" || typeof to !== "number" || !Number.isInteger(to) || !me.mons[to] || me.mons[to]!.hp <= 0) throw new WildError(400, "invalid_action");
+      events.push(...runTurn(st, [{ kind: "switch", to }, null], battleData, ctx.rng));
+    } else if (a.kind === "item") {
+      const item = a.item;
+      const idx = a.target;
+      if (typeof item !== "string" || !HEAL_ITEMS.includes(item) || typeof idx !== "number" || !Number.isInteger(idx) || !me.mons[idx]) throw new WildError(400, "invalid_action");
+      const m = me.mons[idx]!;
+      const r = applyItem(item, { hp: m.hp, maxHp: m.stats.hp, status: m.status });
+      if (!r.ok) throw new WildError(400, r.reason);
+      if (!useBagItem(db, accountId, item)) throw new WildError(400, "no_item");
+      m.hp = r.hp;
+      m.status = r.status as Mon["status"];
+      events.push({ type: "item", item, index: idx, nameKo: m.nameKo, hp: r.hp, status: m.status, healed: r.healed, cured: r.cured, revived: r.revived } satisfies BattleEvent);
+      events.push(...enemyOnly(ctx, st, battleData));
+    } else if (a.kind === "ball") {
+      const item = a.item;
+      if (typeof item !== "string" || !BALLS.includes(item)) throw new WildError(400, "invalid_action");
+      if (!useBagItem(db, accountId, item)) throw new WildError(400, "no_ball");
+      const target = foe.mons[foe.active]!;
+      const rate = ctx.moves.captureRate?.[String(target.speciesId)] ?? 45;
+      const r = throwBall(catchValue(target.stats.hp, target.hp, rate, BALL_MULTIPLIER[item]!, target.status), ctx.rng);
+      events.push({ type: "ball", item } satisfies BattleEvent, { type: "shake", times: r.shakes } satisfies BattleEvent);
+      if (r.caught) {
+        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level);
+        const placed = db.prepare(`SELECT party_slot FROM creatures WHERE id = ?`).get(id) as { party_slot: number | null };
+        events.push({ type: "caught", speciesId: target.speciesId, nameKo: target.nameKo, toBox: placed.party_slot === null } satisfies BattleEvent);
+        result = "caught";
+      } else {
+        events.push({ type: "broke" } satisfies BattleEvent);
+        events.push(...enemyOnly(ctx, st, battleData));
+      }
+    } else if (a?.kind === "run") {
+      s.meta.attempts++;
+      const ps = speedOf(me.mons[me.active]!);
+      const es = Math.max(1, speedOf(foe.mons[foe.active]!));
+      const f = Math.floor((ps * 128) / es) + 30 * s.meta.attempts;
+      const ok = ps >= es || f > 255 || ctx.rng.int(256) < f;
+      events.push({ type: "run", ok } satisfies BattleEvent);
+      if (ok) result = "fled";
+      else events.push(...enemyOnly(ctx, st, battleData));
+    } else if (a?.kind === "move" || a?.kind === "switch") {
+      let pa: Action;
+      if (a.kind === "move") {
+        const slot = a.slot;
+        if (typeof slot !== "number" || !Number.isInteger(slot) || !me.mons[me.active]!.moves[slot]) throw new WildError(400, "invalid_action");
+        pa = { kind: "move", slot };
+      } else {
+        const to = a.to;
+        if (typeof to !== "number" || !Number.isInteger(to) || !me.mons[to] || me.mons[to]!.hp <= 0 || to === me.active) throw new WildError(400, "invalid_action");
+        pa = { kind: "switch", to };
+      }
+      const eMon = foe.mons[foe.active]!;
+      const usable = eMon.moves.map((m, i) => (m.pp > 0 ? i : -1)).filter((i) => i >= 0);
+      const ea: Action = { kind: "move", slot: usable.length > 0 ? usable[ctx.rng.int(usable.length)]! : 0 };
+      events.push(...runTurn(st, [pa, ea], battleData, ctx.rng));
+    } else throw new WildError(400, "invalid_action");
+
+    if (st.winner !== null) result = st.winner === 0 ? "win" : st.winner === 1 ? "lose" : "draw";
+    if (result) {
+      finishAndSave(db, ctx, accountId, s, result, events);
+      return { battle: view(db, accountId, ctx, s, result), events };
+    }
+    save(db, accountId, s, ctx.now());
+    return { battle: view(db, accountId, ctx, s, null), events };
+  })();
+}
+
+/** 도망에 실패한 턴: 상대만 공격한다. */
+function enemyOnly(ctx: WildCtx, st: BattleState, data: Parameters<typeof runTurn>[2]): BattleEvent[] {
+  const eMon = st.sides[1].mons[st.sides[1].active]!;
+  const usable = eMon.moves.map((m, i) => (m.pp > 0 ? i : -1)).filter((i) => i >= 0);
+  return runTurn(st, [null, { kind: "move", slot: usable.length > 0 ? usable[ctx.rng.int(usable.length)]! : 0 }], data, ctx.rng);
+}

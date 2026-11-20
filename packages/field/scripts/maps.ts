@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { scaleNearest, writePng, type Img } from "../src/png.js";
 import { buildingDoors, connectionCells, exitArrivals, exitCells, layoutWorld, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "../src/gridmap.js";
 import { renderTown } from "./render.js";
+import type { TownScene } from "../src/town.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -58,6 +59,23 @@ for (const m of maps) {
   writePng(file, img);
   console.log(`${m.id}: ${m.rows[0]!.length}x${m.rows.length}칸 -> ${file}`);
 }
+
+// 여러 칸 소품은 현행 지도 문법으로 배치할 수 없으므로 별도 팔레트 견본으로 그린다.
+const gallery: TownScene = {
+  w: 20, h: 9,
+  ground: Array.from({ length: 9 }, () => Array(20).fill("grass")),
+  auto: Array.from({ length: 9 }, () => Array(20).fill(null)),
+  decals: [], stretches: [], ledges: [],
+  objects: [
+    { id: "fountain", x: 1, y: 2 }, { id: "streetLamp", x: 6, y: 5 },
+    { id: "bench", x: 8, y: 3 }, { id: "woodenSteps", x: 8, y: 6 },
+    { id: "waterfall", x: 15, y: 2 },
+  ],
+};
+const galleryFull = renderTown(gallery);
+const galleryHalf = scaleNearest(galleryFull, galleryFull.w / 2, galleryFull.h / 2);
+const galleryImage = scaleNearest(galleryHalf, galleryHalf.w * 1.5, galleryHalf.h * 1.5);
+writePng(join(outDir, "_palette-objects-24.png"), galleryImage);
 
 // 연결로 이어진 지도 덩어리를 한 장으로(칸이 없는 자리는 어두운 회색)
 const layout = layoutWorld(maps);

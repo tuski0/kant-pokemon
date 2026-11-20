@@ -1,0 +1,17 @@
+id: _palette-test
+name: 팔레트 시험
+region: test
+section: test
+start: 1,1
+ground:
+ffffffffffff
+f..........f
+f.AAAAAA...f
+f.A.L..A...f
+f.AAAAAA...f
+f......WWW.f
+f.....WWWW.f
+f......WWW.f
+f..........f
+ffffffffffff
+end

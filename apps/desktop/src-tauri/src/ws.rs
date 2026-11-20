@@ -17,7 +17,8 @@ pub const PING_INTERVAL: Duration = Duration::from_secs(5);
 pub const PONG_TIMEOUT: Duration = Duration::from_secs(3);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
-const READ_TICK: Duration = Duration::from_millis(250);
+/// 읽기 제한 시간. 짧을수록 위치 알림을 빨리 보낸다(걷는 동안 한 칸이 67~270ms).
+const READ_TICK: Duration = Duration::from_millis(50);
 
 pub const CLOSE_REPLACED: u16 = 4001;
 pub const CLOSE_INVALID: u16 = 4002;
@@ -47,6 +48,10 @@ pub enum ServerMsg {
     Ready,
     Pong,
     Box(BoxMsg),
+    /// 채팅 이벤트(`chat_global`, `chat_dm`). 화면이 해석하도록 JSON 을 그대로 넘긴다(내용은 로그에 남기지 않는다).
+    Chat(serde_json::Value),
+    /// 다른 플레이어 위치(`presence`, `presence_leave`). 화면이 해석한다.
+    Presence(serde_json::Value),
     Fatal(Fatal),
     Other,
 }
@@ -78,6 +83,11 @@ pub fn classify_text(text: &str) -> ServerMsg {
         .and_then(|v| v.get("type").and_then(|t| t.as_str().map(String::from)));
     match kind.as_deref() {
         Some("box") => value.as_ref().and_then(parse_box).map_or(ServerMsg::Other, ServerMsg::Box),
+        Some("chat_global") | Some("chat_dm") => match value {
+            Some(v) if v.get("message").is_some_and(|m| m.is_object()) => ServerMsg::Chat(v),
+            _ => ServerMsg::Other,
+        },
+        Some("presence") | Some("presence_leave") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
         Some("ready") => ServerMsg::Ready,
         Some("pong") => ServerMsg::Pong,
         Some("session_replaced") => ServerMsg::Fatal(Fatal::Replaced),
@@ -147,6 +157,10 @@ pub struct Client {
     sent_paused: bool,
     /// 받았지만 아직 꺼내 가지 않은 box 메시지
     box_msg: Option<BoxMsg>,
+    /// 받았지만 아직 꺼내 가지 않은 채팅 이벤트
+    chat_msgs: Vec<serde_json::Value>,
+    /// 받았지만 아직 꺼내 가지 않은 위치 알림
+    presence_msgs: Vec<serde_json::Value>,
 }
 
 fn tcp_of(stream: &MaybeTlsStream<TcpStream>) -> &TcpStream {
@@ -206,7 +220,7 @@ impl Client {
                 Err(_) => return Err(ConnectError::Failed),
             }
         }
-        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None })
+        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new(), presence_msgs: Vec::new() })
     }
 
     /// 받은 box 메시지를 꺼낸다.
@@ -214,7 +228,22 @@ impl Client {
         self.box_msg.take()
     }
 
-    /// 최대 읽기 제한 시간(250ms)만큼 기다리며 메시지 하나를 처리하고, 필요하면 ping 을 보낸다.
+    /// 받은 채팅 이벤트를 모두 꺼낸다.
+    pub fn take_chat(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.chat_msgs)
+    }
+
+    /// 받은 위치 알림을 모두 꺼낸다.
+    pub fn take_presence(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.presence_msgs)
+    }
+
+    /// 텍스트 메시지를 보낸다. 실패하면 false(연결 상태는 poll 이 판단한다).
+    pub fn send_text(&mut self, text: &str) -> bool {
+        self.socket.send(Message::text(text)).is_ok()
+    }
+
+    /// 최대 읽기 제한 시간(50ms)만큼 기다리며 메시지 하나를 처리하고, 필요하면 ping 을 보낸다.
     /// `paused`: 지금 화면 잠금·절전 중인가. 서버가 아는 상태와 다를 때만 pause/resume 을 보낸다.
     pub fn poll(&mut self, paused: bool) -> Poll {
         match self.socket.read() {
@@ -223,6 +252,13 @@ impl Client {
                 match classify_text(&t) {
                     ServerMsg::Fatal(f) => return Poll::Fatal(f),
                     ServerMsg::Box(b) => self.box_msg = Some(b),
+                    ServerMsg::Chat(v) => {
+                        // 화면이 닫혀 있어도 쌓이지 않게 상한을 둔다.
+                        if self.chat_msgs.len() < 200 {
+                            self.chat_msgs.push(v);
+                        }
+                    }
+                    ServerMsg::Presence(v) if self.presence_msgs.len() < 400 => self.presence_msgs.push(v),
                     _ => {}
                 }
             }
@@ -303,6 +339,17 @@ mod tests {
             classify_text(r#"{"type":"box","hasBox":"yes","progressMs":1,"intervalMs":2,"running":true}"#),
             ServerMsg::Other
         );
+    }
+
+    #[test]
+    fn chat_events_are_classified() {
+        let g = classify_text(r#"{"type":"chat_global","message":{"id":3,"body":"hi"}}"#);
+        assert!(matches!(g, ServerMsg::Chat(_)));
+        let d = classify_text(r#"{"type":"chat_dm","message":{"id":4}}"#);
+        assert!(matches!(d, ServerMsg::Chat(_)));
+        // message 가 없거나 객체가 아니면 무시
+        assert_eq!(classify_text(r#"{"type":"chat_dm"}"#), ServerMsg::Other);
+        assert_eq!(classify_text(r#"{"type":"chat_global","message":"x"}"#), ServerMsg::Other);
     }
 
     #[test]
