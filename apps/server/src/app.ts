@@ -69,6 +69,13 @@ import {
   CHAT_PLAYERS_PATH,
   type ChatReadRequest,
   type ChatSendRequest,
+  TRAINER_PATH,
+  TRAINERS,
+  isTrainerId,
+  type TrainerId,
+  type TrainerOption,
+  type TrainerResponse,
+  type TrainerSetRequest,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
@@ -129,9 +136,11 @@ const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
   "world-base.png": "image/png",
   "world-objects.png": "image/png",
-  "hero-walk.png": "image/png",
-  "hero-run.png": "image/png",
-  "hero-bike.png": "image/png",
+};
+/** hero-<트레이너 id>-<walk|run|bike>.png */
+const heroFileType = (name: string): string | undefined => {
+  const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
+  return m && isTrainerId(m[1]) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["poke-ball", "master-ball", "egg"]);
 
@@ -219,7 +228,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // ---- 필드 걷기 출력물 (인증 없음, 허용 목록만) ----
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
-    const type = FIELD_FILES[name];
+    const type = FIELD_FILES[name] ?? heroFileType(name);
     const file = fieldDir && type ? path.join(fieldDir, name) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
@@ -296,6 +305,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   app.post(STARTER_CHOOSE_PATH, async (req, reply): Promise<StarterChooseResponse | FastifyReply> => {
     const g = playerGate(req, reply);
     if (!g) return reply;
+    if (getTrainer(g.account.id) === null) return reply.code(409).send({ error: "trainer_required" });
     const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
     if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
     try {
@@ -396,6 +406,31 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = playerGate(req, reply);
     if (!g) return reply;
     return { eggs: getEggs(db, g.account.id) };
+  });
+
+  const getTrainer = (accountId: string): TrainerId | null => {
+    const r = db.prepare(`SELECT trainer AS t FROM players WHERE id = ?`).get(accountId) as { t: string | null } | undefined;
+    return r?.t != null && isTrainerId(r.t) ? r.t : null;
+  };
+  const trainerOptions: TrainerOption[] = TRAINERS.map((t) => ({ id: t.id, nameKo: t.nameKo }));
+  const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
+
+  app.get(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    return { trainer: getTrainer(account.id), options: trainerOptions };
+  });
+
+  app.put(TRAINER_PATH, async (req, reply): Promise<TrainerResponse | FastifyReply> => {
+    const account = trainerGate(req, reply);
+    if (!account) return reply;
+    const trainer = ((req.body ?? {}) as Partial<TrainerSetRequest>).trainer;
+    if (!isTrainerId(trainer)) return reply.code(400).send({ error: "invalid_request" });
+    // players 행은 처음 쓸 때 만들어진다. NULL 일 때만 저장한다(조건부 UPDATE 로 동시 요청도 한 번만).
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(account.id, Date.now());
+    const r = db.prepare(`UPDATE players SET trainer = ? WHERE id = ? AND trainer IS NULL`).run(trainer, account.id);
+    if (r.changes === 0) return reply.code(409).send({ error: "trainer_already_set" });
+    return { trainer, options: trainerOptions };
   });
 
   const hasStarter = (accountId: string) =>

@@ -264,4 +264,12 @@ export const migrations: Migration[] = [
       applyChat(db);
     },
   },
+  {
+    version: 14,
+    name: "trainer",
+    up(db) {
+      // 주인공 모습(NULL = 아직 안 고름). 이미 있으면 건너뛴다.
+      if (!columnNames(db, "players").has("trainer")) db.exec(`ALTER TABLE players ADD COLUMN trainer TEXT`);
+    },
+  },
 ];

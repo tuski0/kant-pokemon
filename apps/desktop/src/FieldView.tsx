@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { advance, cameraOrigin, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
 import { useServerUrl } from "./hooks";
+import { useUi } from "./ui";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -38,12 +39,16 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function loadResources(url: string): Promise<Resources> {
+async function loadResources(url: string, trainer: string): Promise<Resources> {
   const res = await fetch(`${url}/field/world.json`);
   if (!res.ok) throw new Error(`world.json ${res.status}`);
   const world = (await res.json()) as WorldJson;
-  const [base, objs, walk, run, bike] = await Promise.all(
-    ["world-base", "world-objects", "hero-walk", "hero-run", "hero-bike"].map((n) => loadImage(`${url}/field/${n}.png`)),
+  const [base, objs, walk] = await Promise.all(
+    ["world-base", "world-objects", `hero-${trainer}-walk`].map((n) => loadImage(`${url}/field/${n}.png`)),
+  );
+  // 달리기·자전거 그림이 없는 주인공(레드)은 걷기 그림으로 대신한다.
+  const [run, bike] = await Promise.all(
+    ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
   );
   const rows: Placement[][] = Array.from({ length: world.h + 12 }, () => []);
   for (const o of world.objects) rows[o.b]?.push(o);
@@ -61,6 +66,7 @@ function isTyping(t: EventTarget | null): boolean {
  */
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
   const url = useServerUrl();
+  const { trainer } = useUi();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,9 +168,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
 
   // 그림·지도 받기
   useEffect(() => {
-    if (!url) return;
+    if (!url || !trainer) return;
     let dead = false;
-    loadResources(url)
+    loadResources(url, trainer)
       .then((r) => {
         if (dead) return;
         res.current = r;
@@ -177,7 +183,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return () => {
       dead = true;
     };
-  }, [url]);
+  }, [url, trainer]);
 
   // 처음·보일 때·창 크기가 바뀔 때 한 번 그린다
   useEffect(() => {

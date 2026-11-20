@@ -2,7 +2,7 @@
 //   world.json         충돌 격자·높이·시작 칸·지도 위치·오브젝트 배치
 //   world-base.png     오브젝트를 뺀 바닥 그림(칸 24px)
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
-//   hero-walk/run/bike.png  주인공 시트(4방향 x 4프레임, 칸 48px)
+//   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,6 +18,26 @@ const root = join(here, "../../..");
 const mapsDir = join(here, "../maps");
 const outDir = join(root, "data/generated/walk");
 const HERO_DIR = join(root, "data/assets/overworld/ultimate-gen4/Ultimate Gen 4 Overworlds Pack/All Official Overworlds");
+const G5_DIR = join(root, "data/assets/overworld/gen5-in-gen4/OW PACK");
+const gen4 = (n: string, suffix = "") => join(HERO_DIR, `${n}${suffix}.png`);
+const gen5 = (dir: string, who: "Boy" | "Girl") => ({
+  walk: join(G5_DIR, dir, `trProtag_${who}Walk.png`),
+  run: join(G5_DIR, dir, `trProtag_${who}Run.png`),
+  bike: join(G5_DIR, dir, `trProtag_${who}Bike.png`),
+});
+const gen4Set = (n: string) => ({ walk: gen4(n), run: gen4(n, "_run"), bike: gen4(n, "_bike") });
+/** id 는 packages/shared 의 TRAINERS 와 같아야 한다. */
+const HEROES: { id: string; walk: string; run?: string; bike?: string }[] = [
+  { id: "red", walk: gen4("NPC_180_Champion_Red") },
+  { id: "ethan", ...gen4Set("NPC_203_Ethan") },
+  { id: "lyra", ...gen4Set("NPC_206_Lyra") },
+  { id: "lucas", ...gen4Set("NPC_198_Lucas") },
+  { id: "dawn", ...gen4Set("NPC_201_Dawn") },
+  { id: "bw-boy", ...gen5("BW Protagonists", "Boy") },
+  { id: "bw-girl", ...gen5("BW Protagonists", "Girl") },
+  { id: "b2w2-boy", ...gen5("B2W2 Protagonists", "Boy") },
+  { id: "b2w2-girl", ...gen5("B2W2 Protagonists", "Girl") },
+];
 const T = 32; // renderTown 의 칸 크기
 const TILE = 24; // 출력 칸 크기
 /** 지도 둘레 나무 테두리 두께(칸). 짝수여야 나무 2x2 가 맞는다. 화면 반(가로 8·세로 6칸)보다 크다. */
@@ -185,12 +205,19 @@ function main(): void {
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));
 
-  // 주인공 시트(Lucas): 256x256(칸 64px) -> 192x192(칸 48px)
-  for (const [mode, file] of [["walk", "NPC_198_Lucas.png"], ["run", "NPC_198_Lucas_run.png"], ["bike", "NPC_198_Lucas_bike.png"]] as const) {
-    const src = join(HERO_DIR, file);
-    if (!existsSync(src)) throw new Error(`주인공 그림이 없다: ${src}`);
-    writePng(join(outDir, `hero-${mode}.png`), to24(readPng(src)));
+  // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
+  const made: string[] = [];
+  for (const h of HEROES) {
+    for (const mode of ["walk", "run", "bike"] as const) {
+      const src = h[mode];
+      if (src === undefined) continue;
+      if (!existsSync(src)) throw new Error(`주인공 그림이 없다: ${src}`);
+      const name = `hero-${h.id}-${mode}.png`;
+      writePng(join(outDir, name), to24(readPng(src)));
+      made.push(name);
+    }
   }
+  console.log(`주인공 시트 ${made.length}개: ${made.join(", ")}`);
   console.log(`지도 ${members.map((m) => m.id).join(", ")} -> ${scene.w}x${scene.h}칸, 오브젝트 ${objects.length}개(종류 ${ids.length}), 시작 ${start.x},${start.y}`);
   console.log(`출력: ${outDir}`);
 }

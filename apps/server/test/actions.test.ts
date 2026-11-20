@@ -71,6 +71,7 @@ async function setup() {
 }
 async function player(name: string, role: "player" | "admin" = "player") {
   const created = await createAccount(db, name, "password123", role);
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) SELECT id, 0, 0, 'lucas' FROM accounts WHERE login_id = ? ON CONFLICT(id) DO UPDATE SET trainer = 'lucas'`).run(name);
   const id = created.ok ? created.account.id : "";
   const token = (
     (await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: name, password: "password123" } })).json() as LoginResponse

@@ -121,6 +121,7 @@ async function setup(opts: { starter?: boolean; role?: "player" | "admin" } = {}
   app = buildApp(db, { gameData: fakeData(), clock, boxIntervalMs: INTERVAL, wsAuthTimeoutMs: 60_000, wsPingIntervalMs: 600_000 });
   apps.push(app);
   const created = await createAccount(db, "alice", "password123", role);
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) SELECT id, 0, 0, 'lucas' FROM accounts WHERE login_id = ? ON CONFLICT(id) DO UPDATE SET trainer = 'lucas'`).run("alice");
   const token = await relogin();
   if (starter) {
     const offer = (await app.inject({ method: "GET", url: "/starter", headers: auth(token) })).json() as {

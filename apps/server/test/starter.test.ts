@@ -74,6 +74,7 @@ beforeEach(() => {
 const setup = async (opts: Parameters<typeof buildApp>[1] = {}, role: "player" | "admin" = "player", loginId = "alice") => {
   const app = buildApp(db, { gameData: data, spritesDir, ...opts });
   await createAccount(db, loginId, "password123", role);
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) SELECT id, 0, 0, 'lucas' FROM accounts WHERE login_id = ? ON CONFLICT(id) DO UPDATE SET trainer = 'lucas'`).run(loginId);
   const res = await app.inject({ method: "POST", url: "/auth/login", payload: { loginId, password: "password123" } });
   return { app, token: (res.json() as LoginResponse).token };
 };
@@ -110,6 +111,15 @@ describe("starter offer", () => {
     expect(r3.json()).toEqual({ error: "no_rerolls_left" });
     // 리롤 결과도 저장된다.
     expect((await get(app, "/starter", token)).json()).toEqual(r2);
+  });
+
+  it("트레이너를 고르기 전에는 스타팅을 못 고른다(409 trainer_required)", async () => {
+    const { app, token } = await setup();
+    db.prepare(`UPDATE players SET trainer = NULL`).run();
+    const a = (await get(app, "/starter", token)).json() as { candidates: Candidate[] };
+    const res = await post(app, "/starter/choose", token, { speciesId: a.candidates[0]!.speciesId });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "trainer_required" });
   });
 
   it("rejects a species that is not offered", async () => {

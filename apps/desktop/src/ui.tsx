@@ -21,6 +21,9 @@ export type UiState = {
   /** 채팅 화면: 위 화면에 고른 탭의 대화를 보인다. null 이면 필드. */
   chatView: ChatView | null;
   setChatView: (v: ChatView | null) => void;
+  /** 내 주인공 모습 id. 고르기 전·로그아웃 상태는 null. 필드가 이 그림으로 걷는다. */
+  trainer: string | null;
+  setTrainer: (t: string | null) => void;
 };
 
 export type ChatView = { title: string; messages: ChatMessage[] };
@@ -38,6 +41,8 @@ export const UiContext = createContext<UiState>({
   setWorldFocus: () => {},
   chatView: null,
   setChatView: () => {},
+  trainer: null,
+  setTrainer: () => {},
 });
 
 export const useUi = () => useContext(UiContext);

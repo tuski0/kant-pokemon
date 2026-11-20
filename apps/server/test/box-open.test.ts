@@ -125,6 +125,7 @@ async function setup(opts: { role?: "player" | "admin"; balance?: number; hasBox
   app = buildApp(db, { gameData: fakeData(), clock, rng, boxIntervalMs: INTERVAL, wsAuthTimeoutMs: 60_000, wsPingIntervalMs: 600_000 });
   apps.push(app);
   const created = await createAccount(db, "alice", "password123", role);
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) SELECT id, 0, 0, 'lucas' FROM accounts WHERE login_id = ? ON CONFLICT(id) DO UPDATE SET trainer = 'lucas'`).run("alice");
   const id = created.ok ? created.account.id : "";
   const token = (
     (await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "alice", password: "password123" } })).json() as LoginResponse
@@ -221,6 +222,7 @@ describe("POST /box/open", () => {
     const a = (await open(token, "shared-id")).json();
     // 두 번째 계정
     await createAccount(db, "bob", "password123", "player");
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) SELECT id, 0, 0, 'lucas' FROM accounts WHERE login_id = ? ON CONFLICT(id) DO UPDATE SET trainer = 'lucas'`).run("bob");
     const t2 = ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "bob", password: "password123" } })).json() as LoginResponse).token;
     const offer = (await app.inject({ method: "GET", url: "/starter", headers: auth(t2) })).json() as { candidates: { speciesId: number }[] };
     await app.inject({ method: "POST", url: "/starter/choose", headers: auth(t2), payload: { speciesId: offer.candidates[0]!.speciesId } });

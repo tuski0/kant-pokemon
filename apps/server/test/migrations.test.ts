@@ -9,20 +9,21 @@ const columns = (db: ReturnType<typeof openDb>, t: string) =>
   new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((r) => r.name));
 
 describe("migrations", () => {
-  it("새 DB: 1~13 이 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
+  it("새 DB: 1~14 가 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
     const db = openDb(":memory:");
-    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-    expect(schemaVersion(db)).toBe(13);
+    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(schemaVersion(db)).toBe(14);
     expect(runMigrations(db)).toEqual([]);
     const names = db.prepare(`SELECT name FROM schema_migrations ORDER BY version`).all() as { name: string }[];
-    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db"]);
+    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db", "trainer"]);
     expect(columns(db, "players").has("action_seq")).toBe(true);
+    expect(columns(db, "players").has("trainer")).toBe(true);
     expect(columns(db, "creatures").has("party_slot")).toBe(true);
     expect(tables(db).has("actions")).toBe(true);
     expect(tables(db).has("chat_global")).toBe(true);
   });
 
-  it("맥 브랜치 DB(10=actions, 11=team)도 12·13 으로 고쳐진다", () => {
+  it("맥 브랜치 DB(10=actions, 11=team)도 12~14 로 고쳐진다", () => {
     const db = openDb(":memory:");
     runMigrations(db, migrations.filter((m) => m.version <= 9));
     // 맥 브랜치의 10(actions)·11(team)을 그대로 흉내 낸다.
@@ -50,8 +51,8 @@ describe("migrations", () => {
     );
     for (let i = 1; i <= 8; i++) ins.run(`c${i}`, i);
 
-    expect(runMigrations(db)).toEqual([12, 13]);
-    expect(schemaVersion(db)).toBe(13);
+    expect(runMigrations(db)).toEqual([12, 13, 14]);
+    expect(schemaVersion(db)).toBe(14);
     expect(tables(db).has("chat_global")).toBe(true);
     expect(tables(db).has("chat_dm")).toBe(true);
     expect(tables(db).has("chat_reads")).toBe(true);
