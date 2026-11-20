@@ -4,7 +4,7 @@ import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata
 import type { WildResponse } from "@kant/shared";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { ENCOUNTERS, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
+import { ENCOUNTERS, defaultMoves, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 60 }, (_, i) => ({
@@ -162,6 +162,14 @@ describe("재전송", () => {
     expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0, turn: t }))?.code).toBe("stale_turn");
     expect(pp).toBeNull(); // 아직 끝나지 않았으니 저장 전
     expect(getWild(db, ctx, acc).battle!.turn).toBe(t + 1);
+  });
+});
+
+describe("수록 범위 밖 종", () => {
+  it("학습 목록이 없으면 몸통박치기(33)를 쓴다", () => {
+    const t33 = { ...tackle, id: 33 };
+    const m = { ...moves, moveById: new Map([[33, t33]]), learnsets: {} } as unknown as LoadedMoveData;
+    expect(defaultMoves(m, 155, 5)).toEqual([{ moveId: 33, pp: 35, maxPp: 35 }]);
   });
 });
 

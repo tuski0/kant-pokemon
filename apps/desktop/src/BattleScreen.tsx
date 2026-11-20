@@ -34,19 +34,17 @@ export function startSession(view: WildBattleView): BattleSession {
   };
 }
 
-/** 움직이는 그림(5세대 블랙·화이트 GIF)을 그림 크기 그대로 정수 배로 키워 그린다. GIF 가 없으면 정지 그림으로 대신한다. */
-function BtSprite({ animated, still, scale, stillScale, className }: { animated: string; still: string; scale: number; stillScale: number; className: string }) {
-  const [useStill, setUseStill] = useState(false);
+/** 움직이는 그림(5세대 블랙·화이트 GIF)을 그림 크기 그대로 정수 배로 키워 그린다. 없으면 정지 그림, 그것도 없으면 다음 그림(앞모습)으로 대신한다. */
+function BtSprite({ sources, scales, className }: { sources: string[]; scales: number[]; className: string }) {
+  const [i, setI] = useState(0);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const k = scales[Math.min(i, scales.length - 1)]!;
   return (
     <img
       className={className}
-      src={useStill ? still : animated}
-      onLoad={(e) => {
-        const k = useStill ? stillScale : scale;
-        setSize({ w: e.currentTarget.naturalWidth * k, h: e.currentTarget.naturalHeight * k });
-      }}
-      onError={() => setUseStill(true)}
+      src={sources[Math.min(i, sources.length - 1)]}
+      onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth * k, h: e.currentTarget.naturalHeight * k })}
+      onError={() => setI((n) => Math.min(n + 1, sources.length - 1))}
       style={size ? { width: size.w, height: size.h } : { visibility: "hidden" }}
       alt=""
     />
@@ -86,10 +84,8 @@ export function BattleTop({ session }: { session: BattleSession }) {
           <BtSprite
             key={`e${view.enemy.speciesId}-${disp.fx.ek}`}
             className={`bt-spr ${disp.fx.enemy}`}
-            animated={`${url}/sprites/animated/${view.enemy.speciesId}.gif`}
-            still={`${url}/sprites/${view.enemy.speciesId}.png`}
-            scale={2}
-            stillScale={1.5}
+            sources={[`${url}/sprites/animated/${view.enemy.speciesId}.gif`, `${url}/sprites/${view.enemy.speciesId}.png`]}
+            scales={[2, 1.5]}
           />
         </div>
         <div className="bt-slot bt-slot-me">
@@ -97,10 +93,8 @@ export function BattleTop({ session }: { session: BattleSession }) {
           <BtSprite
             key={`p${me.speciesId}-${disp.fx.mk}`}
             className={`bt-spr ${disp.fx.me}`}
-            animated={`${url}/sprites/animated/back/${me.speciesId}.gif`}
-            still={`${url}/sprites/back/${me.speciesId}.png`}
-            scale={3}
-            stillScale={2}
+            sources={[`${url}/sprites/animated/back/${me.speciesId}.gif`, `${url}/sprites/back/${me.speciesId}.png`, `${url}/sprites/${me.speciesId}.png`]}
+            scales={[3, 2, 1.5]}
           />
         </div>
         <div className="bt-box bt-box-me">

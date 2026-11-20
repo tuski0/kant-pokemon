@@ -80,6 +80,8 @@ export function defaultMoves(moves: LoadedMoveData, speciesId: number, level: nu
   for (const [lv, id] of moves.learnsets[String(speciesId)] ?? []) {
     if (lv <= level && !learned.includes(id)) learned.push(id);
   }
+  // 수록 범위 밖 종(이전에 얻은 개체)은 학습 목록이 없다: 몸통박치기만 쓰게 한다.
+  if (learned.length === 0 && moves.moveById.has(33)) learned.push(33);
   return learned.slice(-4).map((id) => {
     const pp = moves.moveById.get(id)?.pp ?? 10;
     return { moveId: id, pp, maxPp: pp };
