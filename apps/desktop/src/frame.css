@@ -234,3 +234,8 @@ body {
 .bag-desc { align-self: stretch; margin: 14px 6px 0; color: #fff; font-size: 14px; line-height: 1.6; text-shadow: 0 1px 0 rgba(0,0,0,0.4); }
 .sum-exp { display: block; height: 6px; margin-top: 3px; background: #26324a; border: 1px solid #fff; }
 .sum-exp i { display: block; height: 100%; background: #4aa3f0; }
+
+/* 위 화면: 박스에서 파티 고르기 */
+.boxparty { position: absolute; inset: 0; box-sizing: border-box; padding: 10px 12px; background: #2f4a6e; display: flex; flex-direction: column; gap: 8px; }
+.boxparty-title { margin: 0; color: #fff; font-size: 14px; text-align: center; text-shadow: 0 1px 0 rgba(0,0,0,0.4); }
+.boxparty .party-grid { gap: 6px; }

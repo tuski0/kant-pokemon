@@ -26,6 +26,9 @@ export type UiState = {
   /** 가방 화면: 위 화면에 가방 그림과 고른 물건 설명을 보인다. null 이면 필드. */
   bagView: BagView | null;
   setBagView: (v: BagView | null) => void;
+  /** 박스 화면: 위 화면에 파티 목록을 보이고 고르게 한다. null 이면 보통 화면. */
+  boxView: BoxView | null;
+  setBoxView: (v: BoxView | null) => void;
   /** 내 주인공 모습 id. 고르기 전·로그아웃 상태는 null. 필드가 이 그림으로 걷는다. */
   trainer: string | null;
   setTrainer: (t: string | null) => void;
@@ -81,6 +84,13 @@ export type OnboardScene = {
   onAdvance?: () => void;
 };
 
+export type BoxView = {
+  title: string;
+  rows: { speciesId: number; nameKo: string; level: number; hp?: number; maxHp?: number; expPct?: number }[];
+  sel: number;
+  onSelect: (i: number) => void;
+};
+
 export type BagView = {
   pocketKey: string;
   pocketLabel: string;
@@ -103,6 +113,8 @@ export const UiContext = createContext<UiState>({
   setChatView: () => {},
   bagView: null,
   setBagView: () => {},
+  boxView: null,
+  setBoxView: () => {},
   trainer: null,
   setTrainer: () => {},
   scene: null,
