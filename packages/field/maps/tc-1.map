@@ -4,6 +4,7 @@ name: 태초 ① 1번도로
 region: tc
 section: 1
 start: 11,2
+legend: T = treeHgss
 building: routeGate 8,4
 building: woodenSteps 3,18
 building: woodenSteps 22,18
@@ -31,7 +32,7 @@ TT....TT.,,,,,,,,,,,,,,,...TT
 TT....TT.,,,,,,,,,,,,,,,...TT
 TT....TT.,,,,,,,,,,,,,,,...TT
 TT....TT..,,,,,,,,,,,,,,...TT
-TT......TTTTvvvvvvvvvv.....TT
+TT......TTTTVVVVVVVVVV.....TT
 TT......TTTT..........==...TT
 TT......TTTT....========...TT
 TT......TTTT....==,,,,==...TT
@@ -44,7 +45,7 @@ TT...+....+.....==,,,,,,...TT
 TT.===============..,,,,...TT
 TT.===============.........TT
 TT.==......................TT
-TT....vvvvvvvvvvvvvv....vv.TT
+TT....VVVVVVVVVVVVVV....VV.TT
 TT.==......................TT
 TT.==......................TT
 TT.========......+..+..+...TT

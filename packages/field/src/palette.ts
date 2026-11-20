@@ -70,6 +70,8 @@ export interface ComposeDef {
   dy: number;
   /** 지울 원본 사각형(src 와 같은 시트 좌표 px) */
   mask?: Rect[];
+  /** 합성 원본에서만 지울 색 범위. */
+  transparentRange?: { min: [number, number, number]; max: [number, number, number] };
   /** 덧붙일 조각: 다른 시트의 사각형(px)을 scale 배로 키워 합성 그림의 (x,y)(키운 크기 기준 px)에 얹는다 */
   overlays?: { sheet: SheetId; src: Rect; x: number; y: number }[];
 }
@@ -113,6 +115,8 @@ export interface LedgeDef {
   /** down: [시작, 가운데, 끝] 칸 / left·right: [위, 가운데, 가운데(번갈아 쓰는 같은 조각), 아래] 칸 */
   tiles: { sheet: SheetId; col: number; row: number }[];
   flip: boolean;
+  /** 격자에 맞지 않는 원본 조각(원본 16px에서 32px로 확대). */
+  sourceRects?: Rect[];
 }
 
 /** 갈색 바위 바닥(바위산 위 걷는 흙바닥). 그림은 NatureRMXP 갈색 묶음 가운데 조각(ROCK.floors)이고 그리는 쪽(render.ts)이 칸마다 그린다. */
@@ -208,6 +212,17 @@ export const PALETTE = {
   fenceH: { type: "object", kind: "prop", region: reg(1, 33, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   fenceV: { type: "object", kind: "prop", region: reg(0, 32, 1, 1), footprint: { x: 0, y: 0, w: 1, h: 1 } },
   log: { type: "object", kind: "prop", region: reg(0, 5, 2, 1), footprint: { x: 0, y: 0, w: 2, h: 1 } },
+
+  // HGSS 나무: 원작 1번도로와 같은 나뭇잎 그림. 바닥색만 투명으로 제거한다.
+  treeHgss: {
+    type: "object", kind: "tree",
+    region: { sheet: "nature", col: 10, row: 0, cols: 3, rows: 4 },
+    compose: {
+      src: { x: 320, y: 0, w: 32, h: 36 }, scale: 2, dx: 32, dy: 56,
+      transparentRange: { min: [0, 176, 100], max: [180, 255, 210] },
+    },
+    footprint: { x: 1, y: 2, w: 2, h: 2 },
+  },
 
   // ---- 나무: 3x4 칸(그림은 왼쪽으로 반 칸 튀어나옴), 막히는 곳은 아래 2줄·가운데 2칸 ----
   tree: {
@@ -310,6 +325,11 @@ export const PALETTE = {
   stair: { type: "stair", collision: "stair" },
 
   // ---- 턱: 가로 3조각(줄 31 열 3~5), 세로 3조각(열 4 줄 20~22, 가운데는 반복) ----
+  // HGSS 자연 타일의 두꺼운 갈색 경계. 물리 판정은 낮은 턱과 동일하다.
+  ledgeHgssDown: { type: "ledge", dir: "down", collision: "ledgeDown", flip: false,
+    tiles: [{ sheet: "nature", col: 0, row: 0 }, { sheet: "nature", col: 0, row: 0 }, { sheet: "nature", col: 0, row: 0 }],
+    sourceRects: [{ x: 604, y: 58, w: 16, h: 16 }, { x: 620, y: 58, w: 16, h: 16 }, { x: 644, y: 58, w: 16, h: 16 }],
+  },
   ledgeDown: { type: "ledge", dir: "down", collision: "ledgeDown", flip: false, tiles: [o(3, 31), o(4, 31), o(5, 31)] },
   ledgeLeft: { type: "ledge", dir: "left", collision: "ledgeLeft", flip: false, tiles: [o(4, 20), o(4, 21), o(4, 21), o(4, 22)] },
   ledgeRight: { type: "ledge", dir: "right", collision: "ledgeRight", flip: true, tiles: [o(4, 20), o(4, 21), o(4, 21), o(4, 22)] },

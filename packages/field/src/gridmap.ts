@@ -113,6 +113,7 @@ export const DEFAULT_LEGEND: Record<string, string> = {
   ":": "rockFloor",
   "^": "stair",
   v: "ledgeDown",
+  V: "ledgeHgssDown",
   "<": "ledgeLeft",
   ">": "ledgeRight",
   T: "tree",
@@ -266,7 +267,7 @@ export function compileMap(map: GridMap): Compiled {
 
   // legend 항목 확인
   for (const [ch, id] of Object.entries(map.legend)) {
-    if (id === "fence" || id === "tree") continue;
+    if (id === "fence" || id === "tree" || id === "treeHgss") continue;
     const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[id];
     if (!d) err(`legend '${ch}' = ${id}: 팔레트에 없는 이름`);
     else if (d.type === "object" && !(d.footprint.w === 1 && d.footprint.h === 1 && d.region.cols === 1 && d.region.rows === 1))
@@ -292,7 +293,7 @@ export function compileMap(map: GridMap): Compiled {
   };
 
   const isFence = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && legend[map.rows[y]![x]!] === "fence";
-  const treeCells = new Set<string>();
+  const treeCells = new Map<string, "tree" | "treeHgss">();
   const stretchCells = new Map<string, Set<string>>();
   const ledgeCells = new Map<string, string>(); // 칸 -> 팔레트 id
   const signCells = new Set<string>();
@@ -306,8 +307,8 @@ export function compileMap(map: GridMap): Compiled {
         unknown.add(ch);
         continue;
       }
-      if (id === "tree") {
-        treeCells.add(cellOf(x, y));
+      if (id === "tree" || id === "treeHgss") {
+        treeCells.set(cellOf(x, y), id);
         rockUnder(x, y);
         continue;
       }
@@ -349,13 +350,13 @@ export function compileMap(map: GridMap): Compiled {
       const k = cellOf(x, y);
       if (!treeCells.has(k) || used.has(k)) continue;
       const block = [cellOf(x, y), cellOf(x + 1, y), cellOf(x, y + 1), cellOf(x + 1, y + 1)];
-      if (!block.every((c) => treeCells.has(c) && !used.has(c))) {
+      if (!block.every((c) => treeCells.get(c) === treeCells.get(k) && !used.has(c))) {
         err(`나무 'T' 는 2x2 덩어리여야 한다 (${x},${y} 부근)`);
         continue;
       }
       for (const c of block) used.add(c);
       // 나무 그림은 막히는 영역(2x2)에서 왼쪽 1칸·위 2칸 튀어나온다.
-      scene.objects.push({ id: "tree", x: x - 1, y: y - 2 });
+      scene.objects.push({ id: treeCells.get(k)!, x: x - 1, y: y - 2 });
     }
 
   // 물·절벽·바위산: 직사각형 덩어리(2x2 이상)만 -> stretch
@@ -416,15 +417,19 @@ export function compileMap(map: GridMap): Compiled {
         continue;
       }
     }
-    let tile: { col: number; row: number };
-    if (horiz) tile = !before ? d.tiles[0]! : !after ? d.tiles[2]! : d.tiles[1]!;
-    else {
+    let tile: (typeof d.tiles)[number];
+    let tileIndex = 0;
+    if (horiz) {
+      tileIndex = !before ? 0 : !after ? 2 : 1;
+      tile = d.tiles[tileIndex]!;
+    } else {
       // 줄 안 순번(0부터)에 따라 가운데 조각 두 개를 번갈아 쓴다
       let idx = 0;
       while (same(0, -(idx + 1))) idx++;
       tile = !before ? d.tiles[0]! : !after ? d.tiles[3]! : idx % 2 === 1 ? d.tiles[1]! : d.tiles[2]!;
     }
-    scene.ledges!.push({ id: id as PaletteId, x, y, col: tile.col, row: tile.row, flip: d.flip });
+    const rect = d.sourceRects?.[tileIndex];
+    scene.ledges!.push({ id: id as PaletteId, x, y, col: tile.col, row: tile.row, flip: d.flip, ...(rect ? { source: { sheet: tile.sheet, rect } } : {}) });
   }
 
   // 표지판 글과 S 칸이 서로 맞는지

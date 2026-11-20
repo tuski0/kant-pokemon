@@ -279,7 +279,7 @@ describe("실제 지도 3장", () => {
     const m = byId("tc-1");
     expect(m.rows).toHaveLength(55);
     expect(m.rows[0]).toHaveLength(29);
-    expect(m.rows.filter((r) => r.includes("v")).length).toBeGreaterThanOrEqual(5);
+    expect(m.rows.filter((r) => /[vV]/.test(r)).length).toBeGreaterThanOrEqual(5);
     expect(m.buildings.filter((b) => b.id === "woodenSteps")).toHaveLength(4);
   });
   /** 태초 ① 에서 from 칸에서 걸어 갈 수 있는 칸(턱은 한 방향, 풀숲 통과 여부 선택) */

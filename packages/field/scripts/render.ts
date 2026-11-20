@@ -179,6 +179,11 @@ function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
   const c = d.compose!;
   const tmp = makeImg(c.src.w, c.src.h);
   blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  if (c.transparentRange) {
+    const { min, max } = c.transparentRange;
+    for (let i = 0; i < tmp.data.length; i += 4)
+      if (tmp.data[i]! >= min[0] && tmp.data[i]! <= max[0] && tmp.data[i + 1]! >= min[1] && tmp.data[i + 1]! <= max[1] && tmp.data[i + 2]! >= min[2] && tmp.data[i + 2]! <= max[2]) tmp.data[i + 3] = 0;
+  }
   for (const m of c.mask ?? [])
     for (let y = m.y; y < m.y + m.h; y++)
       for (let x = m.x; x < m.x + m.w; x++) {
@@ -266,6 +271,14 @@ export function renderTown(scene: TownScene): Img {
   }
   // 4-2) 턱(바닥 위에 얹는 조각, right 는 좌우 반전)
   for (const l of scene.ledges ?? []) {
+    if (l.source) {
+      const r = l.source.rect;
+      const piece = makeImg(r.w, r.h);
+      blit(piece, sheet(l.source.sheet), r.x, r.y, r.w, r.h, 0, 0);
+      const tile = scaleNearest(piece, T, T);
+      blit(out, tile, 0, 0, T, T, l.x * T, l.y * T);
+      continue;
+    }
     if (!l.flip) {
       drawTile(out, "outside", l.col, l.row, l.x, l.y);
       continue;

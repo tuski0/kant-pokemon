@@ -1,5 +1,5 @@
 // 샘플 마을 장면(팔레트만으로 구성)과 충돌 지도 계산. 순수 데이터·함수.
-import { PALETTE, type Collision, type ObjectDef, type PaletteId } from "./palette.js";
+import { PALETTE, type Collision, type ObjectDef, type PaletteId, type Rect, type SheetId } from "./palette.js";
 
 export interface Placed {
   id: PaletteId;
@@ -37,6 +37,7 @@ export interface LedgePlaced {
   col: number;
   row: number;
   flip: boolean;
+  source?: { sheet: SheetId; rect: Rect };
 }
 
 export function sampleTown(): TownScene {
