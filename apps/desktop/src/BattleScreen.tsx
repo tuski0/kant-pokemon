@@ -12,7 +12,7 @@ import type { FxCall } from "./fxKinds";
 import "./battle.css";
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
-const TYPE_KO: Record<number, string> = { 1: "노말", 2: "격투", 3: "비행", 4: "독", 5: "땅", 6: "바위", 7: "벌레", 8: "고스트", 9: "강철", 10: "불꽃", 11: "물", 12: "풀", 13: "전기", 14: "에스퍼", 15: "얼음", 16: "드래곤", 17: "악", 18: "페어리" };
+export const TYPE_KO: Record<number, string> = { 1: "노말", 2: "격투", 3: "비행", 4: "독", 5: "땅", 6: "바위", 7: "벌레", 8: "고스트", 9: "강철", 10: "불꽃", 11: "물", 12: "풀", 13: "전기", 14: "에스퍼", 15: "얼음", 16: "드래곤", 17: "악", 18: "페어리" };
 export const TYPE_COLOR: Record<number, string> = { 1: "#a8a878", 2: "#c03028", 3: "#a890f0", 4: "#a040a0", 5: "#e0c068", 6: "#b8a038", 7: "#a8b820", 8: "#705898", 9: "#b8b8d0", 10: "#f08030", 11: "#6890f0", 12: "#78c850", 13: "#f8d030", 14: "#f85888", 15: "#98d8d8", 16: "#7038f8", 17: "#705848", 18: "#ee99ac" };
 const STEP_MS = 900;
 const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";

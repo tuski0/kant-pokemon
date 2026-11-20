@@ -23,19 +23,20 @@ export function movePanel(index: number, dir: Dir): number {
   }
 }
 
-export type PanelAction = "summary" | "swap" | "leader" | "close";
+export type PanelAction = "summary" | "moves" | "swap" | "leader" | "close";
 
 /** 패널 메뉴 항목. 1번(대표)이면 "대표로"를 숨긴다. */
 export function menuItems(index: number): { action: PanelAction; label: string }[] {
   return [
     { action: "summary", label: "강점 보기" },
+    { action: "moves", label: "기술 관리" },
     { action: "swap", label: "순서 바꾸기" },
     ...(index > 0 ? [{ action: "leader" as const, label: "대표로" }] : []),
     { action: "close", label: "그만두기" },
   ];
 }
 
-export type PartyMode = "panels" | "menu" | "swap" | "summary";
+export type PartyMode = "panels" | "menu" | "swap" | "summary" | "moves";
 
 /** x/Esc/Backspace 한 번의 결과. 강점 보기는 닫기만 하고, 패널 상태에서 한 번 더 누르면 홈. */
 export function backStep(mode: PartyMode): { mode: PartyMode; closeSummary: boolean; goHome: boolean } {

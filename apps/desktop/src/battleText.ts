@@ -74,6 +74,8 @@ export function eventTexts(ev: BattleEvent, ctx: TextCtx): string[] {
       return [`${withSubjectParticle(ev.nameKo)} 경험치 ${ev.amount}${[0, 1, 3, 6, 7, 8].includes(ev.amount % 10) ? "을" : "를"} 얻었다!`];
     case "levelup":
       return [`${withSubjectParticle(ev.nameKo)} 레벨 ${ev.level}${[0, 3, 6].includes(ev.level % 10) ? "으로" : "로"} 올랐다!`];
+    case "learnable":
+      return [`${withTopicParticle(ev.nameKo)} 새로 떠올릴 수 있는 기술이 생겼다! (포켓몬 → 기술 관리)`];
     case "wiped":
       return ["눈앞이 캄캄해졌다... 모두 회복했다."];
     case "item": {

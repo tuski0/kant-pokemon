@@ -75,3 +75,31 @@ pub async fn center_heal(app: AppHandle) -> Result<Value, String> {
 pub async fn use_bag_item(app: AppHandle, item: String, creature_id: String) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/bag/use", Some(serde_json::json!({ "item": item, "creatureId": creature_id }))).await
 }
+
+#[tauri::command]
+pub async fn get_moves(app: AppHandle, creature_id: String) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    let path = format!("/creatures/{creature_id}/moves");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", &path, None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn learn_move(app: AppHandle, creature_id: String, move_id: u32, forget_slot: Option<u32>) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    let body = serde_json::json!({ "moveId": move_id, "forgetSlot": forget_slot });
+    let path = format!("/creatures/{creature_id}/moves/learn");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 개체 id 는 서버가 준 UUID 이다. 경로에 넣기 전에 영숫자와 `-` 만 허용한다.
+fn check_id(id: &str) -> Result<(), String> {
+    if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_request".to_string())
+    }
+}

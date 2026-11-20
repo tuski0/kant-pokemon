@@ -545,3 +545,34 @@ export interface WildResponse {
   events: unknown[];
 }
 /** 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
+
+// ---- 기술 관리(떠올리기) ----
+export const MAX_MOVE_SLOTS = 4;
+export interface MoveDetail {
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+  cls: "physical" | "special" | "status";
+  power: number | null;
+  accuracy: number | null;
+  /** 기본 PP(최대) */
+  pp: number;
+}
+export interface MoveSlotView extends MoveDetail {
+  /** 지금 남은 PP */
+  curPp: number;
+}
+export interface CreatureMovesResponse {
+  creatureId: string;
+  nameKo: string;
+  level: number;
+  current: MoveSlotView[];
+  /** 지금 떠올릴 수 있는 기술(레벨 이하에서 배우는데 아직 모르는 것). level = 배우는 레벨 */
+  learnable: (MoveDetail & { level: number })[];
+}
+export interface LearnMoveRequest {
+  moveId: number;
+  /** 슬롯이 가득일 때 잊을 칸(0~3) */
+  forgetSlot?: number;
+}
+/** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400). */

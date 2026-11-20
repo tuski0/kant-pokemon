@@ -234,6 +234,9 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
         const c = toCreature(ctx.data, { ...row, level, exp } as never);
         if (hp > 0) hp += c.stats.hp - oldMax;
         events.push({ type: "levelup", creatureId: id, nameKo: m.nameKo, level });
+        // 이번에 새로 떠올릴 수 있게 된 기술(배우는 레벨이 방금 오른 구간에 있는 것)
+        const fresh = (ctx.moves.learnsets[String(row.species_id)] ?? []).filter(([lv]) => lv > before && lv <= level).length;
+        if (fresh > 0) events.push({ type: "learnable", creatureId: id, nameKo: m.nameKo, count: fresh });
       }
     }
     upd.run(hp, JSON.stringify(m.moves), m.status, exp, level, id);

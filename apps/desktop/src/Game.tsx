@@ -27,6 +27,7 @@ import { ShopScreen } from "./ShopScreen";
 import { getSound, onSoundChange, setSound, sfx } from "./sound";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
+import { MovesPanel } from "./MovesPanel";
 import type { WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
@@ -325,6 +326,8 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
       setShowing(true);
       setSummary(cur);
       setMode("summary");
+    } else if (action === "moves") {
+      setMode("moves");
     } else if (action === "swap") {
       setFrom(sel);
       setMode("swap");
@@ -350,7 +353,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy || mode === "moves") return;
       const k = e.key;
       const isArrow = k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown";
       const ok = k === "Enter" || k === "z" || k === "Z";
@@ -393,6 +396,9 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
 
   return (
     <div className="party">
+      {mode === "moves" && cur ? (
+        <MovesPanel creatureId={cur.id} nameKo={cur.nameKo} onClose={() => setMode("panels")} />
+      ) : (<>
       <div className="party-grid">
         {slots.map((c, i) => (
           <PartyPanel
@@ -412,6 +418,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         </p>
         <button className="btn party-quit" onClick={onBack}>그만두기</button>
       </div>
+      </>)}
       {mode === "menu" && cur && (
         <div className="party-menu" role="menu">
           {items.map((m, i) => (

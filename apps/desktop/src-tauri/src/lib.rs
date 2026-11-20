@@ -54,6 +54,8 @@ pub fn run() {
             town::set_trainer,
             presence::send_position,
             town::center_heal,
+            town::get_moves,
+            town::learn_move,
             town::use_bag_item,
             town::wild_get,
             town::wild_start,

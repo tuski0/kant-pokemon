@@ -4,6 +4,7 @@ import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js"
 import { ShopError, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
+import { MovesError, getMoves, learnMove } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -547,6 +548,31 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return actWild(db, g.ctx, g.account.id, req.body);
     } catch (e) {
       return wildErr(e, reply);
+    }
+  });
+
+  // ---- 기술 관리(떠올리기) ----
+  const movesErr = (e: unknown, reply: FastifyReply) => {
+    if (e instanceof MovesError) return reply.code(e.status).send({ error: e.code });
+    throw e;
+  };
+  app.get("/creatures/:id/moves", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return getMoves(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+  app.post("/creatures/:id/moves/learn", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    const b = (req.body ?? {}) as { moveId?: unknown; forgetSlot?: unknown };
+    try {
+      return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
+    } catch (e) {
+      return movesErr(e, reply);
     }
   });
 
