@@ -153,6 +153,27 @@ export const PALETTE = {
   tuftDark: { type: "decal", tile: o(0, 2), collision: "walk" },
 
   // 여러 칸 소품: 현재 지도 글자 형식으로는 배치할 수 없다.
+  // 분수: Urban 원형 테두리를 Nature 의 물 위에 합성한다.
+  fountain: {
+    type: "object", kind: "prop",
+    region: { sheet: "nature", col: 0, row: 19, cols: 4, rows: 4 },
+    compose: {
+      src: { x: 16, y: 624, w: 80, h: 64 }, scale: 2, dx: 0, dy: 0,
+      mask: [
+        { x: 16, y: 624, w: 80, h: 16 }, { x: 16, y: 672, w: 80, h: 16 },
+        { x: 16, y: 640, w: 16, h: 32 }, { x: 80, y: 640, w: 16, h: 32 },
+      ],
+      overlays: [{ sheet: "urban", src: { x: 16, y: 384, w: 80, h: 64 }, x: 0, y: 0 }],
+    },
+    footprint: { x: 0, y: 0, w: 5, h: 4 }, collision: "block",
+  },
+  // 바위 아래로 물이 떨어지는 소형 폭포 그림.
+  waterfall: {
+    type: "object", kind: "prop",
+    region: { sheet: "urban", col: 18, row: 16, cols: 2, rows: 3 },
+    compose: { src: { x: 592, y: 518, w: 32, h: 38 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 2, h: 3 }, collision: "water",
+  },
   woodenSteps: {
     type: "object", kind: "prop",
     region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
