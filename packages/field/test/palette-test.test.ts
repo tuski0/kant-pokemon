@@ -26,7 +26,7 @@ describe("독립 팔레트 시험 지도", () => {
     scene.objects.push({ id: "bench", x: 2, y: 2 }, { id: "woodenSteps", x: 2, y: 4 }, { id: "waterfall", x: 8, y: 2 });
     const collision = buildCollision(scene);
     expect(collision[2]!.slice(2, 6)).toBe("####");
-    expect(collision[4]!.slice(2, 6)).toBe("^^^^");
+    expect(collision[4]!.slice(2, 6)).toBe("....");
     expect(collision[2]!.slice(8, 10)).toBe("~~");
   });
 });

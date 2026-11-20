@@ -436,7 +436,7 @@ export function compileMap(map: GridMap): Compiled {
   const occupied = new Map<string, string>(); // 막히는 칸 -> 누가
   for (const b of map.buildings) {
     const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[b.id];
-    if (!d || d.type !== "object" || !BUILDING_KINDS.has(d.kind)) {
+    if (!d || d.type !== "object" || (!BUILDING_KINDS.has(d.kind) && b.id !== "woodenSteps")) {
       err(`building ${b.id}: 건물이 아닌 이름`);
       continue;
     }

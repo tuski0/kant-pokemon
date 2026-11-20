@@ -187,7 +187,7 @@ export const PALETTE = {
     type: "object", kind: "prop",
     region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
     compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 2, dx: 0, dy: 0 },
-    footprint: { x: 0, y: 0, w: 4, h: 1 }, collision: "stair",
+    footprint: { x: 0, y: 0, w: 4, h: 1 }, collision: "walk",
   },
   bench: {
     type: "object", kind: "prop",

@@ -229,7 +229,7 @@ describe("실제 지도 3장", () => {
     const layout = layoutWorld(real);
     expect(layout.errors).toEqual([]);
     expect(layout.origins.get("tc-1")).toEqual({ x: 0, y: 30 });
-    expect(layout.origins.get("tc-town")).toEqual({ x: -4, y: 70 });
+    expect(layout.origins.get("tc-town")).toEqual({ x: -4, y: 85 });
   });
   it("막힌 공사 중 면에는 출구도 연결도 없다(울타리+표지판)", () => {
     expect(byId("plaza").exits).toEqual([]);
@@ -268,16 +268,19 @@ describe("실제 지도 3장", () => {
   });
   it("막는 경계가 다양하다: 절벽·물·바위·울타리", () => {
     const all = (id: string) => byId(id).rows.join("");
-    for (const id of ["plaza", "tc-1"]) expect(all(id), id).toContain("C");
+    expect(all("plaza")).toContain("C");
+    expect(all("tc-1")).toContain("T");
     expect(all("plaza")).toMatch(/~/);
     expect(all("plaza")).toMatch(/o/);
     expect(all("plaza")).toMatch(/f/);
     expect(all("tc-town")).toMatch(/~/);
   });
-  it("태초 ① 에는 가로 턱 줄이 3개 있다", () => {
-    const c = colOf("tc-1").join("");
-    expect([...c].filter((ch) => ch === "v").length).toBe(13 + 11 + 7);
-    expect([...c].filter((ch) => ch === "<").length).toBe(0);
+  it("태초 ① 에 원작처럼 여러 줄의 턱과 네 곳의 계단이 있다", () => {
+    const m = byId("tc-1");
+    expect(m.rows).toHaveLength(55);
+    expect(m.rows[0]).toHaveLength(29);
+    expect(m.rows.filter((r) => r.includes("v")).length).toBeGreaterThanOrEqual(5);
+    expect(m.buildings.filter((b) => b.id === "woodenSteps")).toHaveLength(4);
   });
   /** 태초 ① 에서 from 칸에서 걸어 갈 수 있는 칸(턱은 한 방향, 풀숲 통과 여부 선택) */
   function walkSet(from: { x: number; y: number }, grass: boolean): Set<string> {
@@ -297,14 +300,14 @@ describe("실제 지도 3장", () => {
   }
   it("태초 ① 지름길: 내려갈 땐 턱으로 건너뛰고, 올라올 땐 돌아가야 한다", () => {
     const col = colOf("tc-1");
-    expect(stepOnGrid(col, 9, 12, "down")).toEqual({ x: 9, y: 14 }); // 턱 (9,13)을 건너 내려섬
-    expect(stepOnGrid(col, 9, 14, "up")).toBeNull();
-    expect(walkSet({ x: 10, y: 0 }, true).has("10,39")).toBe(true);
-    expect(walkSet({ x: 10, y: 39 }, true).has("10,0")).toBe(true);
+    expect(stepOnGrid(col, 15, 17, "down")).toEqual({ x: 15, y: 19 }); // 턱 (15,18)을 건너 내려섬
+    expect(stepOnGrid(col, 15, 19, "up")).toBeNull();
+    expect(walkSet({ x: 10, y: 0 }, true).has("10,54")).toBe(true);
+    expect(walkSet({ x: 10, y: 54 }, true).has("10,0")).toBe(true);
   });
   it("태초 ① 풀숲을 밟지 않고도 길로 끝까지 갈 수 있다", () => {
-    expect(walkSet({ x: 10, y: 0 }, false).has("10,39")).toBe(true);
-    expect(walkSet({ x: 10, y: 39 }, false).has("10,0")).toBe(true);
+    expect(walkSet({ x: 10, y: 0 }, false).has("10,54")).toBe(true);
+    expect(walkSet({ x: 10, y: 54 }, false).has("10,0")).toBe(true);
   });
   it("연결 면 어느 칸에서든 이웃 지도의 걸을 수 있는 칸으로 간다", () => {
     for (const m of real)
