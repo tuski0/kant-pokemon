@@ -28,13 +28,16 @@ import { EvolveFlow } from "./EvolveFlow";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
 import { getSound, onSoundChange, setSound, sfx } from "./sound";
+import { aLabel, arrowOf, bLabel, controlName, controlsHelp, dirLabel, dirOf, getControls, isA, isB, isEnter, isEsc, setControls, useControls } from "./keymap";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
 import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
-import { totalUnread } from "./chat";
+import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
+import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
+import { QuitButton } from "./QuitButton";
 import { UpdateRow } from "./UpdateRow";
 import "./game.css";
 
@@ -110,10 +113,11 @@ function SubScreen({ title, onBack, children }: { title: string; onBack: () => v
 
 /** 건물 안에 있는 동안의 아래 화면: 조작 안내만 보인다. */
 function InteriorHint({ name }: { name: string }) {
+  useControls();
   return (
     <div className="home">
       <p className="hint" style={{ fontSize: 14, textAlign: "center", marginTop: 40 }}>{name} 안</p>
-      <p className="hint" style={{ textAlign: "center" }}>방향키로 걷기 · 카운터 앞에서 직원을 마주 보고 z / Enter 로 말 걸기</p>
+      <p className="hint" style={{ textAlign: "center" }}>{dirLabel()}로 걷기 · 카운터 앞에서 직원을 마주 보고 {aLabel()} 로 말 걸기</p>
       <p className="hint" style={{ textAlign: "center" }}>아래쪽 빨간 매트를 밟으면 밖으로 나갑니다</p>
     </div>
   );
@@ -168,6 +172,7 @@ function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void;
 
 /** 타운맵: 위 화면은 세계 지도(고른 지역만 밝게), 아래 화면은 지역 버튼 6개와 고른 곳의 소개. */
 function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void }) {
+  useControls();
   const { setWorldFocus } = useUi();
   const [pick, setPick] = useState<Pick>("plaza");
   const curGen = towns.cur?.generation;
@@ -197,9 +202,9 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      const dir = e.key === "ArrowUp" ? "up" : e.key === "ArrowDown" ? "down" : e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : null;
+      const dir = dirOf(e);
       if (dir) setPick((p) => stepPick(p, dir));
-      else if (e.key === "x" || e.key === "X" || e.key === "Escape") keys.current.onBack();
+      else if (isB(e)) keys.current.onBack();
       else return;
       e.preventDefault();
     };
@@ -237,7 +242,7 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
           </>
         )}
       </div>
-      <p className="hint">방향키·클릭으로 지역 고르기 · x 돌아가기</p>
+      <p className="hint">{dirLabel()}·클릭으로 지역 고르기 · {bLabel()} 돌아가기</p>
       {towns.error && (
         <p className="warn">{towns.error} <button className="btn" onClick={towns.reload}>다시 시도</button></p>
       )}
@@ -247,6 +252,7 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
 
 /** 4세대식 파티 화면: 아래에 패널 6개, 강점 보기는 위 화면에 요약으로 보인다. */
 function CreaturesScreen({ version, onBack }: { version: number; onBack: () => void }) {
+  useControls();
   const url = useServerUrl();
   const { setSummary, setSummaryPage } = useUi();
   const [data, setData] = useState<CreaturesState | null>(null);
@@ -360,10 +366,11 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || busy || mode === "moves" || mode === "evolve") return;
-      const k = e.key;
-      const isArrow = k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown";
-      const ok = k === "Enter" || k === "z" || k === "Z";
-      const back = k === "Escape" || k === "Backspace" || k === "x" || k === "X";
+      const ak = arrowOf(e);
+      const k: string = ak ?? "";
+      const isArrow = ak !== null;
+      const ok = isA(e);
+      const back = isB(e);
       let handled = true;
       if (mode === "menu") {
         if (k === "ArrowUp" || k === "ArrowDown") setMenuIdx((m) => (m + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length);
@@ -390,12 +397,12 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         }
         else handled = false;
       } else if (mode === "swap") {
-        if (isArrow) setSel((s) => movePanel(s, k));
+        if (isArrow) setSel((s) => movePanel(s, ak!));
         else if (ok) swapTo(sel);
         else if (back) { setMode("panels"); setMsg(null); }
         else handled = false;
       } else {
-        if (isArrow) setSel((s) => movePanel(s, k));
+        if (isArrow) setSel((s) => movePanel(s, ak!));
         else if (ok) { if (cur) { setMenuIdx(0); setMode("menu"); setMsg(null); } }
         else if (back) onBack();
         else handled = false;
@@ -428,7 +435,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
       </div>
       <div className="party-foot">
         <p className={mode !== "summary" && msg?.err ? "party-msg err" : "party-msg"} style={mode === "summary" ? { color: "#2f5f9a" } : undefined}>
-          {mode === "summary" ? "강점 보기 중 · x 닫기" : msg?.text ?? ""}
+          {mode === "summary" ? `강점 보기 중 · ${bLabel()} 닫기` : msg?.text ?? ""}
         </p>
         <button className="btn party-quit" onClick={onBack}>그만두기</button>
       </div>
@@ -483,6 +490,7 @@ type PocketKey = (typeof POCKETS)[number]["key"];
 type BagEntry = { id: string; nameKo: string; sprite: string; desc: string; count: number | null };
 
 function BagScreen({ version, onBack }: { version: number; onBack: () => void }) {
+  useControls();
   const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -570,37 +578,38 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || evolving) return;
+      const ak = arrowOf(e);
       if (picking) {
         // 누구에게 쓸지 고르는 중: 게임 전체의 Esc(홈으로)보다 먼저 받는다
-        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        if (ak === "ArrowUp" || ak === "ArrowDown") {
           e.preventDefault();
-          setPSel((n) => Math.min(party.length - 1, Math.max(0, n + (e.key === "ArrowDown" ? 1 : -1))));
-        } else if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat) {
+          setPSel((n) => Math.min(party.length - 1, Math.max(0, n + (ak === "ArrowDown" ? 1 : -1))));
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           const t = party[pSel];
           if (t) void useIt(picking, t);
-        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") {
+        } else if (isB(e)) {
           e.preventDefault();
           e.stopPropagation();
           setPicking(null);
         }
         return;
       }
-      if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo")) {
+      if (isA(e) && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo")) {
         e.preventDefault();
         if (pocket === "ball") setNote({ text: "볼은 전투에서 던진다", err: false });
         else void startPick(picked);
         return;
       }
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (ak === "ArrowLeft" || ak === "ArrowRight") {
         e.preventDefault();
         setPocket((c) => {
           const i = POCKETS.findIndex((p) => p.key === c);
-          return POCKETS[(i + (e.key === "ArrowRight" ? 1 : -1) + POCKETS.length) % POCKETS.length]!.key;
+          return POCKETS[(i + (ak === "ArrowRight" ? 1 : -1) + POCKETS.length) % POCKETS.length]!.key;
         });
-      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      } else if (ak === "ArrowUp" || ak === "ArrowDown") {
         e.preventDefault();
-        setSel((m) => ({ ...m, [pocket]: Math.min(Math.max(0, entries.length - 1), Math.max(0, cur + (e.key === "ArrowDown" ? 1 : -1))) }));
+        setSel((m) => ({ ...m, [pocket]: Math.min(Math.max(0, entries.length - 1), Math.max(0, cur + (ak === "ArrowDown" ? 1 : -1))) }));
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -682,6 +691,17 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
   };
   const [snd, setSnd] = useState(getSound());
   useEffect(() => onSoundChange(() => setSnd({ ...getSound() })), []);
+  const scheme = useControls();
+  // A 키로도 조작 방식을 바꿀 수 있다(버튼은 Tab 으로도 고를 수 있다).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || isTyping(e.target) || !isA(e)) return;
+      e.preventDefault();
+      setControls(getControls() === "wasd" ? "arrows" : "wasd");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <SubScreen title="설정" onBack={onBack}>
       <p className="row">
@@ -690,10 +710,18 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
         <button className="btn small" onClick={() => setSound({ volume: snd.volume + 0.1 })}>＋</button>
       </p>
       <p className="row">
+        조작 방식: <button className={scheme === "arrows" ? "btn small on" : "btn small"} onClick={() => setControls("arrows")}>방향키</button>{" "}
+        <button className={scheme === "wasd" ? "btn small on" : "btn small"} onClick={() => setControls("wasd")}>WASD</button>{" "}
+        <strong>{controlName(scheme)}</strong>
+        <br />
+        <small>{controlsHelp()} ({aLabel()} 로 바꾸기)</small>
+      </p>
+      <p className="row">
         로그인: <strong>{loginId}</strong>{" "}
         <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>
       </p>
       <UpdateRow />
+      <p className="row"><QuitButton /></p>
       <p className="row">
         서버:{" "}
         {!conn ? "확인 중..." : conn.state === "connected" ? "연결됨" : `연결 확인 중 (${conn.secondsLeft ?? 0}초 안에 복구되지 않으면 종료)`}
@@ -737,7 +765,25 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       : "";
   const g: GameData = { conn, input, active, box, remaining, stopReason };
   const chat = useChat(loginId);
-  // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 x·c 를 쓸 수 있는지 정한다.
+  // 빠른 전체 채팅: 게임 화면이 떠 있는 동안에만 보내는 함수가 등록된다(가입 전에는 Enter 가 아무 동작도 하지 않는다).
+  const chatSend = chat.send;
+  useEffect(() => {
+    setQuickSender((raw) => chatSend(GLOBAL_TAB, raw));
+    return () => setQuickSender(null);
+  }, [chatSend]);
+  // Enter: 어느 화면에서든(전투 포함) 전체 채팅 입력칸을 연다. 이미 글자 입력칸에 있으면 그 칸이 Enter 를 처리한다.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isEnter(e) || e.repeat || e.isComposing) return;
+      const o = getOverlay();
+      if (!canOpenQuickChat({ joined: o.sender !== null, typing: isTyping(e.target), open: o.quickOpen })) return;
+      e.preventDefault();
+      setQuickOpen(true);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 달리기·자전거 키를 쓸 수 있는지 정한다.
   const { setOwned, battle, setBattle, place, setPlace, interior } = useUi();
   const battleRef = useRef(false);
   battleRef.current = !!battle;
@@ -758,7 +804,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   const screenRef = useRef<Screen>(screen);
   screenRef.current = screen;
 
-  // 홈 화면일 때만 위 화면 필드의 걷기 키(화살표·x·c)를 켠다.
+  // 홈 화면일 때만 위 화면 필드의 걷기 키(방향·B·자전거 키)를 켠다.
   useEffect(() => {
     setFieldKeysEnabled(screen === "home" && !place && !interior);
     return () => setFieldKeysEnabled(false);
@@ -768,7 +814,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     const onKey = (e: KeyboardEvent) => {
       if (screenRef.current === "chat" || battleRef.current || placeRef.current) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTyping(e.target)) return;
-      if (e.key === "Escape" || e.key === "Backspace") {
+      if (isEsc(e)) {
         setScreen("home");
       } else if (e.key === "7") {
         e.preventDefault();
@@ -787,6 +833,17 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   useEffect(() => {
     if (ui.reward) setVersion((v) => v + 1);
   }, [ui.reward]);
+
+  // 플레이어 대전이 끝나면 HP·PP·상태가 바뀌어 있으니 파티·가방 화면이 다시 읽도록 한다.
+  useEffect(() => {
+    const onOver = () => setVersion((v) => v + 1);
+    window.addEventListener("kant:duel-over", onOver);
+    window.addEventListener("kant:trade-over", onOver); // 교환이 끝나면 파티·박스가 바뀌었으니 다시 읽는다
+    return () => {
+      window.removeEventListener("kant:duel-over", onOver);
+      window.removeEventListener("kant:trade-over", onOver);
+    };
+  }, []);
 
   const home = () => setScreen("home");
   if (battle) return <BattleScreen />;
@@ -812,6 +869,6 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     case "settings":
       return <SettingsScreen g={g} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
-      return <Home g={g} onGo={setScreen} chatUnread={totalUnread(chat.state)} />;
+      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} />;
   }
 }

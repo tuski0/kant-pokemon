@@ -5,11 +5,11 @@ import { useServerUrl } from "./hooks";
 import { CONFIRM_LINE, FAREWELL_LINE, GREET_LINES, NAME_ASK_LINE, moveFocus } from "./onboardFlow";
 import { type Composer, type PadKey, type PadPage, backspace, display, emptyComposer, movePad, padRows, pressChar, pressJamo } from "./hangul";
 import { useUi } from "./ui";
+import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, isBKey, useControls } from "./keymap";
 
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 const skip = (e: KeyboardEvent) => e.ctrlKey || e.metaKey || e.altKey;
 
-/** 위 화면: 큰 그림 + 글자가 하나씩 찍히는 대화창. 찍히는 중 Enter·z·클릭 = 바로 다 보임, 다 찍힌 뒤 = onAdvance. */
+/** 위 화면: 큰 그림 + 글자가 하나씩 찍히는 대화창. 찍히는 중 A 키·클릭 = 바로 다 보임, 다 찍힌 뒤 = onAdvance. */
 export function OnboardTop() {
   const { scene } = useUi();
   const url = useServerUrl();
@@ -31,7 +31,7 @@ export function OnboardTop() {
   pressRef.current = press;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (skip(e) || !isAccept(e) || e.repeat) return;
+      if (skip(e) || !isA(e) || e.repeat) return;
       if (!scene?.onAdvance) return;
       e.preventDefault();
       pressRef.current();
@@ -62,6 +62,7 @@ export function OnboardTop() {
 
 /** 박사 인사: 위 화면에 박사와 대사, 아래 화면에는 안내만. */
 export function GreetStep({ onDone }: { onDone: () => void }) {
+  useControls();
   const { setScene } = useUi();
   const [i, setI] = useState(0);
   const doneRef = useRef(onDone);
@@ -76,13 +77,14 @@ export function GreetStep({ onDone }: { onDone: () => void }) {
     });
   }, [i, setScene]);
   useEffect(() => () => setScene(null), [setScene]);
-  return <p className="onboard-hint">Enter 또는 z 로 넘기기 ({i + 1}/{GREET_LINES.length})</p>;
+  return <p className="onboard-hint">{aLabel()} 로 넘기기 ({i + 1}/{GREET_LINES.length})</p>;
 }
 
 type LookPhase = "pick" | "confirm" | "saving" | "farewell";
 
 /** 주인공 모습 고르기. 한 번 정하면 바꿀 수 없다. */
 export function LookStep({ onDone }: { onDone: (id: string) => void }) {
+  useControls();
   const url = useServerUrl();
   const { setScene, setTrainer } = useUi();
   const [sel, setSel] = useState(0);
@@ -128,30 +130,31 @@ export function LookStep({ onDone }: { onDone: (id: string) => void }) {
     const onKey = (e: KeyboardEvent) => {
       if (skip(e)) return;
       if (phase === "pick") {
-        if (e.key.startsWith("Arrow")) {
+        const ak = arrowOf(e);
+        if (ak) {
           e.preventDefault();
-          setSel((s) => moveFocus(s, e.key, TRAINERS.length));
-        } else if (isAccept(e) && !e.repeat) {
+          setSel((s) => moveFocus(s, ak, TRAINERS.length));
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           setYes(true);
           setPhase("confirm");
         }
       } else if (phase === "confirm") {
-        if (e.key.startsWith("Arrow")) {
+        if (arrowOf(e)) {
           e.preventDefault();
           setYes((y) => !y);
-        } else if (isAccept(e) && !e.repeat) {
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           if (yes) void saveRef.current();
           else setPhase("pick");
-        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") setPhase("pick");
+        } else if (isB(e)) setPhase("pick");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, yes]);
 
-  if (phase === "farewell") return <p className="onboard-hint">Enter 또는 z 로 넘기기</p>;
+  if (phase === "farewell") return <p className="onboard-hint">{aLabel()} 로 넘기기</p>;
   return (
     <section className="onboard-look">
       <div className="onboard-grid">
@@ -175,7 +178,7 @@ export function LookStep({ onDone }: { onDone: (id: string) => void }) {
           </button>
         ))}
       </div>
-      {phase === "pick" && <p className="onboard-hint">화살표로 고르고 Enter 또는 z</p>}
+      {phase === "pick" && <p className="onboard-hint">{dirLabel()}로 고르고 {aLabel()}</p>}
       {(phase === "confirm" || phase === "saving") && (
         <div className="onboard-yn">
           <button className={yes ? "on" : ""} disabled={phase === "saving"} onClick={() => void save()}>
@@ -201,6 +204,7 @@ const NAME_ERRORS: Record<string, string> = {
 
 /** 이름 입력: 아래 화면 미니 키패드에서 화살표로 글자를 골라 입력한다. 한 번 정하면 바꿀 수 없다. */
 export function NameStep({ onDone }: { onDone: (name: string) => void }) {
+  useControls();
   const { setScene, trainer } = useUi();
   const [comp, setComp] = useState<Composer>(emptyComposer);
   const [page, setPage] = useState<PadPage>("ko");
@@ -265,33 +269,34 @@ export function NameStep({ onDone }: { onDone: (name: string) => void }) {
     const onKey = (e: KeyboardEvent) => {
       if (skip(e)) return;
       if (phase === "input") {
-        if (e.key.startsWith("Arrow")) {
+        const ak = arrowOf(e);
+        if (ak) {
           e.preventDefault();
-          setCur((c) => movePad(c, e.key, padRows(page)));
-        } else if (isAccept(e) && !e.repeat) {
+          setCur((c) => movePad(c, ak, padRows(page)));
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           const k = padRows(page)[cur.r]?.[cur.c];
           if (k) pressRef.current(k);
-        } else if (e.key === "Backspace" || e.key === "x" || e.key === "X") {
+        } else if (e.code === "Backspace" || isBKey(e)) {
           e.preventDefault();
           setComp((s) => backspace(s));
         }
       } else if (phase === "confirm") {
-        if (e.key.startsWith("Arrow")) {
+        if (arrowOf(e)) {
           e.preventDefault();
           setYes((y) => !y);
-        } else if (isAccept(e) && !e.repeat) {
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           if (yes) void saveRef.current();
           else setPhase("input");
-        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") setPhase("input");
+        } else if (isB(e)) setPhase("input");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, page, cur, yes]);
 
-  if (phase === "farewell") return <p className="onboard-hint">Enter 또는 z 로 넘기기</p>;
+  if (phase === "farewell") return <p className="onboard-hint">{aLabel()} 로 넘기기</p>;
   return (
     <section className="name-pad">
       {rows.map((row, r) => (
@@ -316,7 +321,7 @@ export function NameStep({ onDone }: { onDone: (name: string) => void }) {
           })}
         </div>
       ))}
-      {phase === "input" && <p className="onboard-hint">화살표로 고르고 Enter · 지우기 x</p>}
+      {phase === "input" && <p className="onboard-hint">{dirLabel()}로 고르고 {aLabel()} · 지우기 {bLabel()}</p>}
       {(phase === "confirm" || phase === "saving") && (
         <div className="onboard-yn">
           <button className={yes ? "on" : ""} disabled={phase === "saving"} onClick={() => void save()}>

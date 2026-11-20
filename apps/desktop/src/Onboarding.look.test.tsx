@@ -26,9 +26,9 @@ describe("주인공 고르기", () => {
     await act(async () => {});
     const topImg = () => container.querySelector(".top img")?.getAttribute("src") ?? "";
     expect(topImg()).toContain("/sprites/trainers/ethan.png");
-    await act(async () => { fireEvent.keyDown(window, { key: "ArrowRight" }); });
+    await act(async () => { fireEvent.keyDown(window, { key: "ArrowRight", code: "ArrowRight" }); });
     expect(topImg()).toContain("/sprites/trainers/lyra.png");
-    await act(async () => { fireEvent.keyDown(window, { key: "Enter" }); });
+    await act(async () => { fireEvent.keyDown(window, { key: "z", code: "KeyZ" }); });
     expect(topImg()).toContain("/sprites/trainers/lyra.png");
   });
 

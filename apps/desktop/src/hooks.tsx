@@ -127,6 +127,9 @@ export type Creature = {
   hp?: number;
   status?: string | null;
   acquiredVia?: "starter" | "box" | "wild";
+  /** 교환으로 받았으면 true, 그때 원래 주인(어버이) 트레이너 이름 */
+  traded?: boolean;
+  originalTrainerName?: string | null;
 };
 export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =

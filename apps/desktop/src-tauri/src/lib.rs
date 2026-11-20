@@ -8,6 +8,8 @@ mod chat;
 mod connection;
 mod creature;
 mod display;
+mod duel;
+mod trade;
 mod input;
 mod mainwin;
 mod pals;
@@ -51,6 +53,21 @@ pub fn run() {
             boxopen::get_inventory,
             pet::set_pet_box_slot,
             chat::chat_call,
+            duel::duel_get,
+            duel::duel_invite,
+            duel::duel_accept,
+            duel::duel_decline,
+            duel::duel_cancel,
+            duel::duel_ready,
+            duel::duel_action,
+            duel::duel_forfeit,
+            trade::trade_get,
+            trade::trade_invite,
+            trade::trade_accept,
+            trade::trade_decline,
+            trade::trade_cancel,
+            trade::trade_offer,
+            trade::trade_confirm,
             town::get_towns,
             town::set_town,
             town::get_trainer,
@@ -77,6 +94,7 @@ pub fn run() {
             updater::update_check,
             updater::update_install,
             mainwin::hide_main,
+            mainwin::quit_app,
             mainwin::toggle_main
         ])
         .setup(|app| {

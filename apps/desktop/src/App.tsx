@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { type AuthSnapshot, type StarterState, useAuth } from "./hooks";
+import { QuitButton } from "./QuitButton";
 import { Game } from "./Game";
 import { useUi } from "./ui";
 import { type TrainerResponse } from "@kant/shared";
@@ -148,6 +149,8 @@ function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
       <button type="submit" disabled={busy}>
         {busy ? "처리 중..." : tab === "signup" ? "가입" : tab === "reset" ? "비밀번호 바꾸기" : "로그인"}
       </button>
+      {" "}
+      <QuitButton />
       {error && <p style={{ color: "#b3261e" }}>{error}</p>}
       {notice && <p style={{ color: "#1a5fb4" }}>{notice}</p>}
     </form>

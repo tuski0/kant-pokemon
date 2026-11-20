@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type Candidate, type StarterState, useServerUrl } from "./hooks";
 import { MAX_STARTER_REROLLS } from "@kant/shared";
 import { useUi } from "./ui";
+import { aLabel, arrowOf, dirLabel, isA, isB, useControls } from "./keymap";
 
 const ERRORS: Record<string, string> = {
   no_rerolls_left: "더 이상 다시 뽑을 수 없습니다",
@@ -14,7 +15,6 @@ const ERRORS: Record<string, string> = {
 };
 
 const PICK_LINE = "마음에 드는 볼을 하나 골라 보렴. 첫 친구는 신중하게 정하는 게 좋단다.";
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 /** 포커스 칸 이동: 볼 3개(0~2) + 다시 뽑기 버튼(3). */
 export function moveStarterFocus(sel: number, key: string, hasReroll = MAX_STARTER_REROLLS > 0): number {
@@ -30,6 +30,7 @@ type Phase = "pick" | "confirm" | "saving";
 /** 스타팅 고르기: 아래 화면에 몬스터볼 3개. 볼을 열면 위 화면에 포켓몬이 튀어나온다. */
 export function StarterStep({ state, onChange }: { state: Extract<StarterState, { status: "choosing" }>; onChange: () => void }) {
   const url = useServerUrl();
+  useControls();
   const { setScene } = useUi();
   const [sel, setSel] = useState(0);
   const [phase, setPhase] = useState<Phase>("pick");
@@ -94,23 +95,24 @@ export function StarterStep({ state, onChange }: { state: Extract<StarterState, 
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (phase === "pick") {
-        if (e.key.startsWith("Arrow")) {
+        const ak = arrowOf(e);
+        if (ak) {
           e.preventDefault();
-          setSel((s) => moveStarterFocus(s, e.key));
-        } else if (isAccept(e) && !e.repeat) {
+          setSel((s) => moveStarterFocus(s, ak));
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           if (sel === 3) void act.current.reroll();
           else act.current.open(sel);
         }
       } else if (phase === "confirm") {
-        if (e.key.startsWith("Arrow")) {
+        if (arrowOf(e)) {
           e.preventDefault();
           setYes((y) => !y);
-        } else if (isAccept(e) && !e.repeat) {
+        } else if (isA(e) && !e.repeat) {
           e.preventDefault();
           if (yes) void act.current.choose();
           else setPhase("pick");
-        } else if (e.key === "Escape" || e.key === "x" || e.key === "X") setPhase("pick");
+        } else if (isB(e)) setPhase("pick");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -142,7 +144,7 @@ export function StarterStep({ state, onChange }: { state: Extract<StarterState, 
               {sel === 3 ? "▶ " : ""}다시 뽑기 (남은 {state.rerollsLeft})
             </button>
           )}
-          <p className="onboard-hint">화살표로 고르고 Enter 또는 z</p>
+          <p className="onboard-hint">{dirLabel()}로 고르고 {aLabel()}</p>
         </>
       )}
       {(phase === "confirm" || phase === "saving") && (

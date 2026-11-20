@@ -52,6 +52,10 @@ pub enum ServerMsg {
     Chat(serde_json::Value),
     /// 다른 플레이어 위치(`presence`, `presence_leave`). 화면이 해석한다.
     Presence(serde_json::Value),
+    /// 플레이어 대전 이벤트(`duel_invite`, `duel_cancelled`, `duel_start`, `duel_phase`, `duel_turn`, `duel_end`). 내용은 로그에 남기지 않는다.
+    Duel(serde_json::Value),
+    /// 플레이어 교환 이벤트(`trade_invite`, `trade_cancelled`, `trade_start`, `trade_update`, `trade_end`). 내용은 로그에 남기지 않는다.
+    Trade(serde_json::Value),
     Fatal(Fatal),
     Other,
 }
@@ -89,6 +93,12 @@ pub fn classify_text(text: &str) -> ServerMsg {
         },
         // time_levelup(시간 경험치 레벨업 알림)과 roster(접속 중인 친구의 대표 포켓몬)도 같은 통로로 화면에 넘긴다.
         Some("presence") | Some("presence_leave") | Some("time_levelup") | Some("roster") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
+        Some("duel_invite") | Some("duel_cancelled") | Some("duel_start") | Some("duel_phase") | Some("duel_turn") | Some("duel_end") => {
+            value.map_or(ServerMsg::Other, ServerMsg::Duel)
+        }
+        Some("trade_invite") | Some("trade_cancelled") | Some("trade_start") | Some("trade_update") | Some("trade_end") => {
+            value.map_or(ServerMsg::Other, ServerMsg::Trade)
+        }
         Some("ready") => ServerMsg::Ready,
         Some("pong") => ServerMsg::Pong,
         Some("session_replaced") => ServerMsg::Fatal(Fatal::Replaced),
@@ -162,6 +172,10 @@ pub struct Client {
     chat_msgs: Vec<serde_json::Value>,
     /// 받았지만 아직 꺼내 가지 않은 위치 알림
     presence_msgs: Vec<serde_json::Value>,
+    /// 받았지만 아직 꺼내 가지 않은 대전 이벤트
+    duel_msgs: Vec<serde_json::Value>,
+    /// 받았지만 아직 꺼내 가지 않은 교환 이벤트
+    trade_msgs: Vec<serde_json::Value>,
 }
 
 fn tcp_of(stream: &MaybeTlsStream<TcpStream>) -> &TcpStream {
@@ -221,7 +235,7 @@ impl Client {
                 Err(_) => return Err(ConnectError::Failed),
             }
         }
-        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new(), presence_msgs: Vec::new() })
+        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new(), presence_msgs: Vec::new(), duel_msgs: Vec::new(), trade_msgs: Vec::new() })
     }
 
     /// 받은 box 메시지를 꺼낸다.
@@ -237,6 +251,16 @@ impl Client {
     /// 받은 위치 알림을 모두 꺼낸다.
     pub fn take_presence(&mut self) -> Vec<serde_json::Value> {
         std::mem::take(&mut self.presence_msgs)
+    }
+
+    /// 받은 대전 이벤트를 모두 꺼낸다.
+    pub fn take_duel(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.duel_msgs)
+    }
+
+    /// 받은 교환 이벤트를 모두 꺼낸다.
+    pub fn take_trade(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.trade_msgs)
     }
 
     /// 텍스트 메시지를 보낸다. 실패하면 false(연결 상태는 poll 이 판단한다).
@@ -260,6 +284,9 @@ impl Client {
                         }
                     }
                     ServerMsg::Presence(v) if self.presence_msgs.len() < 400 => self.presence_msgs.push(v),
+                    // 대전 이벤트는 드물고 하나하나 중요하다(턴 결과). 상한만 둔다.
+                    ServerMsg::Duel(v) if self.duel_msgs.len() < 100 => self.duel_msgs.push(v),
+                    ServerMsg::Trade(v) if self.trade_msgs.len() < 100 => self.trade_msgs.push(v),
                     _ => {}
                 }
             }
@@ -340,6 +367,24 @@ mod tests {
             classify_text(r#"{"type":"box","hasBox":"yes","progressMs":1,"intervalMs":2,"running":true}"#),
             ServerMsg::Other
         );
+    }
+
+    #[test]
+    fn duel_events_are_forwarded() {
+        for t in ["duel_invite", "duel_cancelled", "duel_start", "duel_phase", "duel_turn", "duel_end"] {
+            let m = classify_text(&format!(r#"{{"type":"{t}","x":1}}"#));
+            assert!(matches!(m, ServerMsg::Duel(_)), "{t}");
+        }
+        assert_eq!(classify_text(r#"{"type":"duel_other"}"#), ServerMsg::Other);
+    }
+
+    #[test]
+    fn trade_events_are_forwarded() {
+        for t in ["trade_invite", "trade_cancelled", "trade_start", "trade_update", "trade_end"] {
+            let m = classify_text(&format!(r#"{{"type":"{t}","x":1}}"#));
+            assert!(matches!(m, ServerMsg::Trade(_)), "{t}");
+        }
+        assert_eq!(classify_text(r#"{"type":"trade_other"}"#), ServerMsg::Other);
     }
 
     #[test]

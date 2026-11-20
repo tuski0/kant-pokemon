@@ -3,10 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { EvolutionOption, EvolveResponse } from "@kant/shared";
 import { withDirectionParticle, withSubjectParticle, withTopicParticle } from "./josa";
 import { sfx } from "./sound";
+import { aLabel, arrowOf, bLabel, isA, isB, useControls } from "./keymap";
 import { useUi } from "./ui";
+import { isTyping } from "./typing";
 
 type Phase = "ask" | "evolving" | "done" | "error";
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 const ERRORS: Record<string, string> = {
   not_ready: "아직 진화할 수 없습니다",
   no_item: "필요한 물건이 없습니다",
@@ -17,6 +18,7 @@ const ERRORS: Record<string, string> = {
 /** 진화 장면: 위 화면은 그림과 대화, 아래 화면은 예/아니요. 아니요·x 로 취소하면 아무것도 바뀌지 않는다. */
 export function EvolveFlow({ creature, option, onDone }: { creature: { id: string; nameKo: string; speciesId: number }; option: EvolutionOption; onDone: (changed: boolean) => void }) {
   const { setScene } = useUi();
+  useControls();
   const [phase, setPhase] = useState<Phase>("ask");
   const [yes, setYes] = useState(true);
   const [result, setResult] = useState<EvolveResponse | null>(null);
@@ -64,17 +66,17 @@ export function EvolveFlow({ creature, option, onDone }: { creature: { id: strin
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || phase !== "ask") return;
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || phase !== "ask") return;
+      if (arrowOf(e)) {
         e.preventDefault();
         e.stopPropagation();
         setYes((y) => !y);
-      } else if (isAccept(e) && !e.repeat) {
+      } else if (isA(e) && !e.repeat) {
         e.preventDefault();
         e.stopPropagation();
         if (yes) void goRef.current();
         else doneRef.current(false);
-      } else if (e.key === "Escape" || e.key === "x" || e.key === "X") {
+      } else if (isB(e)) {
         e.preventDefault();
         e.stopPropagation();
         doneRef.current(false);
@@ -89,7 +91,7 @@ export function EvolveFlow({ creature, option, onDone }: { creature: { id: strin
       {phase === "ask" ? (
         <>
           <p>{withDirectionParticle(option.nameKo)} 진화시킬까요?</p>
-          <p className="shop-confirm-hint">◀ ▶ 로 고르고 Enter · x 취소</p>
+          <p className="shop-confirm-hint">◀ ▶ 로 고르고 {aLabel()} · {bLabel()} 취소</p>
           <div className="onboard-yn">
             <button className={yes ? "on" : ""} onClick={() => void go()}>
               {yes ? "▶ " : "　"}예

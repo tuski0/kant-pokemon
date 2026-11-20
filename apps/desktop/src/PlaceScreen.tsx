@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ShopScreen } from "./ShopScreen";
 import { sfx } from "./sound";
+import { aLabel, arrowOf, isA, isB, useControls } from "./keymap";
 import { type Place, useUi } from "./ui";
+import { isTyping } from "./typing";
 
 type Phase = "ask" | "healing" | "done" | "bye";
-const isAccept = (e: KeyboardEvent) => e.key === "Enter" || e.key === "z" || e.key === "Z";
 
 /** 포켓몬센터: 파티를 무료로 회복한다. 위 화면은 대화, 아래 화면은 예/아니요와 회복 연출. */
 function CenterScreen({ onClose, healed }: { onClose: () => void; healed?: boolean }) {
+  useControls();
   const { setScene } = useUi();
   const [phase, setPhase] = useState<Phase>(healed ? "done" : "ask");
   const [yes, setYes] = useState(true);
@@ -47,15 +49,15 @@ function CenterScreen({ onClose, healed }: { onClose: () => void; healed?: boole
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || phase !== "ask") return;
-      if (e.key.startsWith("Arrow")) {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || phase !== "ask") return;
+      if (arrowOf(e)) {
         e.preventDefault();
         setYes((y) => !y);
-      } else if (isAccept(e) && !e.repeat) {
+      } else if (isA(e) && !e.repeat) {
         e.preventDefault();
         if (yes) void healRef.current();
         else setPhase("bye");
-      } else if (e.key === "x" || e.key === "X" || e.key === "Escape") {
+      } else if (isB(e)) {
         e.preventDefault();
         setPhase("bye");
       }
@@ -77,7 +79,7 @@ function CenterScreen({ onClose, healed }: { onClose: () => void; healed?: boole
         </div>
       )}
       {phase === "healing" && <div className="center-balls" aria-label="회복 중">{"●".repeat(6).split("").map((c, i) => <span key={i} style={{ animationDelay: `${i * 0.15}s` }}>{c}</span>)}</div>}
-      {(phase === "done" || phase === "bye") && <p className="onboard-hint">Enter 또는 z 로 나가기</p>}
+      {(phase === "done" || phase === "bye") && <p className="onboard-hint">{aLabel()} 로 나가기</p>}
       {error && <p style={{ color: "#b3261e", textAlign: "center", fontSize: 12 }}>{error}</p>}
     </section>
   );
@@ -85,6 +87,7 @@ function CenterScreen({ onClose, healed }: { onClose: () => void; healed?: boole
 
 /** 아직 들어갈 수 없는 건물 */
 function LockedScreen({ name, onClose }: { name: string; onClose: () => void }) {
+  useControls();
   const { setScene } = useUi();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -92,7 +95,7 @@ function LockedScreen({ name, onClose }: { name: string; onClose: () => void }) 
     setScene({ art: null, artKey: "locked", anim: "fade", text: `${name}에는 아직 들어갈 수 없습니다. (업데이트로 열릴 예정입니다)`, onAdvance: () => closeRef.current() });
     return () => setScene(null);
   }, [name, setScene]);
-  return <p className="onboard-hint">Enter 또는 z 로 닫기</p>;
+  return <p className="onboard-hint">{aLabel()} 로 닫기</p>;
 }
 
 export function PlaceScreen({ place, balance, onClose }: { place: Place; balance: number | null; onClose: () => void }) {

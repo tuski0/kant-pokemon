@@ -77,7 +77,23 @@ export function clearUnread(s: ChatState, tab: TabKey): ChatState {
   return { ...s, unread: { ...s.unread, [tab]: 0 } };
 }
 
-export const totalUnread = (s: ChatState): number => Object.values(s.unread).reduce((a, n) => a + n, 0);
+/** 홈 메뉴 배지: 귓속말(dm) 탭의 읽지 않은 수만 합친다. 전체 채팅은 센다 해도 배지로 보이지 않는다. */
+export const dmUnread = (s: ChatState): number =>
+  Object.entries(s.unread).reduce((a, [tab, n]) => (tab === GLOBAL_TAB ? a : a + n), 0);
+
+/** 탭 이름표에 보일 읽지 않음 배지 수 (전체 탭은 항상 0). */
+export const tabBadge = (s: ChatState, tab: TabKey): number => (tab === GLOBAL_TAB ? 0 : (s.unread[tab] ?? 0));
+
+/** 채팅 화면에서 내 글인지(오른쪽에 그린다). */
+export const isMine = (m: ChatMessage, me: string): boolean => m.senderLoginId === me;
+
+/**
+ * Enter 로 빠른 전체 채팅 입력칸을 열 수 있는지.
+ * joined: 게임 화면(스타팅까지 끝낸 뒤)이 떠 있음, typing: 글자 입력칸에 이미 포커스가 있음, open: 이미 열려 있음.
+ */
+export function canOpenQuickChat(c: { joined: boolean; typing: boolean; open: boolean }): boolean {
+  return c.joined && !c.typing && !c.open;
+}
 
 /** 탭 순서: 전체, 그 뒤 1:1 상대(마지막 글이 최근인 순). extra 는 글이 아직 없어도 보여 줄 상대(방금 고른 사람). */
 export function tabOrder(s: ChatState, extra: string[] = []): TabKey[] {

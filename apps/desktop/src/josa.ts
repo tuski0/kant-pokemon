@@ -39,3 +39,9 @@ export function withDirectionParticle(name: string): string {
   const jong = (code - 0xac00) % 28;
   return `${name}${jong === 0 || jong === 8 ? "로" : "으로"}`;
 }
+
+/** 접속 조사: "과" / "와". 한글로 끝나지 않으면 "과(와)". */
+export function withWaParticle(name: string): string {
+  const b = hasBatchim(name);
+  return `${name}${b === null ? "과(와)" : b ? "과" : "와"}`;
+}

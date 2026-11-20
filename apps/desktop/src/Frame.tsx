@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isA } from "./keymap";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { App } from "./App";
@@ -6,6 +7,7 @@ import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "
 import { withObjectParticle } from "./josa";
 import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
+import { QuickChatInput, RecentChatLines } from "./QuickChat";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
 import { type BoxView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
@@ -13,6 +15,10 @@ import { BattleTop } from "./BattleScreen";
 import { BagTop } from "./BagTop";
 import { InteriorView } from "./InteriorView";
 import { Toast } from "./Toast";
+import { DuelBottom, DuelTop } from "./DuelOverlay";
+import { initDuel, useDuel } from "./duelState";
+import { TradeBottom, TradeTop } from "./TradeOverlay";
+import { initTrade, useTrade } from "./tradeState";
 import { BoxPartyTop } from "./BoxPartyTop";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
@@ -22,13 +28,13 @@ function isTyping(t: EventTarget | null): boolean {
   return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
 }
 
-/** 위 화면의 상자 결과 장면: 스프라이트 + 대화창. 클릭·Enter·z 로 닫는다. */
+/** 위 화면의 상자 결과 장면: 스프라이트 + 대화창. 클릭·A 키로 닫는다. */
 function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => void }) {
   const url = useServerUrl();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      if (e.key === "Enter" || e.key === "z" || e.key === "Z") {
+      if (isA(e)) {
         e.preventDefault();
         onClose();
       }
@@ -75,6 +81,13 @@ export function Frame() {
   const [battle, setBattle] = useState<BattleSession | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [scene, setScene] = useState<OnboardScene | null>(null);
+  // 플레이어 대전 중이면 필드를 숨기고 걷기를 막는다. 대전 전투 화면은 위 화면 분기(DuelTop)와 아래 화면(DuelBottom)에 붙인다.
+  const inDuel = useDuel().duel !== null;
+  useEffect(() => initDuel(), []);
+  // 플레이어 교환 중이면 필드를 숨기고 걷기를 막는다(위 화면 TradeTop, 아래 화면 TradeBottom).
+  const tradeState = useTrade();
+  const inTrade = tradeState.trade !== null || tradeState.end !== null;
+  useEffect(() => initTrade(), []);
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -98,8 +111,8 @@ export function Frame() {
           </button>
         </div>
         <div className={reward || scene ? "screen screen-top screen-result" : "screen screen-top"}>
-          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle && !interior} fallbackLabel={townName} />
-          <InteriorView visible={!!interior && !reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle} />
+          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle && !interior && !inDuel && !inTrade} fallbackLabel={townName} />
+          <InteriorView visible={!!interior && !reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle && !inDuel && !inTrade} />
           {battle ? (
             <BattleTop session={battle} />
           ) : scene ? (
@@ -111,17 +124,23 @@ export function Frame() {
           ) : summary ? (
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
           ) : chatView ? (
-            <ChatLog title={chatView.title} messages={chatView.messages} />
+            <ChatLog title={chatView.title} messages={chatView.messages} me={chatView.me} />
           ) : bagView ? (
             <BagTop view={bagView} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
           ) : null}
+          {!chatView && <RecentChatLines />}
+          <QuickChatInput />
+          <DuelTop />
+          <TradeTop />
         </div>
         <Toast />
         <div className="hinge" />
         <div className="screen screen-bottom">
           <App />
+          <DuelBottom />
+          <TradeBottom />
         </div>
       </div>
     </UiContext.Provider>

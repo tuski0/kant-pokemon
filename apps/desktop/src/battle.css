@@ -27,6 +27,16 @@
 .bs-type { color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }
 .bs-mname { flex: 1; text-align: left; }
 .bs-pp { font-size: 12px; color: #5a6478; }
+.bs-moves { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 72px; gap: 8px; margin-top: 6px; }
+.bs-mv { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; font: inherit; padding: 6px 10px; border: 3px solid rgba(0, 0, 0, 0.35); border-radius: 10px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65); cursor: pointer; text-align: left; overflow: hidden; }
+.bs-mv.on { border-color: #f08a24; box-shadow: 0 0 0 2px #fff0dc, 0 0 8px #f08a24; transform: scale(1.04); filter: brightness(1.12); z-index: 1; }
+.bs-mv.empty { opacity: 0.45; filter: grayscale(0.6); }
+.bs-mv-type { font-size: 11px; opacity: 0.95; }
+.bs-mv-name { font-size: 16px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-mv-pp { font-size: 12px; align-self: flex-end; }
+.bs-cancel { flex: none; align-self: flex-end; margin-top: 8px; font: inherit; font-size: 13px; padding: 4px 18px; background: #fbfbf8; border: 3px solid #b8c4d8; border-radius: 8px; color: #26324a; cursor: pointer; }
+.bt-moveinfo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.bt-moveinfo b { font-size: 15px; }
 .bs-hint { text-align: center; margin: 8px 0 0; }
 .bs-err { text-align: center; color: #b3261e; font-size: 13px; margin: 4px 0 0; }
 

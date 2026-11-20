@@ -3,13 +3,21 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { advance, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
+import { blockOccupied, blockedCells } from "./fieldBlock";
+import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
 import { interiorKindOfDoor, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
-import { chatErrorText, clampBody, prepareBody, shouldSendOnEnter } from "./chat";
+import { dirOf, dirOfCode, isA, isBikeKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
+import { areaNameAt, bannerFor } from "./worldAreas";
+import { warpAt, warpFrame, type WarpCell } from "./warp";
+import { setFieldLoc } from "./fieldLoc";
+import { blocksField, playerInFront } from "./duelLogic";
+import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
+import { subscribeTrade, tradeBlocks } from "./tradeState";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -20,11 +28,13 @@ type WorldJson = {
   collision: string[];
   heights: string[];
   sprites: Record<string, SpriteInfo>;
-  objects: ({ id: string; b: number } & OccludingPlacement)[];
+  objects: ({ id: string; b: number; floor?: boolean } & OccludingPlacement)[];
   /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
-  maps: { id: string; section: string; x: number; y: number; w: number; h: number }[];
+  maps: { id: string; name?: string; section: string; x: number; y: number; w: number; h: number }[];
   /** 건물 문(월드 칸 좌표) */
   doors: { x: number; y: number; interior: string; name: string }[];
+  /** 지도 사이 순간 이동(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  warps?: WarpCell[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -33,8 +43,10 @@ type Resources = {
   base: HTMLImageElement;
   objs: HTMLImageElement;
   heroes: Record<MoveMode, HTMLImageElement>;
-  /** 발밑 줄(b)별 오브젝트 */
+  /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
   rows: Placement[][];
+  /** 걸을 수 있는 바닥 장식(계단 등). 캐릭터보다 먼저 그린다. */
+  floor: Placement[];
 };
 
 type Other = { name: string; trainer: string | null; w: OtherWalker };
@@ -48,7 +60,6 @@ type Sheets = Record<MoveMode, HTMLImageElement>;
 const ENCOUNTER_RATE = 0.1;
 const HERO_CELL = 48; // hero-*.png 한 칸(px)
 const HERO_FEET = 45; // 칸 위에서 발까지(px)
-const DIR_KEYS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -91,9 +102,8 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const [run, bike] = await Promise.all(
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
   );
-  const rows: Placement[][] = Array.from({ length: world.h + 12 }, () => []);
-  for (const o of world.objects) rows[o.b]?.push(o);
-  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike! }, rows };
+  const { rows, floor } = splitFloor(world.objects, world.h + 12);
+  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike! }, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -117,6 +127,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  // 지역 이름판: 새 구간에 들어가면 위 화면 왼쪽 위에 잠깐 보인다.
+  const [banner, setBanner] = useState<{ name: string; n: number } | null>(null);
+  const lastArea = useRef<string | null>(null);
+  const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bannerN = useRef(0);
+  useEffect(() => () => void (bannerTimer.current && clearTimeout(bannerTimer.current)), []);
   const res = useRef<Resources | null>(null);
   const walk = useRef<WalkState | null>(null);
   const keys = useRef({ held: [] as Dir[], run: false, bike: false });
@@ -127,13 +143,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const sentKey = useRef("");
   // 말풍선: 보낸 사람(내 것은 "me", 남은 계정 id)별 마지막 전체 채팅
   const bubbles = useRef(new Map<string, { text: string; until: number; msgId: number }>());
-  const [chatOpen, setChatOpen] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [chatErr, setChatErr] = useState<string | null>(null);
-  const chatInput = useRef<HTMLInputElement>(null);
   const balls = useRef<ItemBallView[]>([]);
   const ballImg = useRef<HTMLImageElement | null>(null);
   const lastCenter = useRef<Resources["world"]["doors"][number] | null>(null);
+  // 워프(지도 사이 순간 이동): 어두워졌다 밝아지는 동안 입력을 막는다.
+  const warping = useRef(false);
+  const fadeRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
 
@@ -252,18 +267,20 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     let next = 0;
     const top = Math.max(0, Math.floor(camY / T) - 2);
     const bottom = Math.min(r.rows.length - 1, Math.ceil((camY + ch) / T) + 8);
+    const drawObject = (o: Placement) => {
+      const s = r.world.sprites[o.id];
+      if (!s) return;
+      const dx = o.x * T + s.ox - camX;
+      const dy = o.y * T + s.oy - camY;
+      if (dx + s.w < 0 || dx > cw || dy + s.h < 0 || dy > ch) return;
+      ctx.globalAlpha = objectOpacity(o, pos.x, pos.y);
+      ctx.drawImage(r.objs, s.ax, s.ay, s.w, s.h, dx, dy, s.w, s.h);
+      ctx.globalAlpha = 1;
+    };
+    for (const o of r.floor) drawObject(o);
     for (let b = top; b <= bottom; b++) {
       while (next < actors.length && b > actors[next]!.row) actors[next++]!.paint();
-      for (const o of r.rows[b]!) {
-        const s = r.world.sprites[o.id];
-        if (!s) continue;
-        const dx = o.x * T + s.ox - camX;
-        const dy = o.y * T + s.oy - camY;
-        if (dx + s.w < 0 || dx > cw || dy + s.h < 0 || dy > ch) continue;
-        ctx.globalAlpha = objectOpacity(o, pos.x, pos.y);
-        ctx.drawImage(r.objs, s.ax, s.ay, s.w, s.h, dx, dy, s.w, s.h);
-        ctx.globalAlpha = 1;
-      }
+      for (const o of r.rows[b]!) drawObject(o);
     }
     while (next < actors.length) actors[next++]!.paint();
 
@@ -333,6 +350,45 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     invoke("send_position", msg).catch(() => {});
   }, []);
 
+  // 칸이 바뀔 때만: 타운맵용 내 위치를 알리고, 새 구간이면 이름판을 띄운다.
+  const reportCell = useCallback((r: Resources, x: number, y: number) => {
+    const maps = r.world.maps ?? [];
+    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps });
+    const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
+    lastArea.current = b.last;
+    if (!b.show) return;
+    setBanner({ name: b.show, n: ++bannerN.current });
+    if (bannerTimer.current) clearTimeout(bannerTimer.current);
+    bannerTimer.current = setTimeout(() => setBanner(null), 2600);
+  }, []);
+
+  const startWarp = useCallback(
+    (r: Resources, w: WarpCell) => {
+      warping.current = true;
+      keys.current = { held: [], run: false, bike: keys.current.bike };
+      const t0 = performance.now();
+      let moved = false;
+      const step = () => {
+        const f = warpFrame(performance.now() - t0);
+        if (f.teleport && !moved) {
+          moved = true;
+          walk.current = initialWalk(w.toX, w.toY, w.dir);
+          reportCell(r, w.toX, w.toY);
+          sentKey.current = "";
+          announce(walk.current, input());
+        }
+        if (fadeRef.current) fadeRef.current.style.opacity = String(f.opacity);
+        draw();
+        if (f.stage === "done") {
+          warping.current = false;
+          kickRef.current();
+        } else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    },
+    [draw, announce, reportCell],
+  );
+
   const maybeEncounter = (r: Resources, x: number, y: number) => {
     // 문 칸에 도착하면 센터·상점을 열고, 아직 들어갈 수 없는 건물은 안내만 한다.
     const door = r.world.doors?.find((d) => d.x === x && d.y === y);
@@ -370,22 +426,30 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       raf.current = 0;
       const r = res.current;
       const st = walk.current;
-      if (!r || !st || !visibleRef.current) return;
+      if (!r || !st || !visibleRef.current || warping.current) return;
       const dt = Math.min(now - last.current, 100);
       last.current = now;
       const inp = input();
-      walk.current = advance(st, { collision: r.world.collision, heights: r.heights }, inp, dt);
+      // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
+      const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current), mine);
+      walk.current = advance(st, { collision, heights: r.heights }, inp, dt);
       const n = walk.current;
       announce(n, inp);
       // 풀숲 칸에 막 도착했으면 일정 확률로 야생 포켓몬을 만난다(서버가 상대와 레벨을 정한다).
       const arrived = st.move && (!n.move || n.move.toX !== st.move.toX || n.move.toY !== st.move.toY) ? { x: st.move.toX, y: st.move.toY } : null;
-      if (arrived) maybeEncounter(r, arrived.x, arrived.y);
+      if (arrived) {
+        reportCell(r, arrived.x, arrived.y);
+        const warp = warpAt(r.world.warps, arrived.x, arrived.y);
+        if (warp) startWarp(r, warp);
+        else maybeEncounter(r, arrived.x, arrived.y);
+      }
       draw();
       const t = performance.now();
       const othersMoving = [...others.current.values()].some((o) => o.w.ms > 0 && t - o.w.t0 < o.w.ms + 50);
       if (n.move || inp.dir || n.turn > 0 || othersMoving) raf.current = requestAnimationFrame(tick);
     },
-    [draw, announce],
+    [draw, announce, reportCell, startWarp],
   );
 
   // 발밑이나 바로 앞 칸의 아이템볼을 줍는다(서버가 거리·가방 여유를 확인하고 먼저 주운 사람에게 준다).
@@ -413,30 +477,15 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
-  const openChat = () => {
+  // 앞 칸에 다른 플레이어가 있으면 대전·교환 선택 창을 연다(아이템볼이 먼저다). 서버는 방향을 보지 않으므로 앞 칸 판정은 여기서 한다.
+  const talkFront = () => {
+    const st = walk.current;
+    if (!st || st.move || !res.current) return;
+    const list = [...others.current].map(([id, o]) => ({ id, name: o.name, x: o.w.toX, y: o.w.toY }));
+    const t = playerInFront(list, { x: st.x, y: st.y, facing: st.facing });
+    if (!t) return;
     keys.current = { held: [], run: false, bike: keys.current.bike };
-    setChatErr(null);
-    setChatOpen(true);
-  };
-  const closeChat = () => {
-    setChatOpen(false);
-    setDraft("");
-    setChatErr(null);
-    chatInput.current?.blur();
-  };
-  const sendChat = async () => {
-    const body = prepareBody(draft);
-    if (body === null) {
-      if (draft.trim() === "") closeChat();
-      else setChatErr(chatErrorText("invalid_message"));
-      return;
-    }
-    try {
-      await invoke("chat_call", { method: "POST", path: "/chat/global", body: { clientMessageId: crypto.randomUUID(), body } });
-      closeChat();
-    } catch (e) {
-      setChatErr(chatErrorText(e));
-    }
+    openDuelSelect(t.id, t.name);
   };
   const kick = useCallback(() => {
     if (raf.current || !res.current || !visibleRef.current) return;
@@ -508,6 +557,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         res.current = r;
         const spot = saved && walkable(r.world, saved.x, saved.y) ? saved : plazaCenter(r.world);
         walk.current = initialWalk(spot.x, spot.y);
+        reportCell(r, spot.x, spot.y);
         sentKey.current = "";
         announce(walk.current, input());
         loadImage(`${url}/sprites/items/poke-ball.png`).then((img) => ((ballImg.current = img), kickRef.current())).catch(() => {});
@@ -529,6 +579,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       if (!r || !door) return;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       walk.current = initialWalk(door.x, door.y + 1);
+      reportCell(r, door.x, door.y + 1);
       sentKey.current = "";
       announce(walk.current, input());
       drawRef.current();
@@ -574,9 +625,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     window.addEventListener("kant:bubble", on);
     return () => window.removeEventListener("kant:bubble", on);
   }, []);
-  useEffect(() => {
-    if (chatOpen) chatInput.current?.focus();
-  }, [chatOpen]);
 
   // 건물 밖으로 나오면 문 바로 앞(아래)에 선다.
   useEffect(() => {
@@ -584,6 +632,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const door = (e as CustomEvent<{ x: number; y: number }>).detail;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       walk.current = initialWalk(door.x, door.y + 1);
+      if (res.current) reportCell(res.current, door.x, door.y + 1);
       sentKey.current = "";
       announce(walk.current, input());
       kickRef.current();
@@ -603,6 +652,24 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return () => ro.disconnect();
   }, [ready, visible, draw]);
 
+  // 대전 창이 열리거나 대전이 시작되면 눌려 있던 키를 잊는다(걷던 중이면 다음 칸에서 멈춘다)
+  useEffect(
+    () =>
+      subscribeDuel(() => {
+        if (blocksField(getDuel())) keys.current = { held: [], run: false, bike: keys.current.bike };
+      }),
+    [],
+  );
+
+  // 교환 창이 열리거나 교환이 시작되어도 마찬가지
+  useEffect(
+    () =>
+      subscribeTrade(() => {
+        if (tradeBlocks()) keys.current = { held: [], run: false, bike: keys.current.bike };
+      }),
+    [],
+  );
+
   // 숨겨지면 멈추고 눌린 키를 잊는다
   useEffect(() => {
     if (visible) return;
@@ -611,9 +678,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     keys.current = { held: [], run: false, bike: keys.current.bike };
   }, [visible]);
 
-  // 키: 화살표 이동, x 달리기(누르는 동안), c 자전거 타고 내리기. 아래 화면이 홈일 때만.
+  // 키: 방향 이동, B 달리기(누르는 동안), 자전거 키로 타고 내리기(현재 조작 방식을 따른다). 아래 화면이 홈일 때만.
   useEffect(() => {
-    const active = () => visibleRef.current && fieldKeysEnabled() && !!res.current;
+    const active = () => visibleRef.current && fieldKeysEnabled() && !!res.current && !blocksField(getDuel()) && !tradeBlocks();
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (!active()) {
@@ -621,29 +688,25 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current = { held: [], run: false, bike: keys.current.bike };
         return;
       }
-      const dir = DIR_KEYS[e.key];
+      const dir = dirOf(e);
       if (dir) {
         e.preventDefault();
         if (!e.repeat) keys.current.held = pressDir(keys.current.held, dir);
         kick();
-      } else if (e.code === "KeyX" && ownedRef.current.includes("running-shoes")) {
+      } else if (isRunKey(e) && ownedRef.current.includes("running-shoes")) {
         keys.current.run = true;
         kick();
-      } else if ((e.key === "Enter" || e.key === "z" || e.key === "Z") && !e.repeat) {
-        // 앞에 아이템볼이 있으면 줍고, 없을 때 Enter 는 채팅 입력칸을 연다.
-        if (!pickFront() && e.key === "Enter") {
-          e.preventDefault();
-          openChat();
-        }
-      } else if (e.code === "KeyC" && !e.repeat && ownedRef.current.includes("bicycle")) {
+      } else if (isA(e) && !e.repeat) {
+        if (!pickFront()) talkFront();
+      } else if (isBikeKey(e) && !e.repeat && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      const dir = DIR_KEYS[e.key];
+      const dir = dirOfCode(e.code);
       if (dir) keys.current.held = releaseDir(keys.current.held, dir);
-      else if (e.code === "KeyX") keys.current.run = false;
+      else if (isRunCode(e.code)) keys.current.run = false;
     };
     const onBlur = () => {
       keys.current = { held: [], run: false, bike: keys.current.bike };
@@ -663,28 +726,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
-      {chatOpen && (
-        <div className="field-chat">
-          <input
-            ref={chatInput}
-            value={draft}
-            maxLength={400}
-            placeholder="전체 채팅 (Enter 전송 · Esc 닫기)"
-            onChange={(e) => setDraft(clampBody(e.target.value))}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                closeChat();
-              } else if (shouldSendOnEnter({ key: e.key, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, shiftKey: e.shiftKey })) {
-                e.preventDefault();
-                void sendChat();
-              }
-            }}
-          />
-          {chatErr && <span className="field-chat-err">{chatErr}</span>}
-        </div>
-      )}
+      {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
+      <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}
     </div>
   );
