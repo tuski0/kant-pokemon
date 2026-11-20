@@ -267,7 +267,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       reply.code(404);
       return { error: "not_found" };
     }
-    reply.header("content-type", type!).header("cache-control", "no-cache");
+    // 인증 없는 공개 정적 파일이라 CORS 를 열어 둔다(앱 웹뷰가 world.json 을 fetch 로 받는다. 운영은 전체 CORS 가 꺼져 있다).
+    reply.header("content-type", type!).header("cache-control", "no-cache").header("access-control-allow-origin", "*");
     return fs.readFileSync(file);
   });
   app.get("/sprites/items/:file", async (req, reply) => {

@@ -20,6 +20,7 @@ describe("/field", () => {
     const j = await app.inject({ method: "GET", url: "/field/world.json" });
     expect(j.statusCode).toBe(200);
     expect(j.headers["content-type"]).toBe("application/json");
+    expect(j.headers["access-control-allow-origin"]).toBe("*"); // 운영은 전체 CORS 가 꺼져 있어도 필드 파일은 웹뷰가 받아야 한다
     expect(j.json()).toEqual({ w: 1 });
     const p = await app.inject({ method: "GET", url: "/field/hero-lucas-walk.png" });
     expect(p.statusCode).toBe(200);
