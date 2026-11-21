@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INTERIORS, interiorCollision, interiorKindOfDoor, npcInFront } from "./interiors";
+import { INTERIORS, interiorCollision, interiorKindOfDoor, npcInFront, signInFront } from "./interiors";
 
 describe("실내 지도", () => {
   it("모양이 맞고 spawn·매트·NPC 위치가 올바르다", () => {
@@ -38,6 +38,72 @@ describe("실내 지도", () => {
   it("문 이름으로 실내를 정한다", () => {
     expect(interiorKindOfDoor("센터")).toBe("center");
     expect(interiorKindOfDoor("상점")).toBe("shop");
+    expect(interiorKindOfDoor("체육관(바위)")).toBe("gym");
     expect(interiorKindOfDoor("연구소")).toBeNull();
+  });
+  it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {
+    const def = INTERIORS.gym;
+    // 통로 끝을 막고 선 NPC·석상 뒤 구석 칸도 그 칸을 통해 이어지는지 본다(걷기 자체는 막힘)
+    const col = interiorCollision(def).map((r, y) => r.split("").map((c, x) => ((def.npcs.some((n) => n.x === x && n.y === y) && def.rows[y]![x] !== "P") || def.rows[y]![x] === "Q" ? "." : c)).join(""));
+    const seen = new Set<string>();
+    const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+    while (q.length) {
+      const [x, y] = q.pop()!;
+      if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+      seen.add(`${x},${y}`);
+      q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    col.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ".") expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
+    const leader = def.npcs.find((n) => n.sheet === "leader")!;
+    expect(seen.has(`${leader.x},${leader.y + 1}`)).toBe(true);
+    expect(npcInFront(def, leader.x, leader.y + 1, "up")).toBe(leader);
+    // 모든 NPC 는 마주 볼 수 있는 이웃 칸이 있고, 대사가 있다
+    for (const n of def.npcs) {
+      expect(n.opens).toBeNull();
+      expect(n.line).toBeTruthy();
+      const around = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => seen.has(`${n.x + dx!},${n.y + dy!}`));
+      expect(around.length).toBeGreaterThan(0);
+    }
+  });
+  it("체육관: 석상은 막힌 칸이고 바라보면 안내가 나온다", () => {
+    const def = INTERIORS.gym;
+    const col = interiorCollision(def);
+    expect(def.signs).toHaveLength(2);
+    for (const sg of def.signs!) {
+      expect(def.rows[sg.y]![sg.x]).toBe("Q");
+      expect(col[sg.y]![sg.x]).toBe("#");
+      // 석상 오른쪽 칸(안쪽 홀 쪽)에서 왼쪽을 보면 안내가 나온다
+      expect(signInFront(def, sg.x + 1, sg.y, "left")?.text).toContain("관장: 웅");
+    }
+    expect(signInFront(def, 5, 5, "up")).toBeNull();
+    // 자갈 정원 P 와 난간 F 는 막힌 칸, 계단 D 와 모래 길 s 는 걸을 수 있다
+    for (const ch of ["P", "F"]) {
+      expect(def.rows.some((r) => r.includes(ch))).toBe(true);
+      def.rows.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ch) expect(col[y]![x]).toBe("#"); }));
+    }
+    for (const ch of ["D", "s"]) def.rows.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ch) expect(col[y]![x]).toBe("."); }));
+  });
+  it("체육관: 트레이너 2명과 관장 맞은편 칸(5,2)까지 걸어갈 수 있다", () => {
+    const def = INTERIORS.gym;
+    expect(def.npcs.filter((n) => n.sheet.startsWith("trainer"))).toHaveLength(2);
+    const col = interiorCollision(def);
+    const seen = new Set<string>();
+    const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+    while (q.length) {
+      const [x, y] = q.pop()!;
+      if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+      seen.add(`${x},${y}`);
+      q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    expect(seen.has("5,2")).toBe(true);
+    const a = def.npcs.find((n) => n.sheet === "trainer")!;
+    const b = def.npcs.find((n) => n.sheet === "trainer2")!;
+    expect(npcInFront(def, a.x - 1, a.y, "right")).toBe(a);
+    expect(npcInFront(def, a.x + 1, a.y, "left")).toBe(a);
+    expect(npcInFront(def, b.x - 1, b.y, "right")).toBe(b);
+    expect(npcInFront(def, b.x + 1, b.y, "left")).toBe(b);
+    const guide = def.npcs.find((n) => n.sheet === "guide")!;
+    expect(seen.has(`${guide.x},${guide.y - 1}`)).toBe(false); // 정원 칸이라 막힘
+    expect(npcInFront(def, guide.x - 1, guide.y, "right")).toBe(guide);
   });
 });

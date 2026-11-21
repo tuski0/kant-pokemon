@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { INTERIORS, interiorCollision, npcInFront, opposite, type InteriorDef, type InteriorNpc } from "@kant/shared";
+import { INTERIORS, interiorCollision, npcInFront, opposite, signInFront, type InteriorDef, type InteriorNpc } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -23,7 +23,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 /** 센터·상점 실내를 걷는 위 화면. 마주 보고 A 키로 NPC 에게 말을 걸고, 아래 매트를 밟으면 밖으로 나간다. */
 export function InteriorView({ visible }: { visible: boolean }) {
   const url = useServerUrl();
-  const { interior, setInterior, setPlace, place, trainer } = useUi();
+  const { interior, setInterior, setPlace, setScene, place, trainer } = useUi();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const walk = useRef<WalkState | null>(null);
@@ -146,8 +146,11 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (!live.current.interior) return;
       held.current = [];
       sfx("select");
-      setPlace({ kind: npc.opens, name: live.current.interior.name });
+      if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name });
+      else say(npc.line ?? "");
     };
+    // 대사만 있는 말 걸기(체육관 사람·석상): 위 화면에 대화창이 뜨고 A 로 닫으면 실내로 돌아온다.
+    const say = (text: string) => setScene({ art: null, artKey: `interior-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
     const onDown = (e: KeyboardEvent) => {
       const { visible: vis, interior: it, place: pl } = live.current;
       if (!vis || !it || pl || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -167,6 +170,14 @@ export function InteriorView({ visible }: { visible: boolean }) {
           npcFacing.current[npc.sheet] = opposite(st.facing);
           draw();
           talk(npc);
+        } else {
+          const sign = signInFront(d, st.x, st.y, st.facing);
+          if (sign) {
+            e.preventDefault();
+            held.current = [];
+            sfx("select");
+            say(sign.text);
+          }
         }
       }
     };
@@ -185,7 +196,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [setPlace]);
+  }, [setPlace, setScene]);
 
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>

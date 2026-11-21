@@ -3,18 +3,30 @@
 //   B 책장   T PC 단말기   S 계단(2층, 꾸밈)   o 방석   g 유리 탁자  (B·T·S·o·g 는 그림용으로 막힌 칸)
 // NPC 는 카운터 뒤에 서 있고, 마주 보고 z/Enter 로 말을 걸면 센터·상점 화면이 열린다.
 
-export type InteriorKind = "center" | "shop";
+//   (체육관, 글자 뜻이 다르다) W 벽  P 자갈 정원(막힘)  g 돌바닥  s 모래 길  D 계단  F 난간(막힘)
+//   Q 석상(막힘, 바라보고 z/Enter 하면 짧은 안내)  m 매트
+
+export type InteriorKind = "center" | "shop" | "gym";
 export type InteriorDir = "up" | "down" | "left" | "right";
 
 export interface InteriorNpc {
   x: number;
   y: number;
   /** /field/npc-<sheet>.png */
-  sheet: "nurse" | "clerk";
+  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide";
   facing: InteriorDir;
-  /** 말을 걸면 여는 화면 */
-  opens: InteriorKind;
+  /** 말을 걸면 여는 화면. null 이면 line 대사만 보인다. */
+  opens: "center" | "shop" | null;
   nameKo: string;
+  /** opens 가 null 일 때의 대사 */
+  line?: string;
+}
+
+/** 바라보고 A 를 누르면 짧은 안내가 나오는 막힌 칸(석상). */
+export interface InteriorSign {
+  x: number;
+  y: number;
+  text: string;
 }
 
 export interface InteriorDef {
@@ -25,6 +37,7 @@ export interface InteriorDef {
   /** 들어왔을 때 서는 칸 */
   spawn: { x: number; y: number };
   npcs: InteriorNpc[];
+  signs?: InteriorSign[];
 }
 
 export const INTERIORS: Record<InteriorKind, InteriorDef> = {
@@ -64,12 +77,53 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     spawn: { x: 4, y: 7 },
     npcs: [{ x: 5, y: 3, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" }],
   },
+  gym: {
+    kind: "gym",
+    w: 12,
+    h: 22,
+    rows: [
+      "WWWWWWWWWWWW",
+      "WPPPggggPPPW",
+      "WPPPggggPPPW",
+      "WPPFDDDDFPPW",
+      "WPPPPssPPPPW",
+      "WPPPPssPPPPW",
+      "WPPPgssgPPPW",
+      "WggggssggggW",
+      "WPPPgssgPPPW",
+      "WPPPPssPPPPW",
+      "WPPPPssPPPPW",
+      "WPPPgssgPPPW",
+      "WggggssggggW",
+      "WPPPgssgPPPW",
+      "WPPPPssPPPPW",
+      "WPPPPssPPPPW",
+      "WPPPgssgPPPW",
+      "WggggssggggW",
+      "WPPPPssPPPPW",
+      "WPPPPssPPPPW",
+      "WgQggssggQgW",
+      "WWWWWmmWWWWW",
+    ],
+    spawn: { x: 5, y: 20 },
+    npcs: [
+      { x: 5, y: 1, sheet: "leader", facing: "down", opens: null, nameKo: "관장 웅", line: "나는 태초 체육관 관장 웅. 단단한 바위처럼 흔들리지 않는다!" },
+      { x: 2, y: 7, sheet: "trainer", facing: "right", opens: null, nameKo: "체육관 트레이너", line: "웅 님께 도전하려면 나를 먼저 넘어라!" },
+      { x: 9, y: 12, sheet: "trainer2", facing: "left", opens: null, nameKo: "체육관 트레이너", line: "바위처럼 단단한 마음이 있는지 보여 줘라!" },
+      { x: 4, y: 20, sheet: "guide", facing: "down", opens: null, nameKo: "안내원", line: "도전자인가? 이 체육관 관장 웅은 바위 타입을 쓴다. 물이나 풀 타입이 유리하다!" },
+    ],
+    signs: [
+      { x: 2, y: 20, text: "태초 체육관 / 관장: 웅" },
+      { x: 9, y: 20, text: "태초 체육관 / 관장: 웅" },
+    ],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
 export function interiorKindOfDoor(name: string): InteriorKind | null {
   if (name.includes("센터")) return "center";
   if (name.includes("상점")) return "shop";
+  if (name.includes("체육관")) return "gym";
   return null;
 }
 
@@ -78,7 +132,7 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => (".m".includes(c) && !def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => ((def.kind === "gym" ? "gsDm" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
 }
@@ -93,6 +147,12 @@ export function npcInFront(def: InteriorDef, x: number, y: number, dir: Interior
   if (first) return first;
   if (def.rows[y + dy]?.[x + dx] === "c") return at(x + dx * 2, y + dy * 2);
   return null;
+}
+
+/** (x, y)에서 dir 쪽 바로 앞 칸의 안내판(석상). */
+export function signInFront(def: InteriorDef, x: number, y: number, dir: InteriorDir): InteriorSign | null {
+  const [dx, dy] = STEP[dir];
+  return def.signs?.find((s) => s.x === x + dx && s.y === y + dy) ?? null;
 }
 
 export function opposite(d: InteriorDir): InteriorDir {

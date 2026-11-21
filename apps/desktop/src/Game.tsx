@@ -120,7 +120,7 @@ function InteriorHint({ name }: { name: string }) {
   return (
     <div className="home">
       <p className="hint" style={{ fontSize: 14, textAlign: "center", marginTop: 40 }}>{name} 안</p>
-      <p className="hint" style={{ textAlign: "center" }}>{dirLabel()}로 걷기 · 카운터 앞에서 직원을 마주 보고 {aLabel()} 로 말 걸기</p>
+      <p className="hint" style={{ textAlign: "center" }}>{dirLabel()}로 걷기 · 사람·물건을 마주 보고 {aLabel()} 로 말 걸기</p>
       <p className="hint" style={{ textAlign: "center" }}>아래쪽 빨간 매트를 밟으면 밖으로 나갑니다</p>
     </div>
   );
