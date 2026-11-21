@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { LoadedGameData, LoadedMoveData, MoveInfo } from "@kant/gamedata";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { MovesError, getMoves, learnMove } from "../src/moves.js";
+import { MovesError, getMoves, hmTargets, learnMove, teachHm } from "../src/moves.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species = [{ id: 1, nameKo: "종", nameEn: "s", generation: 1, isLegendary: false, isMythical: false, growth: "medium-fast" as const, evolvesFromId: null, evolutionChainId: 1, types: [1], baseStats: { hp: 45, atk: 45, def: 45, spa: 45, spd: 45, spe: 45 }, abilities: { normal: [1], hidden: null } }];
@@ -14,12 +14,13 @@ const mv = (id: number): MoveInfo => ({
   id, identifier: `m${id}`, nameKo: `기술${id}`, typeId: 1, power: 40, pp: 10 + id, accuracy: 100, priority: 0, damageClass: "physical", target: 10, metaCategory: 0,
   ailment: 0, ailmentChance: 0, flinchChance: 0, statChance: 0, drain: 0, healing: 0, critRate: 0, minHits: null, maxHits: null, statChanges: [],
 });
-const list = [1, 2, 3, 4, 5, 6].map(mv);
+const list = [1, 2, 3, 4, 5, 6, 15, 19].map(mv);
 const moves = {
   moves: list,
   learnsets: { "1": [[1, 1], [5, 2], [10, 3], [15, 4], [20, 5], [30, 6]] },
   typeChart: {},
   baseExp: {},
+  hmLearners: { "15": [1], "19": [2] },
   moveById: new Map(list.map((m) => [m.id, m])),
 } as unknown as LoadedMoveData;
 
@@ -139,5 +140,68 @@ describe("기술 관리", () => {
     expect(err(() => getMoves(db, data, moves, acc, "nobody"))?.code).toBe("creature_not_found");
     db.prepare(`INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, '{}', '{}', 0)`).run(acc);
     expect(err(() => learnMove(db, data, moves, acc, "c", 1, 0))?.code).toBe("battle_active");
+  });
+});
+
+describe("비전머신 가르치기", () => {
+  const give = (item: string, qty = 1) => db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, ?)`).run(acc, item, qty);
+  const qty = (item: string) => ((db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = ?`).get(acc, item) as { qty: number } | undefined)?.qty ?? 0);
+  const forgotten = () => (db.prepare(`SELECT forgotten_moves_json AS f FROM creatures WHERE id = 'c'`).get() as { f: string | null }).f;
+  const addCreature = (level: number, id = "c", slot = 0) =>
+    db.prepare(`INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot) VALUES (?, ?, 1, ?, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 'starter', 0, ?)`).run(id, acc, level, slot);
+
+  it("가르치면 칸이 비어 있을 때 바로 배우고 비전머신은 줄지 않는다", () => {
+    addCreature(10); // 기본 기술 1,2,3
+    give("hm-cut");
+    const r = teachHm(db, data, moves, acc, "c", "hm-cut", undefined);
+    expect(r.current.map((m) => m.moveId)).toEqual([1, 2, 3, 15]);
+    expect(r.current[3]).toMatchObject({ pp: 25, curPp: 25 });
+    expect(qty("hm-cut")).toBe(1);
+    // 재전송: 이미 알아서 거부, 상태 그대로
+    expect(err(() => teachHm(db, data, moves, acc, "c", "hm-cut", undefined))?.code).toBe("already_known");
+    expect(getMoves(db, data, moves, acc, "c").current.map((m) => m.moveId)).toEqual([1, 2, 3, 15]);
+    // 레벨업·떠올리기 목록에는 나오지 않는다
+    expect(getMoves(db, data, moves, acc, "c").learnable.some((l) => l.moveId === 15)).toBe(false);
+  });
+  it("칸이 가득이면 forgetSlot 이 필수이고, 잊은 기술은 기록되지만 비전머신 기술은 기록되지 않는다", () => {
+    addCreature(20); // 기본 기술 2,3,4,5
+    give("hm-cut");
+    expect(err(() => teachHm(db, data, moves, acc, "c", "hm-cut", undefined))?.code).toBe("forget_required");
+    expect(err(() => teachHm(db, data, moves, acc, "c", "hm-cut", 7))?.code).toBe("invalid_slot");
+    const r = teachHm(db, data, moves, acc, "c", "hm-cut", 0);
+    expect(r.current.map((m) => m.moveId)).toEqual([15, 3, 4, 5]);
+    expect(JSON.parse(forgotten()!)).toEqual([2]);
+    // 비전머신 기술을 잊어도 기록되지 않는다(다른 기술로 덮어쓰기)
+    learnMove(db, data, moves, acc, "c", 1, 0);
+    expect(JSON.parse(forgotten()!)).toEqual([2]);
+    expect(getMoves(db, data, moves, acc, "c").learnable.some((l) => l.moveId === 15)).toBe(false);
+    // 다시 가르칠 수 있다
+    expect(teachHm(db, data, moves, acc, "c", "hm-cut", 1).current.map((m) => m.moveId)).toEqual([1, 15, 4, 5]);
+  });
+  it("호환되지 않는 종, 가방에 없음, 모르는 아이템, 전투 중은 거부한다", () => {
+    addCreature(10);
+    give("hm-fly"); // 종 1 은 하늘을 나는 호환이 아니다
+    expect(err(() => teachHm(db, data, moves, acc, "c", "hm-fly", undefined))?.code).toBe("cannot_learn");
+    expect(err(() => teachHm(db, data, moves, acc, "c", "hm-cut", undefined))?.code).toBe("no_item");
+    expect(err(() => teachHm(db, data, moves, acc, "c", "x", undefined))?.code).toBe("invalid_item");
+    expect(err(() => teachHm(db, data, moves, acc, "nobody", "hm-fly", undefined))?.code).toBe("creature_not_found");
+    give("hm-cut");
+    db.prepare(`INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, '{}', '{}', 0)`).run(acc);
+    expect(err(() => teachHm(db, data, moves, acc, "c", "hm-cut", undefined))).toMatchObject({ status: 409, code: "battle_active" });
+  });
+  it("대상 목록: 파티만, 파티 순서, can·knows·cannot", () => {
+    addCreature(10, "c", 1);
+    addCreature(10, "d", 0);
+    db.prepare(`UPDATE creatures SET moves_json = ? WHERE id = 'd'`).run(JSON.stringify([{ moveId: 15, pp: 5, maxPp: 25 }]));
+    db.prepare(`INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot, box_no, box_slot) VALUES ('b', ?, 1, 10, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 'starter', 0, NULL, 1, 0)`).run(acc);
+    give("hm-cut");
+    give("hm-fly");
+    const cut = hmTargets(db, data, moves, acc, "hm-cut");
+    expect(cut).toMatchObject({ item: "hm-cut", moveId: 15, nameKo: "기술15" });
+    expect(cut.creatures.map((x) => [x.id, x.status])).toEqual([["d", "knows"], ["c", "can"]]);
+    expect(hmTargets(db, data, moves, acc, "hm-fly").creatures.map((x) => x.status)).toEqual(["cannot", "cannot"]);
+    expect(err(() => hmTargets(db, data, moves, acc, "nope"))?.code).toBe("invalid_item");
+    db.prepare(`DELETE FROM player_bag`).run();
+    expect(err(() => hmTargets(db, data, moves, acc, "hm-cut"))).toMatchObject({ status: 404, code: "no_item" });
   });
 });

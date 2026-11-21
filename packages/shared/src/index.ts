@@ -574,7 +574,23 @@ export interface TrainerStartRequest {
   trainerId: string;
 }
 /** 비전머신(가방 "기술머신" 주머니). 상점에서 팔지 않고 체육관 관장 보상으로만 받는다. */
-export const HM_ITEMS = [{ id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm" }] as const;
+export const HM_ITEMS = [
+  { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15 },
+  { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
+] as const;
+/** 비전머신 가르치기 대상 목록(GET /hm/:item/targets). 파티만, 파티 순서. status: can 배울 수 있음 / knows 이미 앎 / cannot 못 배움 */
+export interface HmTargetsResponse {
+  item: string;
+  moveId: number;
+  nameKo: string;
+  creatures: { id: string; speciesId: number; nameKo: string; level: number; status: "can" | "knows" | "cannot" }[];
+}
+export interface TeachHmRequest {
+  item: string;
+  /** 기술이 4개로 가득일 때 잊을 칸(0~3) */
+  forgetSlot?: number;
+}
+/** 가르치기 오류 코드(POST /creatures/:id/teach-hm): invalid_item(400), no_item(404 가방에 없음), creature_not_found(404), cannot_learn(400 호환 안 됨), already_known(400), forget_required(400), invalid_slot(400), battle_active(409), duel_active(409). GET /hm/:item/targets: invalid_item(400), no_item(404). */
 /** 트레이너 전투 승리 보상 이벤트(WildResponse.events 에 들어간다) */
 export interface TrainerRewardEvent {
   type: "reward";

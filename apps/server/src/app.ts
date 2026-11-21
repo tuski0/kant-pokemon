@@ -11,7 +11,7 @@ import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
-import { MovesError, getMoves, learnMove } from "./moves.js";
+import { MovesError, getMoves, hmTargets, learnMove, teachHm } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -838,6 +838,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const b = (req.body ?? {}) as { moveId?: unknown; forgetSlot?: unknown };
     try {
       return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+
+  // ---- 비전머신 가르치기 ----
+  app.get("/hm/:item/targets", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return hmTargets(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { item: string }).item);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+  app.post("/creatures/:id/teach-hm", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    const b = (req.body ?? {}) as { item?: unknown; forgetSlot?: unknown };
+    try {
+      return teachHm(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.item, b.forgetSlot);
     } catch (e) {
       return movesErr(e, reply);
     }
