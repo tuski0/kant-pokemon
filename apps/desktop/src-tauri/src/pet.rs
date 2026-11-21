@@ -251,7 +251,10 @@ pub fn set_pet_content_size(app: AppHandle, w: f64, h: f64) {
         return;
     }
     let (w, h) = (w.round().clamp(16.0, 512.0) as u32, h.round().clamp(16.0, 512.0) as u32);
-    let same = CONTENT_W.swap(w, Ordering::Relaxed) == w && CONTENT_H.swap(h, Ordering::Relaxed) == h;
+    // 두 값을 모두 저장한 뒤 비교한다(&& 로 묶으면 폭이 바뀔 때 높이가 저장되지 않는다).
+    let old_w = CONTENT_W.swap(w, Ordering::Relaxed);
+    let old_h = CONTENT_H.swap(h, Ordering::Relaxed);
+    let same = old_w == w && old_h == h;
     if !same {
         apply_scale(&app);
     }
