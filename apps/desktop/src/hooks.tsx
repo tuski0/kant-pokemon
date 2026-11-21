@@ -227,13 +227,61 @@ export type AuthSnapshot = {
   message?: string;
 };
 
-export function useAuth(): AuthSnapshot | null {
+export function useAuth() {
   const [auth, setAuth] = useState<AuthSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    invoke<AuthSnapshot>("get_auth_state").then(setAuth).catch(() => {});
-    listen<AuthSnapshot>("auth-state", (e) => setAuth(e.payload)).then((fn) => (unlisten = fn));
-    return () => unlisten?.();
-  }, []);
-  return auth;
+    let disposed = false;
+    let pending = false;
+    let revision = 0;
+    let current: AuthSnapshot | null = null;
+    let expired = false;
+    setError(null);
+    const timeout = setTimeout(() => {
+      expired = true;
+      setError(current?.status === "checking"
+        ? "서버에서 로그인 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요."
+        : "앱을 초기화하지 못했습니다. 다시 시도해 주세요.");
+    }, 15000);
+    const apply = (next: AuthSnapshot) => {
+      if (disposed) return;
+      current = next;
+      setAuth(next);
+      if (!expired || next.status !== "checking") setError(null);
+      if (next.status !== "checking") clearTimeout(timeout);
+    };
+    const poll = async () => {
+      if (disposed || pending) return;
+      pending = true;
+      const before = revision;
+      try {
+        const next = await invoke<AuthSnapshot>("get_auth_state");
+        // 조회 중 도착한 최신 로그인/로그아웃 이벤트를 이전 응답으로 덮지 않는다.
+        if (before === revision) apply(next);
+      } catch {
+        // Windows에서 웹뷰가 Rust 상태 등록보다 먼저 뜨면 다음 주기에 재시도한다.
+      } finally {
+        pending = false;
+      }
+    };
+    listen<AuthSnapshot>("auth-state", (e) => { revision++; apply(e.payload); })
+      .then((fn) => {
+        if (disposed) fn();
+        else { unlisten = fn; void poll(); }
+      })
+      .catch(() => {}); // 이벤트 구독이 실패해도 주기 조회로 상태를 갱신한다.
+    void poll();
+    const interval = setInterval(() => {
+      if (!expired && (!current || current.status === "checking" || !unlisten)) void poll();
+    }, 500);
+    return () => {
+      disposed = true;
+      clearTimeout(timeout);
+      clearInterval(interval);
+      unlisten?.();
+    };
+  }, [attempt]);
+  return { auth, error, retry: () => setAttempt((n) => n + 1) };
 }

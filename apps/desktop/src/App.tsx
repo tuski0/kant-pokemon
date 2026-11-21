@@ -208,7 +208,7 @@ function LoggedInContent({ loginId, onLogout, loggingOut }: { loginId: string; o
 }
 
 export function App() {
-  const auth = useAuth();
+  const { auth, error: authError, retry: retryAuth } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const logout = () => {
     setLoggingOut(true);
@@ -221,7 +221,12 @@ export function App() {
   return (
     <main style={{ padding: loggedIn ? 8 : 12 }}>
       {!loggedIn && <h1 style={{ fontSize: 18, margin: "0 0 8px" }}>데스크톱 앱</h1>}
-      {(!auth || auth.status === "checking") && <p>로그인 확인 중...</p>}
+      {authError ? (
+        <div role="alert">
+          <p>{authError}</p>
+          <button onClick={retryAuth}>다시 시도</button>
+        </div>
+      ) : (!auth || auth.status === "checking") && <p>로그인 확인 중...</p>}
       {auth?.status === "loggedOut" && <LoggedOutView initialMessage={auth.message} />}
       {auth?.status === "loggedIn" && (
         <LoggedInContent key={auth.loginId} loginId={auth.loginId ?? ""} onLogout={logout} loggingOut={loggingOut} />

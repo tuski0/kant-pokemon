@@ -106,11 +106,11 @@ pub fn run() {
             pet::create(app.handle())?;
             pals::create(app.handle())?;
             tray::create(app.handle())?;
-            mainwin::show_at_start(app.handle());
             input::start(app.handle());
             connection::start(app.handle());
             auth::start(app.handle());
             active_time::start(app.handle());
+            mainwin::show_at_start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
