@@ -25,6 +25,8 @@ import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, mov
 import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
 import { EvolveFlow } from "./EvolveFlow";
+import { PostBattleEvo } from "./PostBattleEvo";
+import { type EvoTarget, pickEvolutionTargets } from "./evoTargets";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
 import { getSound, onSoundChange, setSound, sfx } from "./sound";
@@ -807,10 +809,12 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   screenRef.current = screen;
 
   // 홈 화면일 때만 위 화면 필드의 걷기 키(방향·B·자전거 키)를 켠다.
+  const [evoQueue, setEvoQueue] = useState<EvoTarget<Creature>[]>([]);
+  const evoRunning = evoQueue.length > 0;
   useEffect(() => {
-    setFieldKeysEnabled(screen === "home" && !place && !interior);
+    setFieldKeysEnabled(screen === "home" && !place && !interior && !evoRunning);
     return () => setFieldKeysEnabled(false);
-  }, [screen, place, interior]);
+  }, [screen, place, interior, evoRunning]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -847,8 +851,26 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     };
   }, []);
 
+  // 전투에서 레벨이 오른 포켓몬이 레벨 진화를 할 수 있으면 필드로 돌아가기 전에 진화 장면을 차례로 보여 준다.
+  useEffect(() => {
+    const onUps = (e: Event) => {
+      const ids = (e as CustomEvent<string[]>).detail ?? [];
+      void Promise.all([invoke<CreaturesState>("get_creatures"), invoke<EvolutionsResponse>("get_evolutions")])
+        .then(([cs, ev]) => {
+          const byId = new Map(cs.creatures.map((c) => [c.id, c]));
+          const party = (cs.party ?? []).map((id) => byId.get(id)).filter((c): c is Creature => !!c);
+          const targets = pickEvolutionTargets(ids, party, ev.creatures);
+          if (targets.length > 0) setEvoQueue(targets);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("kant:battle-levelups", onUps);
+    return () => window.removeEventListener("kant:battle-levelups", onUps);
+  }, []);
+
   const home = () => setScreen("home");
   if (battle) return <BattleScreen />;
+  if (evoRunning) return <PostBattleEvo queue={evoQueue} onDone={() => { setEvoQueue([]); setVersion((v) => v + 1); }} />;
   if (!place && interior) return <InteriorHint name={interior.name} />;
   if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => setPlace(null)} />;
   switch (screen) {

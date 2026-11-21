@@ -229,7 +229,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         ups: ups.slice(0, 6).map((u) => ({
           nameKo: u.nameKo,
           level: u.level,
-          evolve: !!opts.moveData && optionsFor(gameData, opts.moveData, { species_id: u.speciesId, level: u.level }, bag).some((o) => o.ready),
+          evolve: !!opts.moveData && optionsFor(gameData, opts.moveData, { species_id: u.speciesId, level: u.level }, bag).some((o) => o.ready && o.kind === "level" && !o.item),
         })),
       });
     },
