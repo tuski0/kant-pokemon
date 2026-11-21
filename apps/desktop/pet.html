@@ -15,34 +15,37 @@
         user-select: none;
         -webkit-user-select: none;
       }
-      /* 대표 그림 칸: 192x192 고정. 상자 칸은 이 오른쪽에 붙는다(창이 오른쪽으로만 늘어난다). */
+      /* 대표 그림 칸: 투명 여백을 뺀 그림 크기(pet.ts 가 잰 값, 기본 192x192). 왼쪽 아래에 붙고,
+         상자 칸은 이 오른쪽에 붙는다(창이 오른쪽으로만 늘어난다). */
       #pet {
         position: absolute;
         left: 0;
-        top: 0;
+        bottom: 0;
         width: 192px;
         height: 192px;
       }
       #drag {
+        position: relative;
         width: 100%;
         height: 100%;
         cursor: grab;
+        overflow: hidden;
       }
       #drag:active {
         cursor: grabbing;
       }
       #menu {
         position: absolute;
-        right: 4px;
-        bottom: 4px;
-        width: 28px;
-        height: 28px;
+        right: 1px;
+        bottom: 1px;
+        width: 20px;
+        height: 20px;
         padding: 0;
-        border: 2px solid #20222c;
-        border-radius: 4px;
+        border: 1px solid #20222c;
+        border-radius: 3px;
         background: #e6eef8;
         color: #20222c;
-        font-size: 18px;
+        font-size: 14px;
         line-height: 1;
         cursor: pointer;
         display: none;
@@ -50,9 +53,13 @@
       body:hover #menu {
         display: block;
       }
+      /* 그림 전체(원본×2)를 그려진 부분이 칸 안에 오도록 옮긴다. 위치·크기는 pet.ts 가 정한다. */
       #drag img {
-        width: 100%;
-        height: 100%;
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 192px;
+        height: 192px;
         display: block;
         pointer-events: none;
         -webkit-user-drag: none;
@@ -62,9 +69,9 @@
       #slot {
         position: absolute;
         left: 192px;
-        top: 0;
+        bottom: 0;
         width: 64px;
-        height: 192px;
+        height: 84px;
         display: none;
         flex-direction: column;
         align-items: center;

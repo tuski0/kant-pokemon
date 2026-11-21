@@ -28,6 +28,7 @@ import { EvolveFlow } from "./EvolveFlow";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
 import { getSound, onSoundChange, setSound, sfx } from "./sound";
+import { FloatScaleRow } from "./FloatScaleRow";
 import { aLabel, arrowOf, bLabel, controlName, controlsHelp, dirLabel, dirOf, getControls, isA, isB, isEnter, isEsc, setControls, useControls } from "./keymap";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
@@ -720,6 +721,7 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
         로그인: <strong>{loginId}</strong>{" "}
         <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>
       </p>
+      <FloatScaleRow />
       <UpdateRow />
       <p className="row"><QuitButton /></p>
       <p className="row">

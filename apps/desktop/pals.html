@@ -14,36 +14,51 @@
         overflow: hidden;
         user-select: none;
         -webkit-user-select: none;
+      }
+      /* 친구 한 마리: 투명 여백을 뺀 그림 칸(가운데) + 닉네임 줄 22px. 크기는 pals.ts 가 잰 값(기본 192x214).
+         배율은 zoom 으로 적용한다. */
+      #pal {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 192px;
+        height: 214px;
+        cursor: grab;
+      }
+      #art {
+        position: relative;
+        width: 192px;
+        height: 192px;
+        margin: 0 auto;
+        overflow: hidden;
         pointer-events: none;
       }
-      /* 오른쪽(내 대표 창 쪽)부터 채운다 */
-      #row {
+      #pal:active {
+        cursor: grabbing;
+      }
+      /* data-tauri-drag-region 은 클릭된 요소 자체에 있어야 하므로 자식은 클릭을 통과시킨다 */
+      #pal img {
         position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: row-reverse;
-        align-items: flex-end;
-        padding-bottom: 2px;
-      }
-      .pal {
-        width: 88px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        flex: none;
-      }
-      .pal img {
-        width: 80px;
-        height: 80px;
+        left: 0;
+        top: 0;
+        width: 192px;
+        height: 192px;
+        display: block;
+        pointer-events: none;
+        -webkit-user-drag: none;
         image-rendering: pixelated;
         animation: bob 2.4s ease-in-out infinite;
       }
-      .pal span {
-        max-width: 84px;
-        margin-top: 2px;
-        padding: 0 5px;
-        font-size: 11px;
-        line-height: 16px;
+      #pal span {
+        display: block;
+        box-sizing: border-box;
+        max-width: 188px;
+        margin: 2px auto 0;
+        width: fit-content;
+        padding: 0 6px;
+        pointer-events: none;
+        font-size: 13px;
+        line-height: 18px;
         color: #20222c;
         background: rgba(230, 238, 248, 0.92);
         border: 1px solid #20222c;
@@ -59,7 +74,10 @@
     </style>
   </head>
   <body>
-    <div id="row"></div>
+    <div id="pal" data-tauri-drag-region>
+      <div id="art"><img alt="" draggable="false" /></div>
+      <span></span>
+    </div>
     <script type="module" src="/src/pals.ts"></script>
   </body>
 </html>

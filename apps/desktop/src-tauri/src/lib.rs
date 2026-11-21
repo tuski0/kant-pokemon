@@ -8,6 +8,7 @@ mod chat;
 mod connection;
 mod creature;
 mod display;
+mod floatscale;
 mod duel;
 mod trade;
 mod input;
@@ -52,6 +53,11 @@ pub fn run() {
             boxopen::open_box_from_pet,
             boxopen::get_inventory,
             pet::set_pet_box_slot,
+            pet::set_pet_content_size,
+            pals::set_pal_content_size,
+            floatscale::get_float_scale,
+            floatscale::set_float_scale,
+            pals::get_pal_info,
             chat::chat_call,
             duel::duel_get,
             duel::duel_invite,
@@ -103,6 +109,7 @@ pub fn run() {
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
+            floatscale::init(app.handle());
             pet::create(app.handle())?;
             pals::create(app.handle())?;
             tray::create(app.handle())?;

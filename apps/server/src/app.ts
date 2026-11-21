@@ -410,7 +410,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       reply.code(404);
       return { error: "not_found" };
     }
-    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    // 인증 없는 공개 그림. 앱 웹뷰가 canvas 로 투명 여백을 재려고 CORS 를 연다(운영은 전체 CORS 가 꺼져 있다).
+    reply
+      .header("content-type", "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
     return fs.readFileSync(file);
   });
 
