@@ -583,6 +583,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       sentKey.current = "";
       announce(walk.current, input());
       drawRef.current();
+      setInterior(null); // 체육관 안에서 졌다면 그 실내를 정리한다
       setPlace({ kind: "center", name: door.name, healed: true });
     };
     window.addEventListener("kant:whiteout", onWhiteout);

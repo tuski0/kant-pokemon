@@ -20,6 +20,12 @@ export interface InteriorNpc {
   nameKo: string;
   /** opens 가 null 일 때의 대사 */
   line?: string;
+  /** 서버 트레이너 id. 있으면 말을 걸었을 때(이기기 전) 대사 뒤에 전투가 시작된다. */
+  trainerId?: string;
+  /** true 면 보는 방향 직선 4칸 안에 플레이어가 서면 먼저 다가와 싸움을 건다(관장은 시야 없음). */
+  sight?: boolean;
+  /** 이긴 뒤 말을 걸면 나오는 대사 */
+  afterLine?: string;
 }
 
 /** 바라보고 A 를 누르면 짧은 안내가 나오는 막힌 칸(석상). */
@@ -107,9 +113,9 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     ],
     spawn: { x: 5, y: 20 },
     npcs: [
-      { x: 5, y: 1, sheet: "leader", facing: "down", opens: null, nameKo: "관장 웅", line: "나는 태초 체육관 관장 웅. 단단한 바위처럼 흔들리지 않는다!" },
-      { x: 2, y: 7, sheet: "trainer", facing: "right", opens: null, nameKo: "체육관 트레이너", line: "웅 님께 도전하려면 나를 먼저 넘어라!" },
-      { x: 9, y: 12, sheet: "trainer2", facing: "left", opens: null, nameKo: "체육관 트레이너", line: "바위처럼 단단한 마음이 있는지 보여 줘라!" },
+      { x: 5, y: 1, sheet: "leader", facing: "down", opens: null, nameKo: "관장 웅", line: "나는 태초 체육관 관장 웅. 단단한 바위처럼 흔들리지 않는다! 덤벼라!", trainerId: "tc-gym-leader", afterLine: "회색배지는 이미 줬다. 너라면 더 먼 길도 갈 수 있을 거다." },
+      { x: 2, y: 7, sheet: "trainer", facing: "right", opens: null, nameKo: "체육관 트레이너", line: "웅 님께 가려면 나를 먼저 넘어라!", trainerId: "tc-gym-1", sight: true, afterLine: "졌다... 웅 님은 더 강하다." },
+      { x: 9, y: 12, sheet: "trainer2", facing: "left", opens: null, nameKo: "체육관 트레이너", line: "바위처럼 단단한 마음이 있는지 보여 줘라!", trainerId: "tc-gym-2", sight: true, afterLine: "졌다... 웅 님은 더 강하다." },
       { x: 4, y: 20, sheet: "guide", facing: "down", opens: null, nameKo: "안내원", line: "도전자인가? 이 체육관 관장 웅은 바위 타입을 쓴다. 물이나 풀 타입이 유리하다!" },
     ],
     signs: [

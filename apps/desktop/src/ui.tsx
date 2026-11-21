@@ -1,4 +1,4 @@
-import type { InteriorKind, WildBattleView, WildMoveView } from "@kant/shared";
+import type { InteriorKind, WildBattleView, WildMonView, WildMoveView } from "@kant/shared";
 import type { FxCall } from "./fxKinds";
 import { createContext, useContext } from "react";
 import type { ChatMessage } from "@kant/shared";
@@ -65,6 +65,8 @@ export type BattleSession = {
     status: (string | null)[];
     enemyHp: number;
     enemyStatus: string | null;
+    /** 트레이너가 다음 포켓몬을 내보내는 동안 화면에 보일 상대(없으면 view.enemy) */
+    enemyShown?: WildMonView;
     message: string;
     /** 스프라이트 연출: CSS 클래스 이름. mk·ek 가 바뀔 때마다 그쪽 연출을 다시 시작한다. */
     fx: { me: string; enemy: string; mk: number; ek: number };

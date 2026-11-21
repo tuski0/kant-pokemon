@@ -63,7 +63,28 @@ pub async fn wild_start(app: AppHandle, section: u64) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String> {
-    crate::creature::call(app, "POST", "/wild/action", Some(action)).await
+    let resp = crate::creature::call(app.clone(), "POST", "/wild/action", Some(action)).await?;
+    // 관장 승리 보상(입력 횟수)이 있으면 서버 잔액으로 화면의 입력 횟수를 맞춘다.
+    sync_balance(&app, &resp);
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn trainers_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/trainers", None).await
+}
+
+#[tauri::command]
+pub async fn trainer_start(app: AppHandle, trainer_id: String) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/trainer/start", Some(serde_json::json!({ "trainerId": trainer_id }))).await
+}
+
+fn sync_balance(app: &AppHandle, resp: &Value) {
+    if let Some(b) = resp.get("balance").and_then(Value::as_u64) {
+        let input = app.state::<std::sync::Arc<crate::input::InputState>>();
+        let snap = input.set_server_balance(b);
+        crate::input::emit_count(app, &snap);
+    }
 }
 
 #[tauri::command]

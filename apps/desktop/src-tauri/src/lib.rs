@@ -92,6 +92,8 @@ pub fn run() {
             town::wild_get,
             town::wild_start,
             town::wild_action,
+            town::trainers_get,
+            town::trainer_start,
             town::get_shop,
             town::buy_item,
             town::get_trainer_name,
