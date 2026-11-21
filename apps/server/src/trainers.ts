@@ -7,6 +7,8 @@ export interface TrainerDef {
   id: string;
   nameKo: string;
   gymId: string;
+  /** 도전하려면 먼저 이겨야 하는 바로 앞 단계 트레이너 id */
+  requires?: string;
   /** 관장이면 이기면 뱃지·보상을 준다 */
   leader?: { badge: string; input: number; items: { item: string; qty: number }[] };
   /** teams[뱃지 수] = 내보내는 순서대로의 [종 번호, 레벨] */
@@ -24,12 +26,14 @@ export const TRAINER_DEFS: TrainerDef[] = [
     id: "tc-gym-2",
     nameKo: "등산가",
     gymId: "tc",
+    requires: "tc-gym-1",
     teams: [[[74, 11]], [[74, 15]], [[74, 19]], [[74, 23]], [[75, 27]]],
   },
   {
     id: "tc-gym-leader",
     nameKo: "웅",
     gymId: "tc",
+    requires: "tc-gym-2",
     leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }] },
     teams: [
       [[74, 12], [95, 14]],

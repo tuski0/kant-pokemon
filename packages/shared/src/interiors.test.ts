@@ -98,6 +98,8 @@ describe("실내 지도", () => {
     expect(seen.has("5,2")).toBe(true);
     const a = def.npcs.find((n) => n.sheet === "trainer")!;
     const b = def.npcs.find((n) => n.sheet === "trainer2")!;
+    expect([a.trainerId, a.x, a.y, a.facing]).toEqual(["tc-gym-1", 9, 12, "left"]); // 입구 쪽 1번
+    expect([b.trainerId, b.x, b.y, b.facing, b.requires]).toEqual(["tc-gym-2", 2, 7, "right", "tc-gym-1"]); // 안쪽 2번
     expect(npcInFront(def, a.x - 1, a.y, "right")).toBe(a);
     expect(npcInFront(def, a.x + 1, a.y, "left")).toBe(a);
     expect(npcInFront(def, b.x - 1, b.y, "right")).toBe(b);

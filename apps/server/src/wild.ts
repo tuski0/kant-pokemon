@@ -13,6 +13,7 @@ export class WildError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public extra?: Record<string, unknown>,
   ) {
     super(code);
   }
@@ -226,6 +227,7 @@ export function startTrainer(db: Database.Database, ctx: WildCtx, accountId: str
   return db.transaction(() => {
     if (load(db, accountId)) throw new WildError(409, "battle_active");
     if (db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.id)) throw new WildError(409, "already_defeated");
+    if (def.requires && !db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.requires)) throw new WildError(409, "order_required", { needs: def.requires });
     const ids = getLayout(db, accountId).party;
     if (ids.length === 0) throw new WildError(400, "no_party");
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);

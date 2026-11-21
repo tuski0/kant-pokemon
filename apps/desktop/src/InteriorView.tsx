@@ -7,12 +7,13 @@ import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
 import { useUi } from "./ui";
 import { drawInterior, TILE as T } from "./interiorArt";
-import { approachPath, faceToward, sightedBy } from "./gymSight";
+import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
 import { startSession } from "./BattleScreen";
 
 /** 트레이너 시작 오류 코드를 짧은 안내로 */
 export function trainerStartError(code: string): string {
   if (code === "already_defeated") return "이미 이긴 상대다.";
+  if (code.includes("order_required")) return "앞의 상대부터 차례로 쓰러뜨리고 와라!";
   if (code === "party_fainted") return "쓰러진 포켓몬뿐이다. 센터에서 회복하고 오자.";
   if (code === "no_party") return "데리고 다니는 포켓몬이 없다.";
   if (code === "network") return "서버에 연결할 수 없습니다.";
@@ -209,8 +210,12 @@ export function InteriorView({ visible }: { visible: boolean }) {
         starting.current = false;
         phase.current = "idle";
         npcPos.current = {};
-        if (String(e).includes("already_defeated")) refreshDefeated();
-        sayThen(trainerStartError(String(e).replace(/^Error: /, "")), () => setScene(null));
+        const msg = String(e);
+        if (msg.includes("already_defeated") || msg.includes("order_required")) refreshDefeated();
+        const d = live.current.interior ? INTERIORS[live.current.interior.kind] : null;
+        const npc = d?.npcs.find((n) => n.trainerId === trainerId);
+        const hint = msg.includes("order_required") && d && npc ? orderHint(d, npc, defeated.current ?? []) : null;
+        sayThen(hint ?? trainerStartError(msg.replace(/^Error: /, "")), () => setScene(null));
       });
   };
 
@@ -258,7 +263,10 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name });
       else if (npc.trainerId) {
         const done = defeated.current?.includes(npc.trainerId);
+        const d = INTERIORS[live.current.interior.kind];
+        const hint = !done && defeated.current ? orderHint(d, npc, defeated.current) : null;
         if (done) say(npc.afterLine ?? npc.line ?? "");
+        else if (hint) say(hint);
         else {
           phase.current = "encounter";
           sayThen(npc.line ?? "", () => startBattle(npc.trainerId!));

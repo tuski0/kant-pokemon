@@ -592,7 +592,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return { account, ctx };
   };
   const wildErr = (e: unknown, reply: FastifyReply) => {
-    if (e instanceof WildError) return reply.code(e.status).send({ error: e.code });
+    if (e instanceof WildError) return reply.code(e.status).send({ error: e.code, ...e.extra });
     throw e;
   };
   // ---- 플레이어 수동 대전(진행 상태는 서버 메모리, 시작·끝에만 DB) ----
