@@ -1,0 +1,255 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { MoveInfo } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata";
+import type { GymTrainersResponse, LoginResponse, WildResponse } from "@kant/shared";
+import { buildApp } from "../src/app.js";
+import { createAccount } from "../src/accounts.js";
+import { openDb, runMigrations } from "../src/db/index.js";
+import { TRAINER_DEFS, teamFor } from "../src/trainers.js";
+import { WildError, actWild, expGain, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "../src/wild.js";
+import { FAKE_EXPERIENCE } from "./fake-experience.js";
+
+const species: SpeciesData[] = Array.from({ length: 120 }, (_, i) => ({
+  id: i + 1, nameKo: `종${i + 1}`, nameEn: `s${i + 1}`, generation: 1, isLegendary: false, isMythical: false, growth: "medium-fast" as const,
+  evolvesFromId: null, evolutionChainId: i + 1, types: [1], baseStats: { hp: 45, atk: 45, def: 45, spa: 45, spd: 45, spe: 45 }, abilities: { normal: [1], hidden: null },
+}));
+const natures = [{ id: 1, identifier: "n", nameKo: "성격", increasedStat: null, decreasedStat: null }];
+const data = {
+  source: { repo: "f", ref: "f", generatedAt: "t" }, species, experience: FAKE_EXPERIENCE, types: [{ id: 1, identifier: "t", nameKo: "노말" }],
+  abilities: [{ id: 1, identifier: "a", nameKo: "특성" }], natures, starters: [], towns: [], townCandidates: {}, eggCandidates: [], review: [],
+  speciesById: new Map(species.map((s) => [s.id, s])), typeById: new Map([[1, { id: 1, identifier: "t", nameKo: "노말" }]]),
+  abilityById: new Map([[1, { id: 1, identifier: "a", nameKo: "특성" }]]), natureById: new Map(natures.map((n) => [n.id, n])),
+} as unknown as LoadedGameData;
+const tackle: MoveInfo = {
+  id: 1, identifier: "tackle", nameKo: "몸통박치기", typeId: 1, power: 40, pp: 35, accuracy: 100, priority: 0, damageClass: "physical", target: 10, metaCategory: 0,
+  ailment: 0, ailmentChance: 0, flinchChance: 0, statChance: 0, drain: 0, healing: 0, critRate: 0, minHits: null, maxHits: null, statChanges: [],
+};
+const moves = {
+  moves: [tackle],
+  learnsets: Object.fromEntries(species.map((s) => [String(s.id), [[1, 1]]])),
+  typeChart: {},
+  baseExp: Object.fromEntries(species.map((s) => [String(s.id), 64])),
+  moveById: new Map([[1, tackle]]),
+} as unknown as LoadedMoveData;
+
+let db: ReturnType<typeof openDb>;
+let now: number;
+let ctx: WildCtx;
+let acc: string;
+const rng = (v: number) => ({ int: (n: number) => Math.min(v, n - 1) });
+
+const addCreature = (level: number, slot: number, speciesId = 1) => {
+  const id = `c${slot}`;
+  db.prepare(
+    `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot)
+     VALUES (?, ?, ?, ?, ?, 1, 1, 0, 31, 31, 31, 31, 31, 31, 'starter', 0, ?)`,
+  ).run(id, acc, speciesId, level, FAKE_EXPERIENCE["medium-fast"][level - 1], slot);
+  return id;
+};
+const row = (id: string) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as { cur_hp: number | null; exp: number; level: number };
+const balance = () => (db.prepare(`SELECT input_balance AS b FROM players WHERE id = ?`).get(acc) as { b: number }).b;
+const bag = (item: string) => (db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = ?`).get(acc, item) as { qty: number } | undefined)?.qty ?? 0;
+const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE account_id = ?`).get(acc) as { n: number }).n;
+const err = (f: () => unknown) => {
+  try {
+    f();
+  } catch (e) {
+    return e as WildError;
+  }
+  return null;
+};
+
+/** 끝날 때까지 첫 번째 기술만 쓴다(기절하면 다음 마리로 교체). 모든 응답의 사건을 모아 돌려준다. */
+function play(maxTurns = 200) {
+  const events: { type: string; [k: string]: unknown }[] = [];
+  let last: WildResponse | null = null;
+  for (let i = 0; i < maxTurns; i++) {
+    const b = getWild(db, ctx, acc).battle;
+    if (!b) break;
+    const action = b.pending ? { kind: "switch", to: b.player.findIndex((m) => m.hp > 0), turn: b.turn } : { kind: "move", slot: 0, turn: b.turn };
+    last = actWild(db, ctx, acc, action);
+    events.push(...(last.events as typeof events));
+    if (last.battle?.result) break;
+  }
+  return { events, last: last! };
+}
+
+beforeEach(async () => {
+  db = openDb(":memory:");
+  runMigrations(db);
+  await createAccount(db, "alice", "password123", "player", 0);
+  acc = (db.prepare(`SELECT id FROM accounts WHERE login_id = 'alice'`).get() as { id: string }).id;
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 100, 0)`).run(acc);
+  now = 1_000_000;
+  ctx = { data, moves, rng: rng(0), now: () => now };
+});
+
+describe("트레이너 전투 시작", () => {
+  it("모르는 id 400, 파티 없음 400, 전멸 상태 400, 전투 중 409", () => {
+    expect(err(() => startTrainer(db, ctx, acc, "nope"))?.code).toBe("invalid_trainer");
+    expect(err(() => startTrainer(db, ctx, acc, 5))?.code).toBe("invalid_trainer");
+    expect(err(() => startTrainer(db, ctx, acc, "tc-gym-1"))?.code).toBe("no_party");
+    const id = addCreature(50, 0);
+    db.prepare(`UPDATE creatures SET cur_hp = 0 WHERE id = ?`).run(id);
+    expect(err(() => startTrainer(db, ctx, acc, "tc-gym-1"))?.code).toBe("party_fainted");
+    db.prepare(`UPDATE creatures SET cur_hp = NULL WHERE id = ?`).run(id);
+    startTrainer(db, ctx, acc, "tc-gym-1");
+    const e = err(() => startTrainer(db, ctx, acc, "tc-gym-2"));
+    expect(e?.status).toBe(409);
+    expect(e?.code).toBe("battle_active");
+    expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("battle_active");
+  });
+
+  it("관장 첫 도전: 꼬마돌 Lv.12, 롱스톤 Lv.14 두 마리, 뷰에 trainer 가 보이고 볼은 없다", () => {
+    addCreature(50, 0);
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', 5)`).run(acc);
+    const r = startTrainer(db, ctx, acc, "tc-gym-leader");
+    expect(r.battle!.trainer).toEqual({ id: "tc-gym-leader", nameKo: "웅", remaining: 2, total: 2 });
+    expect(r.battle!.enemy).toMatchObject({ speciesId: 74, level: 12 });
+    expect(r.battle!.balls).toEqual([]);
+    expect(getWild(db, ctx, acc).battle!.trainer?.id).toBe("tc-gym-leader");
+  });
+
+  it("뱃지 수에 따라 팀이 달라진다(관장은 1개 Lv.18/20, 5마리 Lv.40 안팎)", () => {
+    expect(teamFor(TRAINER_DEFS[2]!, 0)).toEqual([[74, 12], [95, 14]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 1)).toEqual([[74, 18], [95, 20]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 2)).toHaveLength(3);
+    expect(teamFor(TRAINER_DEFS[2]!, 3)).toHaveLength(4);
+    expect(teamFor(TRAINER_DEFS[2]!, 4)).toHaveLength(5);
+    expect(teamFor(TRAINER_DEFS[2]!, 9)).toHaveLength(5);
+    addCreature(50, 0);
+    db.prepare(`INSERT INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, 'other', 0)`).run(acc);
+    const r = startTrainer(db, ctx, acc, "tc-gym-2");
+    expect(r.battle!.enemy).toMatchObject({ speciesId: 74, level: 15 });
+  });
+
+  it("도망·볼은 거부되고 전투는 그대로", () => {
+    addCreature(50, 0);
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', 5)`).run(acc);
+    const b = startTrainer(db, ctx, acc, "tc-gym-1").battle!;
+    expect(err(() => actWild(db, ctx, acc, { kind: "run", turn: b.turn }))?.code).toBe("trainer_battle");
+    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: b.turn }))?.code).toBe("trainer_battle");
+    expect(bag("poke-ball")).toBe(5);
+    expect(getWild(db, ctx, acc).battle!.turn).toBe(b.turn);
+  });
+});
+
+describe("여러 마리 진행과 경험치", () => {
+  it("쓰러지면 다음 마리가 자동으로 나오고(switch side 1), 경험치는 두 마리 몫을 합산한다", () => {
+    const id = addCreature(60, 0);
+    startTrainer(db, ctx, acc, "tc-gym-leader");
+    const exp0 = row(id).exp;
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.filter((e) => e.type === "faint" && e.side === 1)).toHaveLength(2);
+    const sends = events.filter((e) => e.type === "switch" && e.side === 1);
+    expect(sends).toEqual([{ type: "switch", side: 1, to: 1 }]);
+    const exp = events.find((e) => e.type === "exp")!;
+    expect(exp.amount).toBe(expGain(64, 12, 60) + expGain(64, 14, 60));
+    expect(row(id).exp).toBe(exp0 + (exp.amount as number));
+    expect(getWild(db, ctx, acc).battle).toBeNull();
+  });
+});
+
+describe("승리 보상", () => {
+  it("관장 승리: 뱃지 1개·입력 +3000·풀베기 1개·기록, 응답에 reward 와 balance", () => {
+    addCreature(60, 0);
+    startTrainer(db, ctx, acc, "tc-gym-leader");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }] });
+    expect(last.balance).toBe(before + 3000);
+    expect(balance()).toBe(before + 3000);
+    expect(count("badges")).toBe(1);
+    expect(bag("hm-cut")).toBe(1);
+    expect(getTrainers(db, acc)).toEqual({ badges: ["boulder"], defeated: ["tc-gym-leader"] });
+  });
+
+  it("이미 이긴 관장은 다시 시작할 수 없고(409), 보상은 한 번만", () => {
+    addCreature(60, 0);
+    startTrainer(db, ctx, acc, "tc-gym-leader");
+    play();
+    const before = balance();
+    const e = err(() => startTrainer(db, ctx, acc, "tc-gym-leader"));
+    expect(e?.status).toBe(409);
+    expect(e?.code).toBe("already_defeated");
+    expect(balance()).toBe(before);
+    expect(count("badges")).toBe(1);
+    expect(bag("hm-cut")).toBe(1);
+    // 전투가 끝난 뒤 같은 행동을 다시 보내도 처리할 전투가 없다
+    expect(err(() => actWild(db, ctx, acc, { kind: "move", slot: 0, turn: 1 }))?.code).toBe("no_battle");
+  });
+
+  it("승리 기록이 이미 있는 상태에서 승리가 처리돼도(재처리) 두 번 지급되지 않는다", () => {
+    addCreature(60, 0);
+    startTrainer(db, ctx, acc, "tc-gym-leader");
+    db.prepare(`INSERT INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES (?, 'tc-gym-leader', 0)`).run(acc);
+    const before = balance();
+    const { events } = play();
+    expect(events.some((e) => e.type === "reward")).toBe(false);
+    expect(balance()).toBe(before);
+    expect(count("badges")).toBe(0);
+    expect(bag("hm-cut")).toBe(0);
+    expect(() => db.prepare(`INSERT INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, 'x', 0)`).run(acc)).not.toThrow();
+    expect(() => db.prepare(`INSERT INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, 'x', 0)`).run(acc)).toThrow();
+  });
+
+  it("풀베기를 이미 가지고 있어도 1개로 유지된다", () => {
+    addCreature(60, 0);
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'hm-cut', 1)`).run(acc);
+    startTrainer(db, ctx, acc, "tc-gym-leader");
+    play();
+    expect(bag("hm-cut")).toBe(1);
+  });
+
+  it("일반 트레이너 승리: 기록만 남고 보상은 없고, 다시 싸울 수 없다", () => {
+    addCreature(60, 0);
+    startTrainer(db, ctx, acc, "tc-gym-1");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.some((e) => e.type === "reward")).toBe(false);
+    expect(last.balance).toBeUndefined();
+    expect(balance()).toBe(before);
+    expect(count("badges")).toBe(0);
+    expect(getTrainers(db, acc)).toEqual({ badges: [], defeated: ["tc-gym-1"] });
+    expect(err(() => startTrainer(db, ctx, acc, "tc-gym-1"))?.code).toBe("already_defeated");
+  });
+
+  it("패배하면 보상·기록이 없고 전멸 처리(wiped)되며 다시 도전할 수 있다", () => {
+    addCreature(1, 0);
+    startTrainer(db, ctx, acc, "tc-gym-leader");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("lose");
+    expect(events.some((e) => e.type === "wiped")).toBe(true);
+    expect(events.some((e) => e.type === "reward")).toBe(false);
+    expect(balance()).toBe(before);
+    expect(count("badges")).toBe(0);
+    expect(count("trainer_defeats")).toBe(0);
+    expect(getTrainers(db, acc)).toEqual({ badges: [], defeated: [] });
+    expect(startTrainer(db, ctx, acc, "tc-gym-leader").battle!.trainer?.remaining).toBe(2);
+  });
+});
+
+describe("HTTP 라우트", () => {
+  it("GET /trainers, POST /trainer/start (invalid_trainer 400, 시작, battle_active 409)", async () => {
+    const app = buildApp(db, { gameData: data, moveData: moves });
+    const token = ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "alice", password: "password123" } })).json() as LoginResponse).token;
+    const h = { authorization: `Bearer ${token}` };
+    expect((await app.inject({ method: "GET", url: "/trainers" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/trainers", headers: h })).json() as GymTrainersResponse).toEqual({ badges: [], defeated: [] });
+    addCreature(60, 0);
+    const bad = await app.inject({ method: "POST", url: "/trainer/start", headers: h, payload: { trainerId: "zzz" } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toEqual({ error: "invalid_trainer" });
+    const ok = await app.inject({ method: "POST", url: "/trainer/start", headers: h, payload: { trainerId: "tc-gym-1" } });
+    expect(ok.statusCode).toBe(200);
+    expect((ok.json() as WildResponse).battle!.trainer?.id).toBe("tc-gym-1");
+    const again = await app.inject({ method: "POST", url: "/trainer/start", headers: h, payload: { trainerId: "tc-gym-2" } });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: "battle_active" });
+    await app.close();
+  });
+});

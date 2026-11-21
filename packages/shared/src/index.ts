@@ -561,6 +561,27 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
 export const WILD_PATH = "/wild";
 export const WILD_START_PATH = "/wild/start";
 export const WILD_ACTION_PATH = "/wild/action";
+// ---- 트레이너 전투(체육관): 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
+export const GYM_TRAINERS_PATH = "/trainers";
+export const GYM_TRAINER_START_PATH = "/trainer/start";
+export interface GymTrainersResponse {
+  /** 가진 뱃지 id(예: "boulder") */
+  badges: string[];
+  /** 이긴 트레이너 id(이긴 트레이너와는 다시 싸우지 못한다) */
+  defeated: string[];
+}
+export interface TrainerStartRequest {
+  trainerId: string;
+}
+/** 비전머신(가방 "기술머신" 주머니). 상점에서 팔지 않고 체육관 관장 보상으로만 받는다. */
+export const HM_ITEMS = [{ id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm" }] as const;
+/** 트레이너 전투 승리 보상 이벤트(WildResponse.events 에 들어간다) */
+export interface TrainerRewardEvent {
+  type: "reward";
+  badge?: string;
+  input?: number;
+  items?: { item: string; qty: number }[];
+}
 export interface WildMoveView {
   moveId: number;
   /** 기술 영어 이름(연출 구분용) */
@@ -599,6 +620,8 @@ export interface WildBattleView {
   balls: { item: string; nameKo: string; count: number }[];
   /** 가진 회복 물건(체력·상태 회복). 쓰면 한 턴을 쓴다. */
   healItems: { item: string; nameKo: string; count: number }[];
+  /** 트레이너 전투일 때만(없으면 야생). remaining = 아직 안 쓰러진 상대 포켓몬 수, total = 상대 전체 수 */
+  trainer?: { id: string; nameKo: string; remaining: number; total: number };
   /** 끝났으면 결과 */
   result: "win" | "lose" | "fled" | "draw" | "caught" | null;
 }
@@ -608,8 +631,10 @@ export interface WildResponse {
   battle: WildBattleView | null;
   /** 일어난 일(@kant/battle 의 BattleEvent). 화면이 차례로 보여 준다. */
   events: unknown[];
+  /** 트레이너 전투 승리 보상으로 입력 잔액이 바뀌었을 때만: 지급 뒤 잔액 */
+  balance?: number;
 }
-/** 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
+/** 트레이너 시작 오류 코드(추가): invalid_trainer(400), already_defeated(409). 트레이너 전투 중 run·ball 행동은 400 trainer_battle. 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
 
 // ---- 기술 관리(떠올리기) ----
 export const MAX_MOVE_SLOTS = 4;

@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, SHOP_ITEMS, applyItem, type StatValues, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, SHOP_ITEMS, applyItem, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
 import { bagCounts, useBagItem } from "./shop.js";
+import { teamFor, trainerDef } from "./trainers.js";
 import { insertCreature, toCreature } from "./starter.js";
 
 export class WildError extends Error {
@@ -58,6 +59,8 @@ interface Meta {
   section: number;
   creatureIds: string[];
   attempts: number;
+  /** 트레이너 전투일 때만 */
+  trainer?: { id: string; nameKo: string };
 }
 interface Saved {
   state: BattleState;
@@ -175,7 +178,8 @@ function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, 
     active: me.active,
     enemy: monView(ctx, foe.mons[foe.active]!),
     pending: s.state.pending.includes(0),
-    balls: BALLS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
+    ...(s.meta.trainer ? { trainer: { id: s.meta.trainer.id, nameKo: s.meta.trainer.nameKo, remaining: foe.mons.filter((m) => m.hp > 0).length, total: foe.mons.length } } : {}),
+    balls: s.meta.trainer ? [] : BALLS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
     healItems: HEAL_ITEMS.filter((b) => (bag[b] ?? 0) > 0).map((b) => ({ item: b, nameKo: SHOP_ITEMS.find((i) => i.id === b)?.nameKo ?? b, count: bag[b]! })),
     result,
   };
@@ -206,6 +210,43 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
   })();
 }
 
+const badgeCount = (db: Database.Database, id: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM badges WHERE account_id = ?`).get(id) as { n: number }).n;
+
+export function getTrainers(db: Database.Database, accountId: string): GymTrainersResponse {
+  return {
+    badges: (db.prepare(`SELECT badge_id FROM badges WHERE account_id = ? ORDER BY earned_at_ms, badge_id`).all(accountId) as { badge_id: string }[]).map((r) => r.badge_id),
+    defeated: (db.prepare(`SELECT trainer_id FROM trainer_defeats WHERE account_id = ? ORDER BY defeated_at_ms, trainer_id`).all(accountId) as { trainer_id: string }[]).map((r) => r.trainer_id),
+  };
+}
+
+/** 체육관 트레이너·관장 전투를 시작한다(상대는 여러 마리, 팀은 가진 뱃지 수로 정한다). */
+export function startTrainer(db: Database.Database, ctx: WildCtx, accountId: string, trainerId: unknown): WildResponse {
+  const def = trainerDef(trainerId);
+  if (!def) throw new WildError(400, "invalid_trainer");
+  return db.transaction(() => {
+    if (load(db, accountId)) throw new WildError(409, "battle_active");
+    if (db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.id)) throw new WildError(409, "already_defeated");
+    const ids = getLayout(db, accountId).party;
+    if (ids.length === 0) throw new WildError(400, "no_party");
+    const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
+    const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
+    if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
+    const foes = teamFor(def, badgeCount(db, accountId)).map(([sp, lv]) => enemyMon(ctx, sp, lv));
+    const saved: Saved = { state: newBattle(mons, foes), meta: { section: 0, creatureIds: ids, attempts: 0, trainer: { id: def.id, nameKo: def.nameKo } } };
+    save(db, accountId, saved, ctx.now());
+    return { battle: view(db, accountId, ctx, saved, null), events: [] };
+  })();
+}
+
+/** 상대 트레이너의 앞 포켓몬이 쓰러졌으면 다음 마리를 자동으로 내보낸다(엔진의 switch 사건이 남는다). */
+function autoSendOut(ctx: WildCtx, st: BattleState, data: Parameters<typeof runTurn>[2], events: unknown[]) {
+  if (st.winner !== null || !st.pending.includes(1)) return;
+  const foe = st.sides[1];
+  const to = foe.mons.findIndex((m) => m.hp > 0);
+  if (to < 0) return;
+  events.push(...runTurn(st, [null, { kind: "switch", to }], data, ctx.rng));
+}
+
 /** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 3배). */
 export function expGain(baseExp: number, foeLevel: number, ownLevel: number): number {
   const scaled = Math.floor((baseExp * foeLevel) / 5) * Math.pow((2 * foeLevel + 10) / (foeLevel + ownLevel + 10), 2.5);
@@ -214,7 +255,9 @@ export function expGain(baseExp: number, foeLevel: number, ownLevel: number): nu
 
 function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s: Saved, result: WildBattleView["result"], events: unknown[]) {
   const me = s.state.sides[0].mons;
-  const foe = s.state.sides[1].mons[0]!;
+  const trainer = s.meta.trainer;
+  // 야생은 이겼을 때만, 트레이너 전투는 지더라도 이미 쓰러뜨린 상대의 경험치를 준다.
+  const foes = s.state.sides[1].mons.filter((f) => f.hp <= 0 && (result === "win" || (trainer && result === "lose")));
   const upd = db.prepare(`UPDATE creatures SET cur_hp = ?, moves_json = ?, status = ?, exp = ?, level = ? WHERE id = ?`);
   me.forEach((m, i) => {
     const id = s.meta.creatureIds[i]!;
@@ -222,12 +265,17 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
     const sp = ctx.data.speciesById.get(row.species_id)!;
     let { exp, level } = row;
     let hp = m.hp;
-    if (result === "win") {
-      const gain = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level);
+    if (foes.length > 0) {
       const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
       const before = level;
-      exp = Math.min(cap, exp + gain);
-      while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
+      let gain = 0;
+      for (const foe of foes) {
+        // 쓰러뜨린 상대마다 그때의 레벨로 계산해 더한다.
+        const g = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level);
+        gain += g;
+        exp = Math.min(cap, exp + g);
+        while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
+      }
       events.push({ type: "exp", creatureId: id, nameKo: m.nameKo, amount: gain });
       if (level > before) {
         const oldMax = m.stats.hp;
@@ -252,7 +300,24 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
     }
     events.push({ type: "wiped" });
   }
+  if (result === "win" && trainer) grantTrainerReward(db, ctx, accountId, trainer.id, events);
   db.prepare(`DELETE FROM wild_battles WHERE account_id = ?`).run(accountId);
+}
+
+/** 트레이너 승리 기록과 관장 보상. 같은 트랜잭션 안에서 하고, 이미 기록이 있으면(재처리) 아무것도 주지 않는다. */
+function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: string, trainerId: string, events: unknown[]) {
+  const def = trainerDef(trainerId);
+  if (!def) return;
+  const now = ctx.now();
+  if (db.prepare(`INSERT OR IGNORE INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES (?, ?, ?)`).run(accountId, trainerId, now).changes !== 1) return;
+  const L = def.leader;
+  if (!L) return;
+  db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, L.badge, now);
+  db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(accountId, now);
+  db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(L.input, accountId);
+  // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다.
+  for (const it of L.items) db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
+  events.push({ type: "reward", badge: L.badge, input: L.input, items: L.items } satisfies TrainerRewardEvent);
 }
 
 export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, action: unknown): WildResponse {
@@ -266,6 +331,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
     const me = st.sides[0];
     const foe = st.sides[1];
     const events: unknown[] = [];
+    const trainer = s.meta.trainer;
     const battleData = { move: (id: number) => ctx.moves.moveById.get(id), typeChart: ctx.moves.typeChart };
     let result: WildBattleView["result"] = null;
 
@@ -286,6 +352,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       events.push({ type: "item", item, index: idx, nameKo: m.nameKo, hp: r.hp, status: m.status, healed: r.healed, cured: r.cured, revived: r.revived } satisfies BattleEvent);
       events.push(...enemyOnly(ctx, st, battleData));
     } else if (a.kind === "ball") {
+      if (trainer) throw new WildError(400, "trainer_battle");
       const item = a.item;
       if (typeof item !== "string" || !BALLS.includes(item)) throw new WildError(400, "invalid_action");
       if (!useBagItem(db, accountId, item)) throw new WildError(400, "no_ball");
@@ -303,6 +370,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
         events.push(...enemyOnly(ctx, st, battleData));
       }
     } else if (a?.kind === "run") {
+      if (trainer) throw new WildError(400, "trainer_battle");
       s.meta.attempts++;
       const ps = speedOf(me.mons[me.active]!);
       const es = Math.max(1, speedOf(foe.mons[foe.active]!));
@@ -328,10 +396,13 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       events.push(...runTurn(st, [pa, ea], battleData, ctx.rng));
     } else throw new WildError(400, "invalid_action");
 
+    if (trainer) autoSendOut(ctx, st, battleData, events);
     if (st.winner !== null) result = st.winner === 0 ? "win" : st.winner === 1 ? "lose" : "draw";
     if (result) {
       finishAndSave(db, ctx, accountId, s, result, events);
-      return { battle: view(db, accountId, ctx, s, result), events };
+      const reward = events.find((e) => (e as { type?: string }).type === "reward");
+      const balance = reward ? (db.prepare(`SELECT input_balance AS b FROM players WHERE id = ?`).get(accountId) as { b: number }).b : undefined;
+      return { battle: view(db, accountId, ctx, s, result), events, ...(balance !== undefined ? { balance } : {}) };
     }
     save(db, accountId, s, ctx.now());
     return { battle: view(db, accountId, ctx, s, null), events };

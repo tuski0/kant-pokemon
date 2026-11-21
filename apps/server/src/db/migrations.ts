@@ -370,4 +370,23 @@ export const migrations: Migration[] = [
       if (!cols.has("forgotten_moves_json")) db.exec(`ALTER TABLE creatures ADD COLUMN forgotten_moves_json TEXT`);
     },
   },
+  {
+    version: 23,
+    name: "badges_and_trainer_defeats",
+    up(db) {
+      // 뱃지(개수로 센다)와 이긴 트레이너 기록. PRIMARY KEY 가 중복 지급을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS badges (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        badge_id TEXT NOT NULL,
+        earned_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, badge_id)
+      )`);
+      db.exec(`CREATE TABLE IF NOT EXISTS trainer_defeats (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        trainer_id TEXT NOT NULL,
+        defeated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, trainer_id)
+      )`);
+    },
+  },
 ];
