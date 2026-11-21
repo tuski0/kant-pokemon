@@ -153,6 +153,35 @@ pub async fn learn_move(app: AppHandle, creature_id: String, move_id: u32, forge
     Ok(resp)
 }
 
+/// 비전머신 아이템 id 는 영소문자와 `-` 만 허용한다(경로에 넣기 전 검사).
+fn check_item(item: &str) -> Result<(), String> {
+    if !item.is_empty() && item.len() <= 32 && item.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_item".into())
+    }
+}
+
+#[tauri::command]
+pub async fn hm_targets(app: AppHandle, item: String) -> Result<Value, String> {
+    check_item(&item)?;
+    let path = format!("/hm/{item}/targets");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", &path, None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn teach_hm(app: AppHandle, creature_id: String, item: String, forget_slot: Option<u32>) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    check_item(&item)?;
+    let body = serde_json::json!({ "item": item, "forgetSlot": forget_slot });
+    let path = format!("/creatures/{creature_id}/teach-hm");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// 개체 id 는 서버가 준 UUID 이다. 경로에 넣기 전에 영숫자와 `-` 만 허용한다.
 fn check_id(id: &str) -> Result<(), String> {
     if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {

@@ -37,11 +37,13 @@ import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
 import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
-import { KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
+import { HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { QuitButton } from "./QuitButton";
 import { UpdateRow } from "./UpdateRow";
+import { BadgeRow } from "./BadgeRow";
+import { HmTeach, ownedHms } from "./HmTeach";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -508,6 +510,9 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const [pSel, setPSel] = useState(0);
   const [note, setNote] = useState<{ text: string; err: boolean } | null>(null);
   const [reload, setReload] = useState(0);
+  // 비전머신: 가진 것 목록과, 가르치는 중인 비전머신(있으면 아래 화면이 파티 고르기로 바뀐다)
+  const [hms, setHms] = useState<string[]>([]);
+  const [teaching, setTeaching] = useState<BagEntry | null>(null);
   const useIt = async (entry: BagEntry, target: { id: string; nameKo: string; speciesId?: number }) => {
     const evo = evoMap[target.id];
     if (evo && SHOP_ITEMS.find((i) => i.id === entry.id)?.cat === "evo") {
@@ -556,11 +561,16 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       .then((s) => setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count]))))
       .catch(() => {});
   }, [version, reload]);
+  useEffect(() => {
+    void ownedHms().then(setHms);
+  }, [version, reload]);
 
-  // 주머니별 물건 목록. 기술머신은 아직 비어 있다.
+  // 주머니별 물건 목록. 기술머신 주머니에는 가진 비전머신이 들어간다.
   const entries: BagEntry[] =
     pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo"
       ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
+      : pocket === "tm"
+      ? HM_ITEMS.filter((h) => hms.includes(h.id)).map((h) => ({ id: h.id, nameKo: h.nameKo, sprite: h.id, desc: h.hint, count: null }))
       : pocket === "key"
       ? [
           ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
@@ -580,7 +590,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   // 좌우 = 주머니, 위아래 = 물건
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || evolving) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || evolving || teaching) return;
       const ak = arrowOf(e);
       if (picking) {
         // 누구에게 쓸지 고르는 중: 게임 전체의 Esc(홈으로)보다 먼저 받는다
@@ -596,6 +606,12 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
           e.stopPropagation();
           setPicking(null);
         }
+        return;
+      }
+      if (isA(e) && !e.repeat && picked && pocket === "tm") {
+        e.preventDefault();
+        setNote(null);
+        setTeaching(picked);
         return;
       }
       if (isA(e) && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo")) {
@@ -617,7 +633,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap]);
+  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap, teaching]);
 
   const col = BAG_COLOR[pocket]!;
   const curRef = useRef<HTMLLIElement>(null);
@@ -631,7 +647,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         <div className="bagbw-art">
           <BagArt pocket={pocket} size={144} />
         </div>
-        {picking && (
+        {teaching && <HmTeach item={teaching.id} nameKo={teaching.nameKo} onClose={() => setTeaching(null)} onNote={setNote} />}
+        {!teaching && picking && (
           <ul className="bagbw-list">
             <li className="bagbw-empty">{picking.nameKo}을(를) 누구에게 쓸까요?</li>
             {party.map((m, i) => (
@@ -645,7 +662,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
             ))}
           </ul>
         )}
-        {!picking && <ul className="bagbw-list">
+        {!picking && !teaching && <ul className="bagbw-list">
           {entries.length === 0 && <li className="bagbw-empty">비어 있음</li>}
           {entries.map((it, i) => (
             <li key={it.id} ref={i === cur ? curRef : undefined}>
@@ -723,6 +740,7 @@ function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameD
         로그인: <strong>{loginId}</strong>{" "}
         <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>
       </p>
+      <BadgeRow />
       <FloatScaleRow />
       <UpdateRow />
       <p className="row"><QuitButton /></p>

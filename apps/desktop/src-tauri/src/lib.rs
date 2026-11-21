@@ -83,6 +83,8 @@ pub fn run() {
             town::center_heal,
             town::get_moves,
             town::learn_move,
+            town::hm_targets,
+            town::teach_hm,
             town::get_evolutions,
             town::get_last_position,
             town::get_itemballs,
