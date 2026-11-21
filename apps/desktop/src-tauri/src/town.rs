@@ -182,6 +182,37 @@ pub async fn teach_hm(app: AppHandle, creature_id: String, item: String, forget_
         .map_err(|e| e.to_string())?
 }
 
+/// 공중날기: 타운맵에서 고른 마을(`plaza`, `tc-town`)의 센터 앞으로. 조건 확인과 위치 변경은 서버가 한다. 오류 코드는 그대로 전달한다.
+#[tauri::command]
+pub async fn fly_to(app: AppHandle, town: String) -> Result<Value, String> {
+    check_town(&town)?;
+    let body = serde_json::json!({ "town": town });
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", "/fly", Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn check_town(town: &str) -> Result<(), String> {
+    if !town.is_empty() && town.len() <= 32 && town.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_town".to_string())
+    }
+}
+
+#[cfg(test)]
+mod fly_tests {
+    use super::check_town;
+
+    #[test]
+    fn town_ids() {
+        assert!(check_town("plaza").is_ok());
+        assert!(check_town("tc-town").is_ok());
+        assert_eq!(check_town("").unwrap_err(), "invalid_town");
+        assert_eq!(check_town("../x").unwrap_err(), "invalid_town");
+    }
+}
+
 /// 개체 id 는 서버가 준 UUID 이다. 경로에 넣기 전에 영숫자와 `-` 만 허용한다.
 fn check_id(id: &str) -> Result<(), String> {
     if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {

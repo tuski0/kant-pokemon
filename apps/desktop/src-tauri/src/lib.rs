@@ -85,6 +85,7 @@ pub fn run() {
             town::learn_move,
             town::hm_targets,
             town::teach_hm,
+            town::fly_to,
             town::get_evolutions,
             town::get_last_position,
             town::get_itemballs,

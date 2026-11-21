@@ -18,6 +18,7 @@ import { setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
+import { type FlyDetail, flyArriveText } from "./flyTown";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -363,7 +364,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   }, []);
 
   const startWarp = useCallback(
-    (r: Resources, w: WarpCell) => {
+    (r: Resources, w: WarpCell, onDone?: () => void) => {
       warping.current = true;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       const t0 = performance.now();
@@ -382,6 +383,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (f.stage === "done") {
           warping.current = false;
           kickRef.current();
+          onDone?.();
         } else requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -589,6 +591,29 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     window.addEventListener("kant:whiteout", onWhiteout);
     return () => window.removeEventListener("kant:whiteout", onWhiteout);
   }, []);
+
+  // 공중날기: 서버가 옮긴 칸(센터 문 앞)으로 어두워졌다 밝아지며 이동한다. 타운맵이 열려 있는 동안은 필드가 숨어 있으니 보일 때까지 기다린다.
+  const flyPending = useRef<FlyDetail | null>(null);
+  const runFly = useCallback(() => {
+    const f = flyPending.current;
+    const r = res.current;
+    if (!f || !r || !visibleRef.current || warping.current) return;
+    flyPending.current = null;
+    setInterior(null);
+    lastCenter.current = r.world.doors?.find((d) => d.x === f.x && d.y === f.y - 1 && d.name.includes("센터")) ?? lastCenter.current;
+    startWarp(r, { x: -1, y: -1, toX: f.x, toY: f.y, dir: "down" }, () => say(flyArriveText(f)));
+  }, [startWarp]);
+  useEffect(() => {
+    const onFly = (e: Event) => {
+      flyPending.current = (e as CustomEvent<FlyDetail>).detail;
+      runFly();
+    };
+    window.addEventListener("kant:fly", onFly);
+    return () => window.removeEventListener("kant:fly", onFly);
+  }, [runFly]);
+  useEffect(() => {
+    if (visible) runFly();
+  }, [visible, runFly]);
 
   // 필드의 아이템볼: 보이는 동안 20초마다 목록을 다시 받는다(누가 주웠거나 새로 놓인 것을 반영).
   useEffect(() => {

@@ -728,3 +728,21 @@ export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: nu
   { item: "leaf-stone", weight: 0.5, min: 1, max: 1 },
   { item: "moon-stone", weight: 0.5, min: 1, max: 1 },
 ];
+
+// ---- 공중날기(타운맵 순간이동) ----
+export const FLY_PATH = "/fly";
+/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을. */
+export type FlyTownId = "plaza" | "tc-town";
+export interface FlyRequest {
+  town: FlyTownId;
+}
+export interface FlyResponse {
+  ok: true;
+  /** 도착 칸(그 마을 센터 문 앞, 월드 칸 좌표) */
+  x: number;
+  y: number;
+  nameKo: string;
+  /** 공중날기를 쓴 포켓몬 이름 */
+  byNameKo: string;
+}
+/** 오류 코드: invalid_town(400), battle_active·duel_active·trade_active(409), no_badge·no_fly_pokemon·not_visited(403), town_not_found(404). */

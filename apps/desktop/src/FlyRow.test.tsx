@@ -1,0 +1,67 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { REGIONS } from "@kant/shared";
+import { keyInit } from "./testKeys";
+
+let result: unknown = { ok: true, x: 76, y: 68, nameKo: "광장", byNameKo: "피죤" };
+let fail: string | null = null;
+const invoke = vi.fn((cmd: string) => (cmd === "fly_to" ? (fail ? Promise.reject(fail) : Promise.resolve(result)) : Promise.reject("other")));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => (invoke as any)(...a) }));
+
+import { FlyRow } from "./FlyRow";
+
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+const gen1 = REGIONS.find((r) => r.generation === 1)!.id;
+const gen2 = REGIONS.find((r) => r.generation === 2)!.id;
+
+afterEach(() => { cleanup(); invoke.mockClear(); fail = null; });
+
+describe("FlyRow(타운맵 이동 버튼)", () => {
+  it("광장을 고르고 이동을 누르면 fly_to(plaza)를 부르고 결과를 넘긴다", async () => {
+    const onFlown = vi.fn();
+    const { getByText } = render(<FlyRow pick="plaza" here={gen1} locked={false} blocked={false} onFlown={onFlown} />);
+    fireEvent.click(getByText(/이동/));
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("fly_to", { town: "plaza" });
+    expect(onFlown).toHaveBeenCalledWith(result);
+  });
+  it("1세대 지역은 tc-town, A 키로도 이동한다", async () => {
+    const onFlown = vi.fn();
+    render(<FlyRow pick={gen1} here="plaza" locked={false} blocked={false} onFlown={onFlown} />);
+    await act(async () => { fireEvent.keyDown(window, keyInit("z")); });
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("fly_to", { town: "tc-town" });
+    expect(onFlown).toHaveBeenCalledTimes(1);
+  });
+  it("실패하면 이유를 보이고 이동하지 않는다", async () => {
+    fail = "no_badge";
+    const onFlown = vi.fn();
+    const { getByText, container } = render(<FlyRow pick="plaza" here={gen1} locked={false} blocked={false} onFlown={onFlown} />);
+    fireEvent.click(getByText(/이동/));
+    await flush();
+    expect(onFlown).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("뱃지가 없어 쓸 수 없다");
+  });
+  it("지금 있는 곳은 서버를 부르지 않고 안내한다", async () => {
+    const { getByText, container } = render(<FlyRow pick="plaza" here="plaza" locked={false} blocked={false} onFlown={vi.fn()} />);
+    fireEvent.click(getByText(/이동/));
+    await flush();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("이미 여기에 있다");
+  });
+  it("건물 안·상점 화면이 열려 있으면 이동하지 않는다", async () => {
+    const { getByText, container } = render(<FlyRow pick="plaza" here={gen1} locked={false} blocked={true} onFlown={vi.fn()} />);
+    fireEvent.click(getByText(/이동/));
+    await flush();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("건물 안에서는 쓸 수 없다");
+  });
+  it("열리지 않은 지역은 버튼이 없다", () => {
+    const a = render(<FlyRow pick={gen2} here="plaza" locked={false} blocked={false} onFlown={vi.fn()} />);
+    expect(a.container.textContent).toBe("");
+    a.unmount();
+    const b = render(<FlyRow pick={gen1} here="plaza" locked={true} blocked={false} onFlown={vi.fn()} />);
+    expect(b.container.textContent).toBe("");
+  });
+});

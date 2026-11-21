@@ -1,0 +1,128 @@
+import fs from "node:fs";
+import path from "node:path";
+import type Database from "better-sqlite3";
+import type { FlyResponse, FlyTownId } from "@kant/shared";
+import type { LoadedGameData } from "@kant/gamedata";
+
+export class FlyError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(code);
+  }
+}
+
+/** 공중날기 기술 번호(PokéAPI) */
+export const FLY_MOVE_ID = 19;
+/** 공중날기로 갈 수 있는 마을. 구간 id 는 world.json 의 maps[].id 와 같다. */
+export const FLY_TOWNS: { id: FlyTownId; nameKo: string }[] = [
+  { id: "plaza", nameKo: "광장" },
+  { id: "tc-town", nameKo: "태초마을" },
+];
+export const isFlyTown = (v: unknown): v is FlyTownId => FLY_TOWNS.some((t) => t.id === v);
+
+type Rect = { id: string; x: number; y: number; w: number; h: number };
+export interface FlyWorld {
+  maps: Rect[];
+  doors: { x: number; y: number; name: string }[];
+}
+
+/** fieldDir 의 world.json 에서 마을 구간과 문만 읽는다. 없거나 깨졌으면 null. */
+export function loadFlyWorld(fieldDir: string | null): FlyWorld | null {
+  if (!fieldDir) return null;
+  try {
+    const f = path.join(fieldDir, "world.json");
+    if (!fs.existsSync(f)) return null;
+    const j = JSON.parse(fs.readFileSync(f, "utf8")) as Partial<FlyWorld>;
+    return { maps: j.maps ?? [], doors: j.doors ?? [] };
+  } catch {
+    return null;
+  }
+}
+
+/** 칸이 마을 구간(광장·태초마을) 안이면 그 마을 id, 아니면 null. 구간은 world.json 의 직사각형이다. */
+export function townAt(world: FlyWorld | null, x: number, y: number): FlyTownId | null {
+  if (!world) return null;
+  for (const t of FLY_TOWNS) {
+    const m = world.maps.find((r) => r.id === t.id);
+    if (m && x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h) return t.id;
+  }
+  return null;
+}
+
+/** 마을의 센터 문 앞 칸(문 칸의 아래). 그 마을 구간 안의 "센터" 문을 쓴다. */
+export function centerFront(world: FlyWorld | null, town: FlyTownId): { x: number; y: number } | null {
+  const m = world?.maps.find((r) => r.id === town);
+  if (!world || !m) return null;
+  const door = world.doors.find((d) => d.name.includes("센터") && d.x >= m.x && d.x < m.x + m.w && d.y >= m.y && d.y < m.y + m.h);
+  return door ? { x: door.x, y: door.y + 1 } : null;
+}
+
+/** 가 본 마을 기록. 칸 보고마다 DB 를 건드리지 않게 메모리 집합으로 먼저 거른다(처음일 때만 INSERT). */
+export class VisitTracker {
+  private seen = new Map<string, Set<string>>();
+
+  constructor(
+    private db: Database.Database,
+    private world: FlyWorld | null,
+    private now: () => number = Date.now,
+  ) {}
+
+  private load(accountId: string): Set<string> {
+    let s = this.seen.get(accountId);
+    if (!s) {
+      s = new Set((this.db.prepare(`SELECT town_id FROM visited_towns WHERE account_id = ?`).all(accountId) as { town_id: string }[]).map((r) => r.town_id));
+      this.seen.set(accountId, s);
+    }
+    return s;
+  }
+
+  /** 필드 칸 보고. 마을 안이고 처음이면 기록한다. */
+  record(accountId: string, x: number, y: number): void {
+    const town = townAt(this.world, x, y);
+    if (!town) return;
+    const s = this.load(accountId);
+    if (s.has(town)) return;
+    this.db.prepare(`INSERT OR IGNORE INTO visited_towns (account_id, town_id, first_at_ms) VALUES (?, ?, ?)`).run(accountId, town, this.now());
+    s.add(town);
+  }
+
+  has(accountId: string, town: FlyTownId): boolean {
+    return town === "plaza" || this.load(accountId).has(town); // 광장은 시작 지점이라 항상 가 본 것으로 본다
+  }
+
+  /** 계정을 지울 때 메모리 기록도 버린다. */
+  forget(accountId: string): void {
+    this.seen.delete(accountId);
+  }
+}
+
+/** 조건을 확인하고 위치를 옮긴다. 전투·대전·교환 중 확인은 호출한 쪽(라우트)이 한다. */
+export function flyTo(db: Database.Database, data: LoadedGameData, world: FlyWorld | null, visits: VisitTracker, accountId: string, townRaw: unknown): FlyResponse {
+  if (!isFlyTown(townRaw)) throw new FlyError(400, "invalid_town");
+  return db.transaction(() => {
+    if (db.prepare(`SELECT 1 FROM wild_battles WHERE account_id = ?`).get(accountId)) throw new FlyError(409, "battle_active");
+    if (!db.prepare(`SELECT 1 FROM badges WHERE account_id = ? LIMIT 1`).get(accountId)) throw new FlyError(403, "no_badge");
+    const rows = db.prepare(`SELECT species_id, moves_json FROM creatures WHERE account_id = ? AND party_slot IS NOT NULL ORDER BY party_slot`).all(accountId) as { species_id: number; moves_json: string | null }[];
+    const user = rows.find((r) => {
+      try {
+        return r.moves_json !== null && (JSON.parse(r.moves_json) as { moveId: number }[]).some((m) => m.moveId === FLY_MOVE_ID);
+      } catch {
+        return false;
+      }
+    });
+    if (!user) throw new FlyError(403, "no_fly_pokemon");
+    const front = centerFront(world, townRaw);
+    if (!front) throw new FlyError(404, "town_not_found");
+    if (!visits.has(accountId, townRaw)) throw new FlyError(403, "not_visited");
+    db.prepare(`UPDATE players SET last_x = ?, last_y = ? WHERE id = ?`).run(front.x, front.y, accountId);
+    return {
+      ok: true as const,
+      x: front.x,
+      y: front.y,
+      nameKo: FLY_TOWNS.find((t) => t.id === townRaw)!.nameKo,
+      byNameKo: data.speciesById.get(user.species_id)?.nameKo ?? "?",
+    };
+  })();
+}

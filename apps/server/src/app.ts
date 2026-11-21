@@ -1,6 +1,7 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -35,6 +36,7 @@ import {
   HEALTH_PATH,
   TOWN_PATH,
   TOWNS_PATH,
+  FLY_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
   type TownSelectRequest,
@@ -212,7 +214,9 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
-  const presence = new Presence(db, wsRegistry);
+  const flyWorld = loadFlyWorld(fieldDir);
+  const visits = new VisitTracker(db, flyWorld);
+  const presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => visits.record(id, x, y));
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -922,6 +926,19 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!account) return reply;
     const r = db.prepare(`SELECT last_x AS x, last_y AS y FROM players WHERE id = ?`).get(account.id) as { x: number | null; y: number | null } | undefined;
     return { position: r && r.x !== null && r.y !== null ? { x: r.x, y: r.y } : null };
+  });
+
+  // ---- 공중날기: 타운맵에서 고른 마을의 센터 앞으로 순간이동(조건·위치는 서버가 정한다) ----
+  app.post(FLY_PATH, async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    try {
+      return flyTo(db, g.data, flyWorld, visits, g.account.id, ((req.body ?? {}) as { town?: unknown }).town);
+    } catch (e) {
+      if (e instanceof FlyError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
   });
 
   // ---- 진화 ----

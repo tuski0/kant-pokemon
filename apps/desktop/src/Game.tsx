@@ -44,6 +44,8 @@ import { QuitButton } from "./QuitButton";
 import { UpdateRow } from "./UpdateRow";
 import { BadgeRow } from "./BadgeRow";
 import { HmTeach, ownedHms } from "./HmTeach";
+import { FlyRow } from "./FlyRow";
+import type { FlyDetail } from "./flyTown";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -178,7 +180,7 @@ function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void;
 /** 타운맵: 위 화면은 세계 지도(고른 지역만 밝게), 아래 화면은 지역 버튼 6개와 고른 곳의 소개. */
 function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void }) {
   useControls();
-  const { setWorldFocus } = useUi();
+  const { setWorldFocus, place, interior } = useUi();
   const [pick, setPick] = useState<Pick>("plaza");
   const curGen = towns.cur?.generation;
   const curRegion = curGen === undefined ? undefined : regionByGeneration(curGen);
@@ -246,6 +248,17 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
             {region && <p className="tm-order">{sectionOrderText(region)}</p>}
           </>
         )}
+        <FlyRow
+          pick={pick}
+          here={here}
+          locked={locked}
+          blocked={!!place || !!interior}
+          onFlown={(r) => {
+            // 필드가 어두워졌다 밝아지며 센터 앞으로 옮기고, 타운맵을 닫아 필드로 돌아간다.
+            window.dispatchEvent(new CustomEvent<FlyDetail>("kant:fly", { detail: { x: r.x, y: r.y, nameKo: r.nameKo, byNameKo: r.byNameKo } }));
+            onBack();
+          }}
+        />
       </div>
       <p className="hint">{dirLabel()}·클릭으로 지역 고르기 · {bLabel()} 돌아가기</p>
       {towns.error && (

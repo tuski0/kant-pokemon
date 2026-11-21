@@ -389,4 +389,17 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 24,
+    name: "visited_towns",
+    up(db) {
+      // 가 본 마을(공중날기 도착지). town_id: plaza(광장)·tc-town(태초마을). 광장은 기록이 없어도 쓸 수 있다.
+      db.exec(`CREATE TABLE IF NOT EXISTS visited_towns (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        town_id TEXT NOT NULL,
+        first_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, town_id)
+      )`);
+    },
+  },
 ];

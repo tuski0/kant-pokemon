@@ -24,6 +24,8 @@ export class Presence {
     private db: Database.Database,
     private reg: WsRegistry,
     private now: () => number = Date.now,
+    /** 칸 보고를 받을 때마다 부르는 곳(가 본 마을 기록). 메모리 확인만 하고 처음일 때만 DB 를 쓴다. */
+    private onCell: ((id: string, x: number, y: number) => void) | null = null,
   ) {}
 
   static parse(v: unknown): PresencePos | null {
@@ -52,6 +54,7 @@ export class Presence {
   update(id: string, raw: unknown) {
     const pos = Presence.parse(raw);
     if (!pos) return;
+    this.onCell?.(id, pos.x, pos.y);
     const t = this.now();
     const prev = this.entries.get(id);
     if (prev && pos.ms > 0 && t - prev.at < MIN_GAP_MS) return;
