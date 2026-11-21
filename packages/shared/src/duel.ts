@@ -63,6 +63,8 @@ export interface DuelEnd {
   reason: DuelEndReason;
   /** 승자 계정 id(무승부면 null) */
   winnerId: string | null;
+  /** 내 파티가 전원 기절해 서버가 회복시켰다(앱은 센터 문 앞으로 순간이동) */
+  wiped?: boolean;
   /** total_time 판정에 쓴 남은 포켓몬 수·HP 비율이 있으면 */
   detail?: { myAlive: number; foeAlive: number; myHpRatio: number; foeHpRatio: number };
 }

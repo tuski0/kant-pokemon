@@ -182,8 +182,11 @@ async function drain(): Promise<void> {
 /** 결과 문장을 보고 A 로 닫는다: 필드로 돌아가고, 대전에서 바뀐 HP·PP·상태를 다시 읽도록 알린다. */
 export function closeDuelResult(): void {
   if (!state.duel || !state.play.end || state.play.queue.length > 0) return;
+  const wiped = !!state.play.end.wiped;
   set({ ...INITIAL_DUEL });
   window.dispatchEvent(new CustomEvent("kant:duel-over"));
+  // 파티 전원이 기절했으면(서버가 이미 회복) 야생 전멸처럼 마지막 센터 문 앞으로 순간이동한다
+  if (wiped) window.dispatchEvent(new CustomEvent("kant:whiteout"));
 }
 
 const SYNC_CODES = new Set(["stale_turn", "not_your_turn", "already_chosen", "no_duel"]);

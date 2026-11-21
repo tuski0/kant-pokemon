@@ -484,11 +484,16 @@ export class DuelManager {
 
   // ---------- 끝내기 ----------
   private finish(d: Duel, winner: 0 | 1 | "draw", reason: DuelEndReason, events: ReturnType<typeof runTurn>, detail?: { alive: [number, number]; ratio: [number, number] }): [DuelEnd, DuelEnd] {
-    // 결과 저장: 양쪽 포켓몬의 HP·PP·상태를 한 트랜잭션으로(경험치·보상은 아직 없다). 센터로 보내지 않는다.
+    // 결과 저장: 양쪽 포켓몬의 HP·PP·상태를 한 트랜잭션으로(경험치·보상은 아직 없다).
+    // 파티 전원이 기절한 쪽은 야생 전멸처럼 전원 회복시키고 wiped 로 알린다(앱이 센터 문 앞으로 보낸다).
+    const wiped = ([0, 1] as const).map((s) => d.state.sides[s].mons.every((m) => m.hp <= 0)) as [boolean, boolean];
     const upd = this.db.prepare(`UPDATE creatures SET cur_hp = ?, moves_json = ?, status = ? WHERE id = ? AND account_id = ?`);
     this.db.transaction(() => {
       for (const s of [0, 1] as const) {
-        d.state.sides[s].mons.forEach((m, i) => upd.run(m.hp, JSON.stringify(m.moves), m.status, d.p[s].creatureIds[i]!, d.p[s].id));
+        d.state.sides[s].mons.forEach((m, i) => {
+          if (wiped[s]) upd.run(null, JSON.stringify(m.moves.map((x) => ({ ...x, pp: x.maxPp }))), null, d.p[s].creatureIds[i]!, d.p[s].id);
+          else upd.run(m.hp, JSON.stringify(m.moves), m.status, d.p[s].creatureIds[i]!, d.p[s].id);
+        });
       }
     })();
     this.duels.delete(d.id);
@@ -500,6 +505,7 @@ export class DuelManager {
         result: winner === "draw" ? "draw" : winner === s ? "win" : "lose",
         reason,
         winnerId: winner === "draw" ? null : d.p[winner].id,
+        wiped: wiped[s],
       };
       if (detail) {
         const o = s === 0 ? 1 : 0;
