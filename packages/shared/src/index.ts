@@ -613,6 +613,8 @@ export interface WildResponse {
 
 // ---- 기술 관리(떠올리기) ----
 export const MAX_MOVE_SLOTS = 4;
+/** 잊은 기술을 다시 떠올리는 데 드는 입력 횟수 */
+export const MOVE_RELEARN_COST = 2000;
 export interface MoveDetail {
   moveId: number;
   nameKo: string;
@@ -633,14 +635,16 @@ export interface CreatureMovesResponse {
   level: number;
   current: MoveSlotView[];
   /** 지금 떠올릴 수 있는 기술(레벨 이하에서 배우는데 아직 모르는 것). level = 배우는 레벨 */
-  learnable: (MoveDetail & { level: number })[];
+  learnable: (MoveDetail & { level: number; cost?: number })[];
+  /** 학습 응답에만: 차감 뒤 입력 잔액 */
+  balance?: number;
 }
 export interface LearnMoveRequest {
   moveId: number;
   /** 슬롯이 가득일 때 잊을 칸(0~3) */
   forgetSlot?: number;
 }
-/** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400). */
+/** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
 
 // ---- 필드의 아이템볼(주우면 물건이 든 볼) ----

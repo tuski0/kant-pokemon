@@ -361,4 +361,13 @@ export const migrations: Migration[] = [
       if (cols.has("last_x") && cols.has("last_y")) db.exec(`UPDATE players SET last_x = NULL, last_y = NULL`);
     },
   },
+  {
+    version: 22,
+    name: "forgotten_moves",
+    up(db) {
+      // 개체가 교체로 잊은 기술 id 배열(JSON). NULL 이면 없음. 이 기술을 다시 떠올리려면 입력 2,000회가 든다(교환해도 개체에 남는다).
+      const cols = columnNames(db, "creatures");
+      if (!cols.has("forgotten_moves_json")) db.exec(`ALTER TABLE creatures ADD COLUMN forgotten_moves_json TEXT`);
+    },
+  },
 ];
