@@ -16,5 +16,5 @@ export function buildRoster(db: Database.Database, onlineIds: string[]): RosterE
     const r = q.get(id) as RosterEntry | undefined;
     if (r) out.push(r);
   }
-  return out.sort((x, y) => x.name.localeCompare(y.name));
+  return out.sort((x, y) => x.name.localeCompare(y.name, "ko"));
 }
