@@ -49,6 +49,7 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 ```
 - 포트: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420.
 - 사용자가 서버와 앱을 터미널에 켜 둘 수 있다. 시험이 필요하면 **다른 포트(예: 3002)와 임시 폴더(`HOME` 지정)**로 분리해서 돌리고, 끝나면 정리한다.
+- **배포·업데이트 올리기는 `/deploy` 스킬**([.claude/skills/deploy/SKILL.md](.claude/skills/deploy/SKILL.md)). 로컬 Mac·Windows 에서만 된다(서버 키가 로컬에만 있음). `/deploy server`, `/deploy update 0.3.0 "설명"`.
 - 데스크톱 환경 변수: `KANT_SERVER_URL`(서버 주소), `KANT_DISCONNECT_LIMIT_SECS`(연결 끊김 종료 제한, 기본 30).
 
 ## 진행 상황 (2026-11-22 기준)
