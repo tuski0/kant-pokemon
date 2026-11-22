@@ -29,3 +29,12 @@ describe("전투 문장", () => {
     expect(eventTexts({ type: "run", ok: true }, ctx)).toEqual(["무사히 도망쳤다!"]);
   });
 });
+
+describe("말 안 듣기 문장", () => {
+  it("낮잠·게으름·말 안 들음·자기 공격", () => {
+    expect(eventTexts({ type: "disobey", side: 0, kind: "nap" }, ctx)).toEqual(["이상해씨는 낮잠을 자기 시작했다!"]);
+    expect(eventTexts({ type: "disobey", side: 0, kind: "loaf" }, ctx)).toEqual(["이상해씨는 게으름을 피우고 있다!"]);
+    expect(eventTexts({ type: "disobey", side: 0, kind: "ignore" }, ctx)).toEqual(["이상해씨는 말을 듣지 않는다!"]);
+    expect(eventTexts({ type: "disobey", side: 0, kind: "hurt", hp: 3 }, ctx)).toEqual(["이상해씨는 영문도 모르고 스스로를 공격했다!"]);
+  });
+});

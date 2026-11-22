@@ -270,8 +270,12 @@ export function BattleScreen() {
         set((d) => ({ ...d, enemyShown: view.enemy, enemyHp: view.enemy.hp, enemyStatus: view.enemy.status, fx: { ...d.fx, enemy: "fx-enter-enemy", ek: d.fx.ek + 1 } }));
         playCry(url, view.enemy.speciesId);
       }
-      if (ev.type === "damage" || ev.type === "heal" || ev.type === "residual") {
-        set((d) => (ev.side === 0 ? { ...d, hp: d.hp.map((h, i) => (i === d.active ? ev.hp : h)) } : { ...d, enemyHp: ev.hp }));
+      if (ev.type === "disobey" && ev.kind === "hurt") {
+        fx(ev.side, "fx-hit");
+        sfx("hit");
+      }
+      if (ev.type === "damage" || ev.type === "heal" || ev.type === "residual" || (ev.type === "disobey" && ev.hp !== undefined)) {
+        set((d) => (ev.side === 0 ? { ...d, hp: d.hp.map((h, i) => (i === d.active ? ev.hp! : h)) } : { ...d, enemyHp: ev.hp! }));
       } else if (ev.type === "switch" && ev.side === 0) {
         set((d) => ({ ...d, active: ev.to }));
       } else if (ev.type === "status") {

@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, SHOP_ITEMS, applyItem, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
@@ -387,6 +387,13 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
         const slot = a.slot;
         if (typeof slot !== "number" || !Number.isInteger(slot) || !me.mons[me.active]!.moves[slot]) throw new WildError(400, "invalid_action");
         pa = { kind: "move", slot };
+        // 교환받은 포켓몬이 뱃지 수에 따른 레벨 한도를 넘으면 말을 안 들을 수 있다(자고 있는 동안은 엔진이 처리한다).
+        const mine = me.mons[me.active]!;
+        if (mine.status !== "slp") {
+          const cid = s.meta.creatureIds[me.active];
+          const tradedRow = cid ? (db.prepare(`SELECT traded FROM creatures WHERE id = ?`).get(cid) as { traded: number } | undefined) : undefined;
+          if (tradedRow?.traded === 1 && disobeys(mine.level, obedienceCap(badgeCount(db, accountId)), ctx.rng)) pa = { kind: "disobey", result: pickDisobeyKind(ctx.rng) };
+        }
       } else {
         const to = a.to;
         if (typeof to !== "number" || !Number.isInteger(to) || !me.mons[to] || me.mons[to]!.hp <= 0 || to === me.active) throw new WildError(400, "invalid_action");

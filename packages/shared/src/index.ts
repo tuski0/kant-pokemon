@@ -336,6 +336,7 @@ export * from "./world.js";
 export * from "./chat.js";
 export * from "./duel.js";
 export * from "./trade.js";
+export * from "./obedience.js";
 
 // ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
 export const ACTIONS_PATH = "/actions";

@@ -1,7 +1,7 @@
 // 전투 엔진(9세대 판정 중 이번 조각): 피해·타입 상성·명중·급소·능력치 단계·상태이상(마비·잠듦·얼음·화상·독)·
 // 흡수·회복·연타·풀죽음. 특성·날씨·필드·도구는 아직 없다. 순수 함수이고 무작위는 Rng 로 받는다(서버가 시드를 준다).
 import type { MoveInfo } from "@kant/gamedata";
-import type { StatValues } from "@kant/shared";
+import type { DisobeyKind, StatValues } from "@kant/shared";
 
 export interface Rng {
   /** 0 이상 n 미만의 정수 */
@@ -45,7 +45,8 @@ export interface BattleState {
   /** 앞에 나와 있던 포켓몬이 기절해 새로 내보내야 하는 쪽 */
   pending: (0 | 1)[];
 }
-export type Action = { kind: "move"; slot: number } | { kind: "switch"; to: number };
+/** disobey: 말 안 듣기(교환받은 포켓몬). 이 턴 그 쪽의 기술은 나가지 않고 result 대로 일이 벌어진다. 서버가 판정해서 넘긴다. */
+export type Action = { kind: "move"; slot: number } | { kind: "switch"; to: number } | { kind: "disobey"; result: DisobeyKind };
 
 export type BattleEvent =
   | { type: "turn"; turn: number }
@@ -62,6 +63,8 @@ export type BattleEvent =
   | { type: "residual"; side: 0 | 1; status: Status; amount: number; hp: number }
   | { type: "noeffect"; side: 0 | 1 }
   | { type: "fail" }
+  /** 말 안 듣기. hurt 일 때만 자기 공격 뒤의 hp */
+  | { type: "disobey"; side: 0 | 1; kind: DisobeyKind; hp?: number }
   | { type: "faint"; side: 0 | 1 }
   | { type: "end"; winner: 0 | 1 | "draw" }
   // 아래는 엔진 바깥(야생 전투 진행)에서 덧붙이는 사건이다.
@@ -87,6 +90,8 @@ const STRUGGLE: MoveInfo = {
   damageClass: "physical", target: 10, metaCategory: 0, ailment: 0, ailmentChance: 0, flinchChance: 0, statChance: 0,
   drain: 0, healing: 0, critRate: 0, minHits: null, maxHits: null, statChanges: [],
 };
+/** 말 안 듣고 자기를 공격할 때의 기술(위력 40, 무속성, 물리) */
+const SELF_HIT: MoveInfo = { ...STRUGGLE, id: -1, identifier: "self-hit", nameKo: "자기 공격", power: 40 };
 const AILMENT: Record<number, Status> = { 1: "par", 2: "slp", 3: "frz", 4: "brn", 5: "psn" };
 const CRIT_CHANCE = [1 / 24, 1 / 8, 1 / 2, 1];
 
@@ -297,6 +302,24 @@ class Turn {
     }
   }
 
+  /** 말 안 듣기: 낮잠(이미 상태이상이면 게으름으로 바뀐다)·게으름·말 안 들음·자기 공격(위력 40 무속성 물리, 급소·난수 보정 없음) */
+  disobey(side: 0 | 1, kind: DisobeyKind) {
+    const m = act(this.st, side);
+    if (kind === "nap" && m.status) kind = "loaf";
+    if (kind === "hurt") {
+      const dealt = Math.min(m.hp, computeDamage(m, m, SELF_HIT, { crit: false, roll: 100, eff: 1 }));
+      m.hp -= dealt;
+      this.push({ type: "disobey", side, kind, hp: m.hp });
+      if (m.hp === 0) this.faint(side);
+      return;
+    }
+    this.push({ type: "disobey", side, kind });
+    if (kind === "nap") {
+      this.inflict(side, "slp");
+      m.sleepTurns = 2 + this.rng.int(3);
+    }
+  }
+
   switchTo(side: 0 | 1, to: number) {
     const s = this.st.sides[side];
     const out = s.mons[s.active];
@@ -365,6 +388,11 @@ export function runTurn(state: BattleState, actions: [Action | null, Action | nu
     const a = actions[side];
     if (a?.kind === "switch" && state.sides[side].mons[a.to]?.hp! > 0 && a.to !== state.sides[side].active) t.switchTo(side, a.to);
   }
+  // 말 안 듣기: 그 쪽의 기술은 나가지 않는다(상대는 평소처럼 행동한다)
+  for (const side of [0, 1] as const) {
+    const a = actions[side];
+    if (a?.kind === "disobey" && act(state, side).hp > 0) t.disobey(side, a.result);
+  }
   // 기술은 우선도 → 속도 순
   const order = ([0, 1] as const)
     .filter((s) => actions[s]?.kind === "move")
@@ -376,7 +404,7 @@ export function runTurn(state: BattleState, actions: [Action | null, Action | nu
     })
     .sort((x, y) => y.pri - x.pri || y.spd - x.spd || x.tie - y.tie);
   for (const o of order) {
-    if (act(state, o.s).hp === 0 || state.winner !== null) continue;
+    if (act(state, o.s).hp === 0 || act(state, other(o.s)).hp === 0 || state.winner !== null) continue;
     t.useMove(o.s, o.slot);
     if (!alive(state.sides[0]) || !alive(state.sides[1])) break;
   }
