@@ -5,7 +5,8 @@
   "windows": [
     "main",
     "pet",
-    "pals"
+    "pals",
+    "pal-*"
   ],
   "permissions": [
     "core:default",

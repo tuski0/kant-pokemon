@@ -18,6 +18,8 @@ import { setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
+import { type FlyDetail, flyArriveText } from "./flyTown";
+import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -35,6 +37,8 @@ type WorldJson = {
   doors: { x: number; y: number; interior: string; name: string }[];
   /** 지도 사이 순간 이동(월드 칸 좌표). 옛 서버 파일에는 없다 */
   warps?: WarpCell[];
+  /** 풀베기 나무가 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  trees?: TreeCell[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -43,6 +47,8 @@ type Resources = {
   base: HTMLImageElement;
   objs: HTMLImageElement;
   heroes: Record<MoveMode, HTMLImageElement>;
+  /** 풀베기 나무 그림(없는 옛 서버면 null: 나무는 그리지 않고 막지도 않는다) */
+  treeImg: HTMLImageElement | null;
   /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
   rows: Placement[][];
   /** 걸을 수 있는 바닥 장식(계단 등). 캐릭터보다 먼저 그린다. */
@@ -102,8 +108,9 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const [run, bike] = await Promise.all(
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
   );
+  const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike! }, rows, floor };
+  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike! }, treeImg, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -146,6 +153,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const balls = useRef<ItemBallView[]>([]);
   const ballImg = useRef<HTMLImageElement | null>(null);
   const lastCenter = useRef<Resources["world"]["doors"][number] | null>(null);
+  // 베어 낸 풀베기 나무(월드 칸 키). 이 화면이 켜져 있는 동안만 메모리에 둔다(저장·전송 없음).
+  const cutKeys = useRef(new Set<string>());
+  const cutBusy = useRef(false);
+  /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
+  const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   // 워프(지도 사이 순간 이동): 어두워졌다 밝아지는 동안 입력을 막는다.
   const warping = useRef(false);
   const fadeRef = useRef<HTMLDivElement | null>(null);
@@ -263,6 +275,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         });
       }
     }
+    if (r.treeImg) {
+      const ti = r.treeImg;
+      for (const t of treesNow(r)) {
+        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
+        actors.push({ row: t.y, paint: () => ctx.drawImage(ti, t.x * T - camX, t.y * T - camY, T, T) });
+      }
+    }
     actors.sort((p, q) => p.row - q.row);
     let next = 0;
     const top = Math.max(0, Math.floor(camY / T) - 2);
@@ -363,7 +382,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   }, []);
 
   const startWarp = useCallback(
-    (r: Resources, w: WarpCell) => {
+    (r: Resources, w: WarpCell, onDone?: () => void) => {
       warping.current = true;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       const t0 = performance.now();
@@ -382,6 +401,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (f.stage === "done") {
           warping.current = false;
           kickRef.current();
+          onDone?.();
         } else requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -432,7 +452,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current, treesNow(r)), mine);
       walk.current = advance(st, { collision, heights: r.heights }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -474,6 +494,40 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           say("앗, 이미 누군가 주워 갔다.");
         } else if (code === "bag_full") say("가방이 가득 차서 주울 수 없다.");
         sfx("deny");
+      });
+    return true;
+  };
+  // 바로 앞이 풀베기 나무면 서버에 조건을 물어 베어 낸다(뱃지·파티의 풀베기). 나무는 대사가 끝난 뒤 사라진다.
+  const cutFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const tree = treeInFront(treesNow(r), { x: st.x, y: st.y, facing: st.facing });
+    if (!tree) return false;
+    if (cutBusy.current) return true;
+    cutBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<{ ok: true; byNameKo: string }>("field_move", { move: "cut" })
+      .then((v) => {
+        sfx("pop");
+        setScene({
+          art: null,
+          artKey: `cut-${Date.now()}`,
+          anim: "fade",
+          text: cutSuccessText(v.byNameKo),
+          onAdvance: () => {
+            setScene(null);
+            cutKeys.current.add(treeKey(tree));
+            if (!raf.current) drawRef.current();
+          },
+        });
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(cutErrorText(e));
+      })
+      .finally(() => {
+        cutBusy.current = false;
       });
     return true;
   };
@@ -583,11 +637,35 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       sentKey.current = "";
       announce(walk.current, input());
       drawRef.current();
+      setInterior(null); // 체육관 안에서 졌다면 그 실내를 정리한다
       setPlace({ kind: "center", name: door.name, healed: true });
     };
     window.addEventListener("kant:whiteout", onWhiteout);
     return () => window.removeEventListener("kant:whiteout", onWhiteout);
   }, []);
+
+  // 공중날기: 서버가 옮긴 칸(센터 문 앞)으로 어두워졌다 밝아지며 이동한다. 타운맵이 열려 있는 동안은 필드가 숨어 있으니 보일 때까지 기다린다.
+  const flyPending = useRef<FlyDetail | null>(null);
+  const runFly = useCallback(() => {
+    const f = flyPending.current;
+    const r = res.current;
+    if (!f || !r || !visibleRef.current || warping.current) return;
+    flyPending.current = null;
+    setInterior(null);
+    lastCenter.current = r.world.doors?.find((d) => d.x === f.x && d.y === f.y - 1 && d.name.includes("센터")) ?? lastCenter.current;
+    startWarp(r, { x: -1, y: -1, toX: f.x, toY: f.y, dir: "down" }, () => say(flyArriveText(f)));
+  }, [startWarp]);
+  useEffect(() => {
+    const onFly = (e: Event) => {
+      flyPending.current = (e as CustomEvent<FlyDetail>).detail;
+      runFly();
+    };
+    window.addEventListener("kant:fly", onFly);
+    return () => window.removeEventListener("kant:fly", onFly);
+  }, [runFly]);
+  useEffect(() => {
+    if (visible) runFly();
+  }, [visible, runFly]);
 
   // 필드의 아이템볼: 보이는 동안 20초마다 목록을 다시 받는다(누가 주웠거나 새로 놓인 것을 반영).
   useEffect(() => {
@@ -697,7 +775,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!pickFront()) talkFront();
+        if (!pickFront() && !cutFront()) talkFront();
       } else if (isBikeKey(e) && !e.repeat && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();

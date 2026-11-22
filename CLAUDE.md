@@ -54,8 +54,8 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 ## 진행 상황 (2026-11-20 저녁 기준)
 게임 규칙의 기준은 요구사항 문서다. **1~5세대만**(지금 수록은 1세대 `MAX_GENERATION = 1`), 원작 레벨·경험치(최대 99), **필드를 걷는 게임**, 플레이어끼리 수동 대전·교환·채팅. 자동 대전·10분 매칭은 없다.
 
-### 배포·테스트 상태 (2026-11-20)
-- 서버: `https://kant-pokemon.duckdns.org`(EC2 t4g.micro, Ubuntu 26.04, Caddy). 운영자 웹은 `/admin`(계정 `admin`, 추가로 `operator` 만듦). **main 까지 배포됨**(DB 스키마 19). 코드 반영: `git archive --format=tar.gz -o /tmp/k.tar.gz origin/main` → scp → 서버에서 `tar -xzf /tmp/k.tar.gz -C /opt/kant && sudo bash /opt/kant/deploy/update.sh`(백업 `deploy/backup.sh` 먼저). `update.sh` 가 `pnpm data:fetch`·`pnpm field:walk` 도 돌린다. 접속: `ssh -i ~/Downloads/kant_pokemon.pem ubuntu@kant-pokemon.duckdns.org`.
+### 배포·테스트 상태 (2026-11-21)
+- 서버: `https://kant-pokemon.duckdns.org`(EC2 t4g.micro, Ubuntu 26.04, Caddy). 운영자 웹은 `/admin`(계정 `admin`, 추가로 `operator` 만듦). **main(PR #10, v0.2.0 코드)까지 배포됨**(2026-11-21, DB 스키마 21). 코드 반영: `git archive --format=tar.gz -o /tmp/k.tar.gz origin/main`(**Windows 에서는 반드시 `git -c core.autocrlf=false -c core.eol=lf archive ...`** — 안 그러면 파일이 CRLF 로 바뀌어 `update.sh` 가 `set: pipefail` 오류로 멈춘다) → scp → 서버에서 `tar -xzf /tmp/k.tar.gz -C /opt/kant && sudo bash /opt/kant/deploy/update.sh`(백업 `deploy/backup.sh` 먼저). `update.sh` 가 `pnpm data:fetch`·`pnpm field:walk` 도 돌린다. 접속: `ssh -i ~/Downloads/kant_pokemon.pem ubuntu@kant-pokemon.duckdns.org`(Mac). Windows 개발 PC 는 2026-11-21 에 공개 키(`~/.ssh/id_ed25519`)를 서버 `authorized_keys` 에 등록해 `ssh ubuntu@kant-pokemon.duckdns.org` 로 바로 접속된다(보안 그룹에 이 PC IP 허용 필요, 필요 없어지면 서버에서 그 키 줄을 지운다).
 - 설치 파일: GitHub Actions `release` 워크플로(Actions → release → Run workflow, 또는 `test-*` 태그)가 Windows NSIS `.exe`와 Mac arm64 `.dmg`를 만든다. 기본 서버 주소는 저장소 변수 `KANT_DEFAULT_SERVER_URL`. 친구에게는 `~/Desktop/KANT_테스트배포/`(exe·dmg·설치방법.txt)를 직접 보낸다(비공개 저장소라 GitHub 로 못 받음). Mac 은 정식 서명 없음: 받은 `.app` 을 `codesign --force --deep -s -` 로 임시 서명해 dmg 를 다시 만들고, 친구는 `xattr -cr` + 입력 모니터링 재허용이 필요하다.
 - **앱(데스크톱) 코드가 바뀌면 설치 파일을 새로 만들어야 하고, 서버만 바뀌면 서버 갱신만 하면 된다.** 앱 보안 정책(CSP `connect-src`)과 서버 CORS 때문에 필드 지도를 못 받던 문제는 해결됨(서버는 `/field/*` 에만 CORS 허용).
 - 로컬 `main` 브랜치는 옛 맥 작업이 남아 갈라져 있다. 건드리지 말고 `origin/main` 이나 작업 브랜치를 쓴다.
@@ -72,12 +72,13 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 - 서버: 마이그레이션 21까지(20 교환 어버이 기록, 21 저장 위치 초기화), 테스트 279개(데스크톱 209·필드 142). 개발 서버는 `tsx watch` 라 코드가 바뀌면 자동 재시작.
 - 운영자 웹에서 참가자 계정 삭제(ID 입력 확인, 계정·데이터·채팅 모두 삭제, 운영자·본인 계정은 불가). 앱 설정 화면의 **업데이트 확인 버튼**(서버 `data/updates/`가 정보·설치 파일 제공, 서명 키는 `~/.tauri/kant-updater.key`, 올리는 방법은 [docs/updates.md](docs/updates.md)), 설정의 **조작 방식(방향키/WASD)**, **게임 종료 버튼**.
 - 2026-11-21 추가: 플레이어끼리·아이템볼 길 막기, 개발용 봇(`pnpm dev:bot`), 전투 기술창 5세대식 2×2, 키 매핑 통합(`keymap.ts`, A/B·달리기·자전거 키는 방식별, **Enter = 어디서나 전체 채팅**), 최근 채팅 줄 겹침·말풍선(전체만)·귓속말은 채팅 탭 전용·배지는 귓속말만, 월드 지도(타운맵 위 화면)·지역 이름판, 게이트 입구 2칸 폭, 센터·상점 새 건물과 센터 내부, ④ 64×128 확대, 표지판 안내, **동굴 내부 연결(`warp:` 지도 줄, 페이드)**, **플레이어 대전(서버 `duel.ts`·앱 전투 화면)·교환(`trade.ts`)**. 대전은 경험치·보상 없음, 교환은 파티 포켓몬만·말 안 듣기 규칙 미구현.
+- 2026-11-21 오후 추가(브랜치 `feat/tc-region-maps`, 푸시·배포 안 함): 대전 전멸 시 센터 이동, 잊은 기술은 입력 2,000회로 떠올리기(마이그레이션 22), 기술 목록 스크롤·제목 고정, 플로팅 창 화면 안 고정·크기 설정(50~150%)·친구별 창·**그림 크기에 맞춘 창**(서버 `/sprites/:file` CORS 허용, 서버 갱신 전엔 큰 창), 상자는 열 수 있을 때만 대표 옆에 표시, 몬스터볼 앱 아이콘, **야생 전투 레벨업 직후 진화 장면 자동**. 데스크톱 Vite 는 `src-tauri` 를 감시하지 않는다(Rust 재빌드 중 EBUSY 로 죽던 문제).
+- 2026-11-21 저녁 추가(같은 브랜치, 푸시·배포 안 함, **화면 확인 전**): **태초 체육관**(HGSS 니비체육관 구조 실내, 트레이너 2명→관장 순서 도전, 시야 전투, 회색배지·입력 3,000회·풀베기·공중날기 보상, 마이그레이션 23), **비전머신**(풀베기·공중날기 데이터·호환표, 가방에서 가르치기, 설정에 뱃지 줄), **공중날기 순간이동**(타운맵 "이동", 뱃지 1개+공중날기 보유+가 본 마을, 마이그레이션 24). 개발용 `pnpm dev:grant <로그인ID> hm-fly` 로 가방에 물건을 넣는다. **풀베기 나무**(태초 ③ 동굴 입구 앞 월드 좌표 (100,17), 뱃지 1개+풀베기 보유 파티 포켓몬, 앱을 다시 켜면 다시 자람). 서버 데이터가 바뀌었으니 EC2 에서는 `update.sh`(data:fetch 포함)가 필요하고 앱 설치 파일도 새로 만들어야 한다.
 
 ### 다음에 할 일
 - **다음 주: 업데이트 기능 종단 시험(Mac 포함)**. 지금 빌드는 v0.2.0(업데이트 버튼이 처음 들어간 설치 파일 — 친구는 직접 설치). 시험: 0.2.0 설치 → 버전을 올린 새 빌드 → `deploy/publish-update.mjs`로 서버에 올림 → 설정에서 업데이트 확인. Mac은 업데이트 뒤 입력 모니터링 권한이 다시 필요한지, `--bundles app,dmg` 빌드가 되는지 함께 본다.
 - **두 앱으로 실제 시험이 필요한 것**(자동 테스트만 통과): 대전·교환·동굴 워프·길 막기·Enter 채팅·표지판 화살표 글꼴·월드 지도 화면. 이상하면 피드백으로 고친다.
-- **태초 체육관·뱃지·비전머신 길막기 해제**(체육관 건물 안 필요, 관장 전투는 트레이너 전투 확장).
-- 레벨업 직후 진화를 자동으로 묻기(지금은 파티 메뉴에서만).
+- 괴력·파도타기·폭포오르기 길막기와 나머지 뱃지·체육관(태초 체육관·뱃지·풀베기 나무는 구현됨. 새 길막기는 지도 `tree:` 같은 지시어와 서버 `fieldMove.ts` 의 `FIELD_MOVE_IDS` 를 늘리면 된다).
 - 대전 경험치·보상, 교환받은 포켓몬 말 안 듣기(뱃지 수), 동굴 전용 출현 표, 나머지 네 지역·챔피언로드, 알 부화·합성·기술머신·이로치.
 - 작은 숙제: 상점 내부·건물 그림을 원작에 더 가깝게(프렌들리숍 그림 자료 없음), 동굴을 원작 달맞이산 그림으로, 지도 원작 재현(②③④⑤·광장 축복시티), 광장 소품 타일 팔레트 연결.
 - 참가자 테스트 피드백 반영. 기존 가입자에게 몬스터볼 10개는 주지 않기로 했다.

@@ -3,8 +3,9 @@
 //   world-base.png     오브젝트를 뺀 바닥 그림(칸 24px)
 //   world-mini.png     타운맵용 축소 지도(칸 2px)
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
+//   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
-//   npc-nurse/clerk.png          실내 NPC 시트(같은 형식)
+//   npc-<id>.png               실내 NPC 시트(같은 형식)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,6 +15,7 @@ import { layoutAll, mapToScene, mergeScenes, parseMap, stepOnGrid, validateWorld
 import { PALETTE, isFloorObject, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type TownScene } from "./town.js";
 import { renderMiniMap } from "./minimap.js";
+import { drawCutTree } from "./tree-cut.js";
 import { renderTown } from "../scripts/render.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -213,6 +215,9 @@ function main(): void {
       return { x: from.x, y: from.y, toX: to.x, toY: to.y, dir: w.dir };
     }),
   );
+  // 풀베기 나무: 월드 칸 좌표. 충돌 격자에는 넣지 않는다(앱이 동적으로 막고, 베면 사라진다).
+  const trees = members.flatMap((m) => m.cutTrees.map((t) => wx(m.id, t)));
+  writePng(join(outDir, "tree-cut.png"), drawCutTree());
   const json = {
     tile: TILE,
     w: scene.w,
@@ -223,6 +228,7 @@ function main(): void {
     maps: info,
     doors,
     warps,
+    trees,
     sprites,
     objects,
   };
@@ -266,6 +272,10 @@ function main(): void {
   const npcs = [
     { id: "nurse", src: gen4("NPC_115_Nurse_1") },
     { id: "clerk", src: gen4("NPC_114_Mart_F") },
+    { id: "leader", src: gen4("NPC_148_Gym_Leader_Brock") },
+    { id: "trainer", src: gen4("NPC_015_Camper") },
+    { id: "trainer2", src: gen4("NPC_046_Hiker") },
+    { id: "guide", src: gen4("NPC_073_Elder") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);

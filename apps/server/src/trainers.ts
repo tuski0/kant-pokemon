@@ -1,0 +1,51 @@
+/**
+ * 트레이너 전투 정의(이 게임에서 새로 정한 표). 팀은 "가진 뱃지 수"에 따라 달라진다:
+ * teams[뱃지 수] 이고, 표보다 뱃지가 많으면 마지막 줄을 쓴다. 수정은 이 표만 고치면 된다.
+ * 종 번호: 27 모래두지, 28 고지, 51 닥트리오, 74 꼬마돌, 75 데구리, 76 딱구리, 95 롱스톤, 105 텅구리, 111 뿔카노, 112 코뿌리.
+ */
+export interface TrainerDef {
+  id: string;
+  nameKo: string;
+  gymId: string;
+  /** 도전하려면 먼저 이겨야 하는 바로 앞 단계 트레이너 id */
+  requires?: string;
+  /** 관장이면 이기면 뱃지·보상을 준다 */
+  leader?: { badge: string; input: number; items: { item: string; qty: number }[] };
+  /** teams[뱃지 수] = 내보내는 순서대로의 [종 번호, 레벨] */
+  teams: [number, number][][];
+}
+
+export const TRAINER_DEFS: TrainerDef[] = [
+  {
+    id: "tc-gym-1",
+    nameKo: "스카우트",
+    gymId: "tc",
+    teams: [[[27, 10]], [[27, 14]], [[27, 18]], [[28, 22]], [[28, 26]]],
+  },
+  {
+    id: "tc-gym-2",
+    nameKo: "등산가",
+    gymId: "tc",
+    requires: "tc-gym-1",
+    teams: [[[74, 11]], [[74, 15]], [[74, 19]], [[74, 23]], [[75, 27]]],
+  },
+  {
+    id: "tc-gym-leader",
+    nameKo: "웅",
+    gymId: "tc",
+    requires: "tc-gym-2",
+    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }] },
+    teams: [
+      [[74, 12], [95, 14]],
+      [[74, 18], [95, 20]],
+      [[75, 22], [111, 23], [95, 24]],
+      [[75, 28], [111, 29], [105, 30], [95, 31]],
+      [[76, 38], [105, 39], [51, 40], [112, 41], [95, 42]],
+    ],
+  },
+];
+
+export const trainerDef = (id: unknown): TrainerDef | undefined => (typeof id === "string" ? TRAINER_DEFS.find((t) => t.id === id) : undefined);
+
+/** 뱃지 수에 맞는 팀 */
+export const teamFor = (def: TrainerDef, badgeCount: number): [number, number][] => def.teams[Math.min(Math.max(0, badgeCount), def.teams.length - 1)]!;

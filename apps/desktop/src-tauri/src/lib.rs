@@ -8,6 +8,7 @@ mod chat;
 mod connection;
 mod creature;
 mod display;
+mod floatscale;
 mod duel;
 mod trade;
 mod input;
@@ -52,6 +53,11 @@ pub fn run() {
             boxopen::open_box_from_pet,
             boxopen::get_inventory,
             pet::set_pet_box_slot,
+            pet::set_pet_content_size,
+            pals::set_pal_content_size,
+            floatscale::get_float_scale,
+            floatscale::set_float_scale,
+            pals::get_pal_info,
             chat::chat_call,
             duel::duel_get,
             duel::duel_invite,
@@ -77,6 +83,10 @@ pub fn run() {
             town::center_heal,
             town::get_moves,
             town::learn_move,
+            town::hm_targets,
+            town::teach_hm,
+            town::fly_to,
+            town::field_move,
             town::get_evolutions,
             town::get_last_position,
             town::get_itemballs,
@@ -86,6 +96,8 @@ pub fn run() {
             town::wild_get,
             town::wild_start,
             town::wild_action,
+            town::trainers_get,
+            town::trainer_start,
             town::get_shop,
             town::buy_item,
             town::get_trainer_name,
@@ -103,14 +115,15 @@ pub fn run() {
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
+            floatscale::init(app.handle());
             pet::create(app.handle())?;
             pals::create(app.handle())?;
             tray::create(app.handle())?;
-            mainwin::show_at_start(app.handle());
             input::start(app.handle());
             connection::start(app.handle());
             auth::start(app.handle());
             active_time::start(app.handle());
+            mainwin::show_at_start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -59,7 +59,14 @@ export interface MoveData {
   captureRate: Record<string, number>;
   /** 종 id → 그 종에서 진화할 수 있는 경로. 특수 조건(시간대·장소·성별 등)이 필요한 경로는 뺐다. */
   evolutions: Record<string, EvolutionInfo[]>;
+  /** 비전머신 호환표: 기술 번호("15" 풀베기, "19" 하늘을 나는) → 배울 수 있는 종 번호 목록(오름차순). 원작 1~5세대 기술머신/비전머신 학습 기록에서 모은다. */
+  hmLearners: Record<string, number[]>;
 }
+
+/** 비전머신으로 가르치는 기술(레벨업·떠올리기 목록에는 넣지 않는다). */
+export const HM_MOVE_IDS = [15, 19] as const;
+/** 호환 판정에 쓰는 버전 그룹(1~5세대 = version_group_id 1~14) */
+export const HM_MAX_VERSION_GROUP = 14;
 
 /** level: 요구 레벨 이상이면 진화(친밀도 진화는 Lv.20). item: 진화 물건을 쓴다. trade: 교환 없이 직접 진화(item 이 있으면 그 물건을 쓴다). */
 export interface EvolutionInfo {
@@ -105,8 +112,18 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     if (!m.has(mv) || lv < m.get(mv)!) m.set(mv, lv);
     best.set(pid, m);
   }
+  // 비전머신 호환표: 방법 4(기술머신/비전머신), 1~5세대 버전 그룹, 1세대 종
+  const hmSets = new Map<number, Set<number>>(HM_MOVE_IDS.map((id) => [id, new Set<number>()]));
+  for (const r of rows(csv.pokemon_moves)) {
+    const set = hmSets.get(num(r.move_id));
+    const pid = num(r.pokemon_id);
+    if (set && pid <= maxSpeciesId && num(r.pokemon_move_method_id) === 4 && num(r.version_group_id) <= HM_MAX_VERSION_GROUP) set.add(pid);
+  }
+  const hmLearners: MoveData["hmLearners"] = {};
+  for (const [id, set] of hmSets) hmLearners[String(id)] = [...set].sort((a, b) => a - b);
+
   const learnsets: MoveData["learnsets"] = {};
-  const used = new Set<number>();
+  const used = new Set<number>(HM_MOVE_IDS);
   for (const [pid, m] of best) {
     learnsets[String(pid)] = [...m.entries()].map(([mv, lv]): [number, number] => [lv, mv]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const mv of m.keys()) used.add(mv);
@@ -198,5 +215,5 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     const list = (evolutions[String(from)] ??= []);
     if (!list.some((e) => e.to === info!.to && e.kind === info!.kind && e.item === info!.item)) list.push(info);
   }
-  return { moves, learnsets, typeChart, baseExp, captureRate, evolutions };
+  return { moves, learnsets, typeChart, baseExp, captureRate, evolutions, hmLearners };
 }

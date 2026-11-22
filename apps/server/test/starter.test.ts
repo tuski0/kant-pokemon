@@ -274,6 +274,11 @@ describe("sprites", () => {
     expect(r.headers["cache-control"]).toBe("public, max-age=86400");
     expect(r.rawPayload.length).toBe(4);
   });
+  it("opens CORS for species sprites (app webview measures transparent margins)", async () => {
+    const { app } = await setup();
+    const r = await app.inject({ method: "GET", url: "/sprites/1.png" });
+    expect(r.headers["access-control-allow-origin"]).toBe("*");
+  });
   it("404 for missing, out of range, or malformed ids", async () => {
     const { app } = await setup();
     fs.writeFileSync(path.join(spritesDir, "1026.png"), "x");

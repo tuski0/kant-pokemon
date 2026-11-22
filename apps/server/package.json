@@ -10,7 +10,8 @@
     "test": "vitest run",
     "build": "tsc -p tsconfig.json",
     "create-admin": "tsx --env-file-if-exists=.env src/create-admin.ts",
-    "dev-bot": "tsx --env-file-if-exists=.env src/dev-bot.ts"
+    "dev-bot": "tsx --env-file-if-exists=.env src/dev-bot.ts",
+    "dev-grant": "tsx --env-file-if-exists=.env src/dev-grant.ts"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.7",

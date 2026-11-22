@@ -121,3 +121,34 @@ describe("기절과 승패", () => {
     expect(st2.winner).toBe(0);
   });
 });
+
+describe("말 안 듣기(disobey 행동)", () => {
+  it("낮잠: 잠듦 2~4턴, 상대 공격만 이어진다", () => {
+    const st = newBattle([mon("가")], [mon("나")]);
+    const ev = runTurn(st, [{ kind: "disobey", result: "nap" }, { kind: "move", slot: 0 }], data, fixed(0));
+    expect(types(ev)).toEqual(["turn", "disobey", "status", "move", "damage"]);
+    expect(st.sides[0].mons[0]!.status).toBe("slp");
+    expect(st.sides[0].mons[0]!.sleepTurns).toBe(2);
+    const st2 = newBattle([mon("가")], [mon("나")]);
+    runTurn(st2, [{ kind: "disobey", result: "nap" }, null], data, fixed(2));
+    expect(st2.sides[0].mons[0]!.sleepTurns).toBe(4);
+  });
+  it("이미 상태이상이면 낮잠 대신 게으름", () => {
+    const st = newBattle([mon("가")], [mon("나")]);
+    st.sides[0].mons[0]!.status = "par";
+    const ev = runTurn(st, [{ kind: "disobey", result: "nap" }, null], data, fixed(1));
+    expect(ev[1]).toEqual({ type: "disobey", side: 0, kind: "loaf" });
+  });
+  it("자기 공격: 위력 40 무속성 피해를 자기에게, hp 기록, 쓰러지면 faint·end", () => {
+    const st = newBattle([mon("가")], [mon("나")]);
+    const ev = runTurn(st, [{ kind: "disobey", result: "hurt" }, null], data, fixed(0));
+    expect(ev[1]).toMatchObject({ type: "disobey", kind: "hurt" });
+    expect(st.sides[0].mons[0]!.hp).toBe((ev[1] as { hp: number }).hp);
+    expect(st.sides[0].mons[0]!.hp).toBeLessThan(100);
+    const weak = mon("가", { stats: stats({ hp: 1 }) });
+    const st2 = newBattle([weak], [mon("나")]);
+    const ev2 = runTurn(st2, [{ kind: "disobey", result: "hurt" }, { kind: "move", slot: 0 }], data, fixed(0));
+    expect(types(ev2)).toEqual(["turn", "disobey", "faint", "end"]);
+    expect(st2.winner).toBe(1);
+  });
+});

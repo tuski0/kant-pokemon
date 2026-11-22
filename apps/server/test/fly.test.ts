@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { LoadedGameData } from "@kant/gamedata";
+import { createAccount } from "../src/accounts.js";
+import { openDb, runMigrations } from "../src/db/index.js";
+import { Presence } from "../src/presence.js";
+import { FLY_MOVE_ID, FlyError, VisitTracker, centerFront, flyTo, townAt, type FlyWorld } from "../src/fly.js";
+import type { WsRegistry } from "../src/ws-registry.js";
+
+const world: FlyWorld = {
+  maps: [
+    { id: "plaza", x: 68, y: 58, w: 40, h: 30 },
+    { id: "tc-1", x: 68, y: 88, w: 29, h: 55 },
+    { id: "tc-town", x: 67, y: 143, w: 42, h: 28 },
+  ],
+  doors: [
+    { x: 76, y: 67, name: "센터" },
+    { x: 98, y: 67, name: "상점" },
+    { x: 95, y: 21, name: "산기슭 센터" },
+    { x: 97, y: 153, name: "센터" },
+  ],
+};
+const data = { speciesById: new Map([[7, { nameKo: "나는이" }]]) } as unknown as LoadedGameData;
+
+let db: ReturnType<typeof openDb>;
+let acc: string;
+let t: number;
+let visits: VisitTracker;
+
+const code = (f: () => unknown) => {
+  try {
+    f();
+  } catch (e) {
+    return e instanceof FlyError ? `${e.status} ${e.code}` : String(e);
+  }
+  return "ok";
+};
+const addCreature = (id: string, slot: number | null, moves: { moveId: number }[] | null) =>
+  db
+    .prepare(
+      `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot, moves_json)
+       VALUES (?, ?, 7, 10, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 'starter', 0, ?, ?)`,
+    )
+    .run(id, acc, slot, moves ? JSON.stringify(moves.map((m) => ({ ...m, pp: 5, maxPp: 5 }))) : null);
+const addBadge = () => db.prepare(`INSERT INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, 'boulder', 0)`).run(acc);
+const fly = (town: unknown) => flyTo(db, data, world, visits, acc, town);
+const pos = () => db.prepare(`SELECT last_x AS x, last_y AS y FROM players WHERE id = ?`).get(acc) as { x: number | null; y: number | null };
+
+beforeEach(async () => {
+  db = openDb(":memory:");
+  runMigrations(db);
+  t = 5;
+  await createAccount(db, "alice", "password123", "player", 0);
+  acc = (db.prepare(`SELECT id FROM accounts WHERE login_id = 'alice'`).get() as { id: string }).id;
+  db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, 0)`).run(acc);
+  visits = new VisitTracker(db, world, () => t);
+});
+
+describe("마을 구간 판정", () => {
+  it("광장·태초마을 직사각형 안이면 그 마을, 길·밖이면 null", () => {
+    expect(townAt(world, 80, 70)).toBe("plaza");
+    expect(townAt(world, 68, 58)).toBe("plaza");
+    expect(townAt(world, 108, 70)).toBeNull(); // 오른쪽 바깥
+    expect(townAt(world, 80, 100)).toBeNull(); // 태초 ① 길
+    expect(townAt(world, 90, 150)).toBe("tc-town");
+    expect(townAt(null, 90, 150)).toBeNull();
+  });
+  it("센터 문 앞 칸은 그 마을 구간의 센터 문 (x, y+1)", () => {
+    expect(centerFront(world, "plaza")).toEqual({ x: 76, y: 68 });
+    expect(centerFront(world, "tc-town")).toEqual({ x: 97, y: 154 }); // 산기슭 센터는 다른 구간이라 고르지 않는다
+    expect(centerFront({ maps: world.maps, doors: [] }, "plaza")).toBeNull();
+  });
+});
+
+describe("가 본 마을 기록", () => {
+  const rows = () => db.prepare(`SELECT town_id FROM visited_towns WHERE account_id = ? ORDER BY town_id`).all(acc).map((r) => (r as { town_id: string }).town_id);
+  it("마을 안 칸을 보고하면 한 번만 기록하고, 길은 기록하지 않는다", () => {
+    visits.record(acc, 80, 100);
+    expect(rows()).toEqual([]);
+    visits.record(acc, 90, 150);
+    visits.record(acc, 91, 150);
+    expect(rows()).toEqual(["tc-town"]);
+    expect(visits.has(acc, "tc-town")).toBe(true);
+  });
+  it("광장은 기록이 없어도 가 본 것으로 본다", () => {
+    expect(visits.has(acc, "plaza")).toBe(true);
+    expect(visits.has(acc, "tc-town")).toBe(false);
+  });
+  it("Presence 의 위치 보고가 마을 안이면 기록한다", () => {
+    const reg = { sendToAccount: () => {} } as unknown as WsRegistry;
+    const p = new Presence(db, reg, () => t, (id, x, y) => visits.record(id, x, y));
+    p.update(acc, { x: 80, y: 150, dir: "down", mode: "walk", ms: 0 });
+    expect(rows()).toEqual(["tc-town"]);
+  });
+  it("이미 기록된 마을은 새 트래커도 DB 에서 읽어 인식한다", () => {
+    db.prepare(`INSERT INTO visited_towns (account_id, town_id, first_at_ms) VALUES (?, 'tc-town', 1)`).run(acc);
+    expect(new VisitTracker(db, world).has(acc, "tc-town")).toBe(true);
+  });
+});
+
+describe("flyTo", () => {
+  it("모르는 마을 400", () => {
+    expect(code(() => fly("nowhere"))).toBe("400 invalid_town");
+    expect(code(() => fly(undefined))).toBe("400 invalid_town");
+  });
+  it("야생·트레이너 전투 중 409 battle_active", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    db.prepare(`INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, '{}', '{}', 0)`).run(acc);
+    expect(code(() => fly("plaza"))).toBe("409 battle_active");
+  });
+  it("뱃지 없으면 403 no_badge", () => {
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => fly("plaza"))).toBe("403 no_badge");
+  });
+  it("공중날기를 아는 파티 포켓몬이 없으면 403 no_fly_pokemon(박스·기술 없음·기본 기술은 해당 없음)", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: 1 }]);
+    addCreature("c2", 2, null);
+    addCreature("c3", null, [{ moveId: FLY_MOVE_ID }]); // 박스에 있는 것은 쓸 수 없다
+    expect(code(() => fly("plaza"))).toBe("403 no_fly_pokemon");
+  });
+  it("세계 데이터에서 센터 문을 못 찾으면 404 town_not_found", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => flyTo(db, data, null, visits, acc, "plaza"))).toBe("404 town_not_found");
+  });
+  it("가 본 적 없는 태초마을은 403 not_visited", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => fly("tc-town"))).toBe("403 not_visited");
+    expect(pos()).toEqual({ x: null, y: null });
+  });
+  it("광장은 기록 없이 허용하고 센터 앞 좌표와 저장 위치를 돌려준다(기절해도 됨)", () => {
+    addBadge();
+    addCreature("c1", 3, [{ moveId: 1 }]);
+    addCreature("c2", 1, [{ moveId: FLY_MOVE_ID }, { moveId: 1 }]);
+    db.prepare(`UPDATE creatures SET cur_hp = 0 WHERE id = 'c2'`).run();
+    expect(fly("plaza")).toEqual({ ok: true, x: 76, y: 68, nameKo: "광장", byNameKo: "나는이" });
+    expect(pos()).toEqual({ x: 76, y: 68 });
+  });
+  it("태초마을은 가 본 뒤에 허용한다", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => fly("tc-town"))).toBe("403 not_visited");
+    visits.record(acc, 90, 150);
+    expect(fly("tc-town")).toMatchObject({ ok: true, x: 97, y: 154, nameKo: "태초마을" });
+    expect(pos()).toEqual({ x: 97, y: 154 });
+  });
+});

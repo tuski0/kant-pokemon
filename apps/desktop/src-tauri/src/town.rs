@@ -63,7 +63,28 @@ pub async fn wild_start(app: AppHandle, section: u64) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String> {
-    crate::creature::call(app, "POST", "/wild/action", Some(action)).await
+    let resp = crate::creature::call(app.clone(), "POST", "/wild/action", Some(action)).await?;
+    // 관장 승리 보상(입력 횟수)이 있으면 서버 잔액으로 화면의 입력 횟수를 맞춘다.
+    sync_balance(&app, &resp);
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn trainers_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/trainers", None).await
+}
+
+#[tauri::command]
+pub async fn trainer_start(app: AppHandle, trainer_id: String) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/trainer/start", Some(serde_json::json!({ "trainerId": trainer_id }))).await
+}
+
+fn sync_balance(app: &AppHandle, resp: &Value) {
+    if let Some(b) = resp.get("balance").and_then(Value::as_u64) {
+        let input = app.state::<std::sync::Arc<crate::input::InputState>>();
+        let snap = input.set_server_balance(b);
+        crate::input::emit_count(app, &snap);
+    }
 }
 
 #[tauri::command]
@@ -119,9 +140,108 @@ pub async fn learn_move(app: AppHandle, creature_id: String, move_id: u32, forge
     check_id(&creature_id)?;
     let body = serde_json::json!({ "moveId": move_id, "forgetSlot": forget_slot });
     let path = format!("/creatures/{creature_id}/moves/learn");
+    let app2 = app.clone();
+    let resp = tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app2, "POST", &path, Some(body)))
+        .await
+        .map_err(|e| e.to_string())??;
+    // 잊은 기술을 다시 배우면 입력 횟수가 줄어든다. 서버 잔액으로 화면의 입력 횟수를 맞춘다(상점과 같은 방식).
+    if let Some(b) = resp.get("balance").and_then(Value::as_u64) {
+        let input = app.state::<std::sync::Arc<crate::input::InputState>>();
+        let snap = input.set_server_balance(b);
+        crate::input::emit_count(&app, &snap);
+    }
+    Ok(resp)
+}
+
+/// 비전머신 아이템 id 는 영소문자와 `-` 만 허용한다(경로에 넣기 전 검사).
+fn check_item(item: &str) -> Result<(), String> {
+    if !item.is_empty() && item.len() <= 32 && item.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_item".into())
+    }
+}
+
+#[tauri::command]
+pub async fn hm_targets(app: AppHandle, item: String) -> Result<Value, String> {
+    check_item(&item)?;
+    let path = format!("/hm/{item}/targets");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", &path, None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn teach_hm(app: AppHandle, creature_id: String, item: String, forget_slot: Option<u32>) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    check_item(&item)?;
+    let body = serde_json::json!({ "item": item, "forgetSlot": forget_slot });
+    let path = format!("/creatures/{creature_id}/teach-hm");
     tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(body)))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// 공중날기: 타운맵에서 고른 마을(`plaza`, `tc-town`)의 센터 앞으로. 조건 확인과 위치 변경은 서버가 한다. 오류 코드는 그대로 전달한다.
+#[tauri::command]
+pub async fn fly_to(app: AppHandle, town: String) -> Result<Value, String> {
+    check_town(&town)?;
+    let body = serde_json::json!({ "town": town });
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", "/fly", Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 필드 기술(지금은 `cut` 풀베기만): 조건(뱃지·파티에 그 기술)만 서버가 확인하고 쓸 포켓몬 이름을 돌려준다. 오류 코드는 그대로 전달한다.
+#[tauri::command]
+pub async fn field_move(app: AppHandle, r#move: String) -> Result<Value, String> {
+    check_field_move(&r#move)?;
+    let body = serde_json::json!({ "move": r#move });
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", "/field-move", Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn check_field_move(m: &str) -> Result<(), String> {
+    if !m.is_empty() && m.len() <= 16 && m.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_move".to_string())
+    }
+}
+
+#[cfg(test)]
+mod field_move_tests {
+    use super::check_field_move;
+
+    #[test]
+    fn move_names() {
+        assert!(check_field_move("cut").is_ok());
+        assert_eq!(check_field_move("").unwrap_err(), "invalid_move");
+        assert_eq!(check_field_move("../x").unwrap_err(), "invalid_move");
+        assert_eq!(check_field_move("Cut").unwrap_err(), "invalid_move");
+    }
+}
+
+fn check_town(town: &str) -> Result<(), String> {
+    if !town.is_empty() && town.len() <= 32 && town.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_town".to_string())
+    }
+}
+
+#[cfg(test)]
+mod fly_tests {
+    use super::check_town;
+
+    #[test]
+    fn town_ids() {
+        assert!(check_town("plaza").is_ok());
+        assert!(check_town("tc-town").is_ok());
+        assert_eq!(check_town("").unwrap_err(), "invalid_town");
+        assert_eq!(check_town("../x").unwrap_err(), "invalid_town");
+    }
 }
 
 /// 개체 id 는 서버가 준 UUID 이다. 경로에 넣기 전에 영숫자와 `-` 만 허용한다.

@@ -206,8 +206,135 @@ function drawWallsShop(c: RectCtx, def: InteriorDef) {
   ball(c, 5 * T, 31, 5);
 }
 
+/** 자갈 정원 위의 큰 회색 바위(2x2 칸, 48x48). */
+function boulder(c: RectCtx, px: number, py: number) {
+  rect(c, "#4a5068", px + 4, py + 38, 40, 6);
+  rect(c, "#4a4c54", px + 3, py + 14, 42, 26);
+  rect(c, "#4a4c54", px + 7, py + 8, 34, 8);
+  rect(c, "#4a4c54", px + 11, py + 4, 26, 6);
+  rect(c, "#8b8d96", px + 4, py + 15, 40, 24);
+  rect(c, "#8b8d96", px + 8, py + 9, 32, 8);
+  rect(c, "#8b8d96", px + 12, py + 5, 24, 6);
+  rect(c, "#b4b6bf", px + 13, py + 6, 14, 3);
+  rect(c, "#b4b6bf", px + 9, py + 10, 10, 4);
+  rect(c, "#b4b6bf", px + 5, py + 16, 6, 10);
+  rect(c, "#a2a4ad", px + 26, py + 12, 8, 3);
+  rect(c, "#5d5f68", px + 5, py + 34, 38, 5);
+  rect(c, "#5d5f68", px + 37, py + 16, 6, 19);
+  rect(c, "#5d5f68", px + 22, py + 18, 2, 9);
+  rect(c, "#5d5f68", px + 24, py + 26, 6, 2);
+}
+
+function statue(c: RectCtx, px: number, py: number) {
+  // 받침대 위 회색 석상(바위 모양 머리)
+  rect(c, "#6e7380", px + 3, py + 17, 18, 6);
+  rect(c, "#9aa0ad", px + 3, py + 17, 18, 2);
+  rect(c, "#4b505c", px + 3, py + 22, 18, 2);
+  rect(c, "#868c99", px + 6, py + 6, 12, 12);
+  rect(c, "#aeb4c0", px + 7, py + 4, 10, 4);
+  rect(c, "#aeb4c0", px + 6, py + 7, 3, 8);
+  rect(c, "#5d626e", px + 15, py + 8, 3, 10);
+  rect(c, "#3a3e48", px + 9, py + 10, 2, 2);
+  rect(c, "#3a3e48", px + 14, py + 10, 2, 2);
+}
+
+const hash2 = (x: number, y: number) => (Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)) >>> 0;
+
+/** 체육관(HGSS 니비체육관 느낌): 돌바닥 홀, 가운데 모래 길, 자갈 정원과 큰 바위, 안쪽 단상. 글자 뜻은 interiors.ts 참고. */
+function drawGym(c: RectCtx, def: InteriorDef) {
+  const at = (x: number, y: number) => def.rows[y]?.[x] ?? "W";
+  // 바닥·정원·벽
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      const px = x * T;
+      const py = y * T;
+      const ch = at(x, y);
+      if (ch === "W") {
+        rect(c, "#8a6a3c", px, py, T, T);
+        if (y === 0) {
+          rect(c, "#e08a2e", px, py + T - 4, T, 3);
+          rect(c, "#6f532c", px, py + T - 1, T, 1);
+          rect(c, "#9c7a48", px, py, T, 2);
+        } else if (y === def.h - 1) {
+          rect(c, "#e08a2e", px, py, T, 3);
+          rect(c, "#6f532c", px, py + 3, T, 1);
+        } else if (x === 0) {
+          rect(c, "#e08a2e", px + T - 4, py, 3, T);
+          rect(c, "#6f532c", px + T - 1, py, 1, T);
+        } else {
+          rect(c, "#e08a2e", px + 1, py, 3, T);
+          rect(c, "#6f532c", px, py, 1, T);
+        }
+        continue;
+      }
+      if (ch === "P") {
+        rect(c, "#6d7391", px, py, T, T);
+        for (let i = 0; i < 14; i++) {
+          const h = hash2(x * 31 + i, y * 17 + i * 5);
+          const gx = h % 22;
+          const gy = (h >>> 8) % 22;
+          rect(c, i % 3 === 0 ? "#585e7c" : "#9aa0c0", px + gx, py + gy, 2, 2);
+        }
+        continue;
+      }
+      if (ch === "s") {
+        rect(c, "#d9c79a", px, py, T, T);
+        for (let i = 0; i < 9; i++) {
+          const h = hash2(x * 13 + i, y * 29 + i * 3);
+          rect(c, i % 2 === 0 ? "#c4b180" : "#e9dbb4", px + (h % 23), py + ((h >>> 8) % 23), 1, 1);
+        }
+        continue;
+      }
+      // 돌바닥(g)과 계단·난간·석상 아래 바닥
+      rect(c, y <= 2 ? "#aeb0b8" : "#9d9ea6", px, py, T, T);
+      rect(c, y <= 2 ? "#9c9ea7" : "#8f9099", px + T - 1, py, 1, T);
+      rect(c, y <= 2 ? "#9c9ea7" : "#8f9099", px, py + T - 1, T, 1);
+      if (ch === "D") {
+        rect(c, "#e6d9b0", px, py, T, T);
+        for (let i = 0; i < 4; i++) {
+          rect(c, "#cbb98a", px, py + i * 6 + 4, T, 2);
+          rect(c, "#f3e9c8", px, py + i * 6, T, 1);
+        }
+      } else if (ch === "F") {
+        rect(c, "#a85f1a", px + 15, py, 3, T);
+        rect(c, "#e08a2e", px + 9, py, 6, T);
+        rect(c, "#f2b05a", px + 9, py, 2, T);
+        rect(c, "#a85f1a", px + 7, py + 2, 12, 3);
+        rect(c, "#e08a2e", px + 7, py + 2, 12, 2);
+      }
+    }
+  // 위 벽 한가운데 체육관 표시(원 안의 작은 원)
+  disc(c, "#6f532c", 6 * T, 11, 10);
+  disc(c, "#e08a2e", 6 * T, 11, 9);
+  disc(c, "#8a6a3c", 6 * T, 11, 6);
+  disc(c, "#e08a2e", 6 * T, 11, 3);
+  disc(c, "#f2b05a", 6 * T - 1, 10, 1);
+  // 큰 바위: 정원마다 위에서부터 2x2 칸씩, 바위 사이에 한 줄을 비운다(왼쪽 정원은 왼쪽부터, 오른쪽은 오른쪽부터)
+  const used = new Set<string>();
+  const free = (x: number, y: number) => at(x, y) === "P" && !used.has(`${x},${y}`);
+  const place = (x0: number, y: number) => {
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]]) used.add(`${x0 + dx!},${y + dy!}`);
+    boulder(c, x0 * T, y * T);
+  };
+  for (let y = 0; y < def.h; y++) {
+    for (let x = 1; x < def.w / 2; x++) if (free(x, y) && free(x + 1, y) && free(x, y + 1) && free(x + 1, y + 1)) place(x, y);
+    for (let x = def.w - 2; x >= def.w / 2; x--) if (free(x, y) && free(x - 1, y) && free(x, y + 1) && free(x - 1, y + 1)) place(x - 1, y);
+  }
+  // 석상·매트
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      const ch = at(x, y);
+      if (ch === "Q") statue(c, x * T, y * T);
+      else if (ch === "m") mat(c, x * T, y * T, at(x - 1, y) !== "m", at(x + 1, y) !== "m");
+    }
+}
+
 /** 방 전체를 (0,0)부터 def.w*T x def.h*T 크기로 그린다. */
 export function drawInterior(c: RectCtx, def: InteriorDef): void {
+  if (def.kind === "gym") {
+    drawGym(c, def);
+    return;
+  }
   const shop = def.kind === "shop";
   const floorA = shop ? "#efe7cf" : "#f7edc6";
   const floorB = shop ? "#d9cca8" : "#f1e3b4";
@@ -221,7 +348,7 @@ export function drawInterior(c: RectCtx, def: InteriorDef): void {
       rect(c, grout, x * T, y * T + T - 1, T, 1);
     }
   // 센터: 바닥 가운데 은은한 주황 원과 하트
-  if (!shop) {
+  if (def.kind === "center") {
     const cx = 5 * T;
     const cy = 5 * T + 12;
     disc(c, "#f5cf92", cx, cy, 38);

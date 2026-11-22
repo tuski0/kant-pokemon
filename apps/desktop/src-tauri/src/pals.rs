@@ -1,22 +1,193 @@
-//! 친구 대표 포켓몬 창: 투명·테두리 없음·항상 위·클릭 통과. 내 대표 창 왼쪽(같은 바닥선)에
-//! 접속 중인 다른 플레이어의 대표 포켓몬과 닉네임을 한 줄로 보여 준다. 그림은 pals.html 이 그린다.
+//! 친구 대표 포켓몬 창: 접속 중인 친구 한 마리마다 창 하나(투명·테두리 없음·항상 위·포커스 안 가져감).
+//! 내 대표 창과 같은 크기(배율 적용)이고 마우스로 끌어 옮길 수 있다. 처음에는 내 대표 창이 있는 모니터 안의
+//! 무작위 위치에 뜨고, 위치는 저장하지 않는다. 그림은 pals.html 이 그린다(창마다 친구 한 마리).
+//!
+//! 서버가 보내는 `roster`(presence-event)를 받아 창을 만든다. 같은 친구가 계속 접속해 있으면 창과 위치를 그대로 두고,
+//! 목록에서 빠지면 창을 닫는다. 연결이 다시 맺어져도(`presence-connected`) 창을 닫지 않고 다음 roster 로 정리한다.
 
-use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, OnceLock,
+    },
+    thread,
+};
 
-const LABEL: &str = "pals";
-/// 창 크기(논리 픽셀): 포켓몬 칸 88px × 최대 7칸.
-const WIDTH: f64 = 88.0 * 7.0;
-const HEIGHT: f64 = 124.0;
+use serde::{Deserialize, Serialize};
+use tauri::{
+    AppHandle, Emitter, Listener, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
+};
 
-/// 내 대표 창 왼쪽, 바닥을 맞춘 위치(논리 좌표).
-fn anchor(pet_x: i32, pet_y: i32) -> (i32, i32) {
-    (pet_x - WIDTH as i32, pet_y + crate::pet::SIZE as i32 - HEIGHT as i32)
+/// 표시하는 친구 수 상한.
+const MAX_PALS: usize = 7;
+/// 친구 칸(그림) 한 변, 그 아래 닉네임 줄 높이(논리 픽셀, 배율 100%).
+const CELL: f64 = 192.0;
+const NAME_H: f64 = 22.0;
+
+/// 화면이 재기 전 기본 창 크기(배율 100%): 그림 칸 + 닉네임 줄.
+const DEFAULT_SIZE: (f64, f64) = (CELL, CELL + NAME_H);
+
+/// 창 크기(배율 100% 기준)를 지금 배율에서의 논리 픽셀로.
+fn dims(size: (f64, f64)) -> (f64, f64) {
+    (crate::floatscale::scaled(size.0), crate::floatscale::scaled(size.1))
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Pal {
+    id: String,
+    name: String,
+    #[serde(rename = "speciesId")]
+    species_id: i64,
+}
+
+/// 화면에 보낼 정보(id 는 보내지 않는다).
+#[derive(Clone, Serialize)]
+pub struct PalInfo {
+    name: String,
+    #[serde(rename = "speciesId")]
+    species_id: i64,
+}
+
+impl From<&Pal> for PalInfo {
+    fn from(p: &Pal) -> Self {
+        Self { name: p.name.clone(), species_id: p.species_id }
+    }
+}
+
+struct Win {
+    label: String,
+    pal: Pal,
+    /// 화면이 잰 창 크기(배율 100% 기준, 닉네임 줄 포함).
+    size: (f64, f64),
+}
+
+#[derive(Default)]
+struct State {
+    visible: bool,
+    roster: Vec<Pal>,
+    wins: HashMap<String, Win>, // 친구 id -> 창
+    next: u64,
+}
+
+fn state() -> &'static Mutex<State> {
+    static S: OnceLock<Mutex<State>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(State::default()))
+}
+
+/// 창 만들기·닫기를 한 번에 하나씩만 하게 하는 잠금(상태 잠금과 별개).
+fn sync_lock() -> &'static Mutex<()> {
+    static L: OnceLock<Mutex<()>> = OnceLock::new();
+    L.get_or_init(|| Mutex::new(()))
+}
+
+/// roster 에서 표시할 친구: 같은 id 는 한 번만, 최대 7마리.
+fn desired(roster: &[Pal]) -> Vec<Pal> {
+    let mut out: Vec<Pal> = Vec::new();
+    for p in roster {
+        if out.len() >= MAX_PALS {
+            break;
+        }
+        if !out.iter().any(|o| o.id == p.id) {
+            out.push(p.clone());
+        }
+    }
+    out
+}
+
+/// 지금 창이 있는 친구 id 와 원하는 목록을 비교해 (닫을 id, 새로 열 친구, 정보가 바뀐 친구)를 정한다.
+fn plan(have: &HashMap<String, Pal>, want: &[Pal]) -> (Vec<String>, Vec<Pal>, Vec<Pal>) {
+    let close = have
+        .keys()
+        .filter(|id| !want.iter().any(|p| &p.id == *id))
+        .cloned()
+        .collect();
+    let mut open = Vec::new();
+    let mut update = Vec::new();
+    for p in want {
+        match have.get(&p.id) {
+            None => open.push(p.clone()),
+            Some(old) if old != p => update.push(p.clone()),
+            _ => {}
+        }
+    }
+    (close, open, update)
+}
+
+/// presence-event 의 값에서 roster 목록을 꺼낸다. roster 가 아니면 None. 잘못된 항목은 건너뛴다.
+fn parse_roster(v: &serde_json::Value) -> Option<Vec<Pal>> {
+    if v.get("type")?.as_str()? != "roster" {
+        return None;
+    }
+    let arr = v.get("players")?.as_array()?;
+    Some(arr.iter().filter_map(|p| serde_json::from_value::<Pal>(p.clone()).ok()).collect())
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("pals.html".into()))
+    let handle = app.clone();
+    app.listen("presence-event", move |ev| {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(ev.payload()) else { return };
+        let Some(roster) = parse_roster(&v) else { return };
+        state().lock().unwrap().roster = roster;
+        // 창 만들기는 연결 스레드를 막지 않게 따로 돌린다.
+        let h = handle.clone();
+        thread::spawn(move || sync(&h));
+    });
+    Ok(())
+}
+
+/// 창을 roster 에 맞춘다: 빠진 친구는 닫고, 새 친구는 열고, 바뀐 정보는 알린다.
+fn sync(app: &AppHandle) {
+    let _guard = sync_lock().lock().unwrap();
+    let (close, open, update, visible) = {
+        let mut st = state().lock().unwrap();
+        let want = desired(&st.roster);
+        let have: HashMap<String, Pal> = st.wins.iter().map(|(k, w)| (k.clone(), w.pal.clone())).collect();
+        let (close, open, update) = plan(&have, &want);
+        let mut close_labels = Vec::new();
+        for id in close {
+            if let Some(w) = st.wins.remove(&id) {
+                close_labels.push(w.label);
+            }
+        }
+        let mut open_labels = Vec::new();
+        for p in open {
+            st.next += 1;
+            let label = format!("pal-{}", st.next);
+            st.wins.insert(p.id.clone(), Win { label: label.clone(), pal: p.clone(), size: DEFAULT_SIZE });
+            open_labels.push((label, p));
+        }
+        let mut update_labels = Vec::new();
+        for p in update {
+            if let Some(w) = st.wins.get_mut(&p.id) {
+                w.pal = p.clone();
+                update_labels.push((w.label.clone(), p));
+            }
+        }
+        (close_labels, open_labels, update_labels, st.visible)
+    };
+    for label in close {
+        if let Some(w) = app.get_webview_window(&label) {
+            let _ = w.destroy();
+        }
+    }
+    for (label, pal) in open {
+        if create_window(app, &label, visible).is_err() {
+            state().lock().unwrap().wins.remove(&pal.id);
+        }
+    }
+    for (label, pal) in update {
+        let _ = app.emit_to(label.as_str(), "pal-info", PalInfo::from(&pal));
+    }
+}
+
+/// 친구 창 하나를 만든다. 내 대표 창이 있는 모니터 안의 무작위 위치에 놓는다.
+fn create_window(app: &AppHandle, label: &str, visible: bool) -> tauri::Result<()> {
+    let (w, h) = dims(DEFAULT_SIZE);
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("pals.html".into()))
         .title("친구 포켓몬")
-        .inner_size(WIDTH, HEIGHT)
+        .inner_size(w, h)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -27,37 +198,126 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .focused(false)
         .visible(false)
         .build()?;
-    // 클릭이 그대로 아래 창·바탕화면으로 통과한다(드래그·포커스 모두 가져가지 않는다).
-    let _ = window.set_ignore_cursor_events(true);
+    if let Some((x, y)) = random_spot(app, &window, w as i32, h as i32) {
+        crate::display::set_logical(&window, x, y);
+    }
     #[cfg(target_os = "macos")]
     crate::pet::macos_overlay(&window);
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
         crate::win::make_no_activate(hwnd.0 as isize);
     }
-    follow(app);
+
+    // 끌어서 옮긴 뒤 멈추면 모니터 안으로 되돌린다.
+    let generation = Arc::new(AtomicU64::new(0));
+    let handle = app.clone();
+    let label = label.to_string();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Moved(_) = event {
+            let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
+            let (generation, handle, label) = (Arc::clone(&generation), handle.clone(), label.clone());
+            thread::spawn(move || {
+                thread::sleep(crate::pet::FIT_DELAY);
+                if generation.load(Ordering::SeqCst) == id {
+                    if let Some(w) = handle.get_webview_window(&label) {
+                        crate::display::fit_window(&w);
+                    }
+                }
+            });
+        }
+    });
+    if visible {
+        let _ = window.show();
+    }
     Ok(())
 }
 
-/// 내 대표 창이 움직이면 같이 따라간다.
-pub fn follow(app: &AppHandle) {
-    let (Some(pet), Some(w)) = (app.get_webview_window("pet"), app.get_webview_window(LABEL)) else { return };
-    if let Some((x, y)) = crate::display::window_logical_position(&pet) {
-        let (ax, ay) = anchor(x, y);
-        crate::display::set_logical(&w, ax, ay);
-        let _ = w.set_size(LogicalSize::new(WIDTH, HEIGHT));
+/// 내 대표 창이 있는 모니터(없으면 주 모니터) 안의 무작위 위치. 창 전체가 모니터 안에 들어온다.
+fn random_spot(app: &AppHandle, window: &WebviewWindow, w: i32, h: i32) -> Option<(i32, i32)> {
+    let monitor = app
+        .get_webview_window("pet")
+        .and_then(|pet| {
+            let (x, y) = crate::display::window_logical_position(&pet)?;
+            let (pw, ph) = crate::display::window_logical_size(&pet)?;
+            crate::display::pick_monitor(x, y, pw, ph, &crate::display::screens(&pet))
+        })
+        .or_else(|| match crate::display::target() {
+            Some(t) => Some(t),
+            None => window
+                .primary_monitor()
+                .ok()
+                .flatten()
+                .map(|m| crate::display::monitor_target(&m)),
+        })?;
+    Some(crate::display::random_in(
+        &monitor,
+        w,
+        h,
+        crate::display::rand_u32(),
+        crate::display::rand_u32(),
+    ))
+}
+
+/// 친구 창이 자기 친구의 정보를 읽는다(창 라벨로 찾는다).
+#[tauri::command]
+pub fn get_pal_info(window: WebviewWindow) -> Option<PalInfo> {
+    let st = state().lock().unwrap();
+    st.wins
+        .values()
+        .find(|w| w.label == window.label())
+        .map(|w| PalInfo::from(&w.pal))
+}
+
+/// 크기 배율이 바뀌었을 때: 각 창의 왼쪽과 바닥선을 유지한 채 크기를 바꾸고 화면 안으로 맞춘다.
+pub fn apply_scale(app: &AppHandle) {
+    let wins: Vec<(String, (f64, f64))> =
+        state().lock().unwrap().wins.values().map(|w| (w.label.clone(), w.size)).collect();
+    for (label, size) in wins {
+        let Some(w) = app.get_webview_window(&label) else { continue };
+        let (cw, ch) = dims(size);
+        crate::display::resize_keep_bottom(&w, cw, ch);
     }
 }
 
-/// 대표 창과 같이 보이거나 숨긴다(로그인 상태에 따라).
+/// 친구 창이 잰 자기 창 크기(배율 100% 기준, 닉네임 줄 포함). 같은 값이면 아무것도 하지 않는다.
+#[tauri::command]
+pub fn set_pal_content_size(window: WebviewWindow, w: f64, h: f64) {
+    if !(w.is_finite() && h.is_finite()) {
+        return;
+    }
+    let size = (w.round().clamp(16.0, 512.0), h.round().clamp(16.0, 512.0));
+    {
+        let mut st = state().lock().unwrap();
+        let Some(win) = st.wins.values_mut().find(|x| x.label == window.label()) else { return };
+        if win.size == size {
+            return;
+        }
+        win.size = size;
+    }
+    let (cw, ch) = dims(size);
+    crate::display::resize_keep_bottom(&window, cw, ch);
+}
+
+/// 대표 창과 같이 보이거나 숨긴다(로그인 상태에 따라). 숨겨도 창과 위치는 그대로 둔다.
 pub fn set_visible(app: &AppHandle, visible: bool) {
-    let Some(w) = app.get_webview_window(LABEL) else { return };
-    let shown = w.is_visible().unwrap_or(false);
-    if visible && !shown {
-        follow(app);
-        let _ = w.show();
-    } else if !visible && shown {
-        let _ = w.hide();
+    let labels: Vec<String> = {
+        let mut st = state().lock().unwrap();
+        st.visible = visible;
+        st.wins.values().map(|w| w.label.clone()).collect()
+    };
+    for label in labels {
+        let Some(w) = app.get_webview_window(&label) else { continue };
+        let shown = w.is_visible().unwrap_or(false);
+        if visible && !shown {
+            let _ = w.show();
+        } else if !visible && shown {
+            let _ = w.hide();
+        }
+    }
+    if visible {
+        // 숨겨진 사이에 roster 가 바뀌었을 수 있다. 창 만들기는 메인 스레드를 막지 않게 따로 돌린다.
+        let h = app.clone();
+        thread::spawn(move || sync(&h));
     }
 }
 
@@ -65,10 +325,56 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
 mod tests {
     use super::*;
 
+    fn pal(id: &str, name: &str, sp: i64) -> Pal {
+        Pal { id: id.into(), name: name.into(), species_id: sp }
+    }
+
     #[test]
-    fn anchor_is_left_of_pet_and_bottom_aligned() {
-        let (x, y) = anchor(1000, 700);
-        assert_eq!(x, 1000 - WIDTH as i32);
-        assert_eq!(y + HEIGHT as i32, 700 + crate::pet::SIZE as i32);
+    fn desired_dedupes_and_caps_at_seven() {
+        let roster: Vec<Pal> = (0..10).map(|i| pal(&format!("p{i}"), "n", 1)).collect();
+        assert_eq!(desired(&roster).len(), 7);
+        let dup = vec![pal("a", "x", 1), pal("a", "y", 2), pal("b", "z", 3)];
+        let d = desired(&dup);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].name, "x");
+    }
+
+    #[test]
+    fn same_friend_keeps_window_and_missing_friend_closes() {
+        let mut have = HashMap::new();
+        have.insert("a".to_string(), pal("a", "A", 1));
+        have.insert("b".to_string(), pal("b", "B", 2));
+        // a 는 그대로, b 는 빠짐, c 는 새로 들어옴
+        let want = vec![pal("a", "A", 1), pal("c", "C", 3)];
+        let (close, open, update) = plan(&have, &want);
+        assert_eq!(close, vec!["b".to_string()]);
+        assert_eq!(open, vec![pal("c", "C", 3)]);
+        assert!(update.is_empty());
+    }
+
+    #[test]
+    fn changed_info_updates_without_reopening() {
+        let mut have = HashMap::new();
+        have.insert("a".to_string(), pal("a", "A", 1));
+        let (close, open, update) = plan(&have, &[pal("a", "A2", 4)]);
+        assert!(close.is_empty() && open.is_empty());
+        assert_eq!(update, vec![pal("a", "A2", 4)]);
+    }
+
+    #[test]
+    fn parse_roster_reads_only_roster_events() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"type":"roster","players":[{"id":"p1","name":"나","speciesId":25},{"bad":1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(parse_roster(&v), Some(vec![pal("p1", "나", 25)]));
+        let other: serde_json::Value = serde_json::from_str(r#"{"type":"presence"}"#).unwrap();
+        assert_eq!(parse_roster(&other), None);
+    }
+
+    #[test]
+    fn window_size_is_pet_cell_with_name_row() {
+        // 배율 100%: 대표 칸과 같은 192 폭
+        assert_eq!(CELL, crate::pet::SIZE);
     }
 }

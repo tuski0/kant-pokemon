@@ -336,6 +336,7 @@ export * from "./world.js";
 export * from "./chat.js";
 export * from "./duel.js";
 export * from "./trade.js";
+export * from "./obedience.js";
 
 // ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
 export const ACTIONS_PATH = "/actions";
@@ -561,6 +562,43 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
 export const WILD_PATH = "/wild";
 export const WILD_START_PATH = "/wild/start";
 export const WILD_ACTION_PATH = "/wild/action";
+// ---- 트레이너 전투(체육관): 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
+export const GYM_TRAINERS_PATH = "/trainers";
+export const GYM_TRAINER_START_PATH = "/trainer/start";
+export interface GymTrainersResponse {
+  /** 가진 뱃지 id(예: "boulder") */
+  badges: string[];
+  /** 이긴 트레이너 id(이긴 트레이너와는 다시 싸우지 못한다) */
+  defeated: string[];
+}
+export interface TrainerStartRequest {
+  trainerId: string;
+}
+/** 비전머신(가방 "기술머신" 주머니). 상점에서 팔지 않고 체육관 관장 보상으로만 받는다. */
+export const HM_ITEMS = [
+  { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15 },
+  { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
+] as const;
+/** 비전머신 가르치기 대상 목록(GET /hm/:item/targets). 파티만, 파티 순서. status: can 배울 수 있음 / knows 이미 앎 / cannot 못 배움 */
+export interface HmTargetsResponse {
+  item: string;
+  moveId: number;
+  nameKo: string;
+  creatures: { id: string; speciesId: number; nameKo: string; level: number; status: "can" | "knows" | "cannot" }[];
+}
+export interface TeachHmRequest {
+  item: string;
+  /** 기술이 4개로 가득일 때 잊을 칸(0~3) */
+  forgetSlot?: number;
+}
+/** 가르치기 오류 코드(POST /creatures/:id/teach-hm): invalid_item(400), no_item(404 가방에 없음), creature_not_found(404), cannot_learn(400 호환 안 됨), already_known(400), forget_required(400), invalid_slot(400), battle_active(409), duel_active(409). GET /hm/:item/targets: invalid_item(400), no_item(404). */
+/** 트레이너 전투 승리 보상 이벤트(WildResponse.events 에 들어간다) */
+export interface TrainerRewardEvent {
+  type: "reward";
+  badge?: string;
+  input?: number;
+  items?: { item: string; qty: number }[];
+}
 export interface WildMoveView {
   moveId: number;
   /** 기술 영어 이름(연출 구분용) */
@@ -599,6 +637,8 @@ export interface WildBattleView {
   balls: { item: string; nameKo: string; count: number }[];
   /** 가진 회복 물건(체력·상태 회복). 쓰면 한 턴을 쓴다. */
   healItems: { item: string; nameKo: string; count: number }[];
+  /** 트레이너 전투일 때만(없으면 야생). remaining = 아직 안 쓰러진 상대 포켓몬 수, total = 상대 전체 수 */
+  trainer?: { id: string; nameKo: string; remaining: number; total: number };
   /** 끝났으면 결과 */
   result: "win" | "lose" | "fled" | "draw" | "caught" | null;
 }
@@ -608,11 +648,15 @@ export interface WildResponse {
   battle: WildBattleView | null;
   /** 일어난 일(@kant/battle 의 BattleEvent). 화면이 차례로 보여 준다. */
   events: unknown[];
+  /** 트레이너 전투 승리 보상으로 입력 잔액이 바뀌었을 때만: 지급 뒤 잔액 */
+  balance?: number;
 }
-/** 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
+/** 트레이너 시작 오류 코드(추가): invalid_trainer(400), already_defeated(409). 트레이너 전투 중 run·ball 행동은 400 trainer_battle. 오류 코드: stale_turn(409), no_party(400), party_fainted(400), battle_active(409), no_battle(404), invalid_action(400), too_soon(429), invalid_section(400). */
 
 // ---- 기술 관리(떠올리기) ----
 export const MAX_MOVE_SLOTS = 4;
+/** 잊은 기술을 다시 떠올리는 데 드는 입력 횟수 */
+export const MOVE_RELEARN_COST = 2000;
 export interface MoveDetail {
   moveId: number;
   nameKo: string;
@@ -633,14 +677,16 @@ export interface CreatureMovesResponse {
   level: number;
   current: MoveSlotView[];
   /** 지금 떠올릴 수 있는 기술(레벨 이하에서 배우는데 아직 모르는 것). level = 배우는 레벨 */
-  learnable: (MoveDetail & { level: number })[];
+  learnable: (MoveDetail & { level: number; cost?: number })[];
+  /** 학습 응답에만: 차감 뒤 입력 잔액 */
+  balance?: number;
 }
 export interface LearnMoveRequest {
   moveId: number;
   /** 슬롯이 가득일 때 잊을 칸(0~3) */
   forgetSlot?: number;
 }
-/** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400). */
+/** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
 
 // ---- 필드의 아이템볼(주우면 물건이 든 볼) ----
@@ -683,3 +729,34 @@ export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: nu
   { item: "leaf-stone", weight: 0.5, min: 1, max: 1 },
   { item: "moon-stone", weight: 0.5, min: 1, max: 1 },
 ];
+
+// ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
+export const FIELD_MOVE_PATH = "/field-move";
+export type FieldMoveName = "cut";
+export interface FieldMoveRequest {
+  move: FieldMoveName;
+}
+export interface FieldMoveResponse {
+  ok: true;
+  /** 그 기술을 쓴 포켓몬 이름(파티에서 슬롯 순서상 첫 번째) */
+  byNameKo: string;
+}
+/** 오류 코드: invalid_move(400), battle_active·duel_active·trade_active(409), no_badge·no_move_pokemon(403). */
+
+// ---- 공중날기(타운맵 순간이동) ----
+export const FLY_PATH = "/fly";
+/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을. */
+export type FlyTownId = "plaza" | "tc-town";
+export interface FlyRequest {
+  town: FlyTownId;
+}
+export interface FlyResponse {
+  ok: true;
+  /** 도착 칸(그 마을 센터 문 앞, 월드 칸 좌표) */
+  x: number;
+  y: number;
+  nameKo: string;
+  /** 공중날기를 쓴 포켓몬 이름 */
+  byNameKo: string;
+}
+/** 오류 코드: invalid_town(400), battle_active·duel_active·trade_active(409), no_badge·no_fly_pokemon·not_visited(403), town_not_found(404). */

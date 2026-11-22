@@ -7,7 +7,8 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
-  server: { port: 1420, strictPort: true, host: "127.0.0.1" },
+  // src-tauri 는 감시하지 않는다(Rust 빌드 중 target 안 파일이 잠겨 Vite 감시가 EBUSY 로 죽는다. Tauri 기본 설정과 같음).
+  server: { port: 1420, strictPort: true, host: "127.0.0.1", watch: { ignored: ["**/src-tauri/**"] } },
   build: {
     rollupOptions: {
       input: {

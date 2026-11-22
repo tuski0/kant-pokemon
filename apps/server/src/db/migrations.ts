@@ -361,4 +361,45 @@ export const migrations: Migration[] = [
       if (cols.has("last_x") && cols.has("last_y")) db.exec(`UPDATE players SET last_x = NULL, last_y = NULL`);
     },
   },
+  {
+    version: 22,
+    name: "forgotten_moves",
+    up(db) {
+      // 개체가 교체로 잊은 기술 id 배열(JSON). NULL 이면 없음. 이 기술을 다시 떠올리려면 입력 2,000회가 든다(교환해도 개체에 남는다).
+      const cols = columnNames(db, "creatures");
+      if (!cols.has("forgotten_moves_json")) db.exec(`ALTER TABLE creatures ADD COLUMN forgotten_moves_json TEXT`);
+    },
+  },
+  {
+    version: 23,
+    name: "badges_and_trainer_defeats",
+    up(db) {
+      // 뱃지(개수로 센다)와 이긴 트레이너 기록. PRIMARY KEY 가 중복 지급을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS badges (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        badge_id TEXT NOT NULL,
+        earned_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, badge_id)
+      )`);
+      db.exec(`CREATE TABLE IF NOT EXISTS trainer_defeats (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        trainer_id TEXT NOT NULL,
+        defeated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, trainer_id)
+      )`);
+    },
+  },
+  {
+    version: 24,
+    name: "visited_towns",
+    up(db) {
+      // 가 본 마을(공중날기 도착지). town_id: plaza(광장)·tc-town(태초마을). 광장은 기록이 없어도 쓸 수 있다.
+      db.exec(`CREATE TABLE IF NOT EXISTS visited_towns (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        town_id TEXT NOT NULL,
+        first_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, town_id)
+      )`);
+    },
+  },
 ];

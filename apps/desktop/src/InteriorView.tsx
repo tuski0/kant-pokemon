@@ -1,11 +1,24 @@
 import { useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { INTERIORS, interiorCollision, npcInFront, opposite, type InteriorDef, type InteriorNpc } from "@kant/shared";
+import { INTERIORS, interiorCollision, npcInFront, opposite, signInFront, type GymTrainersResponse, type InteriorNpc, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
 import { useUi } from "./ui";
 import { drawInterior, TILE as T } from "./interiorArt";
+import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
+import { startSession } from "./BattleScreen";
+
+/** 트레이너 시작 오류 코드를 짧은 안내로 */
+export function trainerStartError(code: string): string {
+  if (code === "already_defeated") return "이미 이긴 상대다.";
+  if (code.includes("order_required")) return "앞의 상대부터 차례로 쓰러뜨리고 와라!";
+  if (code === "party_fainted") return "쓰러진 포켓몬뿐이다. 센터에서 회복하고 오자.";
+  if (code === "no_party") return "데리고 다니는 포켓몬이 없다.";
+  if (code === "network") return "서버에 연결할 수 없습니다.";
+  return "지금은 싸울 수 없다.";
+}
 
 const HERO = 48; // 걷기 그림 한 칸
 const FEET = 45;
@@ -23,7 +36,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 /** 센터·상점 실내를 걷는 위 화면. 마주 보고 A 키로 NPC 에게 말을 걸고, 아래 매트를 밟으면 밖으로 나간다. */
 export function InteriorView({ visible }: { visible: boolean }) {
   const url = useServerUrl();
-  const { interior, setInterior, setPlace, place, trainer } = useUi();
+  const { interior, setInterior, setPlace, setScene, place, trainer, battle, setBattle } = useUi();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const walk = useRef<WalkState | null>(null);
@@ -32,8 +45,24 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const sheets = useRef<{ hero: HTMLImageElement | null; npc: Record<string, HTMLImageElement> }>({ hero: null, npc: {} });
   const raf = useRef(0);
   const last = useRef(0);
-  const live = useRef({ visible, interior, place });
-  live.current = { visible, interior, place };
+  const live = useRef({ visible, interior, place, battle: !!battle });
+  live.current = { visible, interior, place, battle: !!battle };
+  // 체육관 트레이너: 이긴 목록, 싸움 진행 단계, 걸어오는 중인 트레이너 위치, "!" 표시
+  const defeated = useRef<string[] | null>(null);
+  const phase = useRef<"idle" | "encounter" | "battle">("idle");
+  const starting = useRef(false);
+  const npcPos = useRef<Record<string, { x: number; y: number }>>({});
+  const exclaim = useRef<string | null>(null);
+  const timers = useRef<number[]>([]);
+  const refreshDefeated = () => {
+    if (live.current.interior?.kind !== "gym") return;
+    invoke<GymTrainersResponse>("trainers_get")
+      .then((r) => {
+        defeated.current = r.defeated;
+        kick();
+      })
+      .catch(() => {});
+  };
 
   const def = interior ? INTERIORS[interior.kind] : null;
 
@@ -43,6 +72,12 @@ export function InteriorView({ visible }: { visible: boolean }) {
     walk.current = initialWalk(def.spawn.x, def.spawn.y, "up");
     held.current = [];
     npcFacing.current = Object.fromEntries(def.npcs.map((n) => [n.sheet, n.facing]));
+    phase.current = "idle";
+    starting.current = false;
+    npcPos.current = {};
+    exclaim.current = null;
+    defeated.current = null;
+    refreshDefeated();
     let dead = false;
     Promise.all([loadImage(`${url}/field/hero-${trainer}-walk.png`), ...def.npcs.map((n) => loadImage(`${url}/field/npc-${n.sheet}.png`))])
       .then(([hero, ...npcs]) => {
@@ -53,6 +88,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
       .catch(() => {});
     return () => {
       dead = true;
+      timers.current.forEach((t) => clearTimeout(t));
+      timers.current = [];
     };
   }, [interior?.kind, interior?.door.x, interior?.door.y, url, trainer]);
 
@@ -87,7 +124,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
     const pos = renderPos(st);
     const actors: { y: number; paint: () => void }[] = d.npcs.flatMap((n) => {
       const sh = sheets.current.npc[n.sheet];
-      return sh ? [{ y: n.y, paint: () => sprite(sh, 0, DIR_ROW[npcFacing.current[n.sheet] ?? n.facing], n.x, n.y) }] : [];
+      const p = npcPos.current[n.sheet] ?? n;
+      return sh ? [{ y: p.y, paint: () => sprite(sh, 0, DIR_ROW[npcFacing.current[n.sheet] ?? n.facing], p.x, p.y) }] : [];
     });
     if (sheets.current.hero) {
       const hero = sheets.current.hero;
@@ -95,6 +133,18 @@ export function InteriorView({ visible }: { visible: boolean }) {
       actors.push({ y: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y, paint: () => sprite(hero, cell.col, cell.row, pos.x, pos.y) });
     }
     actors.sort((a, b) => a.y - b.y).forEach((a) => a.paint());
+    // 시야에 걸린 트레이너 머리 위 "!"
+    const ex = exclaim.current ? d.npcs.find((n) => n.sheet === exclaim.current) : null;
+    if (ex) {
+      const p = npcPos.current[ex.sheet] ?? ex;
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#fff";
+      ctx.strokeText("!", (p.x + 0.5) * T, (p.y + 1) * T - FEET - 2);
+      ctx.fillStyle = "#e02020";
+      ctx.fillText("!", (p.x + 0.5) * T, (p.y + 1) * T - FEET - 2);
+    }
   };
 
   const kickRef = useRef<() => void>(() => {});
@@ -108,9 +158,17 @@ export function InteriorView({ visible }: { visible: boolean }) {
       const d = INTERIORS[it.kind];
       const dt = Math.min(now - last.current, 100);
       last.current = now;
-      const n = advance(st, { collision: interiorCollision(d), heights: d.rows.map((r) => r.split("").map(() => 0)) }, { dir: live.current.place ? null : currentDir(held.current), run: false, bike: false }, dt);
+      const n = advance(st, { collision: interiorCollision(d), heights: d.rows.map((r) => r.split("").map(() => 0)) }, { dir: live.current.place || phase.current !== "idle" ? null : currentDir(held.current), run: false, bike: false }, dt);
       walk.current = n;
       draw();
+      // 체육관: 멈춰 선 자리가 이기지 않은 트레이너의 시야 안이면 싸움이 시작된다
+      if (!n.move && d.kind === "gym" && phase.current === "idle" && defeated.current && !live.current.place) {
+        const s = sightedBy(d, defeated.current, n.x, n.y);
+        if (s) {
+          encounter(s.npc, approachPath(s), faceToward(s));
+          return;
+        }
+      }
       // 매트에 올라서면 밖으로
       if (!n.move && d.rows[n.y]?.[n.x] === "m") {
         held.current = [];
@@ -133,9 +191,65 @@ export function InteriorView({ visible }: { visible: boolean }) {
     };
   }, [setInterior]);
 
-  // 보이게 되면 다시 그린다
+  /** 대사창을 띄우고, A 로 닫으면 onDone. */
+  const sayThen = (text: string, onDone: () => void) => setScene({ art: null, artKey: `interior-${Date.now()}`, anim: "fade", text, onAdvance: onDone });
+
+  /** 대사 뒤 전투 시작. 오류면 안내 후 실내로 돌아온다. */
+  const startBattle = (trainerId: string) => {
+    phase.current = "battle";
+    starting.current = true;
+    setScene(null);
+    invoke<WildResponse>("trainer_start", { trainerId })
+      .then((res) => {
+        starting.current = false;
+        if (!res.battle) throw new Error("no_battle");
+        held.current = [];
+        setBattle(startSession(res.battle));
+      })
+      .catch((e) => {
+        starting.current = false;
+        phase.current = "idle";
+        npcPos.current = {};
+        const msg = String(e);
+        if (msg.includes("already_defeated") || msg.includes("order_required")) refreshDefeated();
+        const d = live.current.interior ? INTERIORS[live.current.interior.kind] : null;
+        const npc = d?.npcs.find((n) => n.trainerId === trainerId);
+        const hint = msg.includes("order_required") && d && npc ? orderHint(d, npc, defeated.current ?? []) : null;
+        sayThen(hint ?? trainerStartError(msg.replace(/^Error: /, "")), () => setScene(null));
+      });
+  };
+
+  /** 시야에 걸렸다: 멈추고 "!" 를 띄운 뒤 트레이너가 앞 칸까지 걸어와 대사, 그리고 전투. */
+  const encounter = (npc: InteriorNpc, path: { x: number; y: number }[], face: Dir) => {
+    phase.current = "encounter";
+    held.current = [];
+    if (walk.current) walk.current = { ...walk.current, facing: face };
+    exclaim.current = npc.sheet;
+    draw();
+    const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
+    sfx("select");
+    const STEP_MS = 140;
+    later(() => {
+      exclaim.current = null;
+      path.forEach((p, i) =>
+        later(() => {
+          npcPos.current[npc.sheet] = p;
+          draw();
+        }, i * STEP_MS),
+      );
+      later(() => sayThen(npc.line ?? "", () => startBattle(npc.trainerId!)), path.length * STEP_MS + 120);
+    }, 500);
+  };
+
+  // 보이게 되면 다시 그린다. 전투가 끝나 돌아온 거라면 이긴 목록을 다시 읽고 트레이너를 제자리로 돌린다.
   useEffect(() => {
     if (visible) {
+      if (phase.current === "battle" && !starting.current && !live.current.battle) {
+        phase.current = "idle";
+        npcPos.current = {};
+        held.current = [];
+        refreshDefeated();
+      }
       draw();
       kick();
     }
@@ -146,11 +260,24 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (!live.current.interior) return;
       held.current = [];
       sfx("select");
-      setPlace({ kind: npc.opens, name: live.current.interior.name });
+      if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name });
+      else if (npc.trainerId) {
+        const done = defeated.current?.includes(npc.trainerId);
+        const d = INTERIORS[live.current.interior.kind];
+        const hint = !done && defeated.current ? orderHint(d, npc, defeated.current) : null;
+        if (done) say(npc.afterLine ?? npc.line ?? "");
+        else if (hint) say(hint);
+        else {
+          phase.current = "encounter";
+          sayThen(npc.line ?? "", () => startBattle(npc.trainerId!));
+        }
+      } else say(npc.line ?? "");
     };
+    // 대사만 있는 말 걸기(체육관 사람·석상): 위 화면에 대화창이 뜨고 A 로 닫으면 실내로 돌아온다.
+    const say = (text: string) => setScene({ art: null, artKey: `interior-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
     const onDown = (e: KeyboardEvent) => {
       const { visible: vis, interior: it, place: pl } = live.current;
-      if (!vis || !it || pl || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!vis || !it || pl || phase.current !== "idle" || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       const dir = dirOf(e);
@@ -167,6 +294,14 @@ export function InteriorView({ visible }: { visible: boolean }) {
           npcFacing.current[npc.sheet] = opposite(st.facing);
           draw();
           talk(npc);
+        } else {
+          const sign = signInFront(d, st.x, st.y, st.facing);
+          if (sign) {
+            e.preventDefault();
+            held.current = [];
+            sfx("select");
+            say(sign.text);
+          }
         }
       }
     };
@@ -185,7 +320,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [setPlace]);
+  }, [setPlace, setScene]);
 
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>

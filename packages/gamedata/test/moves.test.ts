@@ -51,6 +51,22 @@ describe("buildMoveData", () => {
     expect(d.captureRate["1"]).toBe(45);
     expect(d.captureRate["152"]).toBeUndefined();
   });
+  it("비전머신 호환표: 방법 4, 1~5세대(그룹 ≤14), 종 번호 제한, 비전머신 기술은 학습 목록에 없어도 기술 표에 든다", () => {
+    const withHm: MoveCsvTexts = {
+      ...csv,
+      moves: csv.moves + "15,cut,1,1,50,30,95,0,10,2,1,,5,1,5\n19,fly,1,2,90,15,95,0,10,2,1,,5,1,5\n",
+      move_names: csv.move_names + "15,3,풀베기\n19,3,공중날기\n",
+      pokemon_moves:
+        csv.pokemon_moves +
+        "1,1,15,4,0,1,\n1,3,15,4,0,1,\n2,14,15,4,0,1,\n3,15,15,4,0,1,\n16,1,19,4,0,1,\n16,1,15,3,0,1,\n152,1,19,4,0,1,\n",
+    };
+    const h = buildMoveData(withHm, 151);
+    expect(h.hmLearners).toEqual({ "15": [1, 2], "19": [16] });
+    expect(h.moves.find((m) => m.id === 15)).toMatchObject({ nameKo: "풀베기", power: 50, accuracy: 95, pp: 30 });
+    expect(h.moves.find((m) => m.id === 19)).toMatchObject({ nameKo: "공중날기", power: 90 });
+    expect(h.learnsets["16"]).toBeUndefined(); // 비전머신 기술은 레벨업 목록에 들어가지 않는다
+    expect(d.hmLearners).toEqual({ "15": [], "19": [] });
+  });
   it("타입 상성표는 배율로", () => {
     expect(d.typeChart["1"]).toEqual({ "1": 1, "2": 2 });
     expect(d.typeChart["2"]!["1"]).toBe(0.5);

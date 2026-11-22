@@ -4,7 +4,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         Arc,
     },
     thread,
@@ -12,16 +12,15 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{
-    AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
-};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 const LABEL: &str = "pet";
 /// 창 크기(논리 픽셀)
 pub(crate) const SIZE: f64 = 192.0;
 /// 위치 저장 디바운스. 드래그 중에는 쓰지 않고 멈춘 뒤 한 번만 쓴다.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
+/// 움직임이 멈춘 뒤 화면 안으로 되돌리기까지의 지연. 드래그 중에는 막지 않고 멈춘 직후 맞춘다.
+pub(crate) const FIT_DELAY: Duration = Duration::from_millis(250);
 
 /// 저장 위치(논리 좌표 = 포인트). `unit` 이 "logical" 이 아닌 예전 파일(물리값)은 버린다.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -77,27 +76,37 @@ fn is_visible(window: &WebviewWindow, pos: &SavedPosition) -> bool {
         .any(|t| crate::display::contains(t, pos.x, pos.y, 20))
 }
 
-/// 대상 모니터 오른쪽 아래(논리 좌표).
-fn default_in(t: &crate::display::Target) -> SavedPosition {
+/// 대상 모니터 오른쪽 아래(논리 좌표). `size` 는 창 한 변(배율 적용한 대표 칸 크기).
+fn default_in(t: &crate::display::Target, size: f64) -> SavedPosition {
     SavedPosition::new(
-        t.x + t.w - (SIZE + 40.0) as i32,
-        t.y + t.h - (SIZE + 90.0) as i32,
+        t.x + t.w - (size + 40.0) as i32,
+        t.y + t.h - (size + 90.0) as i32,
     )
+}
+
+/// 지금 배율·상자 칸 상태에서의 창 크기(논리 픽셀).
+fn dims() -> (f64, f64) {
+    let (w, h) = window_size(
+        CONTENT_W.load(Ordering::Relaxed) as f64,
+        CONTENT_H.load(Ordering::Relaxed) as f64,
+        SLOT_ON.load(Ordering::Relaxed),
+    );
+    (crate::floatscale::scaled(w), crate::floatscale::scaled(h))
 }
 
 /// 저장된 위치가 없을 때: 개발용 지정 모니터, 없으면 주 모니터 오른쪽 아래.
 fn default_position(window: &WebviewWindow) -> Option<SavedPosition> {
     if let Some(t) = crate::display::target() {
-        return Some(default_in(&t));
+        return Some(default_in(&t, dims().1));
     }
     let monitor = window.primary_monitor().ok().flatten()?;
-    Some(default_in(&crate::display::monitor_target(&monitor)))
+    Some(default_in(&crate::display::monitor_target(&monitor), dims().1))
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("pet.html".into()))
         .title("대표 캐릭터")
-        .inner_size(SIZE, SIZE)
+        .inner_size(dims().0, dims().1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -115,6 +124,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     if let Some(p) = start {
         crate::display::set_logical(&window, p.x, p.y);
     }
+    // 복원한 위치·크기가 화면 밖으로 걸치면 모니터 안으로 맞춘다.
+    crate::display::fit_window(&window);
     // 안전장치: 최종 위치가 어떤 모니터에도 안 걸치면 기본 위치로 되돌린다.
     if let Some((x, y)) = crate::display::window_logical_position(&window) {
         let on_screen = crate::display::all_targets(&window)
@@ -153,7 +164,6 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 .and_then(|w| w.scale_factor().ok())
                 .unwrap_or(1.0);
             let (lx, ly) = crate::display::to_logical((p.x, p.y), scale);
-            crate::pals::follow(&handle);
             let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
             let (generation, handle, pos) = (
                 Arc::clone(&generation),
@@ -161,7 +171,17 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 SavedPosition::new(lx, ly),
             );
             thread::spawn(move || {
-                thread::sleep(SAVE_DELAY);
+                // 움직임이 멈춘 직후 모니터 안으로 되돌린다. 되돌리면 새 Moved 가 저장까지 맡는다.
+                thread::sleep(FIT_DELAY);
+                if generation.load(Ordering::SeqCst) != id {
+                    return;
+                }
+                if let Some(w) = handle.get_webview_window(LABEL) {
+                    if crate::display::fit_window(&w) {
+                        return;
+                    }
+                }
+                thread::sleep(SAVE_DELAY - FIT_DELAY);
                 if generation.load(Ordering::SeqCst) == id {
                     save_position(&handle, pos);
                 }
@@ -200,28 +220,51 @@ pub fn wants_count() -> bool {
     SLOT_ON.load(Ordering::Relaxed)
 }
 
-/// 창 너비: 상자 칸이 켜져 있으면 대표 칸 + 상자 칸.
-fn slot_width(on: bool) -> f64 {
-    if on {
-        SIZE + BOX_SLOT
+/// 상자 칸이 켜졌을 때 필요한 최소 높이(볼 + 문구 + 튀는 동작 여유, 배율 100%).
+const SLOT_MIN_H: f64 = 84.0;
+/// 대표 그림 칸(투명 여백을 뺀 그림 + 여유)의 크기, 배율 100% 기준. 화면이 재서 알려 주기 전에는 SIZE.
+static CONTENT_W: AtomicU32 = AtomicU32::new(SIZE as u32);
+static CONTENT_H: AtomicU32 = AtomicU32::new(SIZE as u32);
+
+/// 배율 100% 창 크기: 그림 칸 + (상자 칸이 켜져 있으면 오른쪽에 상자 칸). 높이는 상자 칸이 들어갈 만큼 확보한다.
+fn window_size(content_w: f64, content_h: f64, slot_on: bool) -> (f64, f64) {
+    if slot_on {
+        (content_w + BOX_SLOT, content_h.max(SLOT_MIN_H))
     } else {
-        SIZE
+        (content_w, content_h)
     }
 }
 
-/// 상자 칸을 켜거나 끈다. 왼쪽 위 좌표를 그대로 두고 너비만 바꿔 대표 그림이 움직이지 않게 한다.
+/// 상자 칸을 켜거나 끈다. 왼쪽 끝과 바닥선을 유지해 대표 그림이 움직이지 않게 한다.
 #[tauri::command]
 pub fn set_pet_box_slot(app: AppHandle, on: bool) {
     if SLOT_ON.swap(on, Ordering::Relaxed) == on {
         return;
     }
-    let Some(w) = app.get_webview_window(LABEL) else { return };
-    let pos = crate::display::window_logical_position(&w);
-    let _ = w.set_size(LogicalSize::new(slot_width(on), SIZE));
-    // 플랫폼에 따라 크기를 바꿀 때 원점이 달라질 수 있어 위치를 다시 맞춘다.
-    if let Some((x, y)) = pos {
-        crate::display::set_logical(&w, x, y);
+    apply_scale(&app);
+}
+
+/// 화면이 잰 대표 그림 칸 크기(배율 100% 기준 논리 픽셀). 같은 값이면 아무것도 하지 않는다.
+#[tauri::command]
+pub fn set_pet_content_size(app: AppHandle, w: f64, h: f64) {
+    if !(w.is_finite() && h.is_finite()) {
+        return;
     }
+    let (w, h) = (w.round().clamp(16.0, 512.0) as u32, h.round().clamp(16.0, 512.0) as u32);
+    // 두 값을 모두 저장한 뒤 비교한다(&& 로 묶으면 폭이 바뀔 때 높이가 저장되지 않는다).
+    let old_w = CONTENT_W.swap(w, Ordering::Relaxed);
+    let old_h = CONTENT_H.swap(h, Ordering::Relaxed);
+    let same = old_w == w && old_h == h;
+    if !same {
+        apply_scale(&app);
+    }
+}
+
+/// 크기 배율·그림 크기·상자 칸이 바뀌었을 때: 왼쪽과 바닥선을 유지한 채 창 크기를 바꾸고 화면 안으로 맞춘다.
+pub fn apply_scale(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(LABEL) else { return };
+    let (cw, ch) = dims();
+    crate::display::resize_keep_bottom(&w, cw, ch);
 }
 
 #[cfg(test)]
@@ -244,16 +287,27 @@ mod tests {
     #[test]
     fn default_is_inside_retina_monitor() {
         let b = crate::display::logical_rect((3840, 0), (3024, 1964), 2.0);
-        let d = default_in(&b);
+        let d = default_in(&b, SIZE);
         assert_eq!((d.x, d.y), (1920 + 1512 - 232, 982 - 282));
         assert!(crate::display::contains(&b, d.x, d.y, 20));
         assert!(d.x + SIZE as i32 <= b.x + b.w && d.y + SIZE as i32 <= b.y + b.h);
+        // 50% 배율이면 창이 작아 그만큼 더 가까이 붙는다
+        let d = default_in(&b, SIZE / 2.0);
+        assert!(d.x + (SIZE / 2.0) as i32 <= b.x + b.w);
     }
 
     #[test]
     fn slot_width_grows_only_to_the_right_by_slot() {
-        assert_eq!(slot_width(false), SIZE);
-        assert_eq!(slot_width(true), SIZE + BOX_SLOT);
+        assert_eq!(window_size(SIZE, SIZE, false), (SIZE, SIZE));
+        assert_eq!(window_size(SIZE, SIZE, true), (SIZE + BOX_SLOT, SIZE));
+    }
+
+    #[test]
+    fn small_content_still_leaves_room_for_the_slot() {
+        // 그림 칸이 76x84 로 작아도 상자 칸이 켜지면 높이는 상자 칸 최소 높이 이상
+        assert_eq!(window_size(76.0, 60.0, false), (76.0, 60.0));
+        assert_eq!(window_size(76.0, 60.0, true), (76.0 + BOX_SLOT, SLOT_MIN_H));
+        assert_eq!(window_size(76.0, 120.0, true), (76.0 + BOX_SLOT, 120.0));
     }
 }
 

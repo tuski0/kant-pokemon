@@ -1,9 +1,11 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
+import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
-import { WildError, actWild, getWild, startWild, type WildCtx } from "./wild.js";
+import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
 import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
@@ -11,7 +13,7 @@ import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
-import { MovesError, getMoves, learnMove } from "./moves.js";
+import { MovesError, getMoves, hmTargets, learnMove, teachHm } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,6 +37,8 @@ import {
   HEALTH_PATH,
   TOWN_PATH,
   TOWNS_PATH,
+  FLY_PATH,
+  FIELD_MOVE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
   type TownSelectRequest,
@@ -106,6 +110,8 @@ import {
   DUEL_READY_PATH,
   WILD_PATH,
   WILD_START_PATH,
+  GYM_TRAINERS_PATH,
+  GYM_TRAINER_START_PATH,
   TRAINER_NAME_PATH,
   TRAINER_NAME_CHECK_PATH,
   validateTrainerName,
@@ -190,12 +196,13 @@ const FIELD_FILES: Record<string, string> = {
   "world-base.png": "image/png",
   "world-objects.png": "image/png",
   "world-mini.png": "image/png",
+  "tree-cut.png": "image/png",
 };
 /** hero-<트레이너 id>-<walk|run|bike>.png */
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
 
@@ -210,7 +217,9 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
   const wsRegistry = new WsRegistry();
-  const presence = new Presence(db, wsRegistry);
+  const flyWorld = loadFlyWorld(fieldDir);
+  const visits = new VisitTracker(db, flyWorld);
+  const presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => visits.record(id, x, y));
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -229,7 +238,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         ups: ups.slice(0, 6).map((u) => ({
           nameKo: u.nameKo,
           level: u.level,
-          evolve: !!opts.moveData && optionsFor(gameData, opts.moveData, { species_id: u.speciesId, level: u.level }, bag).some((o) => o.ready),
+          evolve: !!opts.moveData && optionsFor(gameData, opts.moveData, { species_id: u.speciesId, level: u.level }, bag).some((o) => o.ready && o.kind === "level" && !o.item),
         })),
       });
     },
@@ -410,7 +419,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       reply.code(404);
       return { error: "not_found" };
     }
-    reply.header("content-type", "image/png").header("cache-control", "public, max-age=86400");
+    // 인증 없는 공개 그림. 앱 웹뷰가 canvas 로 투명 여백을 재려고 CORS 를 연다(운영은 전체 CORS 가 꺼져 있다).
+    reply
+      .header("content-type", "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
     return fs.readFileSync(file);
   });
 
@@ -586,7 +599,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return { account, ctx };
   };
   const wildErr = (e: unknown, reply: FastifyReply) => {
-    if (e instanceof WildError) return reply.code(e.status).send({ error: e.code });
+    if (e instanceof WildError) return reply.code(e.status).send({ error: e.code, ...e.extra });
     throw e;
   };
   // ---- 플레이어 수동 대전(진행 상태는 서버 메모리, 시작·끝에만 DB) ----
@@ -785,6 +798,22 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return wildErr(e, reply);
     }
   });
+  app.get(GYM_TRAINERS_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return getTrainers(db, account.id);
+  });
+  app.post(GYM_TRAINER_START_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return startTrainer(db, g.ctx, g.account.id, ((req.body ?? {}) as { trainerId?: unknown }).trainerId);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
   app.post(WILD_ACTION_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
@@ -816,6 +845,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const b = (req.body ?? {}) as { moveId?: unknown; forgetSlot?: unknown };
     try {
       return learnMove(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.moveId, b.forgetSlot);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+
+  // ---- 비전머신 가르치기 ----
+  app.get("/hm/:item/targets", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return hmTargets(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { item: string }).item);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+  app.post("/creatures/:id/teach-hm", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    const b = (req.body ?? {}) as { item?: unknown; forgetSlot?: unknown };
+    try {
+      return teachHm(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.item, b.forgetSlot);
     } catch (e) {
       return movesErr(e, reply);
     }
@@ -878,6 +929,32 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!account) return reply;
     const r = db.prepare(`SELECT last_x AS x, last_y AS y FROM players WHERE id = ?`).get(account.id) as { x: number | null; y: number | null } | undefined;
     return { position: r && r.x !== null && r.y !== null ? { x: r.x, y: r.y } : null };
+  });
+
+  // ---- 공중날기: 타운맵에서 고른 마을의 센터 앞으로 순간이동(조건·위치는 서버가 정한다) ----
+  app.post(FLY_PATH, async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    try {
+      return flyTo(db, g.data, flyWorld, visits, g.account.id, ((req.body ?? {}) as { town?: unknown }).town);
+    } catch (e) {
+      if (e instanceof FlyError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+
+  // ---- 필드 기술(풀베기): 조건만 확인한다. 베어 낸 나무는 클라이언트가 기억한다 ----
+  app.post(FIELD_MOVE_PATH, async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    try {
+      return fieldMove(db, g.data, g.account.id, ((req.body ?? {}) as { move?: unknown }).move);
+    } catch (e) {
+      if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
   });
 
   // ---- 진화 ----

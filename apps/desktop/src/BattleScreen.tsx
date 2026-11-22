@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { BattleEvent } from "@kant/battle";
-import { SHOP_CATEGORIES, SHOP_ITEMS, type WildAction, type WildBattleView, type WildResponse } from "@kant/shared";
+import { SHOP_CATEGORIES, SHOP_ITEMS, type TrainerRewardEvent, type WildAction, type WildBattleView, type WildResponse } from "@kant/shared";
 import { PartyPanel } from "./PartyPanel";
 import { PARTY_SLOTS, movePanel } from "./party";
 import { clsKo, moveGridNext, statText } from "./battleMoves";
@@ -15,6 +15,7 @@ import { type BattleSession, useUi } from "./ui";
 import type { FxCall } from "./fxKinds";
 import "./battle.css";
 import { isTyping } from "./typing";
+import { foeSendOutText, mainMenuItems, rewardLines, trainerIntro } from "./trainerBattle";
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 export const TYPE_KO: Record<number, string> = { 1: "노말", 2: "격투", 3: "비행", 4: "독", 5: "땅", 6: "바위", 7: "벌레", 8: "고스트", 9: "강철", 10: "불꽃", 11: "물", 12: "풀", 13: "전기", 14: "에스퍼", 15: "얼음", 16: "드래곤", 17: "악", 18: "페어리" };
@@ -33,7 +34,7 @@ export function startSession(view: WildBattleView): BattleSession {
       enemyStatus: view.enemy.status,
       fx: { me: "fx-enter", enemy: "fx-enter-enemy", mk: 0, ek: 0 },
       effect: null,
-      message: `야생의 ${view.enemy.nameKo}이(가) 나타났다!`.replace("이(가)", /[가-힣]$/.test(view.enemy.nameKo) && (view.enemy.nameKo.charCodeAt(view.enemy.nameKo.length - 1) - 0xac00) % 28 === 0 ? "가" : "이"),
+      message: view.trainer ? trainerIntro(view.trainer.nameKo) : `야생의 ${view.enemy.nameKo}이(가) 나타났다!`.replace("이(가)", /[가-힣]$/.test(view.enemy.nameKo) && (view.enemy.nameKo.charCodeAt(view.enemy.nameKo.length - 1) - 0xac00) % 28 === 0 ? "가" : "이"),
     },
   };
 }
@@ -76,23 +77,25 @@ export function BattleTop({ session }: { session: BattleSession }) {
   const url = useServerUrl();
   const { view, disp } = session;
   const me = view.player[disp.active]!;
+  const foe = disp.enemyShown ?? view.enemy; // 트레이너가 다음 포켓몬을 내보내는 동안은 새 상대를 보인다
   return (
     <div className="bt-top">
       <div className="bt-field">
         <div className="bt-box bt-box-enemy">
           <div className="bt-name">
-            {view.enemy.nameKo} <span>Lv.{view.enemy.level}</span>
+            {foe.nameKo} <span>Lv.{foe.level}</span>
           </div>
-          <Bar hp={disp.enemyHp} max={view.enemy.maxHp} />
+          <Bar hp={disp.enemyHp} max={foe.maxHp} />
+          {view.trainer && <div style={{ fontSize: 10, marginTop: 2 }}>남은 포켓몬 {view.trainer.remaining}</div>}
           {disp.enemyStatus && <span className="bt-status">{STATUS_KO[disp.enemyStatus] ?? disp.enemyStatus}</span>}
         </div>
         <BattleFxLayer fx={session.disp.effect} url={url} />
         <div className="bt-slot bt-slot-enemy">
           <div className="bt-platform" />
           <BtSprite
-            key={`e${view.enemy.speciesId}-${disp.fx.ek}`}
+            key={`e${foe.speciesId}-${disp.fx.ek}`}
             className={`bt-spr ${disp.fx.enemy}`}
-            sources={[`${url}/sprites/animated/${view.enemy.speciesId}.gif`, `${url}/sprites/${view.enemy.speciesId}.png`]}
+            sources={[`${url}/sprites/animated/${foe.speciesId}.gif`, `${url}/sprites/${foe.speciesId}.png`]}
             scales={[2, 1.5]}
             maxH={82}
           />
@@ -189,8 +192,10 @@ export function BattleScreen() {
   const play = async (res: WildResponse) => {
     const view = res.battle!;
     const events = res.events as BattleEvent[];
+    // 지금 앞에 나와 있는 상대 이름(트레이너가 포켓몬을 바꾸면 따라 바뀐다). 보내기 전 화면의 상대부터 시작한다.
+    let foeName = (sessionRef.current!.disp.enemyShown ?? sessionRef.current!.view.enemy).nameKo;
     const ctx: TextCtx = {
-      nameOf: (side) => (side === 0 ? view.player[sessionRef.current!.disp.active]!.nameKo : view.enemy.nameKo),
+      nameOf: (side) => (side === 0 ? view.player[sessionRef.current!.disp.active]!.nameKo : foeName),
       partyName: (i) => view.player[i]?.nameKo ?? "?",
       moveName: (id) => [...view.player, view.enemy].flatMap((p) => p.moves ?? []).find((m) => m.moveId === id)?.nameKo ?? "기술",
     };
@@ -259,9 +264,18 @@ export function BattleScreen() {
       else if (ev.type === "switch" && ev.side === 0) {
         fx(0, "fx-enter");
         playCry(url, view.player[ev.to]?.speciesId ?? 0);
+      } else if (ev.type === "switch" && ev.side === 1 && view.trainer) {
+        // 상대 트레이너가 다음 포켓몬을 내보낸다: 그림·이름·체력 막대를 새 포켓몬으로 바꾼다(서버 응답의 상대가 이미 새 포켓몬이다).
+        foeName = view.enemy.nameKo;
+        set((d) => ({ ...d, enemyShown: view.enemy, enemyHp: view.enemy.hp, enemyStatus: view.enemy.status, fx: { ...d.fx, enemy: "fx-enter-enemy", ek: d.fx.ek + 1 } }));
+        playCry(url, view.enemy.speciesId);
       }
-      if (ev.type === "damage" || ev.type === "heal" || ev.type === "residual") {
-        set((d) => (ev.side === 0 ? { ...d, hp: d.hp.map((h, i) => (i === d.active ? ev.hp : h)) } : { ...d, enemyHp: ev.hp }));
+      if (ev.type === "disobey" && ev.kind === "hurt") {
+        fx(ev.side, "fx-hit");
+        sfx("hit");
+      }
+      if (ev.type === "damage" || ev.type === "heal" || ev.type === "residual" || (ev.type === "disobey" && ev.hp !== undefined)) {
+        set((d) => (ev.side === 0 ? { ...d, hp: d.hp.map((h, i) => (i === d.active ? ev.hp! : h)) } : { ...d, enemyHp: ev.hp! }));
       } else if (ev.type === "switch" && ev.side === 0) {
         set((d) => ({ ...d, active: ev.to }));
       } else if (ev.type === "status") {
@@ -269,12 +283,13 @@ export function BattleScreen() {
       } else if (ev.type === "wake" || ev.type === "thaw") {
         set((d) => (ev.side === 0 ? { ...d, status: d.status.map((s, i) => (i === d.active ? null : s)) } : { ...d, enemyStatus: null }));
       }
-      for (const text of eventTexts(ev, ctx)) {
+      const texts = ev.type === "switch" && ev.side === 1 && view.trainer ? [foeSendOutText(view.trainer.nameKo, view.enemy.nameKo)] : (eventTexts(ev, ctx) ?? []); // 알 수 없는 사건(reward 등)은 문장이 없다
+      for (const text of texts) {
         set((d) => ({ ...d, message: text }));
         await wait(STEP_MS);
       }
     }
-    set((d) => ({ ...d, active: view.active, hp: view.player.map((m) => m.hp), status: view.player.map((m) => m.status), enemyHp: view.enemy.hp, enemyStatus: view.enemy.status }), view);
+    set((d) => ({ ...d, enemyShown: undefined, active: view.active, hp: view.player.map((m) => m.hp), status: view.player.map((m) => m.status), enemyHp: view.enemy.hp, enemyStatus: view.enemy.status }), view);
     if (view.result) {
       const text = view.result === "win" ? "전투에서 이겼다!" : view.result === "lose" ? "전투에서 졌다..." : view.result === "fled" || view.result === "caught" ? "" : "무승부로 끝났다.";
       if (text) {
@@ -282,10 +297,29 @@ export function BattleScreen() {
         await wait(STEP_MS * 1.2);
       }
       if (view.result === "win" && gains.size > 0) await showExp([...gains.values()]);
+      // 관장을 이기면 뱃지·입력 횟수·비전머신 보상을 한 줄씩 보여 준다(A 로 넘김).
+      const reward = (res.events as { type?: string }[]).find((e) => e.type === "reward") as TrainerRewardEvent | undefined;
+      if (view.result === "win" && reward) {
+        for (const line of rewardLines(reward)) {
+          sfx("levelUp");
+          set((d) => ({ ...d, message: line }));
+          await new Promise<void>((resolve) => {
+            skipRef.current = () => {
+              skipRef.current = null;
+              resolve();
+            };
+          });
+        }
+      }
       closeRef.current = true;
       setBattle(null);
       // 전멸: 마지막에 들른 포켓몬센터로 순간이동한다(회복은 서버가 이미 했다).
       if (view.result === "lose") window.dispatchEvent(new CustomEvent("kant:whiteout"));
+      else {
+        // 이번 전투에서 레벨이 오른 포켓몬: 레벨 진화가 가능하면 필드로 돌아가기 전에 진화 장면을 보여 준다(Game 이 받는다).
+        const ids = events.filter((e) => e.type === "levelup").map((e) => (e as { creatureId: string }).creatureId);
+        if (ids.length > 0) window.dispatchEvent(new CustomEvent("kant:battle-levelups", { detail: ids }));
+      }
     }
   };
 
@@ -326,7 +360,7 @@ export function BattleScreen() {
 
   // 전투 가방: 볼과 회복 물건. 볼은 바로 던지고, 회복 물건은 누구에게 쓸지 고른다.
   // 상점과 같은 종류로 나눈다(볼·회복약·상태 회복). 좌우로 종류를 넘기고 위아래로 물건을 고른다.
-  const BAG_CATS = SHOP_CATEGORIES.filter((c) => c.id === "ball" || c.id === "heal" || c.id === "status");
+  const BAG_CATS = SHOP_CATEGORIES.filter((c) => (c.id === "ball" && !view?.trainer) || c.id === "heal" || c.id === "status");
   const [bagCat, setBagCat] = useState(0);
   const catOf = (item: string) => (SHOP_ITEMS.find((i) => i.id === item) as { cat: string } | undefined)?.cat;
   const allBag = view ? [...view.balls.map((b) => ({ ...b, kind: "ball" as const })), ...view.healItems.map((b) => ({ ...b, kind: "heal" as const }))] : [];
@@ -335,7 +369,7 @@ export function BattleScreen() {
   const items = !view
     ? []
     : menu === "main"
-      ? ["싸운다", "가방", "포켓몬", "도망"]
+      ? mainMenuItems(view)
       : menu === "moves"
         ? (me?.moves ?? []).map((m) => m.nameKo)
         : menu === "bag"

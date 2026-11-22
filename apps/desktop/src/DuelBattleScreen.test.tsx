@@ -284,6 +284,21 @@ describe("턴 사건 재생과 연출 끝 신호", () => {
     expect(getDuel().duel).toBeNull();
   });
 
+  it.each([[true, 1], [false, 0]])("duel_end 의 wiped=%s: 화면을 닫은 뒤 kant:whiteout 이 %i번 발생한다", async (wiped, n) => {
+    vi.useFakeTimers();
+    const wo = vi.fn();
+    window.addEventListener("kant:whiteout", wo);
+    mount();
+    start();
+    act(() => handleDuelEvent({ type: "duel_end", end: endOf("lose", "faint", { wiped }), events: [{ type: "faint", side: 0 }, { type: "end", winner: 1 }], moveInfo: {} }));
+    await advance(5000);
+    expect(wo).not.toHaveBeenCalled();
+    key("KeyZ");
+    expect(getDuel().duel).toBeNull();
+    expect(wo).toHaveBeenCalledTimes(n);
+    window.removeEventListener("kant:whiteout", wo);
+  });
+
   it("행동 응답이 처리됨(resolved)이면 HTTP 응답의 사건도 같은 방식으로 재생하고, 같은 번호의 WebSocket 알림은 무시한다", async () => {
     vi.useFakeTimers();
     const m = turnMsg(1);

@@ -274,9 +274,14 @@ describe("기절·강제 교체·종료와 저장", () => {
     expect(msgs(A, "duel_end")).toMatchObject([{ end: { result: "win", reason: "faint", winnerId: A } }]);
     expect(mgr.busy(A) || mgr.busy(B)).toBe(false);
     expect(mgr.getState(B).lastEnd).toMatchObject({ result: "lose" });
-    // 저장: 쓰러진 HP, 줄어든 PP. 센터로 보내지 않았으니 자리도 그대로
-    expect(row(b1).cur_hp).toBe(0);
-    expect(row(b2).cur_hp).toBe(0);
+    // 저장: 전멸한 B 는 전원 회복(cur_hp NULL·PP 최대·상태 없음), 이긴 A 는 줄어든 PP·남은 HP 그대로
+    expect(fin.end).toMatchObject({ wiped: true });
+    expect(msgs(A, "duel_end")).toMatchObject([{ end: { wiped: false } }]);
+    expect(msgs(B, "duel_end")).toMatchObject([{ end: { wiped: true } }]);
+    expect(row(b1).cur_hp).toBeNull();
+    expect(row(b2).cur_hp).toBeNull();
+    expect(row(b1).status).toBeNull();
+    for (const m of JSON.parse(row(b1).moves_json!) as { pp: number; maxPp: number }[]) expect(m.pp).toBe(m.maxPp);
     expect(row(b1).party_slot).toBe(0);
     const pp = (JSON.parse(row(strong).moves_json!) as { pp: number }[])[0]!.pp;
     expect(pp).toBe(33);
@@ -301,7 +306,7 @@ describe("기절·강제 교체·종료와 저장", () => {
     both({ kind: "move", slot: 0 }, { kind: "move", slot: 0 });
     const hpB = mgr.getState(B).duel!.me.party[0]!.hp;
     const e = mgr.forfeit(B);
-    expect(e).toMatchObject({ result: "lose", reason: "forfeit", winnerId: A });
+    expect(e).toMatchObject({ result: "lose", reason: "forfeit", winnerId: A, wiped: false });
     expect(msgs(A, "duel_end")).toMatchObject([{ end: { result: "win", reason: "forfeit" } }]);
     expect(row(b).cur_hp).toBe(hpB);
     expect(row(a).cur_hp).not.toBeNull();

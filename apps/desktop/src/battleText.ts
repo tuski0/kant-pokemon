@@ -64,6 +64,13 @@ export function eventTexts(ev: BattleEvent, ctx: TextCtx): string[] {
       return [`${ctx.nameOf(ev.side)}에게는 효과가 없는 것 같다...`];
     case "fail":
       return ["하지만 아무 일도 일어나지 않았다!"];
+    case "disobey": {
+      const n = ctx.nameOf(ev.side);
+      if (ev.kind === "nap") return [`${withTopicParticle(n)} 낮잠을 자기 시작했다!`];
+      if (ev.kind === "loaf") return [`${withTopicParticle(n)} 게으름을 피우고 있다!`];
+      if (ev.kind === "ignore") return [`${withTopicParticle(n)} 말을 듣지 않는다!`];
+      return [`${withTopicParticle(n)} 영문도 모르고 스스로를 공격했다!`];
+    }
     case "faint":
       return [`${withSubjectParticle(ctx.nameOf(ev.side))} 쓰러졌다!`];
     case "end":
