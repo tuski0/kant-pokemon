@@ -12,6 +12,7 @@ door: 85,11 -> tc-3-center 산기슭 센터
 building: cavePassage 89,5
 connect: down 10-11 -> tc-3-link -9
 warp: 90,5 -> tc-cave-1 7,42 up
+tree: 90,7
 sign: 2,26 산기슭. ↓ 남쪽은 상록숲, → 동쪽 끝은 산 동굴이다. 동굴을 지나면 해변.
 sign: 88,9 ↑ 산 동굴. 동굴을 지나면 해변(태초 ④)으로 나간다.
 ground:

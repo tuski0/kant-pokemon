@@ -729,6 +729,19 @@ export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: nu
   { item: "moon-stone", weight: 0.5, min: 1, max: 1 },
 ];
 
+// ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
+export const FIELD_MOVE_PATH = "/field-move";
+export type FieldMoveName = "cut";
+export interface FieldMoveRequest {
+  move: FieldMoveName;
+}
+export interface FieldMoveResponse {
+  ok: true;
+  /** 그 기술을 쓴 포켓몬 이름(파티에서 슬롯 순서상 첫 번째) */
+  byNameKo: string;
+}
+/** 오류 코드: invalid_move(400), battle_active·duel_active·trade_active(409), no_badge·no_move_pokemon(403). */
+
 // ---- 공중날기(타운맵 순간이동) ----
 export const FLY_PATH = "/fly";
 /** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을. */

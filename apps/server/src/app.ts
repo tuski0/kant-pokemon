@@ -2,6 +2,7 @@ import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
+import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -37,6 +38,7 @@ import {
   TOWN_PATH,
   TOWNS_PATH,
   FLY_PATH,
+  FIELD_MOVE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
   type TownSelectRequest,
@@ -194,6 +196,7 @@ const FIELD_FILES: Record<string, string> = {
   "world-base.png": "image/png",
   "world-objects.png": "image/png",
   "world-mini.png": "image/png",
+  "tree-cut.png": "image/png",
 };
 /** hero-<트레이너 id>-<walk|run|bike>.png */
 const heroFileType = (name: string): string | undefined => {
@@ -937,6 +940,19 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return flyTo(db, g.data, flyWorld, visits, g.account.id, ((req.body ?? {}) as { town?: unknown }).town);
     } catch (e) {
       if (e instanceof FlyError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+
+  // ---- 필드 기술(풀베기): 조건만 확인한다. 베어 낸 나무는 클라이언트가 기억한다 ----
+  app.post(FIELD_MOVE_PATH, async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    try {
+      return fieldMove(db, g.data, g.account.id, ((req.body ?? {}) as { move?: unknown }).move);
+    } catch (e) {
+      if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
       throw e;
     }
   });

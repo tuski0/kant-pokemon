@@ -98,21 +98,27 @@ export class VisitTracker {
   }
 }
 
+/** 파티에서 슬롯 순서상 첫 번째로 moveId 기술을 아는 포켓몬의 종 id(기절 여부는 보지 않는다). 없으면 null. 공중날기·필드 기술(풀베기 등)이 함께 쓴다. */
+export function partyMoveUserSpecies(db: Database.Database, accountId: string, moveId: number): number | null {
+  const rows = db.prepare(`SELECT species_id, moves_json FROM creatures WHERE account_id = ? AND party_slot IS NOT NULL ORDER BY party_slot`).all(accountId) as { species_id: number; moves_json: string | null }[];
+  const user = rows.find((r) => {
+    try {
+      return r.moves_json !== null && (JSON.parse(r.moves_json) as { moveId: number }[]).some((m) => m.moveId === moveId);
+    } catch {
+      return false;
+    }
+  });
+  return user ? user.species_id : null;
+}
+
 /** 조건을 확인하고 위치를 옮긴다. 전투·대전·교환 중 확인은 호출한 쪽(라우트)이 한다. */
 export function flyTo(db: Database.Database, data: LoadedGameData, world: FlyWorld | null, visits: VisitTracker, accountId: string, townRaw: unknown): FlyResponse {
   if (!isFlyTown(townRaw)) throw new FlyError(400, "invalid_town");
   return db.transaction(() => {
     if (db.prepare(`SELECT 1 FROM wild_battles WHERE account_id = ?`).get(accountId)) throw new FlyError(409, "battle_active");
     if (!db.prepare(`SELECT 1 FROM badges WHERE account_id = ? LIMIT 1`).get(accountId)) throw new FlyError(403, "no_badge");
-    const rows = db.prepare(`SELECT species_id, moves_json FROM creatures WHERE account_id = ? AND party_slot IS NOT NULL ORDER BY party_slot`).all(accountId) as { species_id: number; moves_json: string | null }[];
-    const user = rows.find((r) => {
-      try {
-        return r.moves_json !== null && (JSON.parse(r.moves_json) as { moveId: number }[]).some((m) => m.moveId === FLY_MOVE_ID);
-      } catch {
-        return false;
-      }
-    });
-    if (!user) throw new FlyError(403, "no_fly_pokemon");
+    const userSpecies = partyMoveUserSpecies(db, accountId, FLY_MOVE_ID);
+    if (userSpecies === null) throw new FlyError(403, "no_fly_pokemon");
     const front = centerFront(world, townRaw);
     if (!front) throw new FlyError(404, "town_not_found");
     if (!visits.has(accountId, townRaw)) throw new FlyError(403, "not_visited");
@@ -122,7 +128,7 @@ export function flyTo(db: Database.Database, data: LoadedGameData, world: FlyWor
       x: front.x,
       y: front.y,
       nameKo: FLY_TOWNS.find((t) => t.id === townRaw)!.nameKo,
-      byNameKo: data.speciesById.get(user.species_id)?.nameKo ?? "?",
+      byNameKo: data.speciesById.get(userSpecies)?.nameKo ?? "?",
     };
   })();
 }

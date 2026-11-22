@@ -22,6 +22,8 @@
 //                                  도착 칸은 대상 지도 안의 걸을 수 있는 칸이며 워프 칸이 아니어야 한다.
 //                                  워프로만 이어진 지도 덩어리는 월드에서 본 월드 오른쪽에 따로 놓인다(layoutAll).
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
+//   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
+//                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
 //   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~3. 없으면 모두 0. 끝은 end.
@@ -94,6 +96,8 @@ export interface WarpDef extends Pt {
 export interface SignDef extends Pt {
   text: string;
 }
+/** 풀베기로 베어 내는 작은 나무가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
+export type CutTreeDef = Pt;
 export interface GridMap {
   id: string;
   name: string;
@@ -110,6 +114,7 @@ export interface GridMap {
   connects: ConnectDef[];
   warps: WarpDef[];
   signs: SignDef[];
+  cutTrees: CutTreeDef[];
 }
 
 export const DEFAULT_LEGEND: Record<string, string> = {
@@ -166,6 +171,7 @@ export function parseMap(text: string): GridMap {
     connects: [],
     warps: [],
     signs: [],
+    cutTrees: [],
   };
   let i = 0;
   let sawGround = false;
@@ -231,6 +237,7 @@ export function parseMap(text: string): GridMap {
         map.signs.push({ ...pt(sm[1]!, line), text: sm[2]! });
         break;
       }
+      case "tree": map.cutTrees.push(pt(val, line)); break;
       case "ground": {
         sawGround = true;
         for (;;) {
@@ -661,6 +668,19 @@ export function validateMap(map: GridMap): string[] {
     if (warpSeen.has(cellOf(w.x, w.y))) err(`${label}: 같은 칸에 워프가 둘 이상이다`);
     warpSeen.add(cellOf(w.x, w.y));
     if (w.target === map.id) err(`${label}: 자기 자신으로 워프할 수 없다`);
+  }
+
+  // 풀베기 나무: 걸을 수 있는 땅 칸이어야 하고, 같은 칸에 둘 이상 놓을 수 없다(충돌 격자에는 반영하지 않는다)
+  const treeSeen = new Set<string>();
+  for (const t of map.cutTrees) {
+    const label = `tree (${t.x},${t.y})`;
+    if (t.x < 0 || t.y < 0 || t.x >= W || t.y >= H) {
+      err(`${label}: 칸이 지도 밖이다`);
+      continue;
+    }
+    if (!walk(t.x, t.y)) err(`${label}: 걸을 수 있는 땅 칸이어야 한다 ('${at(t.x, t.y)}')`);
+    if (treeSeen.has(cellOf(t.x, t.y))) err(`${label}: 같은 칸에 둘 이상이다`);
+    treeSeen.add(cellOf(t.x, t.y));
   }
 
   // 연결(끊김 없는 이어짐)

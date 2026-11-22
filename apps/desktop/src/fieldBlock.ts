@@ -13,10 +13,11 @@ export function occupiedCells(others: Iterable<Pick<OtherWalker, "toX" | "toY">>
   return out;
 }
 
-/** 막을 칸 전체: 다른 플레이어 칸 + 아이템볼 칸(볼은 지나갈 수 없고 바라보고 줍는다). */
-export function blockedCells(others: Iterable<Pick<OtherWalker, "toX" | "toY">>, balls: Iterable<Cell>): Cell[] {
+/** 막을 칸 전체: 다른 플레이어 칸 + 아이템볼 칸(볼은 지나갈 수 없고 바라보고 줍는다) + 서 있는 풀베기 나무 칸. */
+export function blockedCells(others: Iterable<Pick<OtherWalker, "toX" | "toY">>, balls: Iterable<Cell>, trees: Iterable<Cell> = []): Cell[] {
   const out = occupiedCells(others);
   for (const b of balls) out.push({ x: b.x, y: b.y });
+  for (const t of trees) out.push({ x: t.x, y: t.y });
   return out;
 }
 

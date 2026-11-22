@@ -192,6 +192,37 @@ pub async fn fly_to(app: AppHandle, town: String) -> Result<Value, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// 필드 기술(지금은 `cut` 풀베기만): 조건(뱃지·파티에 그 기술)만 서버가 확인하고 쓸 포켓몬 이름을 돌려준다. 오류 코드는 그대로 전달한다.
+#[tauri::command]
+pub async fn field_move(app: AppHandle, r#move: String) -> Result<Value, String> {
+    check_field_move(&r#move)?;
+    let body = serde_json::json!({ "move": r#move });
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", "/field-move", Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn check_field_move(m: &str) -> Result<(), String> {
+    if !m.is_empty() && m.len() <= 16 && m.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        Ok(())
+    } else {
+        Err("invalid_move".to_string())
+    }
+}
+
+#[cfg(test)]
+mod field_move_tests {
+    use super::check_field_move;
+
+    #[test]
+    fn move_names() {
+        assert!(check_field_move("cut").is_ok());
+        assert_eq!(check_field_move("").unwrap_err(), "invalid_move");
+        assert_eq!(check_field_move("../x").unwrap_err(), "invalid_move");
+        assert_eq!(check_field_move("Cut").unwrap_err(), "invalid_move");
+    }
+}
+
 fn check_town(town: &str) -> Result<(), String> {
     if !town.is_empty() && town.len() <= 32 && town.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
         Ok(())
