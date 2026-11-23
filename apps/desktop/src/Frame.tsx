@@ -19,6 +19,8 @@ import { DuelBottom, DuelTop } from "./DuelOverlay";
 import { initDuel, useDuel } from "./duelState";
 import { TradeBottom, TradeTop } from "./TradeOverlay";
 import { initTrade, useTrade } from "./tradeState";
+import { UpdateBottom, UpdateTop } from "./UpdateOverlay";
+import { startUpdateChecks } from "./updateNotice";
 import { BoxPartyTop } from "./BoxPartyTop";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
@@ -83,12 +85,16 @@ export function Frame() {
   const [place, setPlace] = useState<Place | null>(null);
   const [scene, setScene] = useState<OnboardScene | null>(null);
   // 플레이어 대전 중이면 필드를 숨기고 걷기를 막는다. 대전 전투 화면은 위 화면 분기(DuelTop)와 아래 화면(DuelBottom)에 붙인다.
-  const inDuel = useDuel().duel !== null;
+  const duelState = useDuel();
+  const inDuel = duelState.duel !== null;
   useEffect(() => initDuel(), []);
   // 플레이어 교환 중이면 필드를 숨기고 걷기를 막는다(위 화면 TradeTop, 아래 화면 TradeBottom).
   const tradeState = useTrade();
   const inTrade = tradeState.trade !== null || tradeState.end !== null;
   useEffect(() => initTrade(), []);
+  // 새 버전 자동 확인(켤 때·30분마다). 알림 창은 전투·대전·교환(신청 창 포함) 중에는 미뤄 둔다.
+  useEffect(() => startUpdateChecks(), []);
+  const updateBlocked = !!battle || inDuel || inTrade || duelState.ui.kind !== "none" || tradeState.ui.kind !== "none";
   // 대표 옆 몬스터볼에서 상자를 열면 Rust 가 게임 창을 보이고 결과를 보내 준다.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -135,6 +141,7 @@ export function Frame() {
           <QuickChatInput />
           <DuelTop />
           <TradeTop />
+          <UpdateTop blocked={updateBlocked} />
         </div>
         <Toast />
         <div className="hinge" />
@@ -142,6 +149,7 @@ export function Frame() {
           <App />
           <DuelBottom />
           <TradeBottom />
+          <UpdateBottom blocked={updateBlocked} />
         </div>
       </div>
     </UiContext.Provider>
