@@ -57,8 +57,10 @@ pub async fn wild_get(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn wild_start(app: AppHandle, section: u64) -> Result<Value, String> {
-    crate::creature::call(app, "POST", "/wild/start", Some(serde_json::json!({ "section": section }))).await
+pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>) -> Result<Value, String> {
+    // sea: 파도타기 중 바다에서 만나는 야생(서버가 파도타기 상태와 물 칸 위치를 확인한다).
+    let body = if sea == Some(true) { serde_json::json!({ "section": section, "sea": true }) } else { serde_json::json!({ "section": section }) };
+    crate::creature::call(app, "POST", "/wild/start", Some(body)).await
 }
 
 #[tauri::command]
@@ -192,11 +194,12 @@ pub async fn fly_to(app: AppHandle, town: String) -> Result<Value, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// 필드 기술(지금은 `cut` 풀베기만): 조건(뱃지·파티에 그 기술)만 서버가 확인하고 쓸 포켓몬 이름을 돌려준다. 오류 코드는 그대로 전달한다.
+/// 필드 기술(`cut` 풀베기, `surf` 파도타기): 조건(뱃지·파티에 그 기술)을 서버가 확인하고 쓸 포켓몬 이름을 돌려준다.
+/// `surf` 는 올라탈 물 칸 (x, y) 도 함께 보내고, 서버가 그 칸이 물이고 내 위치 가까이인지 확인해 파도타기 중으로 기억한다. 오류 코드는 그대로 전달한다.
 #[tauri::command]
-pub async fn field_move(app: AppHandle, r#move: String) -> Result<Value, String> {
+pub async fn field_move(app: AppHandle, r#move: String, x: Option<i64>, y: Option<i64>) -> Result<Value, String> {
     check_field_move(&r#move)?;
-    let body = serde_json::json!({ "move": r#move });
+    let body = if r#move == "surf" { serde_json::json!({ "move": r#move, "x": x, "y": y }) } else { serde_json::json!({ "move": r#move }) };
     tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", "/field-move", Some(body)))
         .await
         .map_err(|e| e.to_string())?
@@ -217,6 +220,7 @@ mod field_move_tests {
     #[test]
     fn move_names() {
         assert!(check_field_move("cut").is_ok());
+        assert!(check_field_move("surf").is_ok());
         assert_eq!(check_field_move("").unwrap_err(), "invalid_move");
         assert_eq!(check_field_move("../x").unwrap_err(), "invalid_move");
         assert_eq!(check_field_move("Cut").unwrap_err(), "invalid_move");

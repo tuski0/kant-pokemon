@@ -198,7 +198,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
         })}
       </div>
       <p className={msg?.err ? "party-msg err" : "party-msg"}>
-        {msg?.text ?? (under ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴` : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기`)}
+        {msg?.text ?? (under ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴 · Tab 정보/능력치/기술` : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기`)}
       </p>
       {mode === "menu" && under && (
         <div className="party-menu" role="menu">

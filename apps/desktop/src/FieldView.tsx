@@ -20,6 +20,7 @@ import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
 import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
+import { dismounts, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -77,6 +78,28 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 const walkable = (w: WorldJson, x: number, y: number) => ".g".includes(w.collision[y]?.[x] ?? "#");
+
+/** 파도타기 중 그리는 임시 탈것(원작 파도타기 포켓몬 그림은 아직 없다): 발이 가려지고 물색 튜브가 몸 아래에 걸린다. */
+function paintSurfRing(ctx: CanvasRenderingContext2D, cx: number, footY: number, t: number): void {
+  const bob = Math.sin(t / 260) * 1;
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.beginPath();
+  ctx.ellipse(cx, footY - 1 + bob, 20, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#e8553d";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(cx, footY - 4 + bob, 15, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#4aa8ff";
+  ctx.beginPath();
+  ctx.ellipse(cx, footY - 5 + bob, 8, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 /** 광장 지도의 한가운데에서 가장 가까운 걸을 수 있는 칸(광장이 없으면 시작 칸). */
 function plazaCenter(w: WorldJson): { x: number; y: number } {
@@ -156,6 +179,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 베어 낸 풀베기 나무(월드 칸 키). 이 화면이 켜져 있는 동안만 메모리에 둔다(저장·전송 없음).
   const cutKeys = useRef(new Set<string>());
   const cutBusy = useRef(false);
+  // 파도타기 중(앱 메모리). 올라탈 때 서버가 조건과 위치를 확인하고, 땅을 밟으면 내린다.
+  const surfing = useRef(false);
+  const surfBusy = useRef(false);
   /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   // 워프(지도 사이 순간 이동): 어두워졌다 밝아지는 동안 입력을 막는다.
@@ -184,7 +210,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return null;
   };
 
-  const input = (): WalkInput => ({ dir: currentDir(keys.current.held), run: keys.current.run, bike: keys.current.bike });
+  // 파도타기 중에는 달리기·자전거를 쓰지 않는다(걷는 속도).
+  const input = (): WalkInput => ({ dir: currentDir(keys.current.held), run: keys.current.run && !surfing.current, bike: keys.current.bike && !surfing.current });
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -235,7 +262,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         row: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y,
         paint: () => {
           const cell = heroCell(st);
-          sprite(r.heroes[sheetMode(st, input())], cell.col, cell.row, pos.x, pos.y, pos.hop);
+          if (surfing.current) {
+            // 물 위: 다리를 가리고 튜브를 걸친다(임시 그림)
+            const fx = (pos.x + 0.5) * T - HERO_CELL / 2 - camX;
+            const fy = (pos.y + 1) * T - HERO_FEET - camY + 4;
+            const sheet = r.heroes[sheetMode(st, input())];
+            ctx.drawImage(sheet, cell.col * HERO_CELL, cell.row * HERO_CELL, HERO_CELL, 34, fx, fy, HERO_CELL, 34);
+            paintSurfRing(ctx, fx + HERO_CELL / 2, fy + 40, nowMs);
+          } else sprite(r.heroes[sheetMode(st, input())], cell.col, cell.row, pos.x, pos.y, pos.hop);
         },
       },
     ];
@@ -391,6 +425,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         const f = warpFrame(performance.now() - t0);
         if (f.teleport && !moved) {
           moved = true;
+          surfing.current = false;
           walk.current = initialWalk(w.toX, w.toY, w.dir);
           reportCell(r, w.toX, w.toY);
           sentKey.current = "";
@@ -424,12 +459,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       else setPlace({ kind: "locked", name: door.name });
       return;
     }
-    if (encounterBusy.current || r.world.collision[y]?.[x] !== "g" || Math.random() >= ENCOUNTER_RATE) return;
+    // 풀숲 칸, 또는 파도타기 중인 물 칸(바다 표는 서버가 따로 둔다)에서 만난다.
+    const sea = surfing.current && isWaterCell(r.world.collision, x, y);
+    if (encounterBusy.current || (r.world.collision[y]?.[x] !== "g" && !sea) || Math.random() >= ENCOUNTER_RATE) return;
     const m = r.world.maps.find((mm) => x >= mm.x && x < mm.x + mm.w && y >= mm.y && y < mm.y + mm.h);
     const section = Number(m?.section);
     if (!Number.isInteger(section) || section < 1) return;
     encounterBusy.current = true;
-    invoke<WildResponse>("wild_start", { section })
+    invoke<WildResponse>("wild_start", sea ? { section, sea: true } : { section })
       .then((res) => {
         if (!res.battle) return;
         keys.current = { held: [], run: false, bike: keys.current.bike };
@@ -453,13 +490,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
       const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current, treesNow(r)), mine);
-      walk.current = advance(st, { collision, heights: r.heights }, inp, dt);
+      walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current }, inp, dt);
       const n = walk.current;
       announce(n, inp);
       // 풀숲 칸에 막 도착했으면 일정 확률로 야생 포켓몬을 만난다(서버가 상대와 레벨을 정한다).
       const arrived = st.move && (!n.move || n.move.toX !== st.move.toX || n.move.toY !== st.move.toY) ? { x: st.move.toX, y: st.move.toY } : null;
       if (arrived) {
         reportCell(r, arrived.x, arrived.y);
+        if (surfing.current && dismounts(r.world.collision, arrived.x, arrived.y)) surfing.current = false; // 땅을 밟으면 내린다
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
         if (warp) startWarp(r, warp);
         else maybeEncounter(r, arrived.x, arrived.y);
@@ -528,6 +566,46 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       })
       .finally(() => {
         cutBusy.current = false;
+      });
+    return true;
+  };
+  // 바로 앞이 물이면 서버에 조건과 위치를 확인받고 올라타 물 위로 한 칸 나간다(뱃지·파티의 파도타기). 이미 물 위면 아무것도 하지 않는다.
+  const surfFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r || surfing.current) return false;
+    const water = waterInFront(r.world.collision, { x: st.x, y: st.y, facing: st.facing });
+    if (!water) return false;
+    if (surfBusy.current) return true;
+    surfBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<{ ok: true; byNameKo: string }>("field_move", { move: "surf", x: water.x, y: water.y })
+      .then((v) => {
+        sfx("pop");
+        setScene({
+          art: null,
+          artKey: `surf-${Date.now()}`,
+          anim: "fade",
+          text: surfSuccessText(v.byNameKo),
+          onAdvance: () => {
+            setScene(null);
+            const cur = walk.current;
+            const rr = res.current;
+            if (!cur || !rr) return;
+            surfing.current = true;
+            keys.current.bike = false; // 자전거는 내려놓는다
+            // 바라보던 물 칸으로 한 걸음 나간다
+            walk.current = advance(cur, { collision: rr.world.collision, heights: rr.heights, surf: true }, { dir: cur.facing, run: false, bike: false }, 1);
+            kickRef.current();
+          },
+        });
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(surfErrorText(e));
+      })
+      .finally(() => {
+        surfBusy.current = false;
       });
     return true;
   };
@@ -609,11 +687,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         const saved = await invoke<{ position: { x: number; y: number } | null }>("get_last_position").then((v) => v.position).catch(() => null);
         if (dead) return;
         res.current = r;
-        const spot = saved && walkable(r.world, saved.x, saved.y) ? saved : plazaCenter(r.world);
+        // 바다 위에서 끝냈다면 그 칸에서 이어 간다(파도타기 중으로 서버에 다시 알린다. 안 되면 땅으로 걸어 나가면 된다).
+        const onWater = !!saved && isWaterCell(r.world.collision, saved.x, saved.y);
+        const spot = saved && (walkable(r.world, saved.x, saved.y) || onWater) ? saved : plazaCenter(r.world);
         walk.current = initialWalk(spot.x, spot.y);
         reportCell(r, spot.x, spot.y);
         sentKey.current = "";
         announce(walk.current, input());
+        if (onWater && saved) {
+          surfing.current = true;
+          invoke("field_move", { move: "surf", x: saved.x, y: saved.y }).catch(() => (surfing.current = false));
+        }
         loadImage(`${url}/sprites/items/poke-ball.png`).then((img) => ((ballImg.current = img), kickRef.current())).catch(() => {});
         setReady(true);
       })
@@ -632,6 +716,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const door = lastCenter.current ?? r?.world.doors?.find((d) => d.name.includes("센터"));
       if (!r || !door) return;
       keys.current = { held: [], run: false, bike: keys.current.bike };
+      surfing.current = false;
       walk.current = initialWalk(door.x, door.y + 1);
       reportCell(r, door.x, door.y + 1);
       sentKey.current = "";
@@ -775,8 +860,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!pickFront() && !cutFront()) talkFront();
-      } else if (isBikeKey(e) && !e.repeat && ownedRef.current.includes("bicycle")) {
+        if (!pickFront() && !cutFront() && !surfFront()) talkFront();
+      } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();
       }

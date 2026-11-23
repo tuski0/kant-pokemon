@@ -1,3 +1,5 @@
+import { MAX_LEVEL } from "@kant/shared";
+
 /**
  * 트레이너 전투 정의(이 게임에서 새로 정한 표). 팀은 "가진 뱃지 수"에 따라 달라진다:
  * teams[뱃지 수] 이고, 표보다 뱃지가 많으면 마지막 줄을 쓴다. 수정은 이 표만 고치면 된다.
@@ -34,7 +36,7 @@ export const TRAINER_DEFS: TrainerDef[] = [
     nameKo: "웅",
     gymId: "tc",
     requires: "tc-gym-2",
-    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }] },
+    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }] },
     teams: [
       [[74, 12], [95, 14]],
       [[74, 18], [95, 20]],
@@ -47,5 +49,12 @@ export const TRAINER_DEFS: TrainerDef[] = [
 
 export const trainerDef = (id: unknown): TrainerDef | undefined => (typeof id === "string" ? TRAINER_DEFS.find((t) => t.id === id) : undefined);
 
-/** 뱃지 수에 맞는 팀 */
-export const teamFor = (def: TrainerDef, badgeCount: number): [number, number][] => def.teams[Math.min(Math.max(0, badgeCount), def.teams.length - 1)]!;
+/**
+ * 뱃지 수에 맞는 팀. 도전자 파티 최고 레벨을 주면, 팀 최고 레벨이 그보다 2 낮은 값에 못 미칠 때
+ * 팀 전체를 같은 만큼 올린다(팀 안의 레벨 차이 유지, 최대 99). 2026-11-23 결정.
+ */
+export const teamFor = (def: TrainerDef, badgeCount: number, challengerTopLevel = 0): [number, number][] => {
+  const base = def.teams[Math.min(Math.max(0, badgeCount), def.teams.length - 1)]!;
+  const shift = Math.max(0, challengerTopLevel - 2 - Math.max(...base.map(([, lv]) => lv)));
+  return base.map(([sp, lv]) => [sp, Math.min(MAX_LEVEL, lv + shift)]);
+};

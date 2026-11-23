@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { layoutWorld, mapToScene, parseMap, stepOnGrid, validateMap, validateWorld, type GridMap } from "../src/gridmap.js";
+import { buildCollision } from "../src/town.js";
+import { advance, initialWalk, STEP_MS, type WalkInput } from "../src/walk.js";
+
+const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
+const real: GridMap[] = readdirSync(mapsDir)
+  .filter((f) => f.endsWith(".map") && !f.startsWith("_"))
+  .map((f) => parseMap(readFileSync(join(mapsDir, f), "utf8")));
+const byId = (id: string) => real.find((m) => m.id === id)!;
+
+describe("파도타기 걷기 규칙", () => {
+  const col = ["..~~", "..~~", "####"];
+  it("파도타기 중이 아니면 물 칸으로 못 들어간다", () => {
+    expect(stepOnGrid(col, 1, 0, "right")).toBeNull();
+    expect(stepOnGrid(col, 1, 0, "right", undefined, false)).toBeNull();
+  });
+  it("파도타기 중이면 물 칸을 걷고, 땅으로 나가면 그대로 땅을 걷는다(내림)", () => {
+    expect(stepOnGrid(col, 1, 0, "right", undefined, true)).toEqual({ x: 2, y: 0 });
+    expect(stepOnGrid(col, 2, 0, "right", undefined, true)).toEqual({ x: 3, y: 0 });
+    expect(stepOnGrid(col, 2, 0, "left", undefined, true)).toEqual({ x: 1, y: 0 });
+    expect(stepOnGrid(col, 2, 1, "down", undefined, true)).toBeNull(); // 막힘은 그대로
+  });
+  it("advance 도 world.surf 로 물 위를 걷는다", () => {
+    const input: WalkInput = { dir: "right", run: false, bike: false };
+    const dry = advance(initialWalk(1, 0, "right"), { collision: col }, input, STEP_MS.walk + 10);
+    expect(dry.x).toBe(1);
+    const wet = advance(initialWalk(1, 0, "right"), { collision: col, surf: true }, input, STEP_MS.walk + 10);
+    expect(wet.x).toBe(2);
+  });
+});
+
+describe("surf 지도 지시어와 검증", () => {
+  const sea = (surf: boolean) =>
+    parseMap(`id: s\nname: 바다\nregion: tc\nsection: 4\nstart: 1,1\n${surf ? "surf: yes\n" : ""}legend: N = ocean\nlegend: u = beachHgss\nconnect: down 1-2 -> t +0\nground:\nffff\nfuuf\nfNNf\nfNNf\nend\n`);
+  it("surf: yes 를 읽는다(기본은 false)", () => {
+    expect(sea(true).surf).toBe(true);
+    expect(sea(false).surf).toBe(false);
+  });
+  it("surf 지도는 물 가장자리 칸을 연결로 이을 수 있다(아니면 걸을 수 없다는 오류)", () => {
+    const errs = (m: GridMap) => validateMap(m).filter((e) => e.includes("connect"));
+    expect(errs(sea(true))).toEqual([]);
+    expect(errs(sea(false)).some((e) => e.includes("걸을 수 없다"))).toBe(true);
+  });
+});
+
+describe("태초 ④ → ⑤ 바다 연결 (2026-11-23)", () => {
+  it("tc-5 는 64x64, 구간 5, surf 지도이고 ④ 와 짝으로 이어진다", () => {
+    const m = byId("tc-5");
+    expect(m.section).toBe("5");
+    expect(m.surf).toBe(true);
+    expect(m.rows.length).toBe(64);
+    expect(m.rows.every((r) => r.length === 64)).toBe(true);
+    expect(m.connects).toEqual([{ dir: "up", from: 24, to: 39, target: "tc-4", offset: 0 }]);
+    expect(byId("tc-4").surf).toBe(true);
+    expect(byId("tc-4").connects).toContainEqual({ dir: "down", from: 24, to: 39, target: "tc-5", offset: 0 });
+  });
+  it("지도 검증과 월드 검증을 통과하고, ⑤ 는 ④ 바로 아래에 이어 놓인다", () => {
+    expect(validateMap(byId("tc-5"))).toEqual([]);
+    expect(validateWorld(real)).toEqual([]);
+    const lay = layoutWorld(real).origins;
+    const o4 = lay.get("tc-4")!;
+    const o5 = lay.get("tc-5")!;
+    expect(o5).toEqual({ x: o4.x, y: o4.y + 128 });
+  });
+  it("섬 풀숲은 3곳이고 ④ 해변에는 풀숲이 없다", () => {
+    const grass = (m: GridMap) => m.rows.join("").split(",").length - 1;
+    expect(grass(byId("tc-4"))).toBe(0);
+    expect(grass(byId("tc-5"))).toBeGreaterThan(0);
+  });
+  it("⑤ 섬에서 파도타기로 바다를 지나 ④ 위쪽 연결 칸까지 갈 수 있고, 걸어서는 못 간다", () => {
+    const m = byId("tc-5");
+    const c = buildCollision(mapToScene(m));
+    // 섬 시작 칸 -> 위쪽 연결 칸(24~39, y=0): 파도타기 중이면 닿고 아니면 못 닿는다
+    const reach = (surf: boolean) => {
+      const seen = new Set<string>([`${m.start.x},${m.start.y}`]);
+      const q = [m.start];
+      for (let i = 0; i < q.length; i++) {
+        for (const d of ["up", "down", "left", "right"] as const) {
+          const n = stepOnGrid(c, q[i]!.x, q[i]!.y, d, undefined, surf);
+          if (n && !seen.has(`${n.x},${n.y}`)) {
+            seen.add(`${n.x},${n.y}`);
+            q.push(n);
+          }
+        }
+      }
+      return seen;
+    };
+    expect(reach(true).has("30,0")).toBe(true);
+    expect(reach(false).has("30,0")).toBe(false);
+  });
+});

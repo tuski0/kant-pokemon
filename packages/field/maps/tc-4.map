@@ -1,6 +1,7 @@
 # HGSS 19번도로 원작의 해변과 바다를 64x128로 확대한 지도. 원본(32x64)의 게이트·해변·절벽·바다 바위 줄·아래 모래섬을 유지한다. 폭포는 없다.
 # 위쪽 게이트(건물 routeGate 16,0)와 connect(up 18-19 -> tc-4-link-b -17)는 기존과 같은 칸이다.
 id: tc-4
+surf: yes
 name: 태초 ④ 해안
 region: tc
 section: 4
@@ -87,7 +88,8 @@ building: oceanRock 4,106
 building: oceanRock 21,96
 building: oceanRock 24,84
 connect: up 18-19 -> tc-4-link-b -17
-sign: 18,19 바다 건너는 아직 길이 없다. 돌아가려면 ↑ 게이트와 산 동굴.
+connect: down 24-39 -> tc-5 +0
+sign: 18,19 바다는 파도타기로 건넌다. ↓ 먼 바다에 섬이 있다. 돌아가려면 ↑ 게이트와 산 동굴.
 sign: 21,5 ↑ 위쪽 게이트와 산 동굴을 지나면 산기슭(태초 ③). ↓ 아래는 해변과 바다.
 ground:
 RRRRRRRRRRRRRRRR.......RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

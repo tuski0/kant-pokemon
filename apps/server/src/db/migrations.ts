@@ -402,4 +402,15 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 25,
+    name: "grant_hm_surf_to_leader_winners",
+    up(db) {
+      // 파도타기 비전머신을 관장 웅 보상에 더했다(2026-11-23). 이미 웅을 이긴 계정에는 가방에 1개를 따로 준다.
+      // 가방은 (계정, 물건) 이 키라 다시 실행해도 두 번 주지 않는다(비전머신은 1개로 충분하다).
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'hm-surf', 1 FROM trainer_defeats WHERE trainer_id = 'tc-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
 ];

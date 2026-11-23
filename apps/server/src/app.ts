@@ -3,6 +3,7 @@ import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
+import { SurfState, loadSurfWorld } from "./surf.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -219,7 +220,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const wsRegistry = new WsRegistry();
   const flyWorld = loadFlyWorld(fieldDir);
   const visits = new VisitTracker(db, flyWorld);
-  const presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => visits.record(id, x, y));
+  const surf: SurfState = new SurfState(loadSurfWorld(fieldDir), (id) => presence.positionOf(id));
+  const presence: Presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => {
+    visits.record(id, x, y);
+    surf.observe(id, x, y);
+  });
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -793,7 +798,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      return startWild(db, g.ctx, g.account.id, ((req.body ?? {}) as { section?: unknown }).section);
+      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown };
+      // 바다 야생은 서버가 아는 파도타기 상태와 위치(물 칸)가 맞을 때만 시작한다.
+      const sea = body.sea === true;
+      if (sea && !surf.seaEncounterOk(g.account.id)) return reply.code(400).send({ error: "not_surfing" });
+      return startWild(db, g.ctx, g.account.id, body.section, sea);
     } catch (e) {
       return wildErr(e, reply);
     }
@@ -950,7 +959,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!g) return reply;
     if (duelLocked(g.account.id, reply)) return reply;
     try {
-      return fieldMove(db, g.data, g.account.id, ((req.body ?? {}) as { move?: unknown }).move);
+      const body = (req.body ?? {}) as { move?: unknown; x?: unknown; y?: unknown };
+      // 파도타기는 올라탈 물 칸을 서버가 확인하고 상태를 기억한다(나머지 기술은 조건만 확인).
+      if (body.move === "surf") return surf.board(db, g.data, g.account.id, { x: body.x, y: body.y });
+      return fieldMove(db, g.data, g.account.id, body.move);
     } catch (e) {
       if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
       throw e;
@@ -1235,6 +1247,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
             duels?.onDisconnect(accountId);
             trades?.onDisconnect(accountId);
             presence.leave(accountId);
+            surf.forget(accountId);
             pushRoster();
           }
         }
@@ -1377,6 +1390,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     // 접속 중이면 연결을 닫는다(닫힐 때 위치·목록에서도 빠진다). 접속이 없어도 위치 기록은 지운다.
     wsRegistry.notifySessionInvalid(id);
     presence.leave(id);
+    surf.forget(id);
     pushRoster();
     app.log.info({ loginId: r.loginId }, "account deleted");
     return reply.code(204).send();

@@ -215,7 +215,7 @@ describe("연결", () => {
 describe("실제 지도 3장", () => {
   const colOf = (id: string) => buildCollision(mapToScene(byId(id)));
   it("광장·입구 풀숲·태초마을이 있다", () => {
-    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-4-link-a", "tc-4-link-b", "tc-4-link-h", "tc-cave-1", "tc-town"]);
+    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-4-link-a", "tc-4-link-b", "tc-4-link-h", "tc-5", "tc-cave-1", "tc-town"]);
   });
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);
@@ -321,7 +321,9 @@ describe("실제 지도 3장", () => {
       for (const c of m.connects)
         for (const p of connectionCells(c, m.rows[0]!.length, m.rows.length)) {
           const n = stepAcross(real, m.id, p, c.dir)!;
-          expect(".g".includes(colOf(n.mapId)[n.y]![n.x]!), `${m.id} ${p.x},${p.y}`).toBe(true);
+          // 파도타기 바다 지도(surf: yes)는 연결 칸이 물('~')이어도 된다(파도타기 중에 건넌다).
+          const ch = colOf(n.mapId)[n.y]![n.x]!;
+          expect(".g".includes(ch) || (real.find((r) => r.id === n.mapId)!.surf && ch === "~"), `${m.id} ${p.x},${p.y}`).toBe(true);
         }
   });
 });

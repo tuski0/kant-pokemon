@@ -310,9 +310,22 @@ export const EGG_REWARD_PERCENT = 5;
 
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
-/** 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 파티 전원 150, 박스 25(2026-11-20, 300/50 에서 절반으로 낮춤). */
-export const TIME_EXP_PARTY_PER_MIN = 150;
-export const TIME_EXP_BOX_PER_MIN = 25;
+/**
+ * 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 지금 레벨 구간에 따라 다르다(2026-11-23 계단식, 박스는 파티의 약 1/6).
+ * 낮은 순서로, minLevel 이상이면 그 구간.
+ */
+export const TIME_EXP_TIERS: readonly { minLevel: number; party: number; box: number }[] = [
+  { minLevel: 1, party: 150, box: 25 },
+  { minLevel: 20, party: 100, box: 17 },
+  { minLevel: 40, party: 60, box: 10 },
+  { minLevel: 60, party: 40, box: 7 },
+];
+/** 이 레벨의 분당 시간 경험치. */
+export function timeExpPerMin(level: number, inParty: boolean): number {
+  let tier = TIME_EXP_TIERS[0]!;
+  for (const t of TIME_EXP_TIERS) if (level >= t.minLevel) tier = t;
+  return inParty ? tier.party : tier.box;
+}
 export const STARTER_LEVEL = 5;
 /** 스타팅을 고르는 신규 회원에게 한 번 주는 몬스터볼 개수(2026-11-20). */
 export const STARTER_POKE_BALLS = 10;
@@ -578,6 +591,7 @@ export interface TrainerStartRequest {
 export const HM_ITEMS = [
   { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15 },
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
+  { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57 },
 ] as const;
 /** 비전머신 가르치기 대상 목록(GET /hm/:item/targets). 파티만, 파티 순서. status: can 배울 수 있음 / knows 이미 앎 / cannot 못 배움 */
 export interface HmTargetsResponse {
@@ -732,7 +746,7 @@ export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: nu
 
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
-export type FieldMoveName = "cut";
+export type FieldMoveName = "cut" | "surf";
 export interface FieldMoveRequest {
   move: FieldMoveName;
 }
