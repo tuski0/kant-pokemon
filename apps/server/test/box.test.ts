@@ -334,3 +334,24 @@ describe("towns", () => {
     expect((await app.inject({ method: "GET", url: "/box" })).statusCode).toBe(401);
   });
 });
+
+describe("친구 목록(roster)", () => {
+  it("대표 포켓몬이 바뀌는 요청 뒤에는 60초를 기다리지 않고 곧 친구에게 새 목록을 보낸다", async () => {
+    const { token: aliceToken, id: aliceId } = await setup();
+    await createAccount(db, "bob", "password123", "player");
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer, trainer_name, trainer_name_key) SELECT id, 0, 0, 'dawn', login_id, lower(login_id) FROM accounts WHERE login_id = 'bob'`).run();
+    const bobToken = ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "bob", password: "password123" } })).json() as LoginResponse).token;
+    const bob = await connect(bobToken);
+    await connect(aliceToken);
+    const rosters = () => bob.msgs.filter((m): m is Extract<WsServerMessage, { type: "roster" }> => m.type === "roster");
+    await waitFor(() => rosters().some((r) => r.players.some((p) => p.id === aliceId)));
+    const lead = db.prepare(`SELECT representative_creature_id AS c FROM players WHERE id = ?`).get(aliceId) as { c: string };
+
+    // 진화처럼 대표의 종이 바뀌고, 이어서 바꾸는 요청(대표 지정)이 성공한다.
+    db.prepare(`UPDATE creatures SET species_id = 27 WHERE id = ?`).run(lead.c);
+    const r = await app.inject({ method: "PUT", url: "/creatures/representative", headers: auth(aliceToken), payload: { creatureId: lead.c } });
+    expect(r.statusCode).toBe(200);
+    clock.advance(300);
+    await waitFor(() => rosters().at(-1)!.players.some((p) => p.id === aliceId && p.speciesId === 27));
+  });
+});

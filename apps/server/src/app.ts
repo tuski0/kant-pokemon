@@ -192,6 +192,8 @@ export interface BuiltApp extends FastifyInstance {
 }
 
 const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+/** 대표 포켓몬을 바꿀 수 있는 요청 뒤 친구 목록을 다시 보내기까지 기다리는 시간(ms). */
+const ROSTER_SOON_MS = 300;
 const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
   "world-base.png": "image/png",
@@ -265,6 +267,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       if (corsOrigin !== "*") reply.header("vary", "Origin");
     });
   }
+
+  // 대표 포켓몬은 파티 이동·대표 지정·진화·교환·포획 등 여러 요청에서 바뀐다. 바꾸는 요청(GET 이 아닌 성공 응답)이
+  // 끝나면 곧 친구 목록을 다시 보낸다(바뀐 사람에게만 가므로 대부분은 아무것도 보내지 않는다).
+  app.addHook("onResponse", async (req, reply) => {
+    if (req.method !== "GET" && reply.statusCode < 400) scheduleRoster();
+  });
 
   app.get(HEALTH_PATH, async (_req, reply) => {
     let body: HealthResponse;
@@ -930,7 +938,20 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   };
   const rosterTimer = (opts.clock ?? realClock).setInterval(pushRoster, 60_000);
   (rosterTimer as { unref?: () => void } | null)?.unref?.();
-  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(rosterTimer));
+  // 바꾸는 요청 뒤 잠깐 모아서 한 번만 보낸다. 기다리는 동안 온 요청은 같은 전송에 묶는다(입력 동기화가 계속 와도 미뤄지지 않게).
+  let rosterSoon: unknown = null;
+  const scheduleRoster = () => {
+    if (rosterSoon !== null) return;
+    rosterSoon = (opts.clock ?? realClock).setTimeout(() => {
+      rosterSoon = null;
+      pushRoster();
+    }, ROSTER_SOON_MS);
+    (rosterSoon as { unref?: () => void } | null)?.unref?.();
+  };
+  app.addHook("onClose", async () => {
+    (opts.clock ?? realClock).clearInterval(rosterTimer);
+    if (rosterSoon !== null) (opts.clock ?? realClock).clearTimeout(rosterSoon);
+  });
 
   // ---- 마지막으로 있던 필드 칸 ----
   app.get("/position", async (req, reply) => {
