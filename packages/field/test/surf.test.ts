@@ -102,3 +102,31 @@ describe("태초 ④ → ⑤ 바다 연결 (2026-11-23)", () => {
     expect(reach(false).has("30,0")).toBe(false);
   });
 });
+
+describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
+  it("⑤ 의 두 돔 입구가 워프로 서쪽·동쪽 방에 이어지고, 방의 출구 두 칸이 ⑤ 로 돌아온다", () => {
+    const m5 = byId("tc-5");
+    expect(m5.warps.map((w) => ({ x: w.x, y: w.y, target: w.target }))).toEqual([
+      { x: 18, y: 30, target: "tc-5-cave-1w" },
+      { x: 45, y: 41, target: "tc-5-cave-1e" },
+    ]);
+    for (const [id, back] of [["tc-5-cave-1w", { x: 18, y: 32 }], ["tc-5-cave-1e", { x: 45, y: 43 }]] as const) {
+      const m = byId(id);
+      expect(m.section).toBe("6"); // 동굴 안 야생 표(서버 ENCOUNTERS[6])
+      expect(m.warps).toHaveLength(2);
+      for (const w of m.warps) expect(w).toMatchObject({ target: "tc-5", to: back, dir: "down", y: m.rows.length - 1 });
+      expect(validateMap(m)).toEqual([]);
+      expect(m.rows.join("")).toContain("~"); // 파도타기용 물웅덩이
+      expect(m.rows.join("")).toContain(","); // 야생 바닥
+    }
+  });
+  it("돔 입구 앞 칸에서 걸어 들어가 워프 칸에 닿는다(높이 홈)", () => {
+    const m5 = byId("tc-5");
+    const c = buildCollision(mapToScene(m5));
+    const hts = mapToScene(m5).heights;
+    expect(stepOnGrid(c, 18, 32, "up", hts)).toEqual({ x: 18, y: 31 });
+    expect(stepOnGrid(c, 18, 31, "up", hts)).toEqual({ x: 18, y: 30 });
+    expect(stepOnGrid(c, 45, 43, "up", hts)).toEqual({ x: 45, y: 42 });
+    expect(stepOnGrid(c, 45, 42, "up", hts)).toEqual({ x: 45, y: 41 });
+  });
+});

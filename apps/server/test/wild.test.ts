@@ -251,6 +251,10 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(within(ENCOUNTERS[5]!, 35, 45)).toBe(true);
     expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
   });
+  it("쌍둥이섬 동굴(구간 6)은 땅 표와 물 표가 모두 있고 Lv.35~45", () => {
+    expect(within(ENCOUNTERS[6]!, 35, 45)).toBe(true);
+    expect(within(SEA_ENCOUNTERS[6]!, 35, 45)).toBe(true);
+  });
   it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
     addCreature(50, 0);
     expect(err(() => startWild(db, ctx, acc, 3, true))?.code).toBe("invalid_section");

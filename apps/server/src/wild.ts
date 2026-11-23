@@ -61,6 +61,17 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 85, weight: 14, min: 35, max: 44 }, // 두트리오
     { id: 22, weight: 10, min: 35, max: 42 }, // 깨비드릴조
   ],
+  // 6 = ⑤ 쌍둥이섬 동굴 안(지도 section "6", 2026-11-23). 동굴 바닥(야생 바닥 칸)에서 만나는 표, Lv.35~45. 물 칸은 SEA_ENCOUNTERS[6].
+  6: [
+    { id: 42, weight: 24, min: 36, max: 44 }, // 골뱃
+    { id: 55, weight: 12, min: 35, max: 42 }, // 골덕
+    { id: 87, weight: 12, min: 36, max: 44 }, // 쥬레곤
+    { id: 80, weight: 12, min: 37, max: 45 }, // 야도란
+    { id: 90, weight: 10, min: 35, max: 40 }, // 셀러
+    { id: 124, weight: 10, min: 35, max: 42 }, // 루주라
+    { id: 120, weight: 10, min: 35, max: 40 }, // 별가사리
+    { id: 79, weight: 10, min: 35, max: 36 }, // 야돈
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
@@ -90,6 +101,14 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 90, weight: 10, min: 35, max: 40 }, // 셀러
     { id: 119, weight: 5, min: 35, max: 42 }, // 왕콘치
     { id: 130, weight: 5, min: 38, max: 45 }, // 갸라도스
+  ],
+  // 쌍둥이섬 동굴 안 물웅덩이(파도타기 중): ⑤ 바다와 같은 표
+  6: [
+    { id: 73, weight: 30, min: 35, max: 44 }, // 독파리
+    { id: 117, weight: 20, min: 35, max: 45 }, // 시드라
+    { id: 87, weight: 20, min: 36, max: 44 }, // 쥬레곤
+    { id: 55, weight: 15, min: 35, max: 42 }, // 골덕
+    { id: 120, weight: 15, min: 35, max: 40 }, // 별가사리
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */

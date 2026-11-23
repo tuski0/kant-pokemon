@@ -154,6 +154,14 @@ export const PALETTE = {
   caveWall: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 16, w: 32, h: 32 }, colorShift: [-128, -84, -50], collision: "block" },
   caveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 784, y: 250, w: 32, h: 22 }, colorShift: [-110, -76, -48], collision: "block" },
   caveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 284, w: 32, h: 20 }, colorShift: [-112, -80, -52], collision: "block" },
+  // 쌍둥이섬(⑤) 안: HGSS 회색 바위산 그림(NatureRMXP x880~1007, 갈색보다 144px 오른쪽)을 푸른빛 도는 회색으로 어둡게 쓴다(2026-11-23).
+  seaCaveFloor: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
+  seaCaveFloorB: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
+  seaCaveWall: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-104, -78, -48], collision: "block" },
+  seaCaveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 928, y: 250, w: 32, h: 22 }, colorShift: [-84, -60, -34], collision: "block" },
+  seaCaveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 284, w: 32, h: 20 }, colorShift: [-86, -62, -36], collision: "block" },
+  // 쌍둥이섬 안 야생 바닥(밟으면 야생 포켓몬을 만난다): 같은 회색 돌바닥을 조금 밝게
+  seaCaveDust: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-30, -12, 10], collision: "grass" },
   forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
   beachHgss: { type: "ground", tile: { sheet: "nature", col: 1, row: 8 }, source: { x: 32, y: 272, w: 32, h: 32 }, collision: "walk" },
