@@ -205,13 +205,6 @@ export const PALETTE = {
     compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
     footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
   },
-  // 31번도로 서쪽 게이트(도라지시티 쪽). 같은 건물 그림이지만 가운데를 지나지 않고 아래 가운데 문으로 드나든다.
-  routeGateDoor: {
-    type: "object", kind: "gate",
-    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
-    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
-    footprint: { x: 0, y: 4, w: 7, h: 4 }, door: { x: 3, y: 7 },
-  },
   forestSteps: {
     type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
     compose: { src: { x: 348, y: 112, w: 56, h: 16 }, scale: 1, dx: 0, dy: 0 },
