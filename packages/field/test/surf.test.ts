@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { layoutWorld, mapToScene, parseMap, stepOnGrid, validateMap, validateWorld, type GridMap } from "../src/gridmap.js";
 import { buildCollision } from "../src/town.js";
-import { advance, initialWalk, STEP_MS, type WalkInput } from "../src/walk.js";
+import { advance, initialWalk, sheetMode, STEP_MS, type WalkInput } from "../src/walk.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const real: GridMap[] = readdirSync(mapsDir)
@@ -30,6 +30,15 @@ describe("파도타기 걷기 규칙", () => {
     expect(dry.x).toBe(1);
     const wet = advance(initialWalk(1, 0, "right"), { collision: col, surf: true }, input, STEP_MS.walk + 10);
     expect(wet.x).toBe(2);
+  });
+  it("물 위를 걷는 걸음은 surf 방식(달리기·자전거 키를 눌러도 걷는 속도)이고 surf 시트를 쓴다", () => {
+    const fast: WalkInput = { dir: "right", run: true, bike: true };
+    const mid = advance(initialWalk(1, 0, "right"), { collision: col, surf: true }, fast, 5);
+    expect(mid.move?.mode).toBe("surf");
+    expect(mid.move?.duration).toBe(STEP_MS.surf);
+    expect(sheetMode(mid, fast)).toBe("surf");
+    expect(sheetMode(initialWalk(1, 0), { bike: true, surf: true })).toBe("surf"); // 서 있어도
+    expect(sheetMode(initialWalk(1, 0), { bike: true })).toBe("bike");
   });
 });
 

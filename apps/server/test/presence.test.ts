@@ -34,6 +34,7 @@ describe("presence", () => {
     expect(Presence.parse({ x: 1.5, y: 0, dir: "down", mode: "walk", ms: 0 })).toBeNull();
     expect(Presence.parse({ x: 1, y: 0, dir: "north", mode: "walk", ms: 0 })).toBeNull();
     expect(Presence.parse({ x: 1, y: 0, dir: "down", mode: "fly", ms: 0 })).toBeNull();
+    expect(Presence.parse({ x: 1, y: 0, dir: "down", mode: "surf", ms: 0 })?.mode).toBe("surf"); // 파도타기 중
     expect(Presence.parse({ x: 1, y: 0, dir: "down", mode: "walk", ms: 99999 })).toBeNull();
     expect(Presence.parse(pos(10, 10))).not.toBeNull();
   });

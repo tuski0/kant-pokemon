@@ -48,6 +48,8 @@ type Resources = {
   base: HTMLImageElement;
   objs: HTMLImageElement;
   heroes: Record<MoveMode, HTMLImageElement>;
+  /** 내 주인공의 파도타기 그림이 서버에 있는가(없는 옛 서버면 임시 튜브로 그린다) */
+  hasSurfSheet: boolean;
   /** 풀베기 나무 그림(없는 옛 서버면 null: 나무는 그리지 않고 막지도 않는다) */
   treeImg: HTMLImageElement | null;
   /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
@@ -131,9 +133,10 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const [run, bike] = await Promise.all(
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
   );
+  const surf = await loadImage(`${url}/field/hero-${trainer}-surf.png`).catch(() => null);
   const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike! }, treeImg, rows, floor };
+  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -200,9 +203,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (hit && hit !== "loading") return hit;
     if (!hit) {
       sheetCache.current.set(trainer, "loading");
-      Promise.all(["walk", "run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`)))
-        .then(([walk, run, bike]) => {
-          sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike! });
+      Promise.all(["walk", "run", "bike", "surf"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch((e) => (m === "surf" ? null : Promise.reject(e)))))
+        .then(([walk, run, bike, surf]) => {
+          sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! });
           kickRef.current();
         })
         .catch(() => sheetCache.current.set(trainer, "loading"));
@@ -262,14 +265,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         row: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y,
         paint: () => {
           const cell = heroCell(st);
-          if (surfing.current) {
-            // 물 위: 다리를 가리고 튜브를 걸친다(임시 그림)
+          if (surfing.current && r.hasSurfSheet) {
+            // 물 위: 앉은 주인공 + 탈것(서버가 만든 파도타기 시트)
+            sprite(r.heroes.surf, cell.col, cell.row, pos.x, pos.y, 0);
+          } else if (surfing.current) {
+            // 파도타기 시트가 없는 옛 서버: 다리를 가리고 튜브를 걸친다(임시 그림)
             const fx = (pos.x + 0.5) * T - HERO_CELL / 2 - camX;
             const fy = (pos.y + 1) * T - HERO_FEET - camY + 4;
-            const sheet = r.heroes[sheetMode(st, input())];
+            const sheet = r.heroes.walk;
             ctx.drawImage(sheet, cell.col * HERO_CELL, cell.row * HERO_CELL, HERO_CELL, 34, fx, fy, HERO_CELL, 34);
             paintSurfRing(ctx, fx + HERO_CELL / 2, fy + 40, nowMs);
-          } else sprite(r.heroes[sheetMode(st, input())], cell.col, cell.row, pos.x, pos.y, pos.hop);
+          } else sprite(r.heroes[sheetMode(st, { ...input(), surf: surfing.current })], cell.col, cell.row, pos.x, pos.y, pos.hop);
         },
       },
     ];
@@ -394,12 +400,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 내 위치를 서버에 알린다: 걸음을 시작할 때와 멈출 때(또는 방향을 바꿀 때)만.
   const announce = useCallback((n: WalkState, inp: WalkInput) => {
     const m = n.move;
-    const key = m ? `m${m.toX},${m.toY},${m.dir},${m.mode}` : `s${n.x},${n.y},${n.facing},${inp.bike}`;
+    const key = m ? `m${m.toX},${m.toY},${m.dir},${m.mode}` : `s${n.x},${n.y},${n.facing},${surfing.current ? "surf" : inp.bike}`;
     if (key === sentKey.current) return;
     sentKey.current = key;
     const msg = m
       ? { x: m.toX, y: m.toY, dir: m.dir, mode: m.mode, ms: Math.round(m.duration) }
-      : { x: n.x, y: n.y, dir: n.facing, mode: inp.bike ? "bike" : "walk", ms: 0 };
+      : { x: n.x, y: n.y, dir: n.facing, mode: surfing.current ? "surf" : inp.bike ? "bike" : "walk", ms: 0 };
     invoke("send_position", msg).catch(() => {});
   }, []);
 

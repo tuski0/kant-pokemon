@@ -2,11 +2,11 @@
 // 막힘·턱 판정은 stepOnGrid 를 쓴다. 시간(ms)을 인자로 받아서 테스트하기 쉽다.
 import { stepOnGrid, type Dir } from "./gridmap.js";
 
-export type MoveMode = "walk" | "run" | "bike";
+export type MoveMode = "walk" | "run" | "bike" | "surf";
 
 /** 한 칸 가는 시간(ms): 걷기 0.27초, 달리기 0.13초, 자전거 0.067초(4세대). */
 /** 속도 비율은 걷기 3 : 달리기 7 : 자전거 10(2026-11-20 결정). 자전거 한 칸 67ms 를 기준으로 나눴다. */
-export const STEP_MS: Record<MoveMode, number> = { walk: 223, run: 96, bike: 67 };
+export const STEP_MS: Record<MoveMode, number> = { walk: 223, run: 96, bike: 67, surf: 223 };
 /** 턱을 뛰어넘는 시간(두 칸). */
 export const JUMP_MS = 340;
 /** 멈춘 자리에서 방향만 바꿀 때, 이 시간 넘게 누르고 있어야 걷기 시작한다. */
@@ -101,7 +101,7 @@ export function advance(prev: WalkState, world: WalkWorld, input: WalkInput, dtM
       break;
     }
     const jump = Math.abs(to.x - st.x) + Math.abs(to.y - st.y) > 1;
-    const mode = modeOf(input);
+    const mode: MoveMode = world.surf === true ? "surf" : modeOf(input);
     st = {
       ...st,
       idleMs: 0,
@@ -131,8 +131,8 @@ export function heroCell(s: WalkState): { row: number; col: number } {
 }
 
 /** 지금 쓸 시트: 이동 중이면 그 걸음의 방식, 멈춰 있으면 눌린 키가 정한 방식(자전거는 서 있어도 자전거). */
-export function sheetMode(s: WalkState, input: Pick<WalkInput, "bike">): MoveMode {
-  return s.move ? s.move.mode : input.bike ? "bike" : "walk";
+export function sheetMode(s: WalkState, input: Pick<WalkInput, "bike"> & { surf?: boolean }): MoveMode {
+  return s.move ? s.move.mode : input.surf ? "surf" : input.bike ? "bike" : "walk";
 }
 
 /** 주인공이 화면 가운데에 오는 카메라 왼쪽 위 픽셀(월드 픽셀 좌표). px, py 는 칸 단위. */

@@ -201,9 +201,9 @@ const FIELD_FILES: Record<string, string> = {
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
 };
-/** hero-<트레이너 id>-<walk|run|bike>.png */
+/** hero-<트레이너 id>-<walk|run|bike|surf>.png */
 const heroFileType = (name: string): string | undefined => {
-  const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
+  const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
 };

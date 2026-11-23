@@ -138,7 +138,7 @@ export type WsClientMessage =
 /** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
 export const PRESENCE_RANGE = 24;
 export const PRESENCE_MAX_COORD = 511;
-export type PresenceMode = "walk" | "run" | "bike";
+export type PresenceMode = "walk" | "run" | "bike" | "surf";
 export type PresenceDir = "up" | "down" | "left" | "right";
 /** x,y = 걷기 시작한 칸의 도착 칸(제자리면 지금 칸), ms = 그 한 칸에 걸리는 시간(0 = 서 있음). */
 export interface PresencePos {

@@ -17,6 +17,7 @@ import { buildCollision, type TownScene } from "./town.js";
 import { renderMiniMap } from "./minimap.js";
 import { drawCutTree } from "./tree-cut.js";
 import { renderTown } from "../scripts/render.js";
+import { withSurfMount } from "./surf-sheet.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -29,10 +30,13 @@ const gen5 = (dir: string, who: "Boy" | "Girl") => ({
   walk: join(G5_DIR, dir, `trProtag_${who}Walk.png`),
   run: join(G5_DIR, dir, `trProtag_${who}Run.png`),
   bike: join(G5_DIR, dir, `trProtag_${who}Bike.png`),
+  surf: join(G5_DIR, dir, `trProtag_${who}Surf.png`),
 });
-const gen4Set = (n: string) => ({ walk: gen4(n), run: gen4(n, "_run"), bike: gen4(n, "_bike") });
+const gen4Set = (n: string) => ({ walk: gen4(n), run: gen4(n, "_run"), bike: gen4(n, "_bike"), surf: gen4(n, "_surf") });
+/** 파도타기 탈것: 앉은 주인공 그림 밑에 깔리는 라프라스(물결 무늬 포함). 주인공 그림은 앉은 모습만 있어 따로 깐다. */
+const SURF_MOUNT = gen4("Pokemon_Lapras");
 /** id 는 packages/shared 의 TRAINERS 와 같아야 한다. */
-const HEROES: { id: string; walk: string; run?: string; bike?: string }[] = [
+const HEROES: { id: string; walk: string; run?: string; bike?: string; surf?: string }[] = [
   { id: "ethan", ...gen4Set("NPC_203_Ethan") },
   { id: "lyra", ...gen4Set("NPC_206_Lyra") },
   { id: "lucas", ...gen4Set("NPC_198_Lucas") },
@@ -259,12 +263,17 @@ function main(): void {
   // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
   const made: string[] = [];
   for (const h of HEROES) {
-    for (const mode of ["walk", "run", "bike"] as const) {
+    for (const mode of ["walk", "run", "bike", "surf"] as const) {
       const src = h[mode];
       if (src === undefined) continue;
       if (!existsSync(src)) throw new Error(`주인공 그림이 없다: ${src}`);
       const name = `hero-${h.id}-${mode}.png`;
-      writePng(join(outDir, name), to24(readPng(src)));
+      let img = readPng(src);
+      if (mode === "surf") {
+        if (!existsSync(SURF_MOUNT)) throw new Error(`파도타기 탈것 그림이 없다: ${SURF_MOUNT}`);
+        img = withSurfMount(img, readPng(SURF_MOUNT));
+      }
+      writePng(join(outDir, name), to24(img));
       made.push(name);
     }
   }
