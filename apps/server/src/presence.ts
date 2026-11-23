@@ -3,7 +3,7 @@ import { PRESENCE_MAX_COORD, PRESENCE_RANGE, type PresencePos } from "@kant/shar
 import type { WsRegistry } from "./ws-registry.js";
 
 const DIRS = new Set(["up", "down", "left", "right"]);
-const MODES = new Set(["walk", "run", "bike"]);
+const MODES = new Set(["walk", "run", "bike", "surf"]);
 /** 같은 계정의 이동 알림 최소 간격(ms). 서 있음(ms=0)은 항상 받는다. */
 const MIN_GAP_MS = 30;
 

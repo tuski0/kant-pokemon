@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { layoutWorld, mapToScene, parseMap, stepOnGrid, validateMap, validateWorld, type GridMap } from "../src/gridmap.js";
 import { buildCollision } from "../src/town.js";
-import { advance, initialWalk, STEP_MS, type WalkInput } from "../src/walk.js";
+import { advance, initialWalk, sheetMode, STEP_MS, type WalkInput } from "../src/walk.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const real: GridMap[] = readdirSync(mapsDir)
@@ -30,6 +30,15 @@ describe("파도타기 걷기 규칙", () => {
     expect(dry.x).toBe(1);
     const wet = advance(initialWalk(1, 0, "right"), { collision: col, surf: true }, input, STEP_MS.walk + 10);
     expect(wet.x).toBe(2);
+  });
+  it("물 위를 걷는 걸음은 surf 방식(달리기·자전거 키를 눌러도 걷는 속도)이고 surf 시트를 쓴다", () => {
+    const fast: WalkInput = { dir: "right", run: true, bike: true };
+    const mid = advance(initialWalk(1, 0, "right"), { collision: col, surf: true }, fast, 5);
+    expect(mid.move?.mode).toBe("surf");
+    expect(mid.move?.duration).toBe(STEP_MS.surf);
+    expect(sheetMode(mid, fast)).toBe("surf");
+    expect(sheetMode(initialWalk(1, 0), { bike: true, surf: true })).toBe("surf"); // 서 있어도
+    expect(sheetMode(initialWalk(1, 0), { bike: true })).toBe("bike");
   });
 });
 
@@ -91,5 +100,83 @@ describe("태초 ④ → ⑤ 바다 연결 (2026-11-23)", () => {
     };
     expect(reach(true).has("30,0")).toBe(true);
     expect(reach(false).has("30,0")).toBe(false);
+  });
+});
+
+describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
+  it("⑤ 의 두 돔 입구가 워프로 서쪽·동쪽 방에 이어지고, 방의 출구 두 칸이 ⑤ 로 돌아온다", () => {
+    const m5 = byId("tc-5");
+    expect(m5.warps.map((w) => ({ x: w.x, y: w.y, target: w.target }))).toEqual([
+      { x: 18, y: 30, target: "tc-5-cave-1w" },
+      { x: 45, y: 41, target: "tc-5-cave-1e" },
+    ]);
+    for (const [id, back] of [["tc-5-cave-1w", { x: 18, y: 32 }], ["tc-5-cave-1e", { x: 45, y: 43 }]] as const) {
+      const m = byId(id);
+      expect(m.section).toBe("6"); // 동굴 안 야생 표(서버 ENCOUNTERS[6])
+      const exits = m.warps.filter((w) => w.target === "tc-5");
+      expect(exits).toHaveLength(2);
+      for (const w of exits) expect(w).toMatchObject({ target: "tc-5", to: back, dir: "down", y: m.rows.length - 1 });
+      expect(validateMap(m)).toEqual([]);
+      expect(m.rows.join("")).toContain("~"); // 파도타기용 물웅덩이
+      expect(m.rows.join("")).toContain(","); // 야생 바닥
+    }
+  });
+  it("지하 1층: 동쪽 1층의 사다리와 B1F 의 위 사다리가 서로 이어지고, 나머지 사다리 셋은 막혀 있다", () => {
+    const e = byId("tc-5-cave-1e");
+    const b = byId("tc-5-cave-b1");
+    const up = e.warps.find((w) => w.target === "tc-5-cave-b1")!;
+    expect(e.rows[up.y]![up.x]).toBe("L");
+    const back = b.warps.find((w) => w.target === "tc-5-cave-1e")!;
+    expect(b.rows[back.y]![back.x]).toBe("L");
+    // 왕복해도 같은 사다리 앞에 선다
+    expect(up.to).toEqual({ x: back.x, y: back.y + 1 });
+    expect(back.to).toEqual({ x: up.x, y: up.y + 1 });
+    expect(b.rows.join("")).not.toContain("l"); // 사다리 넷이 모두 열렸다(C 단계)
+    expect(b.section).toBe("6");
+    expect(validateMap(b)).toEqual([]);
+  });
+  it("지하 1~3층 사다리 워프는 모두 짝이 있다(도착 칸 바로 위가 되돌아오는 사다리), 막힌 사다리 칸은 못 걷는다", () => {
+    const floors = ["tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4"].map(byId);
+    let pairs = 0;
+    for (const m of floors) {
+      const col = buildCollision(mapToScene(m));
+      for (let y = 0; y < m.rows.length; y++) for (let x = 0; x < m.rows[y]!.length; x++) {
+        if (m.rows[y]![x] === "l") expect(col[y]![x], `${m.id} ${x},${y}`).toBe("#");
+        if (m.rows[y]![x] === "L") expect(m.warps.some((w) => w.x === x && w.y === y), `${m.id} ladder ${x},${y}`).toBe(true);
+      }
+      for (const w of m.warps) {
+        const t = byId(w.target);
+        const back = t.warps.find((q) => q.x === w.to.x && q.y === w.to.y - 1);
+        expect(back, `${m.id} (${w.x},${w.y}) -> ${w.target}`).toBeDefined();
+        expect(back!.target).toBe(m.id);
+        expect(back!.to).toEqual({ x: w.x, y: w.y + 1 });
+        pairs++;
+      }
+    }
+    expect(pairs).toBe(27); // B1F 4(1층 동쪽 1 + B2F 3) + B2F 7(B1F 3 + B3F 4) + B3F 10(B2F 4 + B4F 6) + B4F 6
+  });
+  it("B4F: 전설 포켓몬(아르티노) 칸이 걸을 수 있는 땅이고, 사다리 6개가 B3F 와 짝이다", () => {
+    const b4 = byId("tc-5-cave-b4");
+    expect(b4.legendaries).toEqual([{ x: 29, y: 23, id: "articuno", species: 144, level: 50 }]);
+    expect(validateMap(b4)).toEqual([]);
+    const col = buildCollision(mapToScene(b4));
+    expect(".g".includes(col[23]![29]!)).toBe(true);
+    expect(b4.warps.filter((w) => w.target === "tc-5-cave-b3")).toHaveLength(6);
+    expect(byId("tc-5-cave-b3").warps.filter((w) => w.target === "tc-5-cave-b4")).toHaveLength(6);
+  });
+  it("legendary 줄은 형식을 검사하고, 걸을 수 없는 칸이면 검증 오류", () => {
+    const base = (line: string) => `id: x\nname: 방\nregion: tc\nsection: 6\nstart: 1,1\n${line}ground:\nffff\nf..f\nf..f\nffff\nend\n`;
+    expect(parseMap(base("legendary: 2,2 articuno 144 50\n")).legendaries).toEqual([{ x: 2, y: 2, id: "articuno", species: 144, level: 50 }]);
+    expect(() => parseMap(base("legendary: 2,2 articuno 144\n"))).toThrow();
+    expect(validateMap(parseMap(base("legendary: 0,0 articuno 144 50\n"))).some((e) => e.includes("legendary"))).toBe(true);
+  });
+  it("돔 입구 앞 칸에서 걸어 들어가 워프 칸에 닿는다(높이 홈)", () => {
+    const m5 = byId("tc-5");
+    const c = buildCollision(mapToScene(m5));
+    const hts = mapToScene(m5).heights;
+    expect(stepOnGrid(c, 18, 32, "up", hts)).toEqual({ x: 18, y: 31 });
+    expect(stepOnGrid(c, 18, 31, "up", hts)).toEqual({ x: 18, y: 30 });
+    expect(stepOnGrid(c, 45, 43, "up", hts)).toEqual({ x: 45, y: 42 });
+    expect(stepOnGrid(c, 45, 42, "up", hts)).toEqual({ x: 45, y: 41 });
   });
 });

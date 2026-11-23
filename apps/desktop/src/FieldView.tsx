@@ -8,7 +8,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { interiorKindOfDoor, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
+import { interiorKindOfDoor, type LegendariesResponse, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA, isBikeKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
@@ -40,6 +40,8 @@ type WorldJson = {
   warps?: WarpCell[];
   /** 풀베기 나무가 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
   trees?: TreeCell[];
+  /** 전설 포켓몬이 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  legendaries?: { id: string; species: number; level: number; x: number; y: number }[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -48,6 +50,8 @@ type Resources = {
   base: HTMLImageElement;
   objs: HTMLImageElement;
   heroes: Record<MoveMode, HTMLImageElement>;
+  /** 내 주인공의 파도타기 그림이 서버에 있는가(없는 옛 서버면 임시 튜브로 그린다) */
+  hasSurfSheet: boolean;
   /** 풀베기 나무 그림(없는 옛 서버면 null: 나무는 그리지 않고 막지도 않는다) */
   treeImg: HTMLImageElement | null;
   /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
@@ -131,9 +135,10 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const [run, bike] = await Promise.all(
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
   );
+  const surf = await loadImage(`${url}/field/hero-${trainer}-surf.png`).catch(() => null);
   const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike! }, treeImg, rows, floor };
+  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -149,7 +154,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const url = useServerUrl();
   const urlRef = useRef(url);
   urlRef.current = url;
-  const { trainer, owned, setBattle, setPlace, setInterior, setScene } = useUi();
+  const { trainer, owned, battle, setBattle, setPlace, setInterior, setScene } = useUi();
   const encounterBusy = useRef(false);
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
@@ -184,6 +189,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const surfBusy = useRef(false);
   /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
+  // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
+  const legendCaught = useRef(new Set<string>());
+  const legendImgs = useRef(new Map<number, HTMLImageElement | "loading">());
+  const legendBusy = useRef(false);
+  const legendsNow = (r: Resources) => (r.world.legendaries ?? []).filter((l) => !legendCaught.current.has(l.id));
   // 워프(지도 사이 순간 이동): 어두워졌다 밝아지는 동안 입력을 막는다.
   const warping = useRef(false);
   const fadeRef = useRef<HTMLDivElement | null>(null);
@@ -200,9 +210,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (hit && hit !== "loading") return hit;
     if (!hit) {
       sheetCache.current.set(trainer, "loading");
-      Promise.all(["walk", "run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`)))
-        .then(([walk, run, bike]) => {
-          sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike! });
+      Promise.all(["walk", "run", "bike", "surf"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch((e) => (m === "surf" ? null : Promise.reject(e)))))
+        .then(([walk, run, bike, surf]) => {
+          sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! });
           kickRef.current();
         })
         .catch(() => sheetCache.current.set(trainer, "loading"));
@@ -262,14 +272,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         row: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y,
         paint: () => {
           const cell = heroCell(st);
-          if (surfing.current) {
-            // 물 위: 다리를 가리고 튜브를 걸친다(임시 그림)
+          if (surfing.current && r.hasSurfSheet) {
+            // 물 위: 앉은 주인공 + 탈것(서버가 만든 파도타기 시트)
+            sprite(r.heroes.surf, cell.col, cell.row, pos.x, pos.y, 0);
+          } else if (surfing.current) {
+            // 파도타기 시트가 없는 옛 서버: 다리를 가리고 튜브를 걸친다(임시 그림)
             const fx = (pos.x + 0.5) * T - HERO_CELL / 2 - camX;
             const fy = (pos.y + 1) * T - HERO_FEET - camY + 4;
-            const sheet = r.heroes[sheetMode(st, input())];
+            const sheet = r.heroes.walk;
             ctx.drawImage(sheet, cell.col * HERO_CELL, cell.row * HERO_CELL, HERO_CELL, 34, fx, fy, HERO_CELL, 34);
             paintSurfRing(ctx, fx + HERO_CELL / 2, fy + 40, nowMs);
-          } else sprite(r.heroes[sheetMode(st, input())], cell.col, cell.row, pos.x, pos.y, pos.hop);
+          } else sprite(r.heroes[sheetMode(st, { ...input(), surf: surfing.current })], cell.col, cell.row, pos.x, pos.y, pos.hop);
         },
       },
     ];
@@ -315,6 +328,29 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
         actors.push({ row: t.y, paint: () => ctx.drawImage(ti, t.x * T - camX, t.y * T - camY, T, T) });
       }
+    }
+    for (const l of legendsNow(r)) {
+      if (l.x * T - camX < -T * 3 || l.x * T - camX > cw + T * 3 || l.y * T - camY < -T * 3 || l.y * T - camY > ch + T * 3) continue;
+      let img = legendImgs.current.get(l.species);
+      if (!img) {
+        legendImgs.current.set(l.species, "loading");
+        loadImage(`${urlRef.current}/sprites/${l.species}.png`).then((i) => (legendImgs.current.set(l.species, i), kickRef.current(), drawRef.current())).catch(() => {});
+        continue;
+      }
+      if (img === "loading") continue;
+      const li = img;
+      actors.push({
+        row: l.y,
+        paint: () => {
+          const size = T * 2.4;
+          const bob = Math.sin(nowMs / 500) * 1.5;
+          ctx.fillStyle = "rgba(0,0,0,0.25)";
+          ctx.beginPath();
+          ctx.ellipse((l.x + 0.5) * T - camX, (l.y + 1) * T - 3 - camY, size * 0.3, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(li, (l.x + 0.5) * T - size / 2 - camX, (l.y + 1) * T - size + 4 - camY + bob, size, size);
+        },
+      });
     }
     actors.sort((p, q) => p.row - q.row);
     let next = 0;
@@ -394,12 +430,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 내 위치를 서버에 알린다: 걸음을 시작할 때와 멈출 때(또는 방향을 바꿀 때)만.
   const announce = useCallback((n: WalkState, inp: WalkInput) => {
     const m = n.move;
-    const key = m ? `m${m.toX},${m.toY},${m.dir},${m.mode}` : `s${n.x},${n.y},${n.facing},${inp.bike}`;
+    const key = m ? `m${m.toX},${m.toY},${m.dir},${m.mode}` : `s${n.x},${n.y},${n.facing},${surfing.current ? "surf" : inp.bike}`;
     if (key === sentKey.current) return;
     sentKey.current = key;
     const msg = m
       ? { x: m.toX, y: m.toY, dir: m.dir, mode: m.mode, ms: Math.round(m.duration) }
-      : { x: n.x, y: n.y, dir: n.facing, mode: inp.bike ? "bike" : "walk", ms: 0 };
+      : { x: n.x, y: n.y, dir: n.facing, mode: surfing.current ? "surf" : inp.bike ? "bike" : "walk", ms: 0 };
     invoke("send_position", msg).catch(() => {});
   }, []);
 
@@ -489,7 +525,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current, treesNow(r)), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current, [...treesNow(r), ...legendsNow(r)]), mine);
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -606,6 +642,34 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       })
       .finally(() => {
         surfBusy.current = false;
+      });
+    return true;
+  };
+  // 바로 앞이 전설 포켓몬이면 서버에 전투를 건다(위치·이미 잡았는지는 서버가 확인).
+  const legendFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[st.facing];
+    const l = legendsNow(r).find((q) => q.x === st.x + v[0]! && q.y === st.y + v[1]!);
+    if (!l) return false;
+    if (legendBusy.current) return true;
+    legendBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<WildResponse>("legendary_start", { id: l.id })
+      .then((res) => {
+        if (res.battle) setBattle(startSession(res.battle));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        const code = String(e);
+        if (code === "already_caught") {
+          legendCaught.current.add(l.id);
+          drawRef.current();
+        } else say(code === "too_soon" ? "아직 기운이 느껴진다... 잠시 뒤에 다시 다가가 보자." : code === "no_party" || code === "party_fainted" ? "싸울 수 있는 포켓몬이 없다." : "지금은 다가갈 수 없다.");
+      })
+      .finally(() => {
+        legendBusy.current = false;
       });
     return true;
   };
@@ -770,6 +834,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return () => clearInterval(t);
   }, [ready]);
 
+  // 잡은 전설 목록: 필드가 준비되면, 그리고 전투가 끝날 때마다(잡았을 수 있다) 다시 받는다.
+  useEffect(() => {
+    if (!ready || battle) return;
+    invoke<LegendariesResponse>("legendaries_get")
+      .then((r) => {
+        legendCaught.current = new Set(r.caught);
+        if (!raf.current) drawRef.current();
+      })
+      .catch(() => {});
+  }, [ready, battle]);
+
   // 전체 채팅이 오면 보낸 사람 머리 위에 몇 초 동안 말풍선을 띄운다.
   useEffect(() => {
     const on = (e: Event) => {
@@ -860,7 +935,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!pickFront() && !cutFront() && !surfFront()) talkFront();
+        if (!pickFront() && !cutFront() && !surfFront() && !legendFront()) talkFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();

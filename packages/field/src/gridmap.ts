@@ -24,6 +24,7 @@
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
+//   legendary: 29,22 articuno 144 50   전설 포켓몬이 선 칸(x,y), 식별자, 종 번호, 레벨. 걸을 수 있는 땅 칸이어야 한다. 앱이 그 칸에 그림을 그리고 막으며 바라보고 A 로 전투를 건다(서버가 확인). 여러 줄 가능.
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
@@ -98,6 +99,11 @@ export interface WarpDef extends Pt {
 export interface SignDef extends Pt {
   text: string;
 }
+export interface LegendaryDef extends Pt {
+  id: string;
+  species: number;
+  level: number;
+}
 /** 풀베기로 베어 내는 작은 나무가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
 export type CutTreeDef = Pt;
 export interface GridMap {
@@ -117,6 +123,8 @@ export interface GridMap {
   warps: WarpDef[];
   signs: SignDef[];
   cutTrees: CutTreeDef[];
+  /** 전설 포켓몬이 선 칸(지도 좌표) */
+  legendaries: LegendaryDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
   surf: boolean;
 }
@@ -176,6 +184,7 @@ export function parseMap(text: string): GridMap {
     warps: [],
     signs: [],
     cutTrees: [],
+    legendaries: [],
     surf: false,
   };
   let i = 0;
@@ -243,6 +252,12 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "tree": map.cutTrees.push(pt(val, line)); break;
+      case "legendary": {
+        const lm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+(\d+)\s+(\d+)$/.exec(val);
+        if (!lm) throw new MapSyntaxError(`legendary 형식 오류: ${line}`);
+        map.legendaries.push({ ...pt(lm[1]!, line), id: lm[2]!, species: Number(lm[3]), level: Number(lm[4]) });
+        break;
+      }
       case "surf": map.surf = val.trim() === "yes"; break;
       case "ground": {
         sawGround = true;
@@ -641,6 +656,9 @@ export function validateMap(map: GridMap): string[] {
     if (!doorCells.some((c) => c.x === d.x && c.y === d.y)) err(`door (${d.x},${d.y}) 는 어떤 건물의 문 칸도 아니다`);
     if (!d.interior) err(`door (${d.x},${d.y}) 에 실내 지도 id 가 없다`);
   }
+
+  // 전설 포켓몬 칸
+  for (const l of map.legendaries) if (!walk(l.x, l.y)) err(`legendary ${l.id} (${l.x},${l.y}) 칸을 걸을 수 없다 ('${at(l.x, l.y)}')`);
 
   // 시작 칸
   if (!walk(map.start.x, map.start.y)) err(`시작 칸 (${map.start.x},${map.start.y}) 을 걸을 수 없다`);
@@ -1190,9 +1208,9 @@ export function validateWarps(maps: GridMap[]): string[] {
 
 /**
  * 월드 전체 배치: layoutWorld 의 덩어리 가운데, 기준 지도(mainId)의 덩어리에서 워프로 닿는 덩어리를 찾아
- * 기준 덩어리 오른쪽에 위가 맞게 차례로 놓는다(덩어리 사이 gap 칸). 워프로 닿지 않는 지도는 origins 에 없다.
+ * 기준 덩어리 오른쪽에 위가 맞게 차례로 놓는다(덩어리 사이 gap 칸, 한 줄이 maxRowWidth 칸을 넘으면 다음 줄). 워프로 닿지 않는 지도는 origins 에 없다.
  */
-export function layoutAll(maps: GridMap[], mainId: string, gap = 20): WorldLayout {
+export function layoutAll(maps: GridMap[], mainId: string, gap = 20, maxRowWidth = 320): WorldLayout {
   const base = layoutWorld(maps);
   const errors = [...base.errors];
   const mainGroup = base.groups.get(mainId);
@@ -1210,17 +1228,27 @@ export function layoutAll(maps: GridMap[], mainId: string, gap = 20): WorldLayou
   const origins = new Map<string, Pt>();
   const groups = new Map<string, number>();
   let nextX = 0;
+  let rowY = 0;
+  let rowH = 0;
   for (const g of order) {
     const members = maps.filter((m) => base.groups.get(m.id) === g);
     const minX = Math.min(...members.map((m) => base.origins.get(m.id)!.x));
     const minY = Math.min(...members.map((m) => base.origins.get(m.id)!.y));
     const maxX = Math.max(...members.map((m) => base.origins.get(m.id)!.x + sizeOf(m).w));
+    const maxY = Math.max(...members.map((m) => base.origins.get(m.id)!.y + sizeOf(m).h));
+    // 한 줄이 maxRowWidth 칸을 넘으면 다음 줄로 내려 놓는다(바닥 그림 한 장이 웹뷰의 이미지 크기 한도(16384px)를 넘지 않게)
+    if (nextX > 0 && nextX + (maxX - minX) > maxRowWidth) {
+      nextX = 0;
+      rowY += rowH + gap;
+      rowH = 0;
+    }
     for (const m of members) {
       const o = base.origins.get(m.id)!;
-      origins.set(m.id, { x: o.x - minX + nextX, y: o.y - minY });
+      origins.set(m.id, { x: o.x - minX + nextX, y: o.y - minY + rowY });
       groups.set(m.id, g);
     }
     nextX += maxX - minX + gap;
+    rowH = Math.max(rowH, maxY - minY);
   }
   return { origins, groups, errors };
 }

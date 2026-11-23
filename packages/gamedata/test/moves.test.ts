@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMoveData, type MoveCsvTexts } from "../src/moves.js";
+import { generationOfSpecies, buildMoveData, type MoveCsvTexts } from "../src/moves.js";
 
 const csv: MoveCsvTexts = {
   moves:
@@ -70,5 +70,19 @@ describe("buildMoveData", () => {
   it("타입 상성표는 배율로", () => {
     expect(d.typeChart["1"]).toEqual({ "1": 1, "2": 2 });
     expect(d.typeChart["2"]!["1"]).toBe(0.5);
+  });
+  it("종마다 자기 세대가 처음 나온 작품의 학습 목록을 쓴다(2세대까지 만들 때)", () => {
+    expect(generationOfSpecies(1)).toBe(1);
+    expect(generationOfSpecies(151)).toBe(1);
+    expect(generationOfSpecies(152)).toBe(2);
+    expect(generationOfSpecies(251)).toBe(2);
+    expect(generationOfSpecies(252)).toBe(3);
+    // 1번(1세대 종): 그룹 1 만, 152번(2세대 종): 그룹 3·4 만. 1세대로만 만들면 152번은 아예 없다.
+    const t: MoveCsvTexts = { ...csv, pokemon_moves: "pokemon_id,version_group_id,move_id,pokemon_move_method_id,level,order,mastery\n1,1,33,1,1,1,\n1,3,99,1,5,1,\n152,3,33,1,1,1,\n152,1,45,1,1,1,\n152,4,75,1,9,1,\n" };
+    const two = buildMoveData(t, 251, 2);
+    expect(two.learnsets["1"]).toEqual([[1, 33]]);
+    expect(two.learnsets["152"]).toEqual([[1, 33], [9, 75]]);
+    const one = buildMoveData(t, 251, 1);
+    expect(one.learnsets["152"]).toBeUndefined();
   });
 });

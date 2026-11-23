@@ -107,6 +107,8 @@ pub struct InputState {
     /// 대표 캐릭터 반응 신호 스레드. 훅 콜백이 창 IPC 로 막히지 않도록 신호만 넘긴다.
     pulser: OnceLock<thread::Thread>,
     pulse_pending: AtomicBool,
+    /// 아직 친구에게 알리지 않은 입력 횟수(친구 창 흔들기용, 숫자 하나뿐). 연결 스레드가 0.5초마다 꺼내 보낸다.
+    shake: AtomicU64,
 }
 
 #[derive(Serialize, Clone, PartialEq, Eq)]
@@ -141,6 +143,7 @@ impl InputState {
             reporter: OnceLock::new(),
             pulser: OnceLock::new(),
             pulse_pending: AtomicBool::new(false),
+            shake: AtomicU64::new(0),
         }
     }
 
@@ -190,12 +193,18 @@ impl InputState {
         }
         *file_guard = None;
         self.pending.store(0, Ordering::Relaxed);
+        self.shake.store(0, Ordering::Relaxed);
         {
             let mut s = self.sync.lock().unwrap();
             *s = SyncData { last_status: "로그인 필요".into(), ..Default::default() };
         }
         *self.account.lock().unwrap() = None;
         self.dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// 친구에게 알릴 입력 횟수를 꺼내고 0으로 되돌린다(횟수만, 내용 없음).
+    pub(crate) fn take_shake(&self) -> u64 {
+        self.shake.swap(0, Ordering::Relaxed)
     }
 
     pub(crate) fn is_active(&self) -> bool {
@@ -620,6 +629,7 @@ fn record_n(state: &InputState, epoch: Instant, n: u64) {
         return;
     }
     state.pending.fetch_add(n, Ordering::Relaxed);
+    state.shake.fetch_add(n, Ordering::Relaxed);
     state.dirty.store(true, Ordering::Relaxed);
     state.wake_reporter();
 
@@ -696,10 +706,7 @@ fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
                 if !wait.is_zero() {
                     thread::sleep(wait);
                 }
-                let main_visible = app
-                    .get_webview_window("main")
-                    .and_then(|w| w.is_visible().ok())
-                    .unwrap_or(false);
+                let main_visible = crate::mainwin::is_shown(&app);
                 let pet_wants = crate::pet::wants_count();
                 if !main_visible && !pet_wants {
                     continue;
@@ -818,6 +825,23 @@ mod tests {
     fn live_https_get() {
         let res = ureq::get("https://example.com").timeout(Duration::from_secs(10)).call().unwrap();
         assert_eq!(res.status(), 200);
+    }
+
+    #[test]
+    fn shake_counts_only_accepted_inputs_and_resets_on_take() {
+        let st = InputState::new("http://x".into());
+        record_n(&st, Instant::now(), 3); // 로그인 전: 세지 않는다
+        assert_eq!(st.take_shake(), 0);
+        st.active.store(true, Ordering::Relaxed);
+        st.paused.store(false, Ordering::Relaxed);
+        let epoch = Instant::now();
+        record_n(&st, epoch, 2);
+        record_n(&st, epoch, 3);
+        assert_eq!(st.take_shake(), 5);
+        assert_eq!(st.take_shake(), 0); // 꺼내면 비워진다
+        record_n(&st, epoch, 4);
+        st.deactivate(false);
+        assert_eq!(st.take_shake(), 0); // 로그아웃하면 버린다
     }
 
     #[test]

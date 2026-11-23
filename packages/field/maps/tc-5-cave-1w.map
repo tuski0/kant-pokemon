@@ -1,0 +1,32 @@
+# 쌍둥이섬 안 1층(서쪽 동굴 1층). 원작 HGSS 쌍둥이섬 1F 방을 같은 크기로 본뜸(2026-11-23). 푸른 회색 동굴 바닥·벽(seaCave*), ',' 는 야생 바닥.
+id: tc-5-cave-1w
+name: 쌍둥이섬 서쪽 동굴 1층
+region: tc
+section: 6
+start: 10,12
+legend: . = seaCaveFloor
+legend: : = seaCaveFloor
+legend: ; = seaCaveFloorB
+legend: , = seaCaveDust
+legend: R = seaCaveWall
+legend: H = seaCaveWallTop
+legend: F = seaCaveWallFoot
+warp: 10,14 -> tc-5 18,32 down
+warp: 11,14 -> tc-5 18,32 down
+ground:
+RRRRRRHHHHHHHHHHHHHHRR
+RRRRHHFFFFFFFFFFFFFFRR
+RRHHFF:.;.:..;:...;.RR
+RRFF...;...:;..:.;.:RR
+RR..:.,,,,,,,,,.;...RR
+RR...;,,,,,,,,,~~~~.RR
+RR:.;.,,,,,,,,,~~~~;RR
+RR.;..,,,,,,,,,~~~~:RR
+RR;.:.,,,,,,,,,.:;..RR
+RR..o:,,,,,,,,,.;:..RR
+RRR.o;,,,,,,,,,;..:FRR
+RRRRR.,,,,,,,,,:.oR;RR
+RRRRRRRRRR,,RRRRRRRRRR
+RRRRRRRRRR..RRRRRRRRRR
+RRRRRRRRRR..RRRRRRRRRR
+end

@@ -1,4 +1,7 @@
-//! 게임 창(main): 위치 기억·복원, 보이기/숨기기. 크기(384×576)와 테두리 없음은 tauri.conf.json 에서 정한다.
+//! 게임 창(main): 위치 기억·복원, 보이기/닫기. 크기(384×576)와 테두리 없음은 tauri.conf.json 에서 정한다.
+//!
+//! 닫기(✕·≡·Alt+F4)는 종료가 아니다. Mac 은 창을 숨기고(Dock 아이콘은 그대로),
+//! Windows 는 최소화해서 작업표시줄 몬스터볼 버튼을 남긴다(누르면 다시 열림).
 
 use std::{
     fs,
@@ -121,6 +124,21 @@ pub fn show_at_start(app: &AppHandle) {
     });
 }
 
+/// 게임 창 닫기(종료 아님). Windows 는 작업표시줄 버튼이 남도록 최소화, 그 밖은 숨김.
+pub fn close(window: &WebviewWindow) {
+    #[cfg(windows)]
+    let _ = window.minimize();
+    #[cfg(not(windows))]
+    let _ = window.hide();
+}
+
+/// 게임 창이 화면에 보이는지(숨김·최소화가 아님). 보이지 않는 동안은 화면 갱신을 보내지 않는다.
+pub fn is_shown(app: &AppHandle) -> bool {
+    app.get_webview_window(LABEL).is_some_and(|w| {
+        w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
+    })
+}
+
 pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.unminimize();
@@ -129,11 +147,11 @@ pub fn show(app: &AppHandle) {
     }
 }
 
-/// 게임 창 숨기기 버튼. 종료가 아니라 숨김이다.
+/// 게임 창 숨기기 버튼(✕). 종료가 아니라 [`close`] 다.
 #[tauri::command]
 pub fn hide_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.hide();
+        close(&w);
     }
 }
 
@@ -143,12 +161,12 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// 대표 창의 ≡ 버튼: 숨어 있으면 보이고, 보이면 숨긴다.
+/// 대표 창의 ≡ 버튼: 닫혀(숨김·최소화) 있으면 열고, 보이면 닫는다.
 #[tauri::command]
 pub fn toggle_main(app: AppHandle) {
     let Some(w) = app.get_webview_window(LABEL) else { return };
-    if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
-        let _ = w.hide();
+    if is_shown(&app) {
+        close(&w);
     } else {
         show(&app);
     }

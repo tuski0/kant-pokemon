@@ -1,9 +1,11 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { KeyRelay } from "./keyrelay.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
+import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -111,6 +113,8 @@ import {
   DUEL_READY_PATH,
   WILD_PATH,
   WILD_START_PATH,
+  LEGENDARIES_PATH,
+  LEGENDARY_START_PATH,
   GYM_TRAINERS_PATH,
   GYM_TRAINER_START_PATH,
   TRAINER_NAME_PATH,
@@ -192,6 +196,8 @@ export interface BuiltApp extends FastifyInstance {
 }
 
 const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+/** 대표 포켓몬을 바꿀 수 있는 요청 뒤 친구 목록을 다시 보내기까지 기다리는 시간(ms). */
+const ROSTER_SOON_MS = 300;
 const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
   "world-base.png": "image/png",
@@ -199,9 +205,9 @@ const FIELD_FILES: Record<string, string> = {
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
 };
-/** hero-<트레이너 id>-<walk|run|bike>.png */
+/** hero-<트레이너 id>-<walk|run|bike|surf>.png */
 const heroFileType = (name: string): string | undefined => {
-  const m = /^hero-([a-z0-9-]+)-(walk|run|bike)\.png$/.exec(name);
+  const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
 };
@@ -265,6 +271,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       if (corsOrigin !== "*") reply.header("vary", "Origin");
     });
   }
+
+  // 대표 포켓몬은 파티 이동·대표 지정·진화·교환·포획 등 여러 요청에서 바뀐다. 바꾸는 요청(GET 이 아닌 성공 응답)이
+  // 끝나면 곧 친구 목록을 다시 보낸다(바뀐 사람에게만 가므로 대부분은 아무것도 보내지 않는다).
+  app.addHook("onResponse", async (req, reply) => {
+    if (req.method !== "GET" && reply.statusCode < 400) scheduleRoster();
+  });
 
   app.get(HEALTH_PATH, async (_req, reply) => {
     let body: HealthResponse;
@@ -812,6 +824,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!account) return reply;
     return getTrainers(db, account.id);
   });
+  // ---- 전설 포켓몬: 잡은 목록과 전투 시작(위치는 서버가 아는 칸 보고로 확인) ----
+  const legendarySpots = loadLegendaries(fieldDir);
+  app.get(LEGENDARIES_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return caughtLegendaries(db, account.id);
+  });
+  app.post(LEGENDARY_START_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return startLegendary(db, g.ctx, legendarySpots, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id));
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
   app.post(GYM_TRAINER_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
@@ -916,9 +946,14 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // 접속·종료 때와 60초마다 모든 접속자에게 "나를 뺀" 목록을 보낸다(대표를 바꾼 것도 곧 반영된다).
   // 바뀐 사람에게만 보낸다(처음 접속했는데 빈 목록이면 아무것도 보내지 않는다).
   const rosterSent = new Map<string, string>();
+  // roster 에 들어 있는 사람(입력 흔들기를 넘길 수 있는 사람). pushRoster 가 갱신한다.
+  const rosterIds = new Set<string>();
+  const keyRelay = new KeyRelay(wsRegistry, (id) => rosterIds.has(id));
   const pushRoster = () => {
     const online = wsRegistry.connectedAccountIds();
     const all = buildRoster(db, online);
+    rosterIds.clear();
+    for (const p of all) rosterIds.add(p.id);
     for (const id of online) {
       const players = all.filter((p) => p.id !== id);
       const key = JSON.stringify(players);
@@ -930,7 +965,20 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   };
   const rosterTimer = (opts.clock ?? realClock).setInterval(pushRoster, 60_000);
   (rosterTimer as { unref?: () => void } | null)?.unref?.();
-  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(rosterTimer));
+  // 바꾸는 요청 뒤 잠깐 모아서 한 번만 보낸다. 기다리는 동안 온 요청은 같은 전송에 묶는다(입력 동기화가 계속 와도 미뤄지지 않게).
+  let rosterSoon: unknown = null;
+  const scheduleRoster = () => {
+    if (rosterSoon !== null) return;
+    rosterSoon = (opts.clock ?? realClock).setTimeout(() => {
+      rosterSoon = null;
+      pushRoster();
+    }, ROSTER_SOON_MS);
+    (rosterSoon as { unref?: () => void } | null)?.unref?.();
+  };
+  app.addHook("onClose", async () => {
+    (opts.clock ?? realClock).clearInterval(rosterTimer);
+    if (rosterSoon !== null) (opts.clock ?? realClock).clearTimeout(rosterSoon);
+  });
 
   // ---- 마지막으로 있던 필드 칸 ----
   app.get("/position", async (req, reply) => {
@@ -1247,6 +1295,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
             duels?.onDisconnect(accountId);
             trades?.onDisconnect(accountId);
             presence.leave(accountId);
+            keyRelay.leave(accountId);
             surf.forget(accountId);
             pushRoster();
           }
@@ -1284,6 +1333,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
         else if (msg?.type === "pos") presence.update(accountId, msg);
         else if (msg?.type === "pos_hide") presence.leave(accountId);
+        else if (msg?.type === "keys") keyRelay.relay(accountId, (msg as { n?: unknown }).n);
       });
     });
   });

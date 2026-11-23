@@ -77,8 +77,14 @@ export interface EvolutionInfo {
   item: string | null;
 }
 
-/** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group). 첫 버전은 1세대만. */
-export const FIRST_VERSION_GROUPS: Record<number, number[]> = { 1: [1, 2] };
+/** 세대별로 그 세대가 처음 나온 작품 묶음(PokéAPI version_group): 1세대 = 레드·그린·블루·옐로, 2세대 = 골드·실버·크리스탈. */
+export const FIRST_VERSION_GROUPS: Record<number, number[]> = { 1: [1, 2], 2: [3, 4] };
+/** 각 세대의 마지막 종 번호(1세대 151, 2세대 251). 종이 어느 세대인지 가려 그 세대 작품의 학습 목록을 쓴다. */
+export const GENERATION_LAST_SPECIES_ID = [151, 251] as const;
+export const generationOfSpecies = (speciesId: number): number => {
+  const i = GENERATION_LAST_SPECIES_ID.findIndex((last) => speciesId <= last);
+  return i < 0 ? GENERATION_LAST_SPECIES_ID.length + 1 : i + 1;
+};
 
 const STAT_BY_ID: Record<number, BattleStat> = { 2: "atk", 3: "def", 4: "spa", 5: "spd", 6: "spe", 7: "acc", 8: "eva" };
 const CLASS_BY_ID: Record<number, DamageClass> = { 1: "status", 2: "physical", 3: "special" };
@@ -97,15 +103,21 @@ function rows(text: string): Row[] {
 const num = (s: string | undefined): number => Number(s ?? "");
 const numOrNull = (s: string | undefined): number | null => (s === undefined || s === "" ? null : Number(s));
 
-/** @param maxSpeciesId 이 번호까지의 종만 학습 목록을 만든다(1세대 = 151). */
+/**
+ * @param maxSpeciesId 이 번호까지의 종만 학습 목록을 만든다(1세대 = 151, 2세대 = 251).
+ * @param generation 이 세대까지 만든다. 종마다 **자기 세대**가 처음 나온 작품의 레벨업 목록을 쓴다(1세대 종은 레드·블루·옐로, 2세대 종은 골드·실버·크리스탈).
+ */
 export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generation = 1): MoveData {
-  const groups = new Set(FIRST_VERSION_GROUPS[generation] ?? []);
+  const groupsOf = (pid: number): Set<number> => {
+    const g = generationOfSpecies(pid);
+    return new Set(g <= generation ? (FIRST_VERSION_GROUPS[g] ?? []) : []);
+  };
 
   // 학습 목록: 레벨업(방법 1), 종마다 같은 기술은 가장 낮은 레벨
   const best = new Map<number, Map<number, number>>();
   for (const r of rows(csv.pokemon_moves)) {
     const pid = num(r.pokemon_id);
-    if (pid > maxSpeciesId || num(r.pokemon_move_method_id) !== 1 || !groups.has(num(r.version_group_id))) continue;
+    if (pid > maxSpeciesId || num(r.pokemon_move_method_id) !== 1 || !groupsOf(pid).has(num(r.version_group_id))) continue;
     const m = best.get(pid) ?? new Map<number, number>();
     const lv = num(r.level);
     const mv = num(r.move_id);

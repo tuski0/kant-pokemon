@@ -251,6 +251,19 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(within(ENCOUNTERS[5]!, 35, 45)).toBe(true);
     expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
   });
+  it("모든 표가 8종 이상이고 종이 겹치지 않으며 1세대·레벨 범위가 맞다(출현표 다양화)", () => {
+    for (const t of [...Object.values(ENCOUNTERS), ...Object.values(SEA_ENCOUNTERS)]) {
+      expect(t.length).toBeGreaterThanOrEqual(8);
+      expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
+      expect(within(t, 1, 100)).toBe(true);
+    }
+    expect(within(ENCOUNTERS[1]!, 3, 6)).toBe(true);
+    expect(within(ENCOUNTERS[2]!, 8, 14)).toBe(true);
+  });
+  it("쌍둥이섬 동굴(구간 6)은 땅 표와 물 표가 모두 있고 Lv.35~45", () => {
+    expect(within(ENCOUNTERS[6]!, 35, 45)).toBe(true);
+    expect(within(SEA_ENCOUNTERS[6]!, 35, 45)).toBe(true);
+  });
   it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
     addCreature(50, 0);
     expect(err(() => startWild(db, ctx, acc, 3, true))?.code).toBe("invalid_section");

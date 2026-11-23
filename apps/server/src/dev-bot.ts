@@ -2,7 +2,7 @@ import { AUTH_LOGIN_PATH, WS_PATH, type PresencePos } from "@kant/shared";
 import { createAccount } from "./accounts.js";
 import { loadConfig } from "./config.js";
 import { openDb, runMigrations } from "./db/index.js";
-import { parseArgs, walkStep } from "./dev-bot-lib.js";
+import { keyBurst, parseArgs, walkStep } from "./dev-bot-lib.js";
 
 /** 로컬 개발 전용 상수. 실제 서비스 비밀번호가 아니다(운영 서버에는 붙지 않는다). */
 const BOT_LOGIN_ID = "bot1";
@@ -13,7 +13,7 @@ const STEP_GAP_MS = 320;
 const STAND_REFRESH_MS = 3000;
 
 /** 로컬 DB 에 봇 계정·트레이너 이름·주인공이 없으면 만든다(초대 코드 흐름은 쓰지 않는다). */
-async function ensureBot(trainer: string): Promise<void> {
+async function ensureBot(trainer: string, withRepresentative: boolean): Promise<void> {
   const db = openDb(loadConfig().dbPath);
   try {
     runMigrations(db);
@@ -36,6 +36,19 @@ async function ensureBot(trainer: string): Promise<void> {
     } catch {
       console.warn(`트레이너 이름 "${BOT_NAME}" 을 쓸 수 없어 로그인 ID 로 표시됩니다.`);
     }
+    // 친구 창에 뜨려면(그래야 입력 흔들기도 넘어간다) 대표 포켓몬이 있어야 한다: 피카츄 한 마리를 만들어 대표로 둔다.
+    if (withRepresentative) {
+      const has = db.prepare(`SELECT representative_creature_id AS c FROM players WHERE id = ?`).get(row.id) as { c: string | null };
+      if (!has.c) {
+        const cid = `bot-rep-${row.id}`;
+        db.prepare(
+          `INSERT OR IGNORE INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
+           VALUES (?, ?, 25, 5, 0, 1, 1, 0, 15, 15, 15, 15, 15, 15, 'starter', ?)`,
+        ).run(cid, row.id, Date.now());
+        db.prepare(`UPDATE players SET representative_creature_id = ? WHERE id = ?`).run(cid, row.id);
+        console.log("봇의 대표 포켓몬(피카츄)을 만들었습니다.");
+      }
+    }
   } finally {
     db.close();
   }
@@ -49,7 +62,7 @@ async function main(): Promise<number> {
   }
   const base = o.server.replace(/\/+$/, "");
   // 로컬 DB 를 직접 쓰는 것은 로컬 서버일 때만 한다.
-  if (!o.allowRemote) await ensureBot(o.trainer);
+  if (!o.allowRemote) await ensureBot(o.trainer, o.keys);
 
   const res = await fetch(`${base}${AUTH_LOGIN_PATH}`, {
     method: "POST",
@@ -114,6 +127,17 @@ async function main(): Promise<number> {
           timers.push(setInterval(() => send({ x: o.x, y: o.y, dir: "down", mode: "walk", ms: 0 }), STAND_REFRESH_MS));
         }
         timers.push(setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: "ping" })), 15000));
+        if (o.keys) {
+          // 앱이 0.5초마다 보내는 "친 횟수"를 흉내 낸다(3초 치고 2초 쉼). 서버가 roster 의 다른 사람에게 넘긴다.
+          let tick = 0;
+          timers.push(
+            setInterval(() => {
+              const n = keyBurst(tick++);
+              if (n > 0 && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "keys", n }));
+            }, 500),
+          );
+          console.log("입력 신호를 0.5초마다 보냅니다(3초 입력, 2초 쉼).");
+        }
       }
     });
   });

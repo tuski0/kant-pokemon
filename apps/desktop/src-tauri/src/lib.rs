@@ -95,6 +95,8 @@ pub fn run() {
             town::use_bag_item,
             town::wild_get,
             town::wild_start,
+            town::legendaries_get,
+            town::legendary_start,
             town::wild_action,
             town::trainers_get,
             town::trainer_start,

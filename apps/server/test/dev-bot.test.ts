@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLocalUrl, parseArgs, walkStep } from "../src/dev-bot-lib.js";
+import { isLocalUrl, keyBurst, parseArgs, walkStep } from "../src/dev-bot-lib.js";
 
 describe("dev-bot 인자", () => {
   it("기본값", () => {
@@ -29,5 +29,18 @@ describe("walkStep", () => {
   it("가로 왕복", () => {
     const xs = Array.from({ length: 8 }, (_, i) => walkStep(10, 3, i).x);
     expect(xs).toEqual([11, 12, 11, 10, 11, 12, 11, 10]);
+  });
+});
+
+describe("--keys (친구 창 흔들기 시험)", () => {
+  it("옵션을 켜면 keys 가 true", () => {
+    expect(parseArgs([])).toMatchObject({ keys: false });
+    expect(parseArgs(["--keys"])).toMatchObject({ keys: true });
+  });
+  it("3초 치고 2초 쉬는 입력 횟수를 반복한다", () => {
+    const ns = Array.from({ length: 10 }, (_, i) => keyBurst(i));
+    expect(ns.slice(0, 6).every((n) => n > 0)).toBe(true);
+    expect(ns.slice(6)).toEqual([0, 0, 0, 0]);
+    expect(keyBurst(10)).toBe(keyBurst(0));
   });
 });

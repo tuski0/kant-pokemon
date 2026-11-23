@@ -132,13 +132,15 @@ export type WsClientMessage =
   | { type: "resume" }
   | ({ type: "pos" } & PresencePos)
   /** 건물 안에 들어가 다른 플레이어 화면에서 사라진다(나오면 다시 pos 를 보낸다). */
-  | { type: "pos_hide" };
+  | { type: "pos_hide" }
+  /** 지난 0.5초 동안 친 입력 횟수(숫자만). 서버가 접속 중인 친구에게 넘겨 친구 창을 흔든다. */
+  | { type: "keys"; n: number };
 
 // ---- 다른 플레이어 보기(필드 위치 중계, 서버 메모리에만 둔다) ----
 /** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
 export const PRESENCE_RANGE = 24;
-export const PRESENCE_MAX_COORD = 511;
-export type PresenceMode = "walk" | "run" | "bike";
+export const PRESENCE_MAX_COORD = 1023;
+export type PresenceMode = "walk" | "run" | "bike" | "surf";
 export type PresenceDir = "up" | "down" | "left" | "right";
 /** x,y = 걷기 시작한 칸의 도착 칸(제자리면 지금 칸), ms = 그 한 칸에 걸리는 시간(0 = 서 있음). */
 export interface PresencePos {
@@ -151,6 +153,12 @@ export interface PresencePos {
 export type PresenceWsMessage =
   | ({ type: "presence"; id: string; name: string; trainer: string | null } & PresencePos)
   | { type: "presence_leave"; id: string };
+
+/** 친구가 친 입력 횟수(그 친구의 친구 창을 흔든다). id 는 roster 의 id. 키 내용은 없다. */
+export type KeysWsMessage = { type: "keys"; id: string; n: number };
+/** 한 번에 넘기는 입력 횟수 상한(서버가 자른다)과 같은 계정의 최소 간격(ms). */
+export const KEYS_RELAY_MAX = 20;
+export const KEYS_RELAY_MIN_GAP_MS = 250;
 
 export type WsServerMessage =
   | { type: "ready"; account: AccountInfo }
@@ -574,6 +582,17 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
 // ---- 야생 전투 ----
 export const WILD_PATH = "/wild";
 export const WILD_START_PATH = "/wild/start";
+// ---- 전설 포켓몬(쌍둥이섬 아르티노): 바라보고 A 로 전투를 건다. 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
+export const LEGENDARIES_PATH = "/legendaries";
+export const LEGENDARY_START_PATH = "/legendary/start";
+export interface LegendariesResponse {
+  /** 이 계정이 이미 잡은 전설 포켓몬 id(예: "articuno"). 잡은 전설은 필드에 다시 나타나지 않는다 */
+  caught: string[];
+}
+export interface LegendaryStartRequest {
+  id: string;
+}
+/** 오류 코드: not_found(404), already_caught(409), too_far(400), battle_active(409), no_party·party_fainted(400), too_soon(429), duel_active·trade_active(409). */
 export const WILD_ACTION_PATH = "/wild/action";
 // ---- 트레이너 전투(체육관): 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
 export const GYM_TRAINERS_PATH = "/trainers";
