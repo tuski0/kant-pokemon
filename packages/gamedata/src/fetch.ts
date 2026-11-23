@@ -1,9 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildGameData, CSV_FILES, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
+import { buildGameData, CSV_FILES, DATA_GENERATION, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
 import { loadGameData } from "./load.js";
-import { buildMoveData, MOVE_CSV_FILES, type MoveCsvTexts } from "./moves.js";
+import { buildMoveData, GENERATION_LAST_SPECIES_ID, MOVE_CSV_FILES, type MoveCsvTexts } from "./moves.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const outDir = join(root, "data/generated");
@@ -72,7 +72,7 @@ async function main() {
     }
     moveCsv[name] = readFileSync(p, "utf8");
   }
-  const moveData = buildMoveData(moveCsv, 151, MAX_GENERATION);
+  const moveData = buildMoveData(moveCsv, GENERATION_LAST_SPECIES_ID[DATA_GENERATION - 1]!, DATA_GENERATION);
   writeFileSync(join(outDir, "movedata.json"), JSON.stringify(moveData));
   console.log(`기술 ${moveData.moves.length}개, 학습 목록 ${Object.keys(moveData.learnsets).length}종, 상성표 ${Object.keys(moveData.typeChart).length}행`);
 
@@ -154,7 +154,7 @@ async function main() {
   // 전투 화면용 뒷모습(내 포켓몬). 수록 세대의 종만 받는다.
   const backDir = join(spDir, "back");
   mkdirSync(backDir, { recursive: true });
-  const backIds = data.species.filter((x) => x.generation <= MAX_GENERATION).map((x) => x.id);
+  const backIds = data.species.filter((x) => x.generation <= DATA_GENERATION).map((x) => x.id);
   let backOk = 0;
   let backSkipped = 0;
   const backFailed: number[] = [];

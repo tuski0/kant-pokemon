@@ -15,6 +15,12 @@ import type {
 /** 수록 상한 세대(2026-11-19: DS 세대까지). 올리면 스타팅·마을·후보가 다시 늘어난다. 종 데이터 자체는 전체를 유지한다. */
 export const MAX_GENERATION = 1;
 
+/**
+ * 전투·육성 데이터(기술·학습 목록·진화·포획률·뒷모습 그림)를 준비해 두는 세대(2026-11-23: 2세대까지).
+ * 플레이어에게 열린 세대(MAX_GENERATION: 스타팅·마을·상자·야생)보다 먼저 데이터를 만들어 두고, 연두 지역과 함께 MAX_GENERATION 을 올린다.
+ */
+export const DATA_GENERATION = 2;
+
 /** 세대별 [풀, 불, 물] 스타팅 전체(1~9세대). 실제 수록은 STARTERS. */
 const ALL_STARTERS: [number, number, number][] = [
   [1, 4, 7],
