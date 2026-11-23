@@ -21,24 +21,32 @@ export class WildError extends Error {
 
 /** 구간별 야생 출현(이 게임에서 새로 정한 표). weight 는 상대 확률. 4구간(해안)은 풀숲이 없다(바다는 SEA_ENCOUNTERS). 5구간은 섬 풀숲. */
 export const ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
+  // 구간마다 8~10종, ★ = 드문 출현(3~7%). 2026-11-23 출현표 다양화.
   1: [
-    { id: 19, weight: 35, min: 3, max: 6 },
-    { id: 16, weight: 35, min: 3, max: 6 },
-    { id: 10, weight: 15, min: 3, max: 5 },
-    { id: 13, weight: 10, min: 4, max: 6 },
-    { id: 25, weight: 5, min: 4, max: 6 },
+    { id: 19, weight: 25, min: 3, max: 6 }, // 꼬렛
+    { id: 16, weight: 25, min: 3, max: 6 }, // 구구
+    { id: 10, weight: 10, min: 3, max: 5 }, // 캐터피
+    { id: 13, weight: 10, min: 4, max: 6 }, // 뿔충이
+    { id: 21, weight: 9, min: 3, max: 6 }, // 깨비참
+    { id: 29, weight: 8, min: 3, max: 6 }, // 니드런♀
+    { id: 32, weight: 8, min: 3, max: 6 }, // 니드런♂
+    { id: 25, weight: 5, min: 4, max: 6 }, // ★피카츄
   ],
   2: [
-    { id: 10, weight: 20, min: 8, max: 12 },
-    { id: 13, weight: 20, min: 8, max: 12 },
-    { id: 11, weight: 12, min: 9, max: 13 },
-    { id: 14, weight: 12, min: 9, max: 13 },
-    { id: 16, weight: 26, min: 10, max: 14 },
-    { id: 25, weight: 10, min: 10, max: 14 },
+    { id: 16, weight: 20, min: 10, max: 14 }, // 구구
+    { id: 10, weight: 14, min: 8, max: 12 }, // 캐터피
+    { id: 13, weight: 14, min: 8, max: 12 }, // 뿔충이
+    { id: 11, weight: 9, min: 9, max: 13 }, // 단데기
+    { id: 14, weight: 9, min: 9, max: 13 }, // 딱충이
+    { id: 43, weight: 8, min: 10, max: 14 }, // 뚜벅쵸
+    { id: 69, weight: 8, min: 10, max: 14 }, // 모다피
+    { id: 48, weight: 6, min: 10, max: 14 }, // 콘팡
+    { id: 25, weight: 7, min: 10, max: 14 }, // ★피카츄
+    { id: 15, weight: 5, min: 12, max: 14 }, // ★독침붕
   ],
   // ③ 산기슭·동굴(2026-11-23 상향 Lv.20~32). 진화 레벨을 넘는 쪽은 진화한 모습으로도 나온다.
   3: [
-    { id: 41, weight: 20, min: 20, max: 24 }, // 주뱃
+    { id: 41, weight: 17, min: 20, max: 24 }, // 주뱃
     { id: 42, weight: 10, min: 24, max: 32 }, // 골뱃
     { id: 74, weight: 15, min: 20, max: 24 }, // 꼬마돌
     { id: 75, weight: 10, min: 25, max: 32 }, // 데구리
@@ -49,6 +57,7 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 27, weight: 5, min: 20, max: 21 }, // 모래두지
     { id: 28, weight: 5, min: 22, max: 30 }, // 고지
     { id: 35, weight: 5, min: 22, max: 28 }, // 삐삐
+    { id: 95, weight: 3, min: 25, max: 30 }, // ★롱스톤
   ],
   // ⑤ 먼 바다 섬 풀숲(원작에 없는 추가, Lv.35~45). 바다 표는 SEA_ENCOUNTERS[5].
   5: [
@@ -60,6 +69,7 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 80, weight: 10, min: 37, max: 45 }, // 야도란
     { id: 85, weight: 14, min: 35, max: 44 }, // 두트리오
     { id: 22, weight: 10, min: 35, max: 42 }, // 깨비드릴조
+    { id: 115, weight: 5, min: 35, max: 42 }, // ★캥카
   ],
   // 6 = ⑤ 쌍둥이섬 동굴 안(지도 section "6", 2026-11-23). 동굴 바닥(야생 바닥 칸)에서 만나는 표, Lv.35~45. 물 칸은 SEA_ENCOUNTERS[6].
   6: [
@@ -81,8 +91,9 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
 export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
   // ④ 바다 Lv.28~38
   4: [
-    { id: 72, weight: 25, min: 28, max: 34 }, // 왕눈해
-    { id: 73, weight: 15, min: 33, max: 38 }, // 독파리
+    { id: 72, weight: 20, min: 28, max: 34 }, // 왕눈해
+    { id: 73, weight: 10, min: 33, max: 38 }, // 독파리
+    { id: 54, weight: 10, min: 28, max: 33 }, // 고라파덕
     { id: 116, weight: 12, min: 28, max: 33 }, // 쏘드라
     { id: 117, weight: 6, min: 33, max: 38 }, // 시드라
     { id: 90, weight: 14, min: 28, max: 35 }, // 셀러
@@ -102,13 +113,16 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 119, weight: 5, min: 35, max: 42 }, // 왕콘치
     { id: 130, weight: 5, min: 38, max: 45 }, // 갸라도스
   ],
-  // 쌍둥이섬 동굴 안 물웅덩이(파도타기 중): ⑤ 바다와 같은 표
+  // 쌍둥이섬 동굴 안 물웅덩이(파도타기 중): ⑤ 바다와 비슷한 표
   6: [
-    { id: 73, weight: 30, min: 35, max: 44 }, // 독파리
-    { id: 117, weight: 20, min: 35, max: 45 }, // 시드라
-    { id: 87, weight: 20, min: 36, max: 44 }, // 쥬레곤
-    { id: 55, weight: 15, min: 35, max: 42 }, // 골덕
-    { id: 120, weight: 15, min: 35, max: 40 }, // 별가사리
+    { id: 73, weight: 25, min: 35, max: 44 }, // 독파리
+    { id: 117, weight: 15, min: 35, max: 45 }, // 시드라
+    { id: 87, weight: 15, min: 36, max: 44 }, // 쥬레곤
+    { id: 55, weight: 10, min: 35, max: 42 }, // 골덕
+    { id: 120, weight: 10, min: 35, max: 40 }, // 별가사리
+    { id: 90, weight: 10, min: 35, max: 40 }, // 셀러
+    { id: 99, weight: 10, min: 35, max: 44 }, // 킹크랩
+    { id: 119, weight: 5, min: 35, max: 42 }, // ★왕콘치
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
