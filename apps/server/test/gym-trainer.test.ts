@@ -118,7 +118,7 @@ describe("트레이너 전투 시작", () => {
   });
 
   it("관장 첫 도전: 꼬마돌 Lv.12, 롱스톤 Lv.14 두 마리, 뷰에 trainer 가 보이고 볼은 없다", () => {
-    addCreature(50, 0);
+    addCreature(14, 0); // 파티가 낮으면 표 레벨 그대로
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', 5)`).run(acc);
     beat("tc-gym-1", "tc-gym-2");
     const r = startTrainer(db, ctx, acc, "tc-gym-leader");
@@ -128,6 +128,13 @@ describe("트레이너 전투 시작", () => {
     expect(getWild(db, ctx, acc).battle!.trainer?.id).toBe("tc-gym-leader");
   });
 
+  it("도전자 파티 최고 레벨 -2 까지 팀 전체를 같은 만큼 올린다(낮으면 표 그대로, 최대 99)", () => {
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 10)).toEqual([[74, 12], [95, 14]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 16)).toEqual([[74, 12], [95, 14]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 30)).toEqual([[74, 26], [95, 28]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 99)).toEqual([[74, 95], [95, 97]]);
+  });
+
   it("뱃지 수에 따라 팀이 달라진다(관장은 1개 Lv.18/20, 5마리 Lv.40 안팎)", () => {
     expect(teamFor(TRAINER_DEFS[2]!, 0)).toEqual([[74, 12], [95, 14]]);
     expect(teamFor(TRAINER_DEFS[2]!, 1)).toEqual([[74, 18], [95, 20]]);
@@ -135,7 +142,7 @@ describe("트레이너 전투 시작", () => {
     expect(teamFor(TRAINER_DEFS[2]!, 3)).toHaveLength(4);
     expect(teamFor(TRAINER_DEFS[2]!, 4)).toHaveLength(5);
     expect(teamFor(TRAINER_DEFS[2]!, 9)).toHaveLength(5);
-    addCreature(50, 0);
+    addCreature(14, 0);
     db.prepare(`INSERT INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, 'other', 0)`).run(acc);
     beat("tc-gym-1");
     const r = startTrainer(db, ctx, acc, "tc-gym-2");
@@ -165,7 +172,8 @@ describe("여러 마리 진행과 경험치", () => {
     const sends = events.filter((e) => e.type === "switch" && e.side === 1);
     expect(sends).toEqual([{ type: "switch", side: 1, to: 1 }]);
     const exp = events.find((e) => e.type === "exp")!;
-    expect(exp.amount).toBe(expGain(64, 12, 60) + expGain(64, 14, 60));
+    // 도전자 Lv.60 이라 관장 팀(Lv.12/14)이 Lv.58 에 맞춰 Lv.56/58 로 오른다.
+    expect(exp.amount).toBe(expGain(64, 56, 60) + expGain(64, 58, 60));
     expect(row(id).exp).toBe(exp0 + (exp.amount as number));
     expect(getWild(db, ctx, acc).battle).toBeNull();
   });

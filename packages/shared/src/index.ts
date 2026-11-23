@@ -310,9 +310,22 @@ export const EGG_REWARD_PERCENT = 5;
 
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
-/** 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 파티 전원 150, 박스 25(2026-11-20, 300/50 에서 절반으로 낮춤). */
-export const TIME_EXP_PARTY_PER_MIN = 150;
-export const TIME_EXP_BOX_PER_MIN = 25;
+/**
+ * 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 지금 레벨 구간에 따라 다르다(2026-11-23 계단식, 박스는 파티의 약 1/6).
+ * 낮은 순서로, minLevel 이상이면 그 구간.
+ */
+export const TIME_EXP_TIERS: readonly { minLevel: number; party: number; box: number }[] = [
+  { minLevel: 1, party: 150, box: 25 },
+  { minLevel: 20, party: 100, box: 17 },
+  { minLevel: 40, party: 60, box: 10 },
+  { minLevel: 60, party: 40, box: 7 },
+];
+/** 이 레벨의 분당 시간 경험치. */
+export function timeExpPerMin(level: number, inParty: boolean): number {
+  let tier = TIME_EXP_TIERS[0]!;
+  for (const t of TIME_EXP_TIERS) if (level >= t.minLevel) tier = t;
+  return inParty ? tier.party : tier.box;
+}
 export const STARTER_LEVEL = 5;
 /** 스타팅을 고르는 신규 회원에게 한 번 주는 몬스터볼 개수(2026-11-20). */
 export const STARTER_POKE_BALLS = 10;

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import type { LoadedGameData } from "@kant/gamedata";
-import { MAX_LEVEL, TIME_EXP_BOX_PER_MIN, TIME_EXP_PARTY_PER_MIN } from "@kant/shared";
+import { MAX_LEVEL, timeExpPerMin } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { toCreature } from "./starter.js";
 
@@ -15,7 +15,7 @@ interface Row {
 }
 
 /**
- * 게임을 켜 둔 시간(ms)만큼 경험치를 준다. 파티는 분당 300, 박스는 분당 50. 노력값은 주지 않는다.
+ * 게임을 켜 둔 시간(ms)만큼 경험치를 준다. 분당 경험치는 레벨 구간별(`TIME_EXP_TIERS`), 박스는 파티보다 적다. 노력값은 주지 않는다.
  * 레벨이 오르면 체력도 늘어난 최대 체력만큼 오른다(쓰러진 포켓몬은 그대로). 레벨이 오른 개체를 돌려준다.
  */
 export function grantTimeExp(db: Database.Database, data: LoadedGameData, accountId: string, activeMs: number): { id: string; speciesId: number; nameKo: string; level: number }[] {
@@ -29,11 +29,25 @@ export function grantTimeExp(db: Database.Database, data: LoadedGameData, accoun
     for (const r of rows) {
       const sp = data.speciesById.get(r.species_id);
       if (!sp || r.level >= MAX_LEVEL) continue;
-      const gain = Math.floor((activeMs / 60_000) * (r.party_slot !== null ? TIME_EXP_PARTY_PER_MIN : TIME_EXP_BOX_PER_MIN));
-      if (gain <= 0) continue;
-      const exp = Math.min(expForLevel(data, sp, MAX_LEVEL), r.exp + gain);
+      // 레벨마다 분당 경험치가 다르므로, 다음 레벨까지 필요한 시간을 그 레벨의 속도로 쓰고 남은 시간을 넘긴다.
+      const inParty = r.party_slot !== null;
+      let minutes = activeMs / 60_000;
+      let exp = r.exp;
       let level = r.level;
-      while (level < MAX_LEVEL && exp >= expForLevel(data, sp, level + 1)) level++;
+      while (level < MAX_LEVEL && minutes > 0) {
+        const rate = timeExpPerMin(level, inParty);
+        const next = expForLevel(data, sp, level + 1);
+        const need = Math.max(0, next - exp);
+        if (minutes * rate >= need) {
+          exp = next;
+          level++;
+          minutes -= need / rate;
+        } else {
+          exp += Math.floor(minutes * rate);
+          minutes = 0;
+        }
+      }
+      if (exp === r.exp) continue;
       let hp = r.cur_hp;
       if (level > r.level) {
         leveled.push({ id: r.id, speciesId: r.species_id, nameKo: sp.nameKo, level });

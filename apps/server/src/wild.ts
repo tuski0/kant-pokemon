@@ -36,13 +36,19 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 16, weight: 26, min: 10, max: 14 },
     { id: 25, weight: 10, min: 10, max: 14 },
   ],
+  // ③ 산기슭·동굴(2026-11-23 상향 Lv.20~32). 진화 레벨을 넘는 쪽은 진화한 모습으로도 나온다.
   3: [
-    { id: 41, weight: 30, min: 15, max: 22 },
-    { id: 74, weight: 25, min: 16, max: 24 },
-    { id: 46, weight: 15, min: 18, max: 25 },
-    { id: 50, weight: 15, min: 18, max: 25 },
-    { id: 27, weight: 10, min: 20, max: 26 },
-    { id: 35, weight: 5, min: 22, max: 28 },
+    { id: 41, weight: 20, min: 20, max: 24 }, // 주뱃
+    { id: 42, weight: 10, min: 24, max: 32 }, // 골뱃
+    { id: 74, weight: 15, min: 20, max: 24 }, // 꼬마돌
+    { id: 75, weight: 10, min: 25, max: 32 }, // 데구리
+    { id: 46, weight: 10, min: 20, max: 23 }, // 파라스
+    { id: 47, weight: 5, min: 24, max: 30 }, // 파라섹트
+    { id: 50, weight: 10, min: 20, max: 25 }, // 디그다
+    { id: 51, weight: 5, min: 26, max: 32 }, // 닥트리오
+    { id: 27, weight: 5, min: 20, max: 21 }, // 모래두지
+    { id: 28, weight: 5, min: 22, max: 30 }, // 고지
+    { id: 35, weight: 5, min: 22, max: 28 }, // 삐삐
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -233,7 +239,8 @@ export function startTrainer(db: Database.Database, ctx: WildCtx, accountId: str
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
-    const foes = teamFor(def, badgeCount(db, accountId)).map(([sp, lv]) => enemyMon(ctx, sp, lv));
+    const topLevel = Math.max(...rows.map((r) => r.level));
+    const foes = teamFor(def, badgeCount(db, accountId), topLevel).map(([sp, lv]) => enemyMon(ctx, sp, lv));
     const saved: Saved = { state: newBattle(mons, foes), meta: { section: 0, creatureIds: ids, attempts: 0, trainer: { id: def.id, nameKo: def.nameKo } } };
     save(db, accountId, saved, ctx.now());
     return { battle: view(db, accountId, ctx, saved, null), events: [] };
