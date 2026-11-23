@@ -50,7 +50,38 @@ function drawTile(dst: Img, sheetId: SheetId, col: number, row: number, cx: numb
 }
 
 /** 격자 밖 원본도 바닥으로 쓰고, 필요할 때 원작 화면의 색을 적용한다. */
+/** 바닥 위에 코드로 그리는 덧그림: 사다리(갈색 기둥 둘과 가로대, 칸 32px). */
+function drawOverlay(dst: Img, kind: "ladder", cx: number, cy: number): void {
+  const put = (x: number, y: number, w: number, h: number, rgb: [number, number, number]) => {
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const px = cx * T + x + i;
+        const py = cy * T + y + j;
+        if (px < 0 || py < 0 || px >= dst.w || py >= dst.h) continue;
+        const o = (py * dst.w + px) * 4;
+        dst.data[o] = rgb[0];
+        dst.data[o + 1] = rgb[1];
+        dst.data[o + 2] = rgb[2];
+        dst.data[o + 3] = 255;
+      }
+  };
+  if (kind !== "ladder") return;
+  put(8, 0, 4, 32, [96, 62, 34]); // 왼쪽 기둥
+  put(20, 0, 4, 32, [96, 62, 34]); // 오른쪽 기둥
+  put(8, 0, 1, 32, [140, 98, 58]); // 기둥 밝은 쪽
+  put(20, 0, 1, 32, [140, 98, 58]);
+  for (let y = 3; y < 32; y += 7) {
+    put(12, y, 8, 3, [150, 104, 60]); // 가로대
+    put(12, y + 3, 8, 1, [70, 44, 24]); // 그림자
+  }
+}
+
 function drawGround(dst: Img, def: GroundDef, cx: number, cy: number): void {
+  drawGroundBase(dst, def, cx, cy);
+  if (def.overlay) drawOverlay(dst, def.overlay, cx, cy);
+}
+
+function drawGroundBase(dst: Img, def: GroundDef, cx: number, cy: number): void {
   if (!def.source && !def.colorShift) return drawTile(dst, def.tile.sheet, def.tile.col, def.tile.row, cx, cy);
   const src = def.source ?? { x: def.tile.col * T, y: def.tile.row * T, w: T, h: T };
   const piece = makeImg(src.w, src.h);

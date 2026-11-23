@@ -113,12 +113,30 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
     for (const [id, back] of [["tc-5-cave-1w", { x: 18, y: 32 }], ["tc-5-cave-1e", { x: 45, y: 43 }]] as const) {
       const m = byId(id);
       expect(m.section).toBe("6"); // 동굴 안 야생 표(서버 ENCOUNTERS[6])
-      expect(m.warps).toHaveLength(2);
-      for (const w of m.warps) expect(w).toMatchObject({ target: "tc-5", to: back, dir: "down", y: m.rows.length - 1 });
+      const exits = m.warps.filter((w) => w.target === "tc-5");
+      expect(exits).toHaveLength(2);
+      for (const w of exits) expect(w).toMatchObject({ target: "tc-5", to: back, dir: "down", y: m.rows.length - 1 });
       expect(validateMap(m)).toEqual([]);
       expect(m.rows.join("")).toContain("~"); // 파도타기용 물웅덩이
       expect(m.rows.join("")).toContain(","); // 야생 바닥
     }
+  });
+  it("지하 1층: 동쪽 1층의 사다리와 B1F 의 위 사다리가 서로 이어지고, 나머지 사다리 셋은 막혀 있다", () => {
+    const e = byId("tc-5-cave-1e");
+    const b = byId("tc-5-cave-b1");
+    const up = e.warps.find((w) => w.target === "tc-5-cave-b1")!;
+    expect(e.rows[up.y]![up.x]).toBe("L");
+    const back = b.warps.find((w) => w.target === "tc-5-cave-1e")!;
+    expect(b.rows[back.y]![back.x]).toBe("L");
+    // 왕복해도 같은 사다리 앞에 선다
+    expect(up.to).toEqual({ x: back.x, y: back.y + 1 });
+    expect(back.to).toEqual({ x: up.x, y: up.y + 1 });
+    const sealed = b.rows.join("").split("l").length - 1;
+    expect(sealed).toBe(3);
+    expect(b.section).toBe("6");
+    expect(validateMap(b)).toEqual([]);
+    const col = buildCollision(mapToScene(b));
+    for (let y = 0; y < b.rows.length; y++) for (let x = 0; x < b.rows[y]!.length; x++) if (b.rows[y]![x] === "l") expect(col[y]![x]).toBe("#");
   });
   it("돔 입구 앞 칸에서 걸어 들어가 워프 칸에 닿는다(높이 홈)", () => {
     const m5 = byId("tc-5");

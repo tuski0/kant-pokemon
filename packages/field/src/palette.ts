@@ -45,6 +45,8 @@ export interface GroundDef {
   /** 칸 격자에 맞지 않는 원본 좌표와 원작 화면색 보정. */
   source?: Rect;
   colorShift?: [number, number, number];
+  /** 바닥 위에 코드로 덧그리는 그림(render.ts 의 drawOverlay). 사다리 */
+  overlay?: "ladder";
   collision: Collision;
 }
 
@@ -157,6 +159,9 @@ export const PALETTE = {
   // 쌍둥이섬(⑤) 안: HGSS 회색 바위산 그림(NatureRMXP x880~1007, 갈색보다 144px 오른쪽)을 푸른빛 도는 회색으로 어둡게 쓴다(2026-11-23).
   seaCaveFloor: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
   seaCaveFloorB: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
+  // 쌍둥이섬 사다리(코드로 그림). 걸어 들어가면 워프가 있는 칸(Ladder) / 아직 아래층이 없어 막아 둔 칸(LadderSealed)
+  seaCaveLadder: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "ladder", collision: "walk" },
+  seaCaveLadderSealed: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "ladder", collision: "block" },
   seaCaveWall: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-104, -78, -48], collision: "block" },
   seaCaveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 928, y: 250, w: 32, h: 22 }, colorShift: [-84, -60, -34], collision: "block" },
   seaCaveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 284, w: 32, h: 20 }, colorShift: [-86, -62, -36], collision: "block" },
