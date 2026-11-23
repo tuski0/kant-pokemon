@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { CreatureMovesResponse, MoveSlotView } from "@kant/shared";
+import { TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { type Creature, type StatValues, CropSprite, useServerUrl } from "./hooks";
 import { useUi } from "./ui";
 import { wrapPage } from "./party";
@@ -54,12 +58,37 @@ function StatsPage({ c }: { c: Creature }) {
   );
 }
 
-function MovesPage() {
+const CLS_KO = { physical: "물리", special: "특수", status: "변화" } as const;
+
+/** 지금 아는 기술 4칸(서버의 기술 관리 조회를 그대로 쓴다). 파티·박스 모두. */
+function MovesPage({ c }: { c: Creature }) {
+  const [moves, setMoves] = useState<MoveSlotView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setMoves(null);
+    setFailed(false);
+    invoke<CreatureMovesResponse>("get_moves", { creatureId: c.id })
+      .then((r) => alive && setMoves(r.current))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [c.id, c.level]);
   return (
     <div className="sum-moves">
-      {[0, 1, 2, 3].map((i) => (
-        <div className="sum-move" key={i}>{i === 0 ? "기술은 아직 없습니다(7단계)" : "-"}</div>
-      ))}
+      {[0, 1, 2, 3].map((i) => {
+        const m = moves?.[i];
+        if (!m) return <div className="sum-move" key={i}>{i === 0 && !moves ? (failed ? "기술을 불러오지 못했다" : "불러오는 중...") : "-"}</div>;
+        return (
+          <div className="sum-move" key={i}>
+            <span className="bs-type" style={{ background: TYPE_COLOR[m.typeId] ?? "#999" }}>{TYPE_KO[m.typeId] ?? "?"}</span>
+            <span className="sum-move-name">{m.nameKo}</span>
+            <span className="sum-move-pp">PP {m.curPp}/{m.pp}</span>
+            <small className="sum-move-info">{CLS_KO[m.cls]} · 위력 {m.power ?? "-"} · 명중 {m.accuracy ?? "-"}</small>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -84,7 +113,7 @@ export function SummaryView({ creature, page, onPage }: { creature: Creature; pa
       <div className="sum-body">
         {page === 0 && <InfoPage c={creature} url={url} />}
         {page === 1 && <StatsPage c={creature} />}
-        {page === 2 && <MovesPage />}
+        {page === 2 && <MovesPage c={creature} />}
       </div>
     </div>
   );

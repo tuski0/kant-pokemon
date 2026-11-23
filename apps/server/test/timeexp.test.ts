@@ -59,6 +59,12 @@ describe("시간 경험치", () => {
     expect(get("p").cur_hp).toBeGreaterThan(10);
     expect(get("f").cur_hp).toBe(0);
   });
+  it("박스 포켓몬은 레벨만 오르고 알림 목록에는 넣지 않는다", () => {
+    add("p", 5, { party: 0 });
+    add("b", 5, { box: 1 });
+    expect(grantTimeExp(db, data, acc, 60 * 60_000).map((u) => u.id)).toEqual(["p"]);
+    expect(get("b").level).toBeGreaterThan(5);
+  });
   it("최대 레벨에서는 더 오르지 않는다", () => {
     add("m", 99, { party: 0 });
     grantTimeExp(db, data, acc, 60_000);
