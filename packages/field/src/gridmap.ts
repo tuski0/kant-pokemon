@@ -24,6 +24,7 @@
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
+//   legendary: 29,22 articuno 144 50   전설 포켓몬이 선 칸(x,y), 식별자, 종 번호, 레벨. 걸을 수 있는 땅 칸이어야 한다. 앱이 그 칸에 그림을 그리고 막으며 바라보고 A 로 전투를 건다(서버가 확인). 여러 줄 가능.
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
@@ -98,6 +99,11 @@ export interface WarpDef extends Pt {
 export interface SignDef extends Pt {
   text: string;
 }
+export interface LegendaryDef extends Pt {
+  id: string;
+  species: number;
+  level: number;
+}
 /** 풀베기로 베어 내는 작은 나무가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
 export type CutTreeDef = Pt;
 export interface GridMap {
@@ -117,6 +123,8 @@ export interface GridMap {
   warps: WarpDef[];
   signs: SignDef[];
   cutTrees: CutTreeDef[];
+  /** 전설 포켓몬이 선 칸(지도 좌표) */
+  legendaries: LegendaryDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
   surf: boolean;
 }
@@ -176,6 +184,7 @@ export function parseMap(text: string): GridMap {
     warps: [],
     signs: [],
     cutTrees: [],
+    legendaries: [],
     surf: false,
   };
   let i = 0;
@@ -243,6 +252,12 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "tree": map.cutTrees.push(pt(val, line)); break;
+      case "legendary": {
+        const lm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+(\d+)\s+(\d+)$/.exec(val);
+        if (!lm) throw new MapSyntaxError(`legendary 형식 오류: ${line}`);
+        map.legendaries.push({ ...pt(lm[1]!, line), id: lm[2]!, species: Number(lm[3]), level: Number(lm[4]) });
+        break;
+      }
       case "surf": map.surf = val.trim() === "yes"; break;
       case "ground": {
         sawGround = true;
@@ -641,6 +656,9 @@ export function validateMap(map: GridMap): string[] {
     if (!doorCells.some((c) => c.x === d.x && c.y === d.y)) err(`door (${d.x},${d.y}) 는 어떤 건물의 문 칸도 아니다`);
     if (!d.interior) err(`door (${d.x},${d.y}) 에 실내 지도 id 가 없다`);
   }
+
+  // 전설 포켓몬 칸
+  for (const l of map.legendaries) if (!walk(l.x, l.y)) err(`legendary ${l.id} (${l.x},${l.y}) 칸을 걸을 수 없다 ('${at(l.x, l.y)}')`);
 
   // 시작 칸
   if (!walk(map.start.x, map.start.y)) err(`시작 칸 (${map.start.x},${map.start.y}) 을 걸을 수 없다`);

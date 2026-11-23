@@ -4,6 +4,7 @@ import { Presence } from "./presence.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
+import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -111,6 +112,8 @@ import {
   DUEL_READY_PATH,
   WILD_PATH,
   WILD_START_PATH,
+  LEGENDARIES_PATH,
+  LEGENDARY_START_PATH,
   GYM_TRAINERS_PATH,
   GYM_TRAINER_START_PATH,
   TRAINER_NAME_PATH,
@@ -819,6 +822,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
     return getTrainers(db, account.id);
+  });
+  // ---- 전설 포켓몬: 잡은 목록과 전투 시작(위치는 서버가 아는 칸 보고로 확인) ----
+  const legendarySpots = loadLegendaries(fieldDir);
+  app.get(LEGENDARIES_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return caughtLegendaries(db, account.id);
+  });
+  app.post(LEGENDARY_START_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return startLegendary(db, g.ctx, legendarySpots, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id));
+    } catch (e) {
+      return wildErr(e, reply);
+    }
   });
   app.post(GYM_TRAINER_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);

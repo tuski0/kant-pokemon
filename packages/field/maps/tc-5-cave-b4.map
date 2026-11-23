@@ -1,0 +1,58 @@
+# 쌍둥이섬 B4F(원작 HGSS B4F 54x28 을 본뜬 근사, 2026-11-23). 단상 여덟 개(능선 고리)와 가운데 아래 단상의 아르티노(전설, 서버가 전투를 건다).
+id: tc-5-cave-b4
+name: 쌍둥이섬 지하 4층
+region: tc
+section: 6
+start: 10,9
+legend: . = seaCaveFloor
+legend: : = seaCaveFloor
+legend: ; = seaCaveFloorB
+legend: , = seaCaveDust
+legend: R = seaCaveWall
+legend: H = seaCaveWallTop
+legend: F = seaCaveWallFoot
+legend: i = seaCaveIce
+legend: B = bridgeBoardsH
+legend: L = seaCaveLadder
+legend: l = seaCaveLadderSealed
+warp: 8,7 -> tc-5-cave-b3 9,10 down
+warp: 35,7 -> tc-5-cave-b3 36,10 down
+warp: 30,14 -> tc-5-cave-b3 31,16 down
+warp: 14,18 -> tc-5-cave-b3 15,22 down
+warp: 40,21 -> tc-5-cave-b3 41,24 down
+warp: 47,21 -> tc-5-cave-b3 48,23 down
+legendary: 29,23 articuno 144 50
+ground:
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRR
+RRRRFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFHRRRRRRRR
+RRRR;:....:;...:..;.:....;....:.;..:...;:....:;..FRRRRRRRR
+RRRR..;.:...,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,:....;.RRRRRRRR
+RRRR..:.;..:,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,;..:...RRRRRRRR
+RRRR:....:;.,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,.:;...:HHHRRRRR
+RRRR.;RFLFFR,,,,,,,,,,,,,,,,RFFFFFFLFR,,,,,....;..FFFRRRRR
+RRRR,,R,,,,R,,,,,,,,,,,,,,,,R,,,,,,,,R,,,,,.,,,,,,,,,RRRRR
+RRRR,,R,,,,R,,,.;.:....;....R.;..:...R:....:,,,,,,,,,RRRRR
+RRRR,,R,,,,R,,,RFFFFFFFFFFR.H..:;...:RFFFFFR,,,,,,,,,RRRRR
+RRRR,,H,,,,H,,,RiiiiiiiiiiR;FFFF..FFFR.:.;.R,,,,,,,,,RRRRR
+RRRR,,FF,,FF,,,RiiiiiiiiiiR:.;..:...;R....:R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,RiiiiiiiiiiR...:;...:.R;.:..R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,RiiiiiiiiiiR.RFLFFFFFRR:.;..R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,HiiiiiiiiiiH.R..:...;RR...:;R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,FFFFF..FFFFF.R:;...:.RR.:...R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,..:;...:..;.:H...;...HR.;..:R,,,,,,,,,RRRRR
+RRRR,,,,,RFFFFLFFFR.;....:.;FFFF..FFFR..:;.R,,,,,,,,,RRRRR
+RRRR,,,,,R,,,,,;..R...;:....:;...:..;R:....R,,,,,,,,,RRRRR
+RRRR,,,,,R,,,,,.:;R..:..;.:....;....,R,,,,,R,,,,,,,,,RRRRR
+RRRR,,,,,R,,,,,...R;...RFFFF..FFFFFR,R,,L,,R,RFLFR...RRRRR
+RRRR,,,,,H,,,,,..:H..;:R.iiiiiiii..R,R,,,,,R,R.:.R..:RRRRR
+RRRR,,,,,FFFF,,FFFF.:..R.iiiiiiii..R,R,,,,,R,R...R:;.RRRRR
+RRRR,,,,,,,,,,,,,,,,,,,R.iiiiiiii:.R,R,,,,,R,H;.:H...RRRRR
+RRRR,,,,,,,,,,,,,,,,,,,H.iiiiiiii.;H,H,,,,,H,F..FF.:.RRRRR
+RRRR,,,,,,,,,,,,,,,,,,,FFFFFFFFFFFFF,FF,,FFF,....:;..RRRRR
+RRRR,,,,,,,,,,,,,,,,,,,,;..:...;:...,,,,,,,,,;.:....;RRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+end

@@ -574,6 +574,17 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
 // ---- 야생 전투 ----
 export const WILD_PATH = "/wild";
 export const WILD_START_PATH = "/wild/start";
+// ---- 전설 포켓몬(쌍둥이섬 아르티노): 바라보고 A 로 전투를 건다. 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
+export const LEGENDARIES_PATH = "/legendaries";
+export const LEGENDARY_START_PATH = "/legendary/start";
+export interface LegendariesResponse {
+  /** 이 계정이 이미 잡은 전설 포켓몬 id(예: "articuno"). 잡은 전설은 필드에 다시 나타나지 않는다 */
+  caught: string[];
+}
+export interface LegendaryStartRequest {
+  id: string;
+}
+/** 오류 코드: not_found(404), already_caught(409), too_far(400), battle_active(409), no_party·party_fainted(400), too_soon(429), duel_active·trade_active(409). */
 export const WILD_ACTION_PATH = "/wild/action";
 // ---- 트레이너 전투(체육관): 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
 export const GYM_TRAINERS_PATH = "/trainers";

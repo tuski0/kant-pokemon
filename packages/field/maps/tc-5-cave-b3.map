@@ -1,4 +1,4 @@
-# 쌍둥이섬 B3F(원작 HGSS B3F 54x28 을 1:1 에 가깝게 본뜸, 2026-11-23). 얼음 자리 셋, 능선 고리 둘. 위 사다리 L 은 B2F 로, 아래 사다리 l 은 B4F 가 생길 때 연다(D 단계).
+# 쌍둥이섬 B3F(원작 HGSS B3F 54x28 을 1:1 에 가깝게 본뜸, 2026-11-23). 얼음 자리 셋, 능선 고리 둘. 위 사다리 L 은 B2F 로, 아래 사다리 L 여섯은 B4F 로.
 id: tc-5-cave-b3
 name: 쌍둥이섬 지하 3층
 region: tc
@@ -19,6 +19,12 @@ warp: 27,15 -> tc-5-cave-b2 26,15 down
 warp: 47,14 -> tc-5-cave-b2 46,16 down
 warp: 46,23 -> tc-5-cave-b2 45,22 down
 warp: 8,23 -> tc-5-cave-b2 8,24 down
+warp: 9,9 -> tc-5-cave-b4 8,8 down
+warp: 36,9 -> tc-5-cave-b4 35,8 down
+warp: 31,15 -> tc-5-cave-b4 30,15 down
+warp: 15,21 -> tc-5-cave-b4 14,19 down
+warp: 41,23 -> tc-5-cave-b4 40,22 down
+warp: 48,22 -> tc-5-cave-b4 47,22 down
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRHHHHHHHHHHHHRRRRRRRRRRRRRRR
@@ -29,21 +35,21 @@ RRRR..:.;..:..HHHHHHHHHHHHHHHHH:....;....:.RRRRRRRRRRRRRRR
 RRRR:....:;...FFFFFFFFFFFFFFFFF;..:...;:...HHHHHHHHHHRRRRR
 RRRR.;.:....,,,,,,,,,,,,,,,,,,,.:;...:..;.:FFFFFFFFFFHRRRR
 RRRR,,,,,,,.,,,,,,,,,,,,,,,,,,,,,,.;....:.;..:...;:..FRRRR
-RRRR,,,,,l,.,,,,,,,,,,,,,,,,,,,,,,..l;:....:,,,,,,,,,:RRRR
+RRRR,,,,,L,.,,,,,,,,,,,,,,,,,,,,,,..L;:....:,,,,,,,,,:RRRR
 RRRR,,,,,,,;,,,,,,,,,,,,,,,,,,,,,,..:..;.:..,,,,,,,,,;RRRR
 RRRR,,,,,,,.,,,,,,,,,,,,,,,,,,,,,,;....:.;..,,,,,,,,,.RRRR
 RRRR,,,,,,,.,,,,,,,,,,,,,,,,,,,,,,RFFFFFFFFFR,,,,,,,,.RRRR
 RRRR,,,,,,,RFFFFFFFFFFFR,,,,,,,,,,RiiiiiiiiiR,,,,,,,,.RRRR
 RRRR,,,,,,,R;:iiiiiiiiiR,,,,,,,,,,RiiiiiiiiiR,,L,,,,,:RRRR
-RRRR,,,,,,,R..iiiiiiiiiR,,,L,,,l,,RiiiiiiiiiR,,,,,,,,.RRRR
+RRRR,,,,,,,R..iiiiiiiiiR,,,L,,,L,,RiiiiiiiiiR,,,,,,,,.RRRR
 RRRR,,,,,,,R..iiiiiiiiiR,,,,,,,,,,RiiiiiiiiiR,,,,,,,,.RRRR
 RRRR,,,,,,,H:.iiiiiiiiiR,,,,,,,,,,RiiiiiiiiiR,,,,,,,,;RRRR
 RRRR,,,,,,,F.;iiiiiiiiiR,,,,,,,,,,HiiiiiiiiiH,,,,,,,,.RRRR
 RRRR,,,,,,,..:.;..:...;R,,,,,,,,,,FFFFF..FFFF,,,,,,,,:RRRR
 RRRR,,,,,,,R....:;...:.R,,,,,,,,,,..:.;..:..,,,,,,,,,.RRRR
-RRRR,,,,,,,R;.:l...;...R,,,,,,,,,,:....:;...,,,,,,,,,.RRRR
-RRRR,,,,,,,R:.;..:...;:R,,,,,,,iiiiiii....;.,,,,l,,,,.RRRR
-RRRR,,,,L,,H...:;...:..H,,,,,,,iiiiiii..:l..,,L,,,,,,.RRRR
+RRRR,,,,,,,R;.:L...;...R,,,,,,,,,,:....:;...,,,,,,,,,.RRRR
+RRRR,,,,,,,R:.;..:...;:R,,,,,,,iiiiiii....;.,,,,L,,,,.RRRR
+RRRR,,,,L,,H...:;...:..H,,,,,,,iiiiiii..:L..,,L,,,,,,.RRRR
 RRRR,,,,,,,FFFFFF..FFFFF,,,,,,,iiiiiii:;...:,,,,,,,,,;RRRR
 RRRR,,,,,,,:.;..:...;:..,,,,,,,iiiiiii...;..,,,,,,,,,.RRRR
 RRRR,,,,,,,...:;...:..;.,,,,,,,,,,:.;..:...;,,,,,,,,,.RRRR

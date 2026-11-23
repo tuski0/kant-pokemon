@@ -221,6 +221,8 @@ function main(): void {
   );
   // 풀베기 나무: 월드 칸 좌표. 충돌 격자에는 넣지 않는다(앱이 동적으로 막고, 베면 사라진다).
   const trees = members.flatMap((m) => m.cutTrees.map((t) => wx(m.id, t)));
+  /** 전설 포켓몬이 선 칸(월드 칸 좌표). 앱이 그림을 그리고 막고, 서버가 전투 시작을 확인한다 */
+  const legendaries = members.flatMap((m) => m.legendaries.map((l) => ({ id: l.id, species: l.species, level: l.level, ...wx(m.id, l) })));
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
   const json = {
     tile: TILE,
@@ -233,6 +235,7 @@ function main(): void {
     doors,
     warps,
     trees,
+    legendaries,
     sprites,
     objects,
   };

@@ -136,7 +136,7 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
     expect(validateMap(b)).toEqual([]);
   });
   it("지하 1~3층 사다리 워프는 모두 짝이 있다(도착 칸 바로 위가 되돌아오는 사다리), 막힌 사다리 칸은 못 걷는다", () => {
-    const floors = ["tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3"].map(byId);
+    const floors = ["tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4"].map(byId);
     let pairs = 0;
     for (const m of floors) {
       const col = buildCollision(mapToScene(m));
@@ -153,7 +153,22 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
         pairs++;
       }
     }
-    expect(pairs).toBe(15); // B1F 4(1층 동쪽 1 + B2F 3) + B2F 7(B1F 3 + B3F 4) + B3F 4
+    expect(pairs).toBe(27); // B1F 4(1층 동쪽 1 + B2F 3) + B2F 7(B1F 3 + B3F 4) + B3F 10(B2F 4 + B4F 6) + B4F 6
+  });
+  it("B4F: 전설 포켓몬(아르티노) 칸이 걸을 수 있는 땅이고, 사다리 6개가 B3F 와 짝이다", () => {
+    const b4 = byId("tc-5-cave-b4");
+    expect(b4.legendaries).toEqual([{ x: 29, y: 23, id: "articuno", species: 144, level: 50 }]);
+    expect(validateMap(b4)).toEqual([]);
+    const col = buildCollision(mapToScene(b4));
+    expect(".g".includes(col[23]![29]!)).toBe(true);
+    expect(b4.warps.filter((w) => w.target === "tc-5-cave-b3")).toHaveLength(6);
+    expect(byId("tc-5-cave-b3").warps.filter((w) => w.target === "tc-5-cave-b4")).toHaveLength(6);
+  });
+  it("legendary 줄은 형식을 검사하고, 걸을 수 없는 칸이면 검증 오류", () => {
+    const base = (line: string) => `id: x\nname: 방\nregion: tc\nsection: 6\nstart: 1,1\n${line}ground:\nffff\nf..f\nf..f\nffff\nend\n`;
+    expect(parseMap(base("legendary: 2,2 articuno 144 50\n")).legendaries).toEqual([{ x: 2, y: 2, id: "articuno", species: 144, level: 50 }]);
+    expect(() => parseMap(base("legendary: 2,2 articuno 144\n"))).toThrow();
+    expect(validateMap(parseMap(base("legendary: 0,0 articuno 144 50\n"))).some((e) => e.includes("legendary"))).toBe(true);
   });
   it("돔 입구 앞 칸에서 걸어 들어가 워프 칸에 닿는다(높이 홈)", () => {
     const m5 = byId("tc-5");

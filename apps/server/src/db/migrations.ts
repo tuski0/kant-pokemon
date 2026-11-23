@@ -413,4 +413,17 @@ export const migrations: Migration[] = [
         ON CONFLICT(account_id, item) DO NOTHING`);
     },
   },
+  {
+    version: 26,
+    name: "legendary_caught",
+    up(db) {
+      // 전설 포켓몬(쌍둥이섬 아르티노 등)을 잡은 기록. 잡은 계정에는 다시 나타나지 않는다. PRIMARY KEY 가 중복 기록을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS legendary_caught (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        legendary_id TEXT NOT NULL,
+        caught_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, legendary_id)
+      )`);
+    },
+  },
 ];

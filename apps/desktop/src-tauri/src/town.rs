@@ -63,6 +63,21 @@ pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>) -> Resu
     crate::creature::call(app, "POST", "/wild/start", Some(body)).await
 }
 
+/// 이 계정이 잡은 전설 포켓몬 목록(잡은 전설은 필드에 다시 나타나지 않는다).
+#[tauri::command]
+pub async fn legendaries_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/legendaries", None).await
+}
+
+/// 전설 포켓몬 전투를 건다(`id` 예: articuno). 위치·이미 잡았는지는 서버가 확인하고 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn legendary_start(app: AppHandle, id: String) -> Result<Value, String> {
+    if id.is_empty() || id.len() > 32 || !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+        return Err("not_found".to_string());
+    }
+    crate::creature::call(app, "POST", "/legendary/start", Some(serde_json::json!({ "id": id }))).await
+}
+
 #[tauri::command]
 pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String> {
     let resp = crate::creature::call(app.clone(), "POST", "/wild/action", Some(action)).await?;
