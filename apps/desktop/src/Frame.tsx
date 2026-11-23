@@ -22,6 +22,7 @@ import { initTrade, useTrade } from "./tradeState";
 import { BoxPartyTop } from "./BoxPartyTop";
 import { type WorldFocus, WorldMapView } from "./WorldMap";
 import "./frame.css";
+import "./gamewin.css";
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;

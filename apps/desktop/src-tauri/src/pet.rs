@@ -152,11 +152,6 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let generation = Arc::new(AtomicU64::new(0));
     let handle = app.clone();
     window.on_window_event(move |event| {
-        match event {
-            WindowEvent::Focused(f) => crate::input::set_game_focus(crate::input::FOCUS_PET, *f),
-            WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => crate::input::set_game_focus(crate::input::FOCUS_PET, false),
-            _ => {}
-        }
         if let WindowEvent::Moved(p) = event {
             // Moved 의 물리 좌표를 그 시점 창의 배율로 논리 좌표로 바꿔 저장한다.
             let scale = handle
@@ -318,6 +313,6 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
         // 게임 창이 키보드를 잃는다(파티 화면이 목록을 받을 때마다 생기던 문제). 보일 때만 바꾼다.
         let shown = w.is_visible().unwrap_or(false);
         crate::pals::set_visible(app, visible);
-        let _ = if visible && !shown { w.show() } else if !visible && shown { crate::input::set_game_focus(crate::input::FOCUS_PET, false); w.hide() } else { Ok(()) };
+        let _ = if visible && !shown { w.show() } else if !visible && shown { w.hide() } else { Ok(()) };
     }
 }

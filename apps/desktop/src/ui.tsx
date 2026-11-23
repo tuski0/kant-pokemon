@@ -86,6 +86,10 @@ export type OnboardScene = {
   text: string;
   /** 있으면 A 키·클릭으로 다 찍힌 뒤 호출 */
   onAdvance?: () => void;
+  /** 로그인 전 위 화면: 그림 대신 몬스터볼과 게임 이름을 보인다. */
+  title?: boolean;
+  /** 대화창 글자 색(오류). */
+  tone?: "err";
 };
 
 export type BoxView = {

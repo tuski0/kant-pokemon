@@ -13,7 +13,7 @@ export function badgeLine(ids: string[]): string {
   return `뱃지: ${ids.length === 0 ? "없음" : ids.map(badgeName).join(", ")} (${ids.length}/${BADGE_SLOTS})`;
 }
 
-/** 설정 화면의 한 줄. 열릴 때 서버에서 읽는다. */
+/** 설정 화면의 안내 글. 열릴 때 서버에서 읽는다. */
 export function BadgeRow() {
   const [badges, setBadges] = useState<string[] | null>(null);
   useEffect(() => {
@@ -25,5 +25,5 @@ export function BadgeRow() {
       live = false;
     };
   }, []);
-  return <p className="row">{badges ? badgeLine(badges) : "뱃지: 확인 중..."}</p>;
+  return <span>{badges ? badgeLine(badges) : "뱃지: 확인 중..."}</span>;
 }

@@ -11,7 +11,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, OnceLock,
     },
     thread,
@@ -615,26 +615,8 @@ pub fn count_own_keys(state: tauri::State<'_, Arc<InputState>>, n: u64) {
     record_n(&state, *EPOCH.get_or_init(Instant::now), n);
 }
 
-/// 게임 창(게임·대표 포켓몬)이 포커스를 잡고 있는지를 창마다 한 비트로 둔다. 방치형 게임이라 게임을 하는 동안의
-/// 입력은 세지 않는다(공부·일하면서 친 입력만 센다. 2026-11-20 사용자 결정).
-static GAME_FOCUS: AtomicU8 = AtomicU8::new(0);
-pub const FOCUS_MAIN: u8 = 1;
-pub const FOCUS_PET: u8 = 2;
-
-pub fn set_game_focus(bit: u8, focused: bool) {
-    if focused {
-        GAME_FOCUS.fetch_or(bit, Ordering::Relaxed);
-    } else {
-        GAME_FOCUS.fetch_and(!bit, Ordering::Relaxed);
-    }
-}
-
-pub fn game_focused() -> bool {
-    GAME_FOCUS.load(Ordering::Relaxed) != 0
-}
-
 fn record_n(state: &InputState, epoch: Instant, n: u64) {
-    if !state.accepting() || game_focused() {
+    if !state.accepting() {
         return;
     }
     state.pending.fetch_add(n, Ordering::Relaxed);

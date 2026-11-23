@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { type AuthSnapshot, type StarterState, useAuth } from "./hooks";
-import { QuitButton } from "./QuitButton";
+import { quitApp } from "./quitApp";
+import { GameMenu, MenuHint, NoticeWindow, type MenuRow } from "./GameMenu";
 import { Game } from "./Game";
 import { useUi } from "./ui";
 import { type TrainerResponse } from "@kant/shared";
@@ -35,28 +36,22 @@ function errorText(e: unknown): string {
 }
 
 type Tab = "login" | "signup" | "reset";
+const TABS: Tab[] = ["login", "signup", "reset"];
 const TAB_LABEL: Record<Tab, string> = { login: "로그인", signup: "가입", reset: "비밀번호 재설정" };
+const TAB_DEFAULT_TEXT: Record<Tab, string> = {
+  login: "아이디와 비밀번호를 입력해 주세요.",
+  signup: `초대 코드를 입력해 가입해 주세요.\n${ID_RULE}\n${PW_RULE}`,
+  reset: `재설정 코드와 새 비밀번호를 입력해 주세요.\n${ID_RULE}\n${PW_RULE}`,
+};
 
-function Field(props: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  secret?: boolean;
-}) {
-  return (
-    <label style={{ display: "block", marginBottom: 8 }}>
-      <span style={{ display: "block", fontSize: 13 }}>{props.label}</span>
-      <input
-        type={props.secret ? "password" : "text"}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        style={{ width: 240, padding: 4 }}
-      />
-    </label>
-  );
+/** 위 화면: 로그인 전 타이틀과 안내 대화창. 메시지(오류·안내)는 이 대화창에 나온다. */
+function TitleScene({ text, tone }: { text: string; tone?: "err" }) {
+  const { setScene } = useUi();
+  useEffect(() => {
+    setScene({ art: null, artKey: "title", anim: "fade", text, title: true, tone });
+  }, [text, tone, setScene]);
+  useEffect(() => () => setScene(null), [setScene]);
+  return null;
 }
 
 function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
@@ -82,8 +77,8 @@ function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
     setCode("");
   };
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
+    if (busy) return;
     setError(null);
     setNotice(null);
     if (tab !== "login" && password !== password2) {
@@ -113,47 +108,39 @@ function LoggedOutView({ initialMessage }: { initialMessage?: string }) {
     }
   };
 
+  const rows: MenuRow[] = [
+    {
+      kind: "choice",
+      id: "mode",
+      label: "모드",
+      value: TAB_LABEL[tab],
+      step: (dir, wrap) => {
+        const i = TABS.indexOf(tab) + dir;
+        const n = TABS.length;
+        switchTab(TABS[wrap ? (i + n) % n : Math.min(n - 1, Math.max(0, i))]!);
+      },
+    },
+  ];
+  if (tab !== "login") rows.push({ kind: "field", id: "code", label: tab === "reset" ? "재설정 코드" : "초대 코드", value: code, onChange: setCode });
+  rows.push({ kind: "field", id: "loginId", label: "아이디", value: loginId, onChange: setLoginId });
+  rows.push({ kind: "field", id: "pw", label: tab === "reset" ? "새 비밀번호" : "비밀번호", value: password, onChange: setPassword, secret: true });
+  if (tab !== "login") rows.push({ kind: "field", id: "pw2", label: "비밀번호 확인", value: password2, onChange: setPassword2, secret: true });
+  rows.push({
+    kind: "action",
+    id: "submit",
+    label: busy ? "처리 중..." : tab === "signup" ? "가입" : tab === "reset" ? "비밀번호 바꾸기" : "로그인",
+    run: () => void submit(),
+    disabled: busy,
+  });
+  rows.push({ kind: "action", id: "quit", label: "게임 종료", run: quitApp });
+
   return (
-    <form onSubmit={submit}>
-      <div style={{ marginBottom: 12 }}>
-        {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
-          <button
-            type="button"
-            key={t}
-            onClick={() => switchTab(t)}
-            style={{ marginRight: 4, fontWeight: tab === t ? "bold" : "normal" }}
-          >
-            {TAB_LABEL[t]}
-          </button>
-        ))}
-      </div>
-      {tab === "signup" && <Field label="초대 코드" value={code} onChange={setCode} />}
-      {tab === "reset" && <Field label="재설정 코드" value={code} onChange={setCode} />}
-      <Field label="아이디" value={loginId} onChange={setLoginId} />
-      <Field label={tab === "reset" ? "새 비밀번호" : "비밀번호"} value={password} onChange={setPassword} secret />
-      {tab !== "login" && (
-        <Field
-          label={tab === "reset" ? "새 비밀번호 확인" : "비밀번호 확인"}
-          value={password2}
-          onChange={setPassword2}
-          secret
-        />
-      )}
-      {tab !== "login" && (
-        <p style={{ fontSize: 13, color: "#555" }}>
-          {ID_RULE}
-          <br />
-          {PW_RULE}
-        </p>
-      )}
-      <button type="submit" disabled={busy}>
-        {busy ? "처리 중..." : tab === "signup" ? "가입" : tab === "reset" ? "비밀번호 바꾸기" : "로그인"}
-      </button>
-      {" "}
-      <QuitButton />
-      {error && <p style={{ color: "#b3261e" }}>{error}</p>}
-      {notice && <p style={{ color: "#1a5fb4" }}>{notice}</p>}
-    </form>
+    <>
+      <TitleScene text={error ?? notice ?? TAB_DEFAULT_TEXT[tab]} tone={error ? "err" : undefined} />
+      <GameMenu title="KANT Poké" rows={rows} enterSelects initial={1} onSubmit={() => void submit()}>
+      </GameMenu>
+      <MenuHint>▲▼ 줄 이동 · Enter 다음 칸/선택 · 모드 줄에서 ◀▶ 로 바꾸기</MenuHint>
+    </>
   );
 }
 
@@ -194,8 +181,8 @@ function LoggedInContent({ loginId, onLogout, loggingOut }: { loginId: string; o
   useEffect(refresh, []);
   useEffect(() => () => setTrainer(null), [setTrainer]);
 
-  if (error) return <p style={{ color: "#b3261e" }}>{error} <button onClick={refresh}>다시 시도</button></p>;
-  if (!starter || !trainerInfo || name === undefined) return <p>불러오는 중...</p>;
+  if (error) return <NoticeWindow title="KANT Poké" text={error} action={{ label: "다시 시도", run: refresh }} />;
+  if (!starter || !trainerInfo || name === undefined) return <NoticeWindow title="KANT Poké" text="불러오는 중..." />;
   const ctx = { hasTrainer: trainerInfo.trainer !== null, hasName: name !== null, hasStarter: starter.status !== "choosing" };
   const cur = step ?? initialStep(ctx);
   if (cur === "greet") return <GreetStep onDone={() => setStep(nextStep("greet", ctx))} />;
@@ -216,17 +203,20 @@ export function App() {
       .catch(() => {})
       .finally(() => setLoggingOut(false));
   };
-  const loggedIn = auth?.status === "loggedIn";
 
   return (
-    <main style={{ padding: loggedIn ? 8 : 12 }}>
-      {!loggedIn && <h1 style={{ fontSize: 18, margin: "0 0 8px" }}>데스크톱 앱</h1>}
+    <main style={{ padding: 8 }}>
       {authError ? (
-        <div role="alert">
-          <p>{authError}</p>
-          <button onClick={retryAuth}>다시 시도</button>
-        </div>
-      ) : (!auth || auth.status === "checking") && <p>로그인 확인 중...</p>}
+        <>
+          <TitleScene text={authError} tone="err" />
+          <NoticeWindow title="KANT Poké" text={authError} action={{ label: "다시 시도", run: retryAuth }} />
+        </>
+      ) : (!auth || auth.status === "checking") && (
+        <>
+          <TitleScene text="로그인 정보를 확인하는 중..." />
+          <NoticeWindow title="KANT Poké" text="로그인 확인 중..." />
+        </>
+      )}
       {auth?.status === "loggedOut" && <LoggedOutView initialMessage={auth.message} />}
       {auth?.status === "loggedIn" && (
         <LoggedInContent key={auth.loginId} loginId={auth.loginId ?? ""} onLogout={logout} loggingOut={loggingOut} />

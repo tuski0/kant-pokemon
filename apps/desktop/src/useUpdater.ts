@@ -25,8 +25,8 @@ export function updateErrorText(raw: unknown): string {
   return "업데이트하지 못했습니다";
 }
 
-/** 설정 화면의 업데이트 한 줄. 확인은 버튼을 누를 때만 한다. */
-export function UpdateRow() {
+/** 설정 화면의 업데이트 줄. 확인은 줄을 고를 때만 한다. */
+export function useUpdater() {
   const [version, setVersion] = useState("");
   const [st, setSt] = useState<State>({ kind: "idle" });
   const busy = useRef(false);
@@ -88,14 +88,6 @@ export function UpdateRow() {
             ? "다시 시작 중..."
             : "업데이트 확인";
   const disabled = st.kind === "checking" || st.kind === "downloading" || st.kind === "installing";
-  return (
-    <p className="row">
-      버전: <strong>{version ? `v${version}` : "-"}</strong>{" "}
-      <button className="btn small" onClick={st.kind === "available" ? install : check} disabled={disabled}>
-        {label}
-      </button>{" "}
-      {st.kind === "latest" && <span className="small-text">최신 버전입니다</span>}
-      {st.kind === "error" && <span className="small-text">{st.msg}</span>}
-    </p>
-  );
+  const note = st.kind === "latest" ? "최신 버전입니다" : st.kind === "error" ? st.msg : version ? `v${version}` : "";
+  return { version, label, note, disabled, run: st.kind === "available" ? install : check };
 }

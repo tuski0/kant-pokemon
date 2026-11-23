@@ -43,6 +43,13 @@ export function OnboardTop() {
   return (
     <div className="result onboard">
       <div className="result-art">
+        {scene.title && (
+          <div className="title-art">
+            <div className="title-ball" />
+            <div className="title-name">KANT Poké</div>
+            <div className="title-sub">입력으로 키우는 포켓몬</div>
+          </div>
+        )}
         {scene.art && (
           <div key={scene.artKey} className={`onboard-art onboard-${scene.anim}`}>
             <img src={`${url}${scene.art}`} width={160} height={160} alt="" style={{ imageRendering: "pixelated", display: "block" }} />
@@ -51,7 +58,7 @@ export function OnboardTop() {
         )}
       </div>
       {text && (
-        <button className="dialog onboard-dialog" onClick={press}>
+        <button className={scene.tone === "err" ? "dialog onboard-dialog err" : "dialog onboard-dialog"} onClick={press}>
           <span>{text.slice(0, shown)}</span>
           {done && scene.onAdvance && <span className="onboard-more">▼</span>}
         </button>

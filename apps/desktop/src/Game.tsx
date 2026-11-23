@@ -29,9 +29,9 @@ import { PostBattleEvo } from "./PostBattleEvo";
 import { type EvoTarget, pickEvolutionTargets } from "./evoTargets";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
-import { getSound, onSoundChange, setSound, sfx } from "./sound";
-import { FloatScaleRow } from "./FloatScaleRow";
-import { aLabel, arrowOf, bLabel, controlName, controlsHelp, dirLabel, dirOf, getControls, isA, isB, isEnter, isEsc, setControls, useControls } from "./keymap";
+import { sfx } from "./sound";
+import { SettingsScreen } from "./SettingsScreen";
+import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
 import { BattleScreen, startSession } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
@@ -40,9 +40,6 @@ import { BAG_COLOR, BagArt } from "./BagTop";
 import { HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
-import { QuitButton } from "./QuitButton";
-import { UpdateRow } from "./UpdateRow";
-import { BadgeRow } from "./BadgeRow";
 import { HmTeach, ownedHms } from "./HmTeach";
 import { FlyRow } from "./FlyRow";
 import type { FlyDetail } from "./flyTown";
@@ -713,69 +710,6 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   );
 }
 
-function SettingsScreen({ g, loginId, onLogout, loggingOut, onBack }: { g: GameData; loginId: string; onLogout: () => void; loggingOut: boolean; onBack: () => void }) {
-  const { conn, input } = g;
-  const [syncing, setSyncing] = useState(false);
-  const syncNow = () => {
-    setSyncing(true);
-    invoke("sync_input_now")
-      .catch(() => {}) // 결과·실패 사유는 lastStatus 로 표시된다
-      .finally(() => setSyncing(false));
-  };
-  const [snd, setSnd] = useState(getSound());
-  useEffect(() => onSoundChange(() => setSnd({ ...getSound() })), []);
-  const scheme = useControls();
-  // A 키로도 조작 방식을 바꿀 수 있다(버튼은 Tab 으로도 고를 수 있다).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || isTyping(e.target) || !isA(e)) return;
-      e.preventDefault();
-      setControls(getControls() === "wasd" ? "arrows" : "wasd");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return (
-    <SubScreen title="설정" onBack={onBack}>
-      <p className="row">
-        소리: <button className="btn small" onClick={() => setSound({ muted: !snd.muted })}>{snd.muted ? "꺼짐" : "켜짐"}</button>{" "}
-        크기 <button className="btn small" onClick={() => setSound({ volume: snd.volume - 0.1 })}>−</button> {Math.round(snd.volume * 100)}%{" "}
-        <button className="btn small" onClick={() => setSound({ volume: snd.volume + 0.1 })}>＋</button>
-      </p>
-      <p className="row">
-        조작 방식: <button className={scheme === "arrows" ? "btn small on" : "btn small"} onClick={() => setControls("arrows")}>방향키</button>{" "}
-        <button className={scheme === "wasd" ? "btn small on" : "btn small"} onClick={() => setControls("wasd")}>WASD</button>{" "}
-        <strong>{controlName(scheme)}</strong>
-        <br />
-        <small>{controlsHelp()} ({aLabel()} 로 바꾸기)</small>
-      </p>
-      <p className="row">
-        로그인: <strong>{loginId}</strong>{" "}
-        <button className="btn small" onClick={onLogout} disabled={loggingOut}>로그아웃</button>
-      </p>
-      <BadgeRow />
-      <FloatScaleRow />
-      <UpdateRow />
-      <p className="row"><QuitButton /></p>
-      <p className="row">
-        서버:{" "}
-        {!conn ? "확인 중..." : conn.state === "connected" ? "연결됨" : `연결 확인 중 (${conn.secondsLeft ?? 0}초 안에 복구되지 않으면 종료)`}
-      </p>
-      {input && (
-        <p className="row small-text">
-          서버 잔액 {input.serverBalance.toLocaleString()} + 전송 중 {input.inFlight.toLocaleString()} + 로컬 대기{" "}
-          {input.pending.toLocaleString()}
-          <br />
-          상태: {input.lastStatus}{" "}
-          <button className="btn small" onClick={syncNow} disabled={syncing}>
-            {syncing ? "동기화 중..." : "지금 동기화"}
-          </button>
-        </p>
-      )}
-    </SubScreen>
-  );
-}
-
 /** 스타팅을 고른 뒤의 아래 화면: 홈 메뉴와 하위 화면. */
 export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLogout: () => void; loggingOut: boolean }) {
   const [screen, setScreen] = useState<Screen>("home");
@@ -922,7 +856,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     case "chat":
       return <ChatScreen chat={chat} me={loginId} onBack={home} />;
     case "settings":
-      return <SettingsScreen g={g} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
+      return <SettingsScreen conn={conn} input={input} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
       return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} />;
   }

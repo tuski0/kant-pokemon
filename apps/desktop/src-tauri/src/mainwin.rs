@@ -101,11 +101,6 @@ pub fn show_at_start(app: &AppHandle) {
     let generation = Arc::new(AtomicU64::new(0));
     let handle = app.clone();
     window.on_window_event(move |event| {
-        match event {
-            WindowEvent::Focused(f) => crate::input::set_game_focus(crate::input::FOCUS_MAIN, *f),
-            WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => crate::input::set_game_focus(crate::input::FOCUS_MAIN, false),
-            _ => {}
-        }
         if let WindowEvent::Moved(p) = event {
             // Moved 의 물리 좌표를 그 시점 창의 배율로 논리 좌표로 바꿔 저장한다.
             let scale = handle
@@ -138,7 +133,6 @@ pub fn show(app: &AppHandle) {
 #[tauri::command]
 pub fn hide_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
-        crate::input::set_game_focus(crate::input::FOCUS_MAIN, false);
         let _ = w.hide();
     }
 }
@@ -154,7 +148,6 @@ pub fn quit_app(app: AppHandle) {
 pub fn toggle_main(app: AppHandle) {
     let Some(w) = app.get_webview_window(LABEL) else { return };
     if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
-        crate::input::set_game_focus(crate::input::FOCUS_MAIN, false);
         let _ = w.hide();
     } else {
         show(&app);
