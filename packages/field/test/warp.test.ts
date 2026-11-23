@@ -96,6 +96,13 @@ describe("월드 배치(layoutAll)", () => {
     expect(maxX + 20).toBeLessThanOrEqual(PRESENCE_MAX_COORD + 1);
     expect(maxY + 20).toBeLessThanOrEqual(PRESENCE_MAX_COORD + 1);
   });
+  it("바닥 그림 한 장(칸 24px)이 웹뷰 이미지 한도(16384px)보다 훨씬 작다: 가로·세로 모두 12000px 이하", () => {
+    const lay = layoutAll(real, "tc-town");
+    const maxX = Math.max(...real.map((m) => lay.origins.get(m.id)!.x + m.rows[0]!.length));
+    const maxY = Math.max(...real.map((m) => lay.origins.get(m.id)!.y + m.rows.length));
+    expect((maxX + 20) * 24).toBeLessThanOrEqual(12000);
+    expect((maxY + 20) * 24).toBeLessThanOrEqual(12000);
+  });
 });
 
 describe("태초 동굴 연결", () => {

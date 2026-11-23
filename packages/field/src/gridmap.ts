@@ -1208,9 +1208,9 @@ export function validateWarps(maps: GridMap[]): string[] {
 
 /**
  * 월드 전체 배치: layoutWorld 의 덩어리 가운데, 기준 지도(mainId)의 덩어리에서 워프로 닿는 덩어리를 찾아
- * 기준 덩어리 오른쪽에 위가 맞게 차례로 놓는다(덩어리 사이 gap 칸). 워프로 닿지 않는 지도는 origins 에 없다.
+ * 기준 덩어리 오른쪽에 위가 맞게 차례로 놓는다(덩어리 사이 gap 칸, 한 줄이 maxRowWidth 칸을 넘으면 다음 줄). 워프로 닿지 않는 지도는 origins 에 없다.
  */
-export function layoutAll(maps: GridMap[], mainId: string, gap = 20): WorldLayout {
+export function layoutAll(maps: GridMap[], mainId: string, gap = 20, maxRowWidth = 320): WorldLayout {
   const base = layoutWorld(maps);
   const errors = [...base.errors];
   const mainGroup = base.groups.get(mainId);
@@ -1228,17 +1228,27 @@ export function layoutAll(maps: GridMap[], mainId: string, gap = 20): WorldLayou
   const origins = new Map<string, Pt>();
   const groups = new Map<string, number>();
   let nextX = 0;
+  let rowY = 0;
+  let rowH = 0;
   for (const g of order) {
     const members = maps.filter((m) => base.groups.get(m.id) === g);
     const minX = Math.min(...members.map((m) => base.origins.get(m.id)!.x));
     const minY = Math.min(...members.map((m) => base.origins.get(m.id)!.y));
     const maxX = Math.max(...members.map((m) => base.origins.get(m.id)!.x + sizeOf(m).w));
+    const maxY = Math.max(...members.map((m) => base.origins.get(m.id)!.y + sizeOf(m).h));
+    // 한 줄이 maxRowWidth 칸을 넘으면 다음 줄로 내려 놓는다(바닥 그림 한 장이 웹뷰의 이미지 크기 한도(16384px)를 넘지 않게)
+    if (nextX > 0 && nextX + (maxX - minX) > maxRowWidth) {
+      nextX = 0;
+      rowY += rowH + gap;
+      rowH = 0;
+    }
     for (const m of members) {
       const o = base.origins.get(m.id)!;
-      origins.set(m.id, { x: o.x - minX + nextX, y: o.y - minY });
+      origins.set(m.id, { x: o.x - minX + nextX, y: o.y - minY + rowY });
       groups.set(m.id, g);
     }
     nextX += maxX - minX + gap;
+    rowH = Math.max(rowH, maxY - minY);
   }
   return { origins, groups, errors };
 }
