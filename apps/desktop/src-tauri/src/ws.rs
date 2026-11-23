@@ -56,6 +56,8 @@ pub enum ServerMsg {
     Duel(serde_json::Value),
     /// 플레이어 교환 이벤트(`trade_invite`, `trade_cancelled`, `trade_start`, `trade_update`, `trade_end`). 내용은 로그에 남기지 않는다.
     Trade(serde_json::Value),
+    /// 친구가 친 입력 횟수(`keys`): (친구 id, 횟수). 친구 창을 흔든다.
+    Keys(String, u64),
     Fatal(Fatal),
     Other,
 }
@@ -98,6 +100,14 @@ pub fn classify_text(text: &str) -> ServerMsg {
         }
         Some("trade_invite") | Some("trade_cancelled") | Some("trade_start") | Some("trade_update") | Some("trade_end") => {
             value.map_or(ServerMsg::Other, ServerMsg::Trade)
+        }
+        Some("keys") => {
+            let id = value.as_ref().and_then(|v| v.get("id")?.as_str().map(String::from));
+            let n = value.as_ref().and_then(|v| v.get("n")?.as_u64());
+            match (id, n) {
+                (Some(id), Some(n)) if n > 0 => ServerMsg::Keys(id, n),
+                _ => ServerMsg::Other,
+            }
         }
         Some("ready") => ServerMsg::Ready,
         Some("pong") => ServerMsg::Pong,
@@ -172,6 +182,8 @@ pub struct Client {
     chat_msgs: Vec<serde_json::Value>,
     /// 받았지만 아직 꺼내 가지 않은 위치 알림
     presence_msgs: Vec<serde_json::Value>,
+    /// 받았지만 아직 꺼내 가지 않은 친구 입력 횟수
+    keys_msgs: Vec<(String, u64)>,
     /// 받았지만 아직 꺼내 가지 않은 대전 이벤트
     duel_msgs: Vec<serde_json::Value>,
     /// 받았지만 아직 꺼내 가지 않은 교환 이벤트
@@ -235,7 +247,7 @@ impl Client {
                 Err(_) => return Err(ConnectError::Failed),
             }
         }
-        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new(), presence_msgs: Vec::new(), duel_msgs: Vec::new(), trade_msgs: Vec::new() })
+        Ok(Client { socket, last_ping: Instant::now(), awaiting_since: None, sent_paused: false, box_msg: None, chat_msgs: Vec::new(), presence_msgs: Vec::new(), keys_msgs: Vec::new(), duel_msgs: Vec::new(), trade_msgs: Vec::new() })
     }
 
     /// 받은 box 메시지를 꺼낸다.
@@ -251,6 +263,11 @@ impl Client {
     /// 받은 위치 알림을 모두 꺼낸다.
     pub fn take_presence(&mut self) -> Vec<serde_json::Value> {
         std::mem::take(&mut self.presence_msgs)
+    }
+
+    /// 받은 친구 입력 횟수를 모두 꺼낸다.
+    pub fn take_keys(&mut self) -> Vec<(String, u64)> {
+        std::mem::take(&mut self.keys_msgs)
     }
 
     /// 받은 대전 이벤트를 모두 꺼낸다.
@@ -284,6 +301,8 @@ impl Client {
                         }
                     }
                     ServerMsg::Presence(v) if self.presence_msgs.len() < 400 => self.presence_msgs.push(v),
+                    // 친구 입력 횟수는 친구 한 명당 초당 2번 안팎이다. 화면이 못 따라가면 오래된 것은 버린다.
+                    ServerMsg::Keys(id, n) if self.keys_msgs.len() < 100 => self.keys_msgs.push((id, n)),
                     // 대전 이벤트는 드물고 하나하나 중요하다(턴 결과). 상한만 둔다.
                     ServerMsg::Duel(v) if self.duel_msgs.len() < 100 => self.duel_msgs.push(v),
                     ServerMsg::Trade(v) if self.trade_msgs.len() < 100 => self.trade_msgs.push(v),
@@ -367,6 +386,16 @@ mod tests {
             classify_text(r#"{"type":"box","hasBox":"yes","progressMs":1,"intervalMs":2,"running":true}"#),
             ServerMsg::Other
         );
+    }
+
+    #[test]
+    fn friend_keys_are_parsed() {
+        assert_eq!(classify_text(r#"{"type":"keys","id":"p1","n":4}"#), ServerMsg::Keys("p1".into(), 4));
+        // id 나 횟수가 없거나 0·음수·문자면 무시
+        assert_eq!(classify_text(r#"{"type":"keys","n":4}"#), ServerMsg::Other);
+        assert_eq!(classify_text(r#"{"type":"keys","id":"p1","n":0}"#), ServerMsg::Other);
+        assert_eq!(classify_text(r#"{"type":"keys","id":"p1","n":-2}"#), ServerMsg::Other);
+        assert_eq!(classify_text(r#"{"type":"keys","id":"p1","n":"4"}"#), ServerMsg::Other);
     }
 
     #[test]

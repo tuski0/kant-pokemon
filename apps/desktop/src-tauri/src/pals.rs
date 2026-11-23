@@ -258,6 +258,25 @@ fn random_spot(app: &AppHandle, window: &WebviewWindow, w: i32, h: i32) -> Optio
     ))
 }
 
+/// 친구가 입력했다(횟수만): 그 친구의 창을 흔든다. 창이 없는 친구(8번째 이후 등)면 아무것도 하지 않는다.
+pub fn shake(app: &AppHandle, pal_id: &str, n: u64) {
+    let label = {
+        let st = state().lock().unwrap();
+        label_of(&st.wins, pal_id)
+    };
+    if let Some(label) = label {
+        let _ = app.emit_to(label.as_str(), "pal-keys", n.min(MAX_SHAKE_COUNT));
+    }
+}
+
+/// 친구 id 의 창 라벨.
+fn label_of(wins: &HashMap<String, Win>, pal_id: &str) -> Option<String> {
+    wins.get(pal_id).map(|w| w.label.clone())
+}
+
+/// 친구 창으로 넘기는 횟수 상한(서버 상한과 같다).
+const MAX_SHAKE_COUNT: u64 = 20;
+
 /// 친구 창이 자기 친구의 정보를 읽는다(창 라벨로 찾는다).
 #[tauri::command]
 pub fn get_pal_info(window: WebviewWindow) -> Option<PalInfo> {
@@ -370,6 +389,15 @@ mod tests {
         assert_eq!(parse_roster(&v), Some(vec![pal("p1", "나", 25)]));
         let other: serde_json::Value = serde_json::from_str(r#"{"type":"presence"}"#).unwrap();
         assert_eq!(parse_roster(&other), None);
+    }
+
+    #[test]
+    fn shake_goes_to_that_friends_window_only() {
+        let mut wins = HashMap::new();
+        wins.insert("a".to_string(), Win { label: "pal-1".into(), pal: pal("a", "A", 1), size: DEFAULT_SIZE });
+        wins.insert("b".to_string(), Win { label: "pal-2".into(), pal: pal("b", "B", 2), size: DEFAULT_SIZE });
+        assert_eq!(label_of(&wins, "b").as_deref(), Some("pal-2"));
+        assert_eq!(label_of(&wins, "zzz"), None); // 창이 없는 친구
     }
 
     #[test]

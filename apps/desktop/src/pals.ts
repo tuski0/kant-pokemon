@@ -4,6 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { watchFloatScale } from "./floatScale";
 import { measureSprite } from "./spriteBounds";
+import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
+import { createShaker } from "./palShake";
 
 type Info = { name: string; speciesId: number };
 const card = document.querySelector<HTMLDivElement>("#pal")!;
@@ -46,12 +48,22 @@ function render() {
     img.style.top = `${fit.top}px`;
     img.style.width = `${fit.imgW}px`;
     img.style.height = `${fit.imgH}px`;
+    img.style.transformOrigin = `${fit.originX}px ${fit.originY}px`;
     if (img.getAttribute("src") !== src) img.src = src;
     invoke("set_pal_content_size", { w, h }).catch(() => {});
   });
 }
 
 watchFloatScale([card]);
+
+// 친구가 입력하면(Rust 가 횟수만 넘긴다) 내 대표가 입력에 반응하는 것과 같은 동작으로 친 만큼 흔든다.
+let current: Animation | null = null;
+const shake = createShaker(() => {
+  current?.cancel();
+  current = img.animate(reactKeyframes(randomTilt()), { duration: REACT_MS, easing: "ease-out" });
+  current.onfinish = () => (current = null);
+});
+listen<number>("pal-keys", (e) => shake(e.payload));
 listen<Info>("pal-info", (e) => {
   info = e.payload;
   render();

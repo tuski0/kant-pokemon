@@ -354,4 +354,25 @@ describe("친구 목록(roster)", () => {
     clock.advance(300);
     await waitFor(() => rosters().at(-1)!.players.some((p) => p.id === aliceId && p.speciesId === 27));
   });
+  it("친구가 친 입력 횟수는 다른 접속자에게만 넘어가고(자기 자신 제외), 횟수는 상한으로 잘린다", async () => {
+    const { token: aliceToken, id: aliceId } = await setup();
+    await createAccount(db, "bob", "password123", "player");
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer, trainer_name, trainer_name_key) SELECT id, 0, 0, 'dawn', login_id, lower(login_id) FROM accounts WHERE login_id = 'bob'`).run();
+    const bobToken = ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "bob", password: "password123" } })).json() as LoginResponse).token;
+    const bob = await connect(bobToken);
+    const alice = await connect(aliceToken);
+    const rosters = () => bob.msgs.filter((m) => m.type === "roster");
+    await waitFor(() => rosters().length > 0); // 앨리스가 roster 에 들어간 뒤여야 넘어간다
+    const keys = (c: Conn) => c.msgs.filter((m) => (m as { type: string }).type === "keys");
+
+    alice.ws.send(JSON.stringify({ type: "keys", n: 500, content: "a" }));
+    await waitFor(() => keys(bob).length === 1);
+    expect(keys(bob)[0]).toEqual({ type: "keys", id: aliceId, n: 20 });
+    expect(keys(alice)).toEqual([]);
+
+    // bob 은 대표 포켓몬이 없어 roster 에 없다: 보내도 앨리스에게 가지 않는다.
+    bob.ws.send(JSON.stringify({ type: "keys", n: 3 }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(keys(alice)).toEqual([]);
+  });
 });

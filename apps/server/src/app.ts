@@ -1,6 +1,7 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { KeyRelay } from "./keyrelay.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
@@ -945,9 +946,14 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // 접속·종료 때와 60초마다 모든 접속자에게 "나를 뺀" 목록을 보낸다(대표를 바꾼 것도 곧 반영된다).
   // 바뀐 사람에게만 보낸다(처음 접속했는데 빈 목록이면 아무것도 보내지 않는다).
   const rosterSent = new Map<string, string>();
+  // roster 에 들어 있는 사람(입력 흔들기를 넘길 수 있는 사람). pushRoster 가 갱신한다.
+  const rosterIds = new Set<string>();
+  const keyRelay = new KeyRelay(wsRegistry, (id) => rosterIds.has(id));
   const pushRoster = () => {
     const online = wsRegistry.connectedAccountIds();
     const all = buildRoster(db, online);
+    rosterIds.clear();
+    for (const p of all) rosterIds.add(p.id);
     for (const id of online) {
       const players = all.filter((p) => p.id !== id);
       const key = JSON.stringify(players);
@@ -1289,6 +1295,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
             duels?.onDisconnect(accountId);
             trades?.onDisconnect(accountId);
             presence.leave(accountId);
+            keyRelay.leave(accountId);
             surf.forget(accountId);
             pushRoster();
           }
@@ -1326,6 +1333,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
         else if (msg?.type === "pos") presence.update(accountId, msg);
         else if (msg?.type === "pos_hide") presence.leave(accountId);
+        else if (msg?.type === "keys") keyRelay.relay(accountId, (msg as { n?: unknown }).n);
       });
     });
   });
