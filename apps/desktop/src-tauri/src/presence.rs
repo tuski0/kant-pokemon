@@ -2,6 +2,20 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// 친구 창 흔들기: 그동안 친 입력 횟수를 서버에 보내는 간격(0.5초). 1~2초로 늘려도 된다(친구 창 재생은 이 간격 안에 끝난다).
+pub const KEYS_INTERVAL: Duration = Duration::from_millis(500);
+/// 한 번에 보내는 횟수 상한(서버도 같은 값으로 자른다: shared `KEYS_RELAY_MAX`).
+const KEYS_MAX: u64 = 20;
+
+/// 지난 간격 동안 친 횟수를 서버 메시지로. 0이면 보내지 않는다(None). 키 내용은 없고 숫자 하나뿐이다.
+pub fn keys_message(n: u64) -> Option<String> {
+    if n == 0 {
+        return None;
+    }
+    Some(serde_json::json!({ "type": "keys", "n": n.min(KEYS_MAX) }).to_string())
+}
 
 const MAX_QUEUE: usize = 16;
 
@@ -55,6 +69,13 @@ pub fn send_presence_hide(state: tauri::State<'_, Arc<PresenceOut>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_message_is_only_a_capped_count() {
+        assert_eq!(keys_message(0), None);
+        assert_eq!(keys_message(3).as_deref(), Some(r#"{"n":3,"type":"keys"}"#));
+        assert_eq!(keys_message(5000).as_deref(), Some(r#"{"n":20,"type":"keys"}"#));
+    }
 
     #[test]
     fn keeps_latest_and_resends_after_reconnect() {

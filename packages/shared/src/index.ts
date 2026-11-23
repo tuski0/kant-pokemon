@@ -132,7 +132,9 @@ export type WsClientMessage =
   | { type: "resume" }
   | ({ type: "pos" } & PresencePos)
   /** 건물 안에 들어가 다른 플레이어 화면에서 사라진다(나오면 다시 pos 를 보낸다). */
-  | { type: "pos_hide" };
+  | { type: "pos_hide" }
+  /** 지난 0.5초 동안 친 입력 횟수(숫자만). 서버가 접속 중인 친구에게 넘겨 친구 창을 흔든다. */
+  | { type: "keys"; n: number };
 
 // ---- 다른 플레이어 보기(필드 위치 중계, 서버 메모리에만 둔다) ----
 /** 이 거리(칸, 가로·세로 중 큰 쪽) 안의 플레이어끼리만 서로 보인다. */
@@ -151,6 +153,12 @@ export interface PresencePos {
 export type PresenceWsMessage =
   | ({ type: "presence"; id: string; name: string; trainer: string | null } & PresencePos)
   | { type: "presence_leave"; id: string };
+
+/** 친구가 친 입력 횟수(그 친구의 친구 창을 흔든다). id 는 roster 의 id. 키 내용은 없다. */
+export type KeysWsMessage = { type: "keys"; id: string; n: number };
+/** 한 번에 넘기는 입력 횟수 상한(서버가 자른다)과 같은 계정의 최소 간격(ms). */
+export const KEYS_RELAY_MAX = 20;
+export const KEYS_RELAY_MIN_GAP_MS = 250;
 
 export type WsServerMessage =
   | { type: "ready"; account: AccountInfo }

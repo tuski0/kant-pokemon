@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
 import { measureSprite } from "./spriteBounds";
+import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 
 installKeyCounter();
 // 설정의 플로팅 크기에 맞춰 대표 칸과 상자 칸을 같은 비율로 키우거나 줄인다(창 크기는 Rust 가 맞춘다).
@@ -22,16 +23,7 @@ function play(keyframes: Keyframe[], duration: number) {
 
 /** 입력 반응: 살짝 눌렀다 튀어오르는 동작. 연속 입력은 마지막 동작을 이어서 덮어쓴다. */
 function react() {
-  const tilt = (Math.random() - 0.5) * 6; // 좌우 기울기를 조금씩 다르게
-  play(
-    [
-      { transform: "scale(1, 1) rotate(0deg)" },
-      { transform: `scale(1.06, 0.92) rotate(${tilt}deg)`, offset: 0.3 },
-      { transform: "scale(0.98, 1.03) rotate(0deg)", offset: 0.7 },
-      { transform: "scale(1, 1) rotate(0deg)" },
-    ],
-    160,
-  );
+  play(reactKeyframes(randomTilt()), REACT_MS);
 }
 
 const SPECIALS: Array<() => void> = [

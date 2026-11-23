@@ -95,6 +95,8 @@ pub fn start(app: &AppHandle) {
         // 로그인 중에만 있다: (토큰, 연결)
         let mut client: Option<(String, ws::Client)> = None;
         let mut last_connect: Option<Instant> = None;
+        // 친구 창 흔들기: 마지막으로 입력 횟수를 보낸 시각
+        let mut last_keys = Instant::now();
 
         loop {
             let session = crate::auth::current_session(&app);
@@ -160,6 +162,13 @@ pub fn start(app: &AppHandle) {
                                 c.send_text(&m);
                             }
                         }
+                        // 0.5초마다 그동안 친 횟수(숫자만)를 보낸다. 0이면 보내지 않는다.
+                        if last_keys.elapsed() >= crate::presence::KEYS_INTERVAL {
+                            last_keys = Instant::now();
+                            if let Some(m) = input.as_ref().and_then(|i| crate::presence::keys_message(i.take_shake())) {
+                                c.send_text(&m);
+                            }
+                        }
                         let polled = c.poll(crate::active_time::screen_paused());
                         if let Some(b) = c.take_box() {
                             crate::boxtimer::update(&app, b);
@@ -175,6 +184,9 @@ pub fn start(app: &AppHandle) {
                         }
                         for ev in c.take_presence() {
                             let _ = app.emit("presence-event", ev);
+                        }
+                        for (id, n) in c.take_keys() {
+                            crate::pals::shake(&app, &id, n);
                         }
                         match polled {
                             Poll::Alive => healthy = true,
@@ -196,6 +208,13 @@ pub fn start(app: &AppHandle) {
                             }
                         }
                     }
+                }
+            }
+
+            // 연결이 없는 동안 쌓인 횟수는 다시 연결됐을 때 한꺼번에 보내지 않고 버린다.
+            if client.is_none() {
+                if let Some(i) = &input {
+                    i.take_shake();
                 }
             }
 

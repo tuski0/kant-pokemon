@@ -139,6 +139,7 @@ pnpm dev:bot                                         # 광장 시작 칸 옆(82,
 pnpm dev:bot --x 90 --y 160                          # 지정한 월드 칸에 서 있음
 pnpm dev:bot --walk                                  # 가로 6칸을 왕복
 pnpm dev:bot --walk --tiles 4 --trainer lyra         # 4칸 왕복, 주인공 모습 지정
+pnpm dev:bot --keys                                   # 대표 포켓몬(피카츄)이 있는 봇이 되어 0.5초마다 입력 신호를 보냄(3초 입력·2초 쉼) → 앱의 친구 창에 뜬 봇이 흔들린다
 pnpm dev:bot --server http://127.0.0.1:3002          # 다른 포트의 로컬 서버(같은 DB_PATH 환경 변수 필요)
 ```
 계정 `bot1`(트레이너 이름 `봇`)을 로컬 DB 에 없으면 직접 만든다. 비밀번호는 스크립트 안의 개발용 상수이며 운영 서버와 무관하다. Ctrl+C 로 종료한다.
