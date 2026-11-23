@@ -1,7 +1,7 @@
 // 친구 포켓몬 창: 창 하나가 접속 중인 친구 한 마리를 그린다. 창을 만들고 닫는 일은 Rust(pals.rs)가 맡고,
 // 이 화면은 자기 친구의 정보(닉네임·종)를 받아 그림과 닉네임으로 보인다. 끌어서 옮길 수 있다.
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { watchFloatScale } from "./floatScale";
 import { measureSprite } from "./spriteBounds";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
@@ -63,8 +63,11 @@ const shake = createShaker(() => {
   current = img.animate(reactKeyframes(randomTilt()), { duration: REACT_MS, easing: "ease-out" });
   current.onfinish = () => (current = null);
 });
-listen<number>("pal-keys", (e) => shake(e.payload));
-listen<Info>("pal-info", (e) => {
+// 전역 listen 은 다른 친구 창 앞으로 간 이벤트(emit_to)까지 받아 모든 창이 같이 흔들렸다.
+// 이 창 앞으로 온 것만 받는다(Rust 는 창 라벨로 emit_to 한다).
+const self = getCurrentWebviewWindow();
+self.listen<number>("pal-keys", (e) => shake(e.payload));
+self.listen<Info>("pal-info", (e) => {
   info = e.payload;
   render();
 });
