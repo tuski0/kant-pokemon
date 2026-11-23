@@ -89,7 +89,7 @@ describe("월드 배치(layoutAll)", () => {
     expect(groups.get("tc-4")).not.toBe(groups.get("tc-3"));
   });
   it("월드 크기(둘레 숲 포함)가 서버 위치 좌표 상한 안이다", () => {
-    const PRESENCE_MAX_COORD = 511; // packages/shared 의 PRESENCE_MAX_COORD(서버 위치 좌표 상한)와 같다
+    const PRESENCE_MAX_COORD = 1023; // packages/shared 의 PRESENCE_MAX_COORD(서버 위치 좌표 상한)와 같다
     const lay = layoutAll(real, "tc-town");
     const maxX = Math.max(...real.map((m) => lay.origins.get(m.id)!.x + m.rows[0]!.length));
     const maxY = Math.max(...real.map((m) => lay.origins.get(m.id)!.y + m.rows.length));

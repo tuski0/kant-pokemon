@@ -1,0 +1,58 @@
+# 쌍둥이섬 B2F(원작 HGSS B2F 52x28 을 1:1 에 가깝게 본뜸, 2026-11-23). 얼음 자리(i)·나무다리(B)·가운데 능선 고리. 사다리 L 은 B1F/B3F 로.
+id: tc-5-cave-b2
+name: 쌍둥이섬 지하 2층
+region: tc
+section: 6
+start: 14,22
+legend: . = seaCaveFloor
+legend: : = seaCaveFloor
+legend: ; = seaCaveFloorB
+legend: , = seaCaveDust
+legend: R = seaCaveWall
+legend: H = seaCaveWallTop
+legend: F = seaCaveWallFoot
+legend: i = seaCaveIce
+legend: B = bridgeBoardsH
+legend: L = seaCaveLadder
+legend: l = seaCaveLadderSealed
+warp: 21,13 -> tc-5-cave-b1 24,17 down
+warp: 12,21 -> tc-5-cave-b1 8,14 down
+warp: 18,20 -> tc-5-cave-b1 5,16 down
+warp: 26,14 -> tc-5-cave-b3 27,16 down
+warp: 46,15 -> tc-5-cave-b3 47,15 down
+warp: 45,21 -> tc-5-cave-b3 46,24 down
+warp: 8,23 -> tc-5-cave-b3 8,24 down
+ground:
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRFFFFFFFFFFFFFFFFFFFFFFFRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRHHHH..:..;.:....;....:.;..:HHHHHHHHRRRRRRRRRRRR
+RRRRRRRHHFFFF;....:.;..:...;:....:;.FFFFFFFFHHRRRRRRRRRR
+RRRRRRHFF..:...;:....:;...:..;.:....;....:.;FFHHRRRRRRRR
+RRRRRHF,,,,,,,,,,;.:....;....:.;..:...;:....:;FFHHRRRRRR
+RRRRHF,,,,,,,,,,,:.;..:...;:....:;...:..;.:....;FFHRRRRR
+RRRHF,,,,,,,,,,,,...:;...:..;.:...,,,,,,,,,,,,,,,,FHHRRR
+RRRF.,,,,,,,,,,,,.iiiiiiiiiiii;..:,,,,,,,,,,,,,,,,,FFRRR
+RRR.,,,,,,,,,,,,,,iiiiiiiiiiii.:;.,,,,,,,,,,,,,,,,,:.RRR
+RRR.,,,,,,,,,,,,,,iiiiiiiiiiii....,,,,,,,,,,,,,,,,,..RRR
+RRR.,,,,,,,,,,,,,,iiiiiiiiiiii..:.,,,,,,,,,,,,,,,,,.:RRR
+RRR;,,,,iiiiii,,,,,,,L.RFFFFFFFFRiiiiiiiii...;....:.;RRR
+RRR:,,,,iiiiii,,,,,,,,.R..L.:...Riiiiiiiii.:...;:....RRR
+RRR.,,,,iiiiii,,,,,,,,.R..:.;..:Riiiiiiiii;...L..;.:.RRR
+RRR.,,,,iiiiii,,,,,,,,.R:....:;.Riiiiiiiii..;....:.;.RRR
+RRR.,,,,,,,,,,,,,,,,,,:R.;.:....Riiiiiiiii:...;:....:RRR
+RRR.,,,,,,,,,,,,,,,,,,.R.:.;..BBRBBBBBBBBBB..:..;.:..RRR
+RRR:,,,,,,,,,,,,,,,,,,;R....:;BBRBBBBBBBBBB,,,,,,,,..RRR
+RRR;,,,,,,,,,,,,,,L,,,.R;.:....;R,,,,,,,,,,,,,,,,,,:;RRR
+RRR.,,,,,,,,L,,,,,,,,,.R:.;..:..R,,,,,,,,,,,,L,,,,,..RRR
+RRRR,,,,,,,,,,,,,,,,,,:R...:;...R,,,,,,,,,,,,,,,,,,RRRRR
+RRRR,,,,L,,,,,,,,,,,,,.H.:....;.H,,,,,,,,,,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,,,,,,,,.FFFF..FFFF,,,,l,,,,,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,,,,,,,,....:;...:.,,,,,,,,,,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,,,,,,,,;.:....;...,,,,,,,,,,,,,,,,,,RRRRR
+RRRRR..:..;.:....;....:.;..:...;:....:;...:..;.:..RRRRRR
+RRRRRR....:.;..:...;:....:;...:..;.:....;....:.;.RRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+end

@@ -162,6 +162,8 @@ export const PALETTE = {
   // 쌍둥이섬 사다리(코드로 그림). 걸어 들어가면 워프가 있는 칸(Ladder) / 아직 아래층이 없어 막아 둔 칸(LadderSealed)
   seaCaveLadder: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "ladder", collision: "walk" },
   seaCaveLadderSealed: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "ladder", collision: "block" },
+  // 쌍둥이섬 얼음 바닥(원작의 미끄러운 얼음 자리: 미끄러지는 규칙은 아직 없고 보기만 다르다)
+  seaCaveIce: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-24, 4, 38], collision: "walk" },
   seaCaveWall: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-104, -78, -48], collision: "block" },
   seaCaveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 928, y: 250, w: 32, h: 22 }, colorShift: [-84, -60, -34], collision: "block" },
   seaCaveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 284, w: 32, h: 20 }, colorShift: [-86, -62, -36], collision: "block" },

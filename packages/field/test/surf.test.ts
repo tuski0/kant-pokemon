@@ -131,12 +131,29 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
     // 왕복해도 같은 사다리 앞에 선다
     expect(up.to).toEqual({ x: back.x, y: back.y + 1 });
     expect(back.to).toEqual({ x: up.x, y: up.y + 1 });
-    const sealed = b.rows.join("").split("l").length - 1;
-    expect(sealed).toBe(3);
+    expect(b.rows.join("")).not.toContain("l"); // 사다리 넷이 모두 열렸다(C 단계)
     expect(b.section).toBe("6");
     expect(validateMap(b)).toEqual([]);
-    const col = buildCollision(mapToScene(b));
-    for (let y = 0; y < b.rows.length; y++) for (let x = 0; x < b.rows[y]!.length; x++) if (b.rows[y]![x] === "l") expect(col[y]![x]).toBe("#");
+  });
+  it("지하 1~3층 사다리 워프는 모두 짝이 있다(도착 칸 바로 위가 되돌아오는 사다리), 막힌 사다리 칸은 못 걷는다", () => {
+    const floors = ["tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3"].map(byId);
+    let pairs = 0;
+    for (const m of floors) {
+      const col = buildCollision(mapToScene(m));
+      for (let y = 0; y < m.rows.length; y++) for (let x = 0; x < m.rows[y]!.length; x++) {
+        if (m.rows[y]![x] === "l") expect(col[y]![x], `${m.id} ${x},${y}`).toBe("#");
+        if (m.rows[y]![x] === "L") expect(m.warps.some((w) => w.x === x && w.y === y), `${m.id} ladder ${x},${y}`).toBe(true);
+      }
+      for (const w of m.warps) {
+        const t = byId(w.target);
+        const back = t.warps.find((q) => q.x === w.to.x && q.y === w.to.y - 1);
+        expect(back, `${m.id} (${w.x},${w.y}) -> ${w.target}`).toBeDefined();
+        expect(back!.target).toBe(m.id);
+        expect(back!.to).toEqual({ x: w.x, y: w.y + 1 });
+        pairs++;
+      }
+    }
+    expect(pairs).toBe(15); // B1F 4(1층 동쪽 1 + B2F 3) + B2F 7(B1F 3 + B3F 4) + B3F 4
   });
   it("돔 입구 앞 칸에서 걸어 들어가 워프 칸에 닿는다(높이 홈)", () => {
     const m5 = byId("tc-5");

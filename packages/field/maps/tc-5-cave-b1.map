@@ -1,4 +1,4 @@
-# 쌍둥이섬 B1F(원작 HGSS 쌍둥이섬 B1F 를 1:1 로 본뜸, 2026-11-23). 능선 고리는 벽, 사다리 L 은 1층 동쪽 방으로, l 은 B2F 가 생길 때 연다(C 단계).
+# 쌍둥이섬 B1F(원작 HGSS 쌍둥이섬 B1F 를 1:1 로 본뜸, 2026-11-23). 능선 고리는 벽, 사다리 L 은 1층 동쪽 방으로, 나머지 셋은 B2F 로.
 id: tc-5-cave-b1
 name: 쌍둥이섬 지하 1층
 region: tc
@@ -12,8 +12,10 @@ legend: R = seaCaveWall
 legend: H = seaCaveWallTop
 legend: F = seaCaveWallFoot
 legend: L = seaCaveLadder
-legend: l = seaCaveLadderSealed
 warp: 11,7 -> tc-5-cave-1e 10,7 down
+warp: 24,16 -> tc-5-cave-b2 21,14 down
+warp: 8,13 -> tc-5-cave-b2 12,22 down
+warp: 5,15 -> tc-5-cave-b2 18,21 down
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
@@ -27,11 +29,11 @@ RRRR.R.;.RR...;:....:;..F:,,,,,,,,,,,,,,,,,,,,.RRRRRRRRR
 RRRR.H..:HHFFFFFFFFFFFF...,,,,,,,,,,,,,,,,,,,,.RRRRRRRRR
 RRRR;FF..FF;....:.;..:...;,,,,,,,,,,,,,,,,,,,,;HHHRRRRRR
 RRRR:.;o.:...;:....:;...:.,,,,,,,,,,,,,,,,,,,,.FFFRRRRRR
-RRRR.o.RRR.;;;;;;;;;;.;....:.oo.:...;:....:;...:..RRRRRR
-RRRR.:.HlH;;;;;;;;;;;...;:.,,,,o,,,,,,,,,,,,,,,,,.HHRRRR
+RRRR.o.RFR.;;;;;;;;;;.;....:.oo.:...;:....:;...:..RRRRRR
+RRRR.:.HLH;;;;;;;;;;;...;:.,,,,o,,,,,,,,,,,,,,,,,.HHRRRR
 RRRR.;.F.F.;;;;;;;;;;..:..;,,,,,,,,,,,,,,,,,,,,,,.FFHRRR
-RRRR.l:;...;;;;;;;;;;;RFRFR,,,,,,,,,,,,,,,,,,,,,,;.:FRRR
-RRRR:,,,,,....:.;..:..H;l.H,,,,,,,,,,,,,,,,,,,,,,:.;.RRR
+RRRR.L:;...;;;;;;;;;;;RFFFR,,,,,,,,,,,,,,,,,,,,,,;.:FRRR
+RRRR:,,,,,....:.;..:..H;L.H,,,,,,,,,,,,,,,,,,,,,,:.;.RRR
 RRRRR,,,,,,,,,,,,,,,,,FF,FF,,,,,,,,,,,,,,,,,,,,,,...:RRR
 RRRRR,,,,,,,,,,,,,,,,,,,,:.,,,,,,,,,,,,,,,,,,,,,,.:..RRR
 RRRRR,,,,,,,,,,,,,,,,,,,,..,,,,,,,,,,,,,,,,,,,,,,.;..RRR
