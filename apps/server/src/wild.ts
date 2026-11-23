@@ -19,7 +19,7 @@ export class WildError extends Error {
   }
 }
 
-/** 구간별 야생 출현(이 게임에서 새로 정한 표). weight 는 상대 확률. 4구간(해안)과 5구간(섬)은 아직 풀숲이 없다. */
+/** 구간별 야생 출현(이 게임에서 새로 정한 표). weight 는 상대 확률. 4구간(해안)은 풀숲이 없다(바다는 SEA_ENCOUNTERS). 5구간은 섬 풀숲. */
 export const ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
   1: [
     { id: 19, weight: 35, min: 3, max: 6 },
@@ -49,6 +49,47 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 27, weight: 5, min: 20, max: 21 }, // 모래두지
     { id: 28, weight: 5, min: 22, max: 30 }, // 고지
     { id: 35, weight: 5, min: 22, max: 28 }, // 삐삐
+  ],
+  // ⑤ 먼 바다 섬 풀숲(원작에 없는 추가, Lv.35~45). 바다 표는 SEA_ENCOUNTERS[5].
+  5: [
+    { id: 111, weight: 18, min: 35, max: 41 }, // 뿔카노
+    { id: 112, weight: 8, min: 42, max: 45 }, // 코뿌리
+    { id: 105, weight: 14, min: 35, max: 45 }, // 텅구리
+    { id: 99, weight: 10, min: 35, max: 42 }, // 킹크랩
+    { id: 79, weight: 8, min: 35, max: 36 }, // 야돈
+    { id: 80, weight: 10, min: 37, max: 45 }, // 야도란
+    { id: 85, weight: 14, min: 35, max: 44 }, // 두트리오
+    { id: 22, weight: 10, min: 35, max: 42 }, // 깨비드릴조
+  ],
+};
+/**
+ * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
+ * ⑤ 섬 풀숲(위 ENCOUNTERS[5])은 땅·해안 포켓몬이라 같은 구간 안에서도 만나는 종이 달라야 한다. ④ 해변에는 풀숲이 없어 ④ 는 바다 표만 있다.
+ * 진화 레벨을 넘는 쪽은 진화한 모습으로 나온다.
+ */
+export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
+  // ④ 바다 Lv.28~38
+  4: [
+    { id: 72, weight: 25, min: 28, max: 34 }, // 왕눈해
+    { id: 73, weight: 15, min: 33, max: 38 }, // 독파리
+    { id: 116, weight: 12, min: 28, max: 33 }, // 쏘드라
+    { id: 117, weight: 6, min: 33, max: 38 }, // 시드라
+    { id: 90, weight: 14, min: 28, max: 35 }, // 셀러
+    { id: 98, weight: 12, min: 28, max: 31 }, // 크랩
+    { id: 99, weight: 6, min: 32, max: 38 }, // 킹크랩
+    { id: 120, weight: 10, min: 28, max: 34 }, // 별가사리
+  ],
+  // ⑤ 바다 Lv.35~45
+  5: [
+    { id: 73, weight: 22, min: 35, max: 44 }, // 독파리
+    { id: 117, weight: 16, min: 35, max: 45 }, // 시드라
+    { id: 99, weight: 14, min: 35, max: 44 }, // 킹크랩
+    { id: 55, weight: 10, min: 35, max: 42 }, // 골덕
+    { id: 87, weight: 8, min: 36, max: 44 }, // 쥬레곤
+    { id: 120, weight: 10, min: 35, max: 40 }, // 별가사리
+    { id: 90, weight: 10, min: 35, max: 40 }, // 셀러
+    { id: 119, weight: 5, min: 35, max: 42 }, // 왕콘치
+    { id: 130, weight: 5, min: 38, max: 45 }, // 갸라도스
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -130,8 +171,8 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number): Mon {
   });
 }
 
-function pickEncounter(rng: Rng, section: number) {
-  const table = ENCOUNTERS[section];
+function pickEncounter(rng: Rng, section: number, sea = false) {
+  const table = (sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section];
   if (!table) throw new WildError(400, "invalid_section");
   const total = table.reduce((s, e) => s + e.weight, 0);
   let r = rng.int(total);
@@ -197,8 +238,9 @@ export function getWild(db: Database.Database, ctx: WildCtx, accountId: string):
   return { battle: s ? view(db, accountId, ctx, s, null) : null, events: [] };
 }
 
-export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown): WildResponse {
-  if (typeof section !== "number" || !ENCOUNTERS[section]) throw new WildError(400, "invalid_section");
+/** sea 가 true 면 파도타기 중 바다 표(SEA_ENCOUNTERS)로 만난다. 파도타기 중인지·물 칸인지는 호출하는 쪽(라우트)이 서버 상태로 확인한다. */
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false): WildResponse {
+  if (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section]) throw new WildError(400, "invalid_section");
   return db.transaction(() => {
     if (load(db, accountId)) throw new WildError(409, "battle_active");
     const now = ctx.now();
@@ -208,7 +250,7 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
-    const enc = pickEncounter(ctx.rng, section);
+    const enc = pickEncounter(ctx.rng, section, sea);
     const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level)]);
     const saved: Saved = { state: st, meta: { section, creatureIds: ids, attempts: 0 } };
     lastStart.set(accountId, now);

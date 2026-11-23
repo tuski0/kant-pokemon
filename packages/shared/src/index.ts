@@ -591,6 +591,7 @@ export interface TrainerStartRequest {
 export const HM_ITEMS = [
   { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15 },
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
+  { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57 },
 ] as const;
 /** 비전머신 가르치기 대상 목록(GET /hm/:item/targets). 파티만, 파티 순서. status: can 배울 수 있음 / knows 이미 앎 / cannot 못 배움 */
 export interface HmTargetsResponse {
@@ -745,7 +746,7 @@ export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: nu
 
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
-export type FieldMoveName = "cut";
+export type FieldMoveName = "cut" | "surf";
 export interface FieldMoveRequest {
   move: FieldMoveName;
 }

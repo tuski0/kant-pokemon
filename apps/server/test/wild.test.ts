@@ -4,7 +4,7 @@ import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata
 import type { WildResponse } from "@kant/shared";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { ENCOUNTERS, defaultMoves, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
+import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 60 }, (_, i) => ({
@@ -236,5 +236,24 @@ describe("경험치 공식", () => {
     expect(expGain(64, 20, 5)).toBeGreaterThan(expGain(64, 5, 5));
     expect(expGain(64, 5, 50)).toBeLessThan(expGain(64, 5, 5));
     expect(expGain(100, 10, 10)).toBe((Math.floor((100 * 10) / 5) + 1) * 3);
+  });
+});
+
+describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
+  const within = (t: { id: number; weight: number; min: number; max: number }[], lo: number, hi: number) =>
+    t.every((e) => e.id >= 1 && e.id <= 151 && e.weight > 0 && e.min >= lo && e.max <= hi && e.min <= e.max);
+  it("④ 는 바다 표만 있고(해변 풀숲 없음) Lv.28~38", () => {
+    expect(ENCOUNTERS[4]).toBeUndefined();
+    expect(within(SEA_ENCOUNTERS[4]!, 28, 38)).toBe(true);
+  });
+  it("⑤ 는 바다 표와 섬 풀숲 표가 따로 있고 Lv.35~45", () => {
+    expect(within(SEA_ENCOUNTERS[5]!, 35, 45)).toBe(true);
+    expect(within(ENCOUNTERS[5]!, 35, 45)).toBe(true);
+    expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
+  });
+  it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
+    addCreature(50, 0);
+    expect(err(() => startWild(db, ctx, acc, 3, true))?.code).toBe("invalid_section");
+    expect(err(() => startWild(db, ctx, acc, 4))?.code).toBe("invalid_section"); // ④ 풀숲 표는 없다
   });
 });

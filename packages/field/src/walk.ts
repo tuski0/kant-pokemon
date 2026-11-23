@@ -51,6 +51,8 @@ export interface WalkWorld {
   /** buildCollision 문자 격자(월드 좌표) */
   collision: string[];
   heights?: number[][];
+  /** 파도타기 중이면 물 칸('~')도 걷는다(땅으로 나가면 그냥 땅을 걷는다). 내림은 호출하는 쪽이 칸을 보고 정한다. */
+  surf?: boolean;
 }
 
 export function initialWalk(x: number, y: number, facing: Dir = "down"): WalkState {
@@ -92,7 +94,7 @@ export function advance(prev: WalkState, world: WalkWorld, input: WalkInput, dtM
       left -= use;
       continue;
     }
-    const to = stepOnGrid(world.collision, st.x, st.y, input.dir, world.heights);
+    const to = stepOnGrid(world.collision, st.x, st.y, input.dir, world.heights, world.surf === true);
     if (!to) {
       st = { ...st, idleMs: st.idleMs + left };
       left = 0;

@@ -22,6 +22,8 @@
 //                                  도착 칸은 대상 지도 안의 걸을 수 있는 칸이며 워프 칸이 아니어야 한다.
 //                                  워프로만 이어진 지도 덩어리는 월드에서 본 월드 오른쪽에 따로 놓인다(layoutAll).
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
+//   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
+//                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
@@ -115,6 +117,8 @@ export interface GridMap {
   warps: WarpDef[];
   signs: SignDef[];
   cutTrees: CutTreeDef[];
+  /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
+  surf: boolean;
 }
 
 export const DEFAULT_LEGEND: Record<string, string> = {
@@ -172,6 +176,7 @@ export function parseMap(text: string): GridMap {
     warps: [],
     signs: [],
     cutTrees: [],
+    surf: false,
   };
   let i = 0;
   let sawGround = false;
@@ -238,6 +243,7 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "tree": map.cutTrees.push(pt(val, line)); break;
+      case "surf": map.surf = val.trim() === "yes"; break;
       case "ground": {
         sawGround = true;
         for (;;) {
@@ -571,9 +577,10 @@ export function connectionCells(c: ConnectDef, W: number, H: number): Pt[] {
  *   - 계단('^')이 낀 이동: 세로(위·아래)는 높이 차 1 이하, 가로는 높이가 같아야 한다.
  *   - 건물 문 칸('D')으로 들어가거나 나오는 이동은 높이를 보지 않는다.
  *   - 턱은 같은 높이에서 들어가 같거나 낮은 칸으로만 내려선다.
+ *   - surf(파도타기 중)이면 물 칸('~')도 걸을 수 있다. 땅 칸으로 가는 것은 그대로 된다(내림).
  * 지도 가장자리·연결은 여기서 다루지 않는다(stepAcross).
  */
-export function stepOnGrid(col: string[], x: number, y: number, dir: Dir, heights?: number[][]): Pt | null {
+export function stepOnGrid(col: string[], x: number, y: number, dir: Dir, heights?: number[][], surf = false): Pt | null {
   const v = DIR_VEC[dir];
   const nx = x + v.x;
   const ny = y + v.y;
@@ -586,11 +593,11 @@ export function stepOnGrid(col: string[], x: number, y: number, dir: Dir, height
     const lx = nx + v.x;
     const ly = ny + v.y;
     const lc = col[ly]?.[lx];
-    if (lc === undefined || !WALKABLE.has(lc)) return null;
+    if (lc === undefined || !(WALKABLE.has(lc) || (surf && lc === "~"))) return null;
     if (heights && (hAt(x, y) !== hAt(nx, ny) || hAt(lx, ly) > hAt(nx, ny))) return null;
     return { x: lx, y: ly };
   }
-  if (!WALKABLE.has(ch)) return null;
+  if (!(WALKABLE.has(ch) || (surf && ch === "~"))) return null;
   if (heights) {
     const here = col[y]?.[x];
     if (ch !== "D" && here !== "D") {
@@ -620,6 +627,8 @@ export function validateMap(map: GridMap): string[] {
   const col = buildCollision(scene);
   const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < W && y < H ? col[y]![x]! : "#");
   const walk = (x: number, y: number) => WALKABLE.has(at(x, y));
+  // 파도타기 지도(surf: yes)는 연결·도달 검사에서 물 칸도 걸을 수 있는 칸으로 본다.
+  const walkS = (x: number, y: number) => walk(x, y) || (map.surf && at(x, y) === "~");
 
   // 문 목록과 건물 문 칸 대조
   const doorCells = buildingDoors(map);
@@ -697,7 +706,7 @@ export function validateMap(map: GridMap): string[] {
     for (const p of connectionCells(c, W, H)) {
       connCells.push(p);
       connKeys.add(cellOf(p.x, p.y));
-      if (!walk(p.x, p.y)) err(`${label}: 가장자리 칸 (${p.x},${p.y}) 을 걸을 수 없다 ('${at(p.x, p.y)}')`);
+      if (!walkS(p.x, p.y)) err(`${label}: 가장자리 칸 (${p.x},${p.y}) 을 걸을 수 없다 ('${at(p.x, p.y)}')`);
     }
   }
 
@@ -748,7 +757,7 @@ export function validateMap(map: GridMap): string[] {
     while (queue.length > 0) {
       const c = queue.shift()!;
       for (const d of ["right", "left", "down", "up"] as const) {
-        const n = stepOnGrid(col, c.x, c.y, d, scene.heights);
+        const n = stepOnGrid(col, c.x, c.y, d, scene.heights, map.surf);
         if (!n) continue;
         const k = cellOf(n.x, n.y);
         if (seen.has(k)) continue;
@@ -761,16 +770,16 @@ export function validateMap(map: GridMap): string[] {
   const targets: { p: Pt; what: string }[] = [
     ...map.exits.flatMap((e) => exitCells(e).filter((c) => walk(c.x, c.y)).map((c) => ({ p: c, what: `출구 칸 (${c.x},${c.y})` }))),
     ...doorCells.map((dc) => ({ p: dc, what: `${dc.building} 의 문 (${dc.x},${dc.y})` })),
-    ...connCells.filter((c) => walk(c.x, c.y)).map((c) => ({ p: c, what: `연결 칸 (${c.x},${c.y})` })),
+    ...connCells.filter((c) => walkS(c.x, c.y)).map((c) => ({ p: c, what: `연결 칸 (${c.x},${c.y})` })),
     ...map.warps.filter((w) => walk(w.x, w.y)).map((w) => ({ p: { x: w.x, y: w.y }, what: `워프 칸 (${w.x},${w.y})` })),
   ];
   const sources: { p: Pt; name: string }[] = [{ p: map.start, name: "시작 칸" }];
   for (const c of map.connects) {
-    const first = connectionCells(c, W, H).find((p) => walk(p.x, p.y));
+    const first = connectionCells(c, W, H).find((p) => walkS(p.x, p.y));
     if (first) sources.push({ p: first, name: `연결(${c.dir} ${c.from}-${c.to}) 입구 (${first.x},${first.y})` });
   }
   for (const s of sources) {
-    if (!walk(s.p.x, s.p.y)) continue;
+    if (!walkS(s.p.x, s.p.y)) continue;
     const seen = reach(s.p);
     for (const t of targets) if (!seen.has(cellOf(t.p.x, t.p.y))) err(`${s.name} 에서 ${t.what} 에 갈 수 없다`);
   }
@@ -1037,7 +1046,9 @@ export function validateConnections(maps: GridMap[]): string[] {
         const q = theirs[k];
         if (!q) break;
         if (q.x < 0 || q.y < 0 || q.x >= tw || q.y >= th || p.x < 0 || p.y < 0 || p.x >= w || p.y >= h) continue; // 범위 오류는 validateMap
-        if (!WALKABLE.has(a[p.y]![p.x]!) || !WALKABLE.has(b[q.y]![q.x]!)) errors.push(`${label}: 경계 칸 (${p.x},${p.y}) <-> ${t.id} (${q.x},${q.y}) 이 이어 걸을 수 없다 ('${a[p.y]![p.x]}' / '${b[q.y]![q.x]}')`);
+        const okA = WALKABLE.has(a[p.y]![p.x]!) || (m.surf && a[p.y]![p.x] === "~");
+        const okB = WALKABLE.has(b[q.y]![q.x]!) || (t.surf && b[q.y]![q.x] === "~");
+        if (!okA || !okB) errors.push(`${label}: 경계 칸 (${p.x},${p.y}) <-> ${t.id} (${q.x},${q.y}) 이 이어 걸을 수 없다 ('${a[p.y]![p.x]}' / '${b[q.y]![q.x]}')`);
       }
     }
   }
@@ -1135,7 +1146,7 @@ export function validateWarps(maps: GridMap[]): string[] {
       if (!col) continue;
       const { w, h } = sizeOf(m);
       for (const d of ["right", "left", "down", "up"] as const) {
-        const n = stepOnGrid(col, cur.x, cur.y, d, undefined);
+        const n = stepOnGrid(col, cur.x, cur.y, d, undefined, m.surf);
         if (n) {
           push(cur.id, n.x, n.y);
           continue;
@@ -1144,11 +1155,13 @@ export function validateWarps(maps: GridMap[]): string[] {
         const nx = cur.x + v.x;
         const ny = cur.y + v.y;
         if (nx >= 0 && ny >= 0 && nx < w && ny < h) continue;
-        if (!WALKABLE.has(col[cur.y]![cur.x]!)) continue;
+        if (!WALKABLE.has(col[cur.y]![cur.x]!) && !(m.surf && col[cur.y]![cur.x] === "~")) continue;
         const a = stepAcross(maps, cur.id, cur, d);
         if (!a || a.mapId === cur.id) continue;
         const tc = colOf(byId.get(a.mapId)!);
-        if (tc && WALKABLE.has(tc[a.y]?.[a.x] ?? "#")) push(a.mapId, a.x, a.y);
+        const tm = byId.get(a.mapId)!;
+        const tch = tc?.[a.y]?.[a.x] ?? "#";
+        if (tc && (WALKABLE.has(tch) || (tm.surf && tch === "~"))) push(a.mapId, a.x, a.y);
       }
       const warp = m.warps.find((q) => q.x === cur.x && q.y === cur.y);
       if (warp && byId.has(warp.target)) {

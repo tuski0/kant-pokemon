@@ -64,7 +64,7 @@ export interface MoveData {
 }
 
 /** 비전머신으로 가르치는 기술(레벨업·떠올리기 목록에는 넣지 않는다). */
-export const HM_MOVE_IDS = [15, 19] as const;
+export const HM_MOVE_IDS = [15, 19, 57] as const;
 /** 호환 판정에 쓰는 버전 그룹(1~5세대 = version_group_id 1~14) */
 export const HM_MAX_VERSION_GROUP = 14;
 

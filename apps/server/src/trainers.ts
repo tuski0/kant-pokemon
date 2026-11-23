@@ -36,7 +36,7 @@ export const TRAINER_DEFS: TrainerDef[] = [
     nameKo: "웅",
     gymId: "tc",
     requires: "tc-gym-2",
-    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }] },
+    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }] },
     teams: [
       [[74, 12], [95, 14]],
       [[74, 18], [95, 20]],

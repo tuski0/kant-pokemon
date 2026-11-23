@@ -12,9 +12,10 @@ export class FieldMoveError extends Error {
   }
 }
 
-/** 필드 기술 이름 -> 기술 번호(PokéAPI). 괴력·파도타기 등은 나중에 여기에 더한다. */
+/** 필드 기술 이름 -> 기술 번호(PokéAPI). 괴력·폭포오르기 등은 나중에 여기에 더한다. */
 export const FIELD_MOVE_IDS: Record<string, number> = {
   cut: 15, // 풀베기
+  surf: 57, // 파도타기
 };
 
 /** 조건을 확인하고 쓸 포켓몬을 알려 준다(뱃지 1개 이상 + 파티에 그 기술을 아는 포켓몬). 상태는 저장하지 않는다. 대전·교환 중 확인은 호출한 쪽이 한다. */

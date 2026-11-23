@@ -180,19 +180,20 @@ describe("여러 마리 진행과 경험치", () => {
 });
 
 describe("승리 보상", () => {
-  it("관장 승리: 뱃지 1개·입력 +3000·풀베기·공중날기 1개씩·기록, 응답에 reward 와 balance", () => {
+  it("관장 승리: 뱃지 1개·입력 +3000·풀베기·공중날기·파도타기 1개씩·기록, 응답에 reward 와 balance", () => {
     addCreature(60, 0);
     beat("tc-gym-1", "tc-gym-2");
     startTrainer(db, ctx, acc, "tc-gym-leader");
     const before = balance();
     const { events, last } = play();
     expect(last.battle!.result).toBe("win");
-    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }] });
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }] });
     expect(last.balance).toBe(before + 3000);
     expect(balance()).toBe(before + 3000);
     expect(count("badges")).toBe(1);
     expect(bag("hm-cut")).toBe(1);
     expect(bag("hm-fly")).toBe(1);
+    expect(bag("hm-surf")).toBe(1);
     expect(getTrainers(db, acc)).toEqual({ badges: ["boulder"], defeated: ["tc-gym-1", "tc-gym-2", "tc-gym-leader"] });
   });
 

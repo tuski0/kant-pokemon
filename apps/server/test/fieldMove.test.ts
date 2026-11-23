@@ -40,7 +40,7 @@ beforeEach(async () => {
 
 describe("fieldMove", () => {
   it("모르는 기술 이름은 400 invalid_move", () => {
-    expect(code(() => cut("surf"))).toBe("400 invalid_move");
+    expect(code(() => cut("dig"))).toBe("400 invalid_move");
     expect(code(() => cut(undefined))).toBe("400 invalid_move");
     expect(code(() => cut("toString"))).toBe("400 invalid_move");
   });
