@@ -696,10 +696,7 @@ fn spawn_reporter(app: AppHandle, state: Arc<InputState>) {
                 if !wait.is_zero() {
                     thread::sleep(wait);
                 }
-                let main_visible = app
-                    .get_webview_window("main")
-                    .and_then(|w| w.is_visible().ok())
-                    .unwrap_or(false);
+                let main_visible = crate::mainwin::is_shown(&app);
                 let pet_wants = crate::pet::wants_count();
                 if !main_visible && !pet_wants {
                     continue;

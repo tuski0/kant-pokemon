@@ -1,4 +1,4 @@
-//! 트레이·메뉴 막대: 게임 창 열기 / 게임 종료. 게임 창 닫기 요청은 숨김으로 처리한다.
+//! 트레이·메뉴 막대: 게임 창 열기 / 게임 종료. 게임 창 닫기 요청은 종료 대신 `mainwin::close`(Mac 숨김, Windows 최소화).
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -22,19 +22,19 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         });
-    // 임시 아이콘(앱 기본 아이콘). 실제 아이콘은 나중에 교체한다.
+    // 앱 기본 아이콘(icons/ 의 몬스터볼). 작업표시줄·Dock 과 같은 그림.
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
     builder.build(app)?;
 
-    // 게임 창 닫기 요청(Alt+F4 등) = 종료가 아니라 숨김.
+    // 게임 창 닫기 요청(Alt+F4 등) = 종료가 아니라 닫기(Mac 숨김, Windows 최소화).
     if let Some(main) = app.get_webview_window(MAIN) {
         let window = main.clone();
         main.on_window_event(move |event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                crate::mainwin::close(&window);
             }
         });
     }

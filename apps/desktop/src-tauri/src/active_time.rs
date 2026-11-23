@@ -134,11 +134,8 @@ pub fn start(app: &AppHandle) {
                 ActiveTimeSnapshot { active_ms: total, status: status.as_str() }
             };
 
-            // 관리 창이 보일 때만 화면에 보낸다(숨겨진 동안은 갱신하지 않음).
-            let visible = app
-                .get_webview_window("main")
-                .and_then(|w| w.is_visible().ok())
-                .unwrap_or(false);
+            // 관리 창이 보일 때만 화면에 보낸다(숨김·최소화 동안은 갱신하지 않음).
+            let visible = crate::mainwin::is_shown(&app);
             if visible && last_sent.as_ref() != Some(&snap) {
                 let _ = app.emit_to("main", "active-time", snap.clone());
                 last_sent = Some(snap);
