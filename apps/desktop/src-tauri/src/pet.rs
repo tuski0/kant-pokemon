@@ -190,10 +190,17 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 /// macOS: 모든 데스크톱(Spaces)과 다른 앱의 전체화면 위에도 표시한다.
 #[cfg(target_os = "macos")]
 pub(crate) fn macos_overlay(window: &WebviewWindow) {
+    // 친구 창(`pals.rs`)은 연결 스레드에서 만들어지는데, macOS 27 부터 NSWindow 를 메인 스레드 밖에서 건드리면
+    // "Must only be used from the main thread" 로 앱이 죽는다. 항상 메인 스레드에서 실행한다.
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || overlay_on_main(&w));
+}
+
+#[cfg(target_os = "macos")]
+fn overlay_on_main(window: &WebviewWindow) {
     use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
 
     let Ok(ptr) = window.ns_window() else { return };
-    // setup 은 메인 스레드에서 실행되므로 NSWindow 를 직접 다뤄도 안전하다.
     let ns_window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
     ns_window.setCollectionBehavior(
         NSWindowCollectionBehavior::CanJoinAllSpaces
