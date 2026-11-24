@@ -313,7 +313,6 @@ body {
 .dex-types { display: flex; gap: 4px; }
 .dex-type { font-size: 11px; padding: 1px 8px; border-radius: 9px; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }
 .dex-q { font-size: 12px; color: #b9c6e0; }
-.dex-flavor { margin: 8px 4px 0; font-size: 13px; line-height: 1.6; color: #d4dcef; background: rgba(0,0,0,0.28); border-radius: 8px; padding: 8px 10px; }
-.dex-flavor.on { color: #fff; background: rgba(0,0,0,0.45); border: 2px solid rgba(255,255,255,0.45); font-size: 14px; }
+.dex-flavor { margin: 8px 4px 0; font-size: 14px; line-height: 1.6; color: #fff; background: rgba(0,0,0,0.45); border: 2px solid rgba(255,255,255,0.45); border-radius: 8px; padding: 8px 10px; }
 .dex-ball { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #26324a; background: linear-gradient(#e5483c 0 45%, #26324a 45% 55%, #fbfbf8 55%); flex: none; }
 .dex-ball.off { background: transparent; border-color: rgba(255,255,255,0.3); }

@@ -59,7 +59,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
     }
     setBoxView({
       title: pickKind === "swap" ? `${under?.nameKo ?? ""}과(와) 바꿀 파티 포켓몬을 고르세요` : "박스에 맡길 파티 포켓몬을 고르세요",
-      rows: party.map((c) => ({ speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: expPct(c) })),
+      rows: party.map((c) => ({ speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, shiny: c.shiny, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: expPct(c) })),
       sel: pickSel,
       onSelect: (i) => {
         setPickSel(i);

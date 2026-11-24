@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { App } from "./App";
 import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "./hooks";
 import { withObjectParticle } from "./josa";
+import { ShinyMark } from "./shiny";
 import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
 import { QuickChatInput, RecentChatLines } from "./QuickChat";
@@ -50,12 +51,12 @@ function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => vo
   return (
     <div className="result">
       <div className="result-art">
-        {c ? <Sprite url={url} speciesId={c.speciesId} size={128} /> : <ItemImage url={url} name="egg" size={96} />}
+        {c ? <Sprite url={url} speciesId={c.speciesId} size={128} shiny={c.shiny} /> : <ItemImage url={url} name="egg" size={96} />}
       </div>
       <button className="dialog" onClick={onClose}>
         {c ? (
           <>
-            <div>{withObjectParticle(c.nameKo)} 얻었다!</div>
+            <div>{withObjectParticle(c.nameKo)} 얻었다!{c.shiny ? <ShinyMark shiny /> : null}</div>
             <div className="dialog-sub">
               Lv.{c.level} · {c.nature.nameKo} · {c.ability.nameKo}
               {c.ability.hidden ? " (숨겨진 특성)" : ""}

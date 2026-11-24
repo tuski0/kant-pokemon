@@ -217,6 +217,38 @@ async function main() {
     }),
   );
   console.log(`움직이는 그림: 성공 ${anOk}, 기존 ${anSkipped}, 실패 ${anFailed.length}`);
+  // 이로치 그림(앞·뒤 정지, 앞·뒤 움직이는 그림). 수록 세대 종만. 없는 종은 서버가 기본 그림으로 대신 보낸다.
+  for (const sub of ["shiny", "shiny/back", "shiny/animated", "shiny/animated/back"]) mkdirSync(join(spDir, sub), { recursive: true });
+  const SP = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon";
+  const shinyJobs = backIds.flatMap((id) => [
+    { rel: `shiny/${id}.png`, url: `${SP}/${id <= BW_LAST_ID ? "versions/generation-v/black-white/" : ""}shiny/${id}.png` },
+    { rel: `shiny/back/${id}.png`, url: `${SP}/versions/generation-v/black-white/back/shiny/${id}.png` },
+    { rel: `shiny/animated/${id}.gif`, url: `${SP}/versions/generation-v/black-white/animated/shiny/${id}.gif` },
+    { rel: `shiny/animated/back/${id}.gif`, url: `${SP}/versions/generation-v/black-white/animated/back/shiny/${id}.gif` },
+  ]);
+  let shOk = 0;
+  let shSkipped = 0;
+  const shFailed: string[] = [];
+  let si = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (si < shinyJobs.length) {
+        const job = shinyJobs[si++]!;
+        const p = join(spDir, job.rel);
+        if (existsSync(p)) {
+          shSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(p, await download(job.url));
+          shOk++;
+        } catch {
+          shFailed.push(job.rel);
+        }
+      }
+    }),
+  );
+  console.log(`이로치 그림: 성공 ${shOk}, 기존 ${shSkipped}, 실패 ${shFailed.length}`);
   // 소리: 포켓몬 울음소리(원작 것, 없으면 최신)와 전투 배경음악. 수록 세대의 종만 받고, 저장소에 넣지 않는다.
   const audioDir = join(outDir, "audio");
   mkdirSync(join(audioDir, "cries"), { recursive: true });

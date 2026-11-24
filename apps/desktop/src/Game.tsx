@@ -439,7 +439,7 @@ function CreaturesScreen({ version, onBack }: { version: number; onBack: () => v
         {slots.map((c, i) => (
           <PartyPanel
             key={i}
-            c={c ? { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: c.expToNext == null || c.levelBaseExp == null || c.exp == null ? undefined : Math.min(100, Math.max(0, ((c.exp - c.levelBaseExp) / Math.max(1, c.expToNext - c.levelBaseExp)) * 100)) } : null}
+            c={c ? { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, shiny: c.shiny, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: c.expToNext == null || c.levelBaseExp == null || c.exp == null ? undefined : Math.min(100, Math.max(0, ((c.exp - c.levelBaseExp) / Math.max(1, c.expToNext - c.levelBaseExp)) * 100)) } : null}
             lead={i === 0}
             url={url}
             showHp={hasStats}

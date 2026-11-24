@@ -447,6 +447,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       .header("access-control-allow-origin", "*");
     return fs.readFileSync(file);
   });
+  // 이로치 그림: /sprites/shiny/<기본 그림 경로>. 이로치 파일이 없으면 같은 종의 기본 그림을 대신 보낸다.
+  app.get("/sprites/shiny/*", async (req, reply) => {
+    const rel = (req.params as { "*": string })["*"];
+    const m = /^((?:animated\/)?(?:back\/)?)(\d{1,4})\.(png|gif)$/.exec(rel);
+    const id = m ? Number(m[2]) : 0;
+    const ext = m?.[3];
+    const sub = m?.[1] ?? "";
+    // gif 는 animated/ 아래에만, png 는 animated/ 밖에만 있다.
+    const okKind = m && ((ext === "gif" && sub.startsWith("animated/")) || (ext === "png" && !sub.startsWith("animated/")));
+    const tail = `${sub}${id}.${ext}`;
+    const candidates = spritesDir && okKind && id >= 1 && id <= 1025 ? [path.join(spritesDir, "shiny", tail), path.join(spritesDir, tail)] : [];
+    const file = candidates.find((f) => fs.existsSync(f));
+    if (!file) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply
+      .header("content-type", ext === "gif" ? "image/gif" : "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/:file", async (req, reply) => {
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;

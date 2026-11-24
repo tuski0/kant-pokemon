@@ -1,3 +1,4 @@
+import { spriteRoot } from "./shiny";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -130,6 +131,8 @@ export type Creature = {
   /** 교환으로 받았으면 true, 그때 원래 주인(어버이) 트레이너 이름 */
   traded?: boolean;
   originalTrainerName?: string | null;
+  /** 이로치(1/100, 서버가 추첨) */
+  shiny?: boolean;
 };
 export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =
@@ -171,12 +174,12 @@ export function useServerUrl(): string {
 }
 
 /** 투명 여백을 잘라 크게 보이는 그림: box 크기 칸 가운데에 size 로 확대한 그림을 놓는다. */
-export function CropSprite({ url, speciesId, size, box }: { url: string; speciesId: number; size: number; box: number }) {
+export function CropSprite({ url, speciesId, size, box, shiny }: { url: string; speciesId: number; size: number; box: number; shiny?: boolean }) {
   if (!url) return <div style={{ width: box, height: box }} />;
   return (
-    <div style={{ width: box, height: box, overflow: "hidden", position: "relative" }}>
+    <div className={shiny ? "shiny-spark" : undefined} style={{ width: box, height: box, overflow: "hidden", position: "relative" }}>
       <img
-        src={`${url}/sprites/${speciesId}.png`}
+        src={`${url}${spriteRoot(shiny)}/${speciesId}.png`}
         width={size}
         height={size}
         alt=""
@@ -207,18 +210,20 @@ export function PartyIcon({ url, speciesId, box }: { url: string; speciesId: num
   );
 }
 
-export function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {
+export function Sprite({ url, speciesId, size, shiny }: { url: string; speciesId: number; size: number; shiny?: boolean }) {
   if (!url) return <div style={{ width: size, height: size }} />;
-  return (
+  const img = (
     <img
-      src={`${url}/sprites/${speciesId}.png`}
+      src={`${url}${spriteRoot(shiny)}/${speciesId}.png`}
       width={size}
       height={size}
       alt=""
       style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
     />
   );
+  return shiny ? <div className="shiny-spark" style={{ width: size, height: size, margin: "0 auto" }}>{img}</div> : img;
 }
+
 
 export type AuthSnapshot = {
   status: "checking" | "loggedOut" | "loggedIn";

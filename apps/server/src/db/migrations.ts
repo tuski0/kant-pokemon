@@ -454,4 +454,14 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 29,
+    name: "shiny",
+    up(db) {
+      // 이로치: 개체마다 1/100 로 서버가 획득 순간 한 번 추첨해 저장한다(0/1). 이전에 얻은 개체는 일반(소급 추첨 없음).
+      db.exec(`ALTER TABLE creatures ADD COLUMN shiny INTEGER NOT NULL DEFAULT 0`);
+      // 도감: 이로치로 잡은 적이 있는 종(일반과 별도 칸). 이미 가진 종이 다시 나와도 이로치일 수 있어 따로 기록한다.
+      db.exec(`ALTER TABLE pokedex ADD COLUMN shiny_caught_at_ms INTEGER`);
+    },
+  },
 ];

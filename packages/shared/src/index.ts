@@ -260,6 +260,8 @@ export interface Creature {
   /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
   stats: StatValues;
   acquiredVia: "starter" | "box";
+  /** 이로치(1/100, 획득 순간 서버가 추첨). 모습만 다르다. */
+  shiny?: boolean;
   /** 교환으로 받았으면 true(없으면 직접 얻은 것) */
   traded?: boolean;
   /** 교환으로 받은 포켓몬의 원래 주인(어버이) 트레이너 이름 */
@@ -521,12 +523,16 @@ export interface DexEntry {
   heightDm?: number;
   weightHg?: number;
   flavor?: string;
+  /** 이로치로 잡은 적이 있으면 true(일반과 별도 칸) */
+  shinyCaught?: boolean;
 }
 /** GET /pokedex: 수록된 세대까지 번호순 전체 목록과 본 수·잡은 수. */
 export interface DexResponse {
   total: number;
   seen: number;
   caught: number;
+  /** 이로치로 잡아 본 종 수 */
+  shinyCaught: number;
   entries: DexEntry[];
 }
 /** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
@@ -675,6 +681,8 @@ export interface WildMonView {
   maxHp: number;
   status: string | null;
   creatureId?: string;
+  /** 이로치 개체 */
+  shiny?: boolean;
   moves?: WildMoveView[];
 }
 export interface WildBattleView {
