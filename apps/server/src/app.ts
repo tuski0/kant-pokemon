@@ -170,7 +170,7 @@ export interface BuildAppOptions {
   iconsDir?: string | null;
   /** 트레이너 정면 그림 폴더(<id>.png, professor.png). */
   trainersDir?: string | null;
-  /** HGSS 데리고 걷는 포켓몬 그림 폴더(<번호>.png, 1~493, 오른쪽 정지 자세). 대표·친구 창이 쓴다. */
+  /** HGSS 데리고 걷는 포켓몬 그림 폴더(<번호>.png, 1~493, 정면 정지 자세). 대표·친구 창이 쓴다. */
   followDir?: string | null;
   /** 울음소리·배경음악 폴더(audio/cries/<id>.ogg, audio/bgm/battle.mp3) */
   audioDir?: string | null;

@@ -104,13 +104,14 @@ export const FOLLOW_LAST_ID = 493;
 const followOk = new Map<string, Promise<boolean>>();
 
 /**
- * 대표·친구 창이 보일 그림 주소. 1~493 은 HGSS 필드 그림(오른쪽 정지 자세, 칠 때 튀기에 어울리는 작은 도트 그림)을 쓰고,
+ * 대표·친구 창이 보일 그림 주소. 1~493 은 HGSS 필드 그림(정면 정지 자세, 칠 때 튀기에 어울리는 작은 도트 그림)을 쓰고,
  * 없거나(5세대) 서버가 아직 옛 버전이라 받지 못하면 기존 정지 그림을 쓴다. 같은 번호는 한 번만 확인한다.
  */
 export function pickSpriteUrl(serverUrl: string, speciesId: number): Promise<string> {
   const plain = `${serverUrl}/sprites/${speciesId}.png`;
   if (speciesId < 1 || speciesId > FOLLOW_LAST_ID) return Promise.resolve(plain);
-  const follow = `${serverUrl}/sprites/follow/${speciesId}.png`;
+  // ?v=2: 옆모습(v1)을 하루 캐시한 앱이 정면 그림으로 바로 바뀌게 한다. 그림을 또 바꾸면 올린다.
+  const follow = `${serverUrl}/sprites/follow/${speciesId}.png?v=2`;
   let ok = followOk.get(follow);
   if (!ok) {
     ok = new Promise<boolean>((resolve) => {
