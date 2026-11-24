@@ -10,9 +10,10 @@ import { ChatLog } from "./ChatScreen";
 import { QuickChatInput, RecentChatLines } from "./QuickChat";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
-import { type BoxView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
+import { type BoxView, type DexView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
 import { BattleTop } from "./BattleScreen";
 import { BagTop } from "./BagTop";
+import { DexTop } from "./DexTop";
 import { InteriorView } from "./InteriorView";
 import { Toast } from "./Toast";
 import { DuelBottom, DuelTop } from "./DuelOverlay";
@@ -78,6 +79,7 @@ export function Frame() {
   const [chatView, setChatView] = useState<ChatView | null>(null);
   const [bagView, setBagView] = useState<BagView | null>(null);
   const [boxView, setBoxView] = useState<BoxView | null>(null);
+  const [dexView, setDexView] = useState<DexView | null>(null);
   const [interior, setInterior] = useState<InteriorState | null>(null);
   const [trainer, setTrainer] = useState<string | null>(null);
   const [owned, setOwned] = useState<string[]>([]);
@@ -109,7 +111,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, boxView, setBoxView, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace, interior, setInterior }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, dexView, setDexView, boxView, setBoxView, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace, interior, setInterior }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -118,8 +120,8 @@ export function Frame() {
           </button>
         </div>
         <div className={reward || scene ? "screen screen-top screen-result" : "screen screen-top"}>
-          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle && !interior && !inDuel && !inTrade} fallbackLabel={townName} />
-          <InteriorView visible={!!interior && !reward && !scene && !summary && !chatView && !bagView && !boxView && !worldFocus && !battle && !inDuel && !inTrade} />
+          <FieldView visible={!reward && !scene && !summary && !chatView && !bagView && !dexView && !boxView && !worldFocus && !battle && !interior && !inDuel && !inTrade} fallbackLabel={townName} />
+          <InteriorView visible={!!interior && !reward && !scene && !summary && !chatView && !bagView && !dexView && !boxView && !worldFocus && !battle && !inDuel && !inTrade} />
           {battle ? (
             <BattleTop session={battle} />
           ) : scene ? (
@@ -134,6 +136,8 @@ export function Frame() {
             <ChatLog title={chatView.title} messages={chatView.messages} me={chatView.me} />
           ) : bagView ? (
             <BagTop view={bagView} />
+          ) : dexView ? (
+            <DexTop view={dexView} />
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
           ) : null}

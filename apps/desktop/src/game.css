@@ -222,3 +222,16 @@
 .panel .p-exp i { display: block; height: 100%; background: #f5a623; }
 .pcbox-pickhint { text-align: center; margin: 0; }
 .pcbox .party-menu { z-index: 5; }
+
+/* 도감 아래 화면 */
+.dexbw { position: absolute; inset: 0; display: flex; flex-direction: column; background: #2c3a52; background-image: radial-gradient(rgba(255,255,255,0.06) 1.2px, transparent 1.4px); background-size: 8px 8px; color: #fff; }
+.dexbw-head { display: flex; justify-content: space-between; padding: 6px 12px; font-size: 13px; background: rgba(0,0,0,0.4); }
+.dexbw-total { color: #b9c6e0; }
+.dexbw-empty { margin: 0; padding: 10px 12px; font-size: 13px; color: #ffb4a8; }
+.dexbw-list { flex: 1; list-style: none; margin: 0; padding: 6px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+.dexbw-row { display: flex; align-items: center; gap: 8px; width: 100%; font: inherit; font-size: 14px; color: #fff; background: rgba(20, 24, 34, 0.85); border: 2px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 3px 8px; cursor: pointer; text-align: left; }
+.dexbw-row.on { border-color: #fff; background: rgba(20, 24, 34, 0.95); }
+.dexbw-no { width: 34px; color: #b9c6e0; font-size: 12px; }
+.dexbw-name { flex: 1; }
+.dexbw-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; background: rgba(0,0,0,0.55); font-size: 12px; color: #d4dcef; }
+.dexbw-back { font: inherit; font-size: 12px; color: #ff7a6b; background: transparent; border: 0; cursor: pointer; padding: 2px 6px; }

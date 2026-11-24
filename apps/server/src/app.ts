@@ -15,6 +15,7 @@ import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
+import { DEX_PATH, getDex } from "./dex.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
 import { MovesError, getMoves, hmTargets, learnMove, teachHm } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
@@ -1033,6 +1034,13 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
       throw e;
     }
+  });
+
+  // ---- 도감 ----
+  app.get(DEX_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return getDex(db, g.ctx.data, g.account.id);
   });
 
   // ---- 진화 ----

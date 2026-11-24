@@ -83,6 +83,13 @@ describe("야생 전투 시작", () => {
     expect(getWild(db, ctx, acc).battle!.turn).toBe(0);
   });
 
+  it("도감: 만난 야생 종은 본 것으로만 기록된다(잡은 것이 아니다)", () => {
+    cid = addCreature(50, 0);
+    const r = startWild(db, ctx, acc, 1);
+    const rows = (db.prepare(`SELECT species_id AS s, caught_at_ms AS c FROM pokedex WHERE account_id = ? ORDER BY species_id`).all(acc) as { s: number; c: number | null }[]);
+    expect(rows).toEqual([{ s: r.battle!.enemy.speciesId, c: null }]);
+  });
+
   it("진행 중이면 409, 끝난 뒤 바로 다시 시작하면 429", () => {
     cid = addCreature(50, 0);
     startWild(db, ctx, acc, 1);

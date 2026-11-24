@@ -29,6 +29,7 @@ import { PostBattleEvo } from "./PostBattleEvo";
 import { type EvoTarget, pickEvolutionTargets } from "./evoTargets";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
+import { DexScreen } from "./DexScreen";
 import { sfx } from "./sound";
 import { SettingsScreen } from "./SettingsScreen";
 import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
@@ -848,11 +849,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     case "bag":
       return <BagScreen version={version} onBack={home} />;
     case "dex":
-      return (
-        <SubScreen title="도감" onBack={home}>
-          <p className="hint">준비 중</p>
-        </SubScreen>
-      );
+      return <DexScreen version={version} onBack={home} />;
     case "chat":
       return <ChatScreen chat={chat} me={loginId} onBack={home} />;
     case "settings":
