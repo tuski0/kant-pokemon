@@ -1,12 +1,16 @@
 //! 채팅 알림: 귓속말 OS 배너 + 읽지 않은 수 표시(Mac Dock 숫자 배지, Windows 작업표시줄 overlay 그림).
 //!
 //! 규칙(2026-11-24 결정, 요구사항 "채팅 알림"):
-//! - 내가 보낸 글은 세지 않는다. 게임 창이 보이고 포커스를 잡고 있으면 세지도 알리지도 않는다.
+//! - 설정에서 끄면 배너도 숫자도 없다(기본 켜짐). 내가 보낸 글은 세지 않는다. 게임 창이 보이고 포커스를 잡고 있으면 세지도 알리지도 않는다.
 //! - 전체 채팅 + 귓속말을 모두 센다. 배너는 귓속말만(보낸 사람 + 내용 앞부분).
 //! - 채팅 화면이 열려 있는 동안 게임 창이 포커스를 얻으면 0 으로 돌아간다. 채팅 화면을 열 때도 0.
 //! 글 내용은 배너로만 보내고 저장·로그하지 않는다. 서버 연결 스레드에서 처리한다(웹뷰가 멈춰 있어도 동작).
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, AtomicU32, Ordering},
+};
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -14,6 +18,52 @@ use tauri::{AppHandle, Manager};
 const MAIN: &str = "main";
 /// 배너에 보이는 내용 앞부분(글자 수).
 const PREVIEW_CHARS: usize = 40;
+
+/// 설정 "채팅 알림" 켜짐 여부(기본 켜짐). 이 기기에만 앱 설정 폴더 `chat-notify.json` 에 저장한다.
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+fn parse_enabled(text: &str) -> Option<bool> {
+    serde_json::from_str::<Value>(text).ok()?.get("enabled")?.as_bool()
+}
+
+fn settings_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("chat-notify.json"))
+}
+
+/// 시작할 때 저장된 값을 읽는다.
+pub fn init(app: &AppHandle) {
+    let v = settings_file(app)
+        .and_then(|f| fs::read_to_string(f).ok())
+        .and_then(|t| parse_enabled(&t))
+        .unwrap_or(true);
+    ENABLED.store(v, Ordering::SeqCst);
+}
+
+fn enabled() -> bool {
+    ENABLED.load(Ordering::SeqCst)
+}
+
+#[tauri::command]
+pub fn get_chat_notify() -> bool {
+    enabled()
+}
+
+/// 끄면 배너를 안 띄우고 읽지 않은 수 표시도 바로 지운다.
+#[tauri::command]
+pub fn set_chat_notify(app: AppHandle, enabled: bool) {
+    if ENABLED.swap(enabled, Ordering::SeqCst) == enabled {
+        return;
+    }
+    if let Some(path) = settings_file(&app) {
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(path, serde_json::json!({ "enabled": enabled }).to_string());
+    }
+    if !enabled {
+        clear(&app);
+    }
+}
 
 /// 읽지 않은 채팅 수와 "채팅 화면이 열려 있는가". 앱 전체에서 하나(`app.manage`).
 #[derive(Default)]
@@ -24,8 +74,8 @@ pub struct Unread {
 
 impl Unread {
     /// 글 한 개가 왔을 때 세야 하는가.
-    pub fn should_count(mine: bool, window_active: bool) -> bool {
-        !mine && !window_active
+    pub fn should_count(enabled: bool, mine: bool, window_active: bool) -> bool {
+        enabled && !mine && !window_active
     }
 
     /// 하나 올리고 새 값을 돌려준다.
@@ -180,7 +230,7 @@ pub fn on_chat_event(app: &AppHandle, me: Option<&str>, ev: &Value) {
     let msg = &ev["message"];
     let sender = msg["senderLoginId"].as_str().unwrap_or("");
     let mine = me.is_some_and(|m| m == sender);
-    if !Unread::should_count(mine, window_active(app)) {
+    if !Unread::should_count(enabled(), mine, window_active(app)) {
         return;
     }
     show_count(app, state.add());
@@ -223,9 +273,18 @@ mod tests {
 
     #[test]
     fn counts_only_others_while_window_not_active() {
-        assert!(Unread::should_count(false, false));
-        assert!(!Unread::should_count(true, false), "내 글은 세지 않는다");
-        assert!(!Unread::should_count(false, true), "게임 창을 보는 중이면 세지 않는다");
+        assert!(Unread::should_count(true, false, false));
+        assert!(!Unread::should_count(true, true, false), "내 글은 세지 않는다");
+        assert!(!Unread::should_count(true, false, true), "게임 창을 보는 중이면 세지 않는다");
+        assert!(!Unread::should_count(false, false, false), "알림을 끄면 세지도 알리지도 않는다");
+    }
+
+    #[test]
+    fn parse_enabled_reads_flag() {
+        assert_eq!(parse_enabled(r#"{"enabled":false}"#), Some(false));
+        assert_eq!(parse_enabled(r#"{"enabled":true}"#), Some(true));
+        assert_eq!(parse_enabled("x"), None);
+        assert_eq!(parse_enabled(r#"{"enabled":1}"#), None);
     }
 
     #[test]

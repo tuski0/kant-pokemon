@@ -25,6 +25,16 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
   const scheme = useControls();
   const float = useFloatScale();
   const upd = useUpdater();
+  // 채팅 알림(귓속말 배너 + 읽지 않은 수 표시). 이 기기에만 저장되며 Rust 가 판정한다.
+  const [notify, setNotify] = useState(true);
+  useEffect(() => {
+    invoke<boolean>("get_chat_notify").then(setNotify).catch(() => {});
+  }, []);
+  const toggleNotify = () => {
+    const next = !notify;
+    setNotify(next);
+    invoke("set_chat_notify", { enabled: next }).catch(() => {});
+  };
   const [syncing, setSyncing] = useState(false);
   const syncNow = () => {
     setSyncing(true);
@@ -58,6 +68,7 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
       value: controlName(scheme),
       step: () => setControls(getControls() === "wasd" ? "arrows" : "wasd"),
     },
+    { kind: "choice", id: "notify", label: "채팅 알림", value: notify ? "켜기" : "끄기", step: toggleNotify },
     { kind: "choice", id: "float", label: "플로팅 크기", value: `${float.percent}%`, step: float.step },
     { kind: "action", id: "update", label: upd.label, note: upd.note, run: upd.run, disabled: upd.disabled },
     { kind: "action", id: "sync", label: syncing ? "동기화 중..." : "입력 동기화", note: input?.lastStatus, run: syncNow, disabled: syncing || !input },
