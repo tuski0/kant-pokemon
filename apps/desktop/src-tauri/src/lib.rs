@@ -88,6 +88,7 @@ pub fn run() {
             town::fly_to,
             town::field_move,
             town::get_evolutions,
+            town::get_pokedex,
             town::get_last_position,
             town::get_itemballs,
             town::pickup_itemball,

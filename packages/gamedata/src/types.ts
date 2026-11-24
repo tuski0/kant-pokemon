@@ -19,6 +19,16 @@ export type GrowthGroup =
   | "slow-then-very-fast"
   | "fast-then-very-slow";
 
+/** 도감 표시 정보(PokéAPI 원작 데이터). 키는 0.1m 단위, 몸무게는 0.1kg 단위. 오래된 데이터 파일에는 없을 수 있다. */
+export interface DexInfo {
+  /** 분류(예: "씨앗포켓몬") */
+  genus: string;
+  heightDm: number;
+  weightHg: number;
+  /** 설명 문장 한 개(한국어, 없으면 빈 문자열) */
+  flavor: string;
+}
+
 export interface SpeciesData {
   id: number;
   growth: GrowthGroup;
@@ -32,6 +42,7 @@ export interface SpeciesData {
   types: number[];
   baseStats: BaseStats;
   abilities: { normal: number[]; hidden: number | null };
+  dex?: DexInfo;
 }
 
 export interface TypeData {

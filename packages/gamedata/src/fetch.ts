@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildGameData, CSV_FILES, DATA_GENERATION, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
+import { buildGameData, CSV_FILES, DATA_GENERATION, OPTIONAL_CSV_FILES, MAX_GENERATION, SPECIES_COUNT, validateStarters, type CsvTexts } from "./build.js";
 import { loadGameData } from "./load.js";
 import { buildMoveData, GENERATION_LAST_SPECIES_ID, MOVE_CSV_FILES, type MoveCsvTexts } from "./moves.js";
 
@@ -60,6 +60,19 @@ async function main() {
       downloaded++;
     }
     csv[name] = readFileSync(p, "utf8");
+  }
+  // 도감 설명문: 받지 못해도 나머지 데이터는 만든다(도감 설명만 비게 된다).
+  for (const name of OPTIONAL_CSV_FILES) {
+    const p = join(cacheDir, `${name}.csv`);
+    try {
+      if (!existsSync(p)) {
+        writeFileSync(p, await download(`https://raw.githubusercontent.com/${REPO}/${sha}/data/v2/csv/${name}.csv`));
+        downloaded++;
+      }
+      csv[name] = readFileSync(p, "utf8");
+    } catch (e) {
+      console.warn(`경고: ${name}.csv 를 받지 못했다 — 도감 설명 없이 만든다 (${String(e)})`);
+    }
   }
 
   // 기술 데이터(전투용): 1세대 종의 레벨업 학습 목록과 기술 표, 타입 상성표

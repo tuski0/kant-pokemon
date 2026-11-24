@@ -12,7 +12,7 @@ import { UiContext } from "./ui";
 function Provider({ children }: { children: ReactNode }) {
   const [scene, setScene] = useState<any>(null);
   return (
-    <UiContext.Provider value={{ townName: "", setTownName: () => {}, reward: null, setReward: () => {}, summary: null, setSummary: () => {}, summaryPage: 0, setSummaryPage: () => {}, worldFocus: null, setWorldFocus: () => {}, chatView: null, setChatView: () => {}, bagView: null, setBagView: () => {}, boxView: null, setBoxView: () => {}, trainer: null, setTrainer: () => {}, scene, setScene, owned: [], setOwned: () => {}, battle: null, setBattle: () => {}, place: null, setPlace: () => {}, interior: null, setInterior: () => {} }}>
+    <UiContext.Provider value={{ townName: "", setTownName: () => {}, reward: null, setReward: () => {}, summary: null, setSummary: () => {}, summaryPage: 0, setSummaryPage: () => {}, worldFocus: null, setWorldFocus: () => {}, chatView: null, setChatView: () => {}, bagView: null, setBagView: () => {}, dexView: null, setDexView: () => {}, boxView: null, setBoxView: () => {}, trainer: null, setTrainer: () => {}, scene, setScene, owned: [], setOwned: () => {}, battle: null, setBattle: () => {}, place: null, setPlace: () => {}, interior: null, setInterior: () => {} }}>
       {children}
     </UiContext.Provider>
   );

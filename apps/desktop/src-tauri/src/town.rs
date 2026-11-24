@@ -130,6 +130,11 @@ pub async fn get_last_position(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
+pub async fn get_pokedex(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/pokedex", None).await
+}
+
+#[tauri::command]
 pub async fn get_evolutions(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "GET", "/evolutions", None).await
 }

@@ -86,6 +86,21 @@ beforeEach(async () => {
   ctx = { data, moves, rng: rng(0), now: () => now };
 });
 
+describe("도감", () => {
+  it("트레이너의 내보낸 포켓몬만 본 것으로 기록되고, 다음 마리를 내보내면 이어서 기록된다", () => {
+    addCreature(50, 0);
+    beat("tc-gym-1", "tc-gym-2");
+    const r = startTrainer(db, ctx, acc, "tc-gym-leader");
+    const seen = () => (db.prepare(`SELECT species_id AS s FROM pokedex WHERE account_id = ?`).all(acc) as { s: number }[]).map((x) => x.s);
+    expect(seen()).toEqual([r.battle!.enemy.speciesId]);
+    play(); // 끝까지 싸우면 상대가 다음 마리를 차례로 내보낸다
+    const team = teamFor(TRAINER_DEFS.find((d) => d.id === "tc-gym-leader")!, 0, 50).map(([sp]) => sp);
+    expect(seen().every((sp) => team.includes(sp))).toBe(true); // 상대 팀 밖의 종은 없다
+    expect(seen().length).toBeGreaterThan(1);
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM pokedex WHERE account_id = ? AND caught_at_ms IS NOT NULL`).get(acc) as { n: number }).n).toBe(0);
+  });
+});
+
 describe("트레이너 전투 시작", () => {
   it("모르는 id 400, 파티 없음 400, 전멸 상태 400, 전투 중 409", () => {
     expect(err(() => startTrainer(db, ctx, acc, "nope"))?.code).toBe("invalid_trainer");

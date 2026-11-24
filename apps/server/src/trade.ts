@@ -1,3 +1,4 @@
+import { markCaught } from "./dex.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedGameData } from "@kant/gamedata";
@@ -329,6 +330,10 @@ export class TradeManager {
         // A 의 포켓몬은 B 의 파티에서 B 가 내놓은 칸으로, B 의 포켓몬은 A 의 칸으로.
         if (give.run(b.id, slotB, nameA, a.offer!, a.id).changes !== 1 || give.run(a.id, slotA, nameB, b.offer!, b.id).changes !== 1)
           throw new TradeError(409, "stale_offer");
+        // 도감: 교환으로 받은 종은 잡은 것으로 기록한다(같은 트랜잭션).
+        const now = this.now();
+        markCaught(this.db, b.id, infoA.speciesId, now);
+        markCaught(this.db, a.id, infoB.speciesId, now);
       })();
       this.drop(s);
       const mk = (give: TradeMonInfo & { id: string }, got: TradeMonInfo & { id: string }): TradeEnd => ({ tradeId: s.id, result: "done", gave: give, got });

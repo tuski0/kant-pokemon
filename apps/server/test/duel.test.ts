@@ -124,6 +124,14 @@ describe("대전 신청", () => {
     expect(err(() => mgr.invite(A, B))).toBe("invite_pending");
   });
 
+  it("도감: 대전이 시작되면 서로 상대가 내보낸 포켓몬을 본 것으로 기록한다(잡은 것은 아니다)", () => {
+    const r = mgr.invite(A, B);
+    mgr.accept(B, r.inviteId);
+    const dex = (acc: string) => db.prepare(`SELECT species_id AS s, caught_at_ms AS c FROM pokedex WHERE account_id = ?`).all(acc);
+    expect(dex(A)).toEqual([{ s: 1, c: null }]);
+    expect(dex(B)).toEqual([{ s: 1, c: null }]);
+  });
+
   it("야생 전투 중이거나 파티가 못 쓰는 상태면 신청할 수 없다", () => {
     db.prepare(`INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, '{}', '{}', 0)`).run(B);
     expect(err(() => mgr.invite(A, B))).toBe("in_wild_battle");

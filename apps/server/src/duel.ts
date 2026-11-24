@@ -1,3 +1,4 @@
+import { markSeen } from "./dex.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { newBattle, runTurn, type Action, type BattleState, type Mon } from "@kant/battle";
@@ -248,6 +249,7 @@ export class DuelManager {
     const elapsed = d.waiting ? 0 : Math.max(0, now - d.phaseStart);
     const running = (p: Player, side: 0 | 1) => (this.needs(d, side) && !p.action ? elapsed : 0);
     const fm = foe.mons[foe.active]!;
+    markSeen(this.db, mine.id, fm.speciesId, now); // 도감: 대전 상대가 내보낸 포켓몬을 본 것으로 기록
     const fv = monView(this.ctx, fm);
     delete fv.moves;
     return {
