@@ -346,9 +346,44 @@ function autoSendOut(ctx: WildCtx, st: BattleState, data: Parameters<typeof runT
 }
 
 /** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 3배). */
-export function expGain(baseExp: number, foeLevel: number, ownLevel: number): number {
+export function expGain(baseExp: number, foeLevel: number, ownLevel: number, mult: number = EXP_MULT): number {
   const scaled = Math.floor((baseExp * foeLevel) / 5) * Math.pow((2 * foeLevel + 10) / (foeLevel + ownLevel + 10), 2.5);
-  return (Math.floor(scaled) + 1) * EXP_MULT;
+  return (Math.floor(scaled) + 1) * mult;
+}
+
+/** 플레이어 대전 경험치 배율: 원작 그대로 1배(2026-11-24 결정, 야생은 3배). */
+export const DUEL_EXP_MULT = 1;
+
+/**
+ * 쓰러뜨린 상대(foes)마다 그때의 레벨로 경험치를 계산해 이 포켓몬(row, 전투 중 모습 m)에 더한다. 레벨업하면 체력도 늘어난 최대 체력만큼 오른다.
+ * DB 는 건드리지 않고 새 exp·level·hp 와 알림 사건(exp·levelup·learnable)을 돌려준다(호출자가 한 트랜잭션에서 저장).
+ */
+export function applyExp(ctx: WildCtx, row: Row, m: Mon, foes: Mon[], mult: number): { exp: number; level: number; hp: number; events: unknown[] } {
+  const events: unknown[] = [];
+  const sp = ctx.data.speciesById.get(row.species_id)!;
+  let { exp, level } = row;
+  let hp = m.hp;
+  if (foes.length === 0) return { exp, level, hp, events };
+  const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
+  const before = level;
+  let gain = 0;
+  for (const foe of foes) {
+    const g = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level, mult);
+    gain += g;
+    exp = Math.min(cap, exp + g);
+    while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
+  }
+  events.push({ type: "exp", creatureId: row.id, nameKo: m.nameKo, amount: gain });
+  if (level > before) {
+    const oldMax = m.stats.hp;
+    const c = toCreature(ctx.data, { ...row, level, exp } as never);
+    if (hp > 0) hp += c.stats.hp - oldMax;
+    events.push({ type: "levelup", creatureId: row.id, nameKo: m.nameKo, level });
+    // 이번에 새로 떠올릴 수 있게 된 기술(배우는 레벨이 방금 오른 구간에 있는 것)
+    const fresh = (ctx.moves.learnsets[String(row.species_id)] ?? []).filter(([lv]) => lv > before && lv <= level).length;
+    if (fresh > 0) events.push({ type: "learnable", creatureId: row.id, nameKo: m.nameKo, count: fresh });
+  }
+  return { exp, level, hp, events };
 }
 
 function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s: Saved, result: WildBattleView["result"], events: unknown[]) {
@@ -360,31 +395,9 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
   me.forEach((m, i) => {
     const id = s.meta.creatureIds[i]!;
     const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row;
-    const sp = ctx.data.speciesById.get(row.species_id)!;
-    let { exp, level } = row;
-    let hp = m.hp;
-    if (foes.length > 0) {
-      const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
-      const before = level;
-      let gain = 0;
-      for (const foe of foes) {
-        // 쓰러뜨린 상대마다 그때의 레벨로 계산해 더한다.
-        const g = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level);
-        gain += g;
-        exp = Math.min(cap, exp + g);
-        while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
-      }
-      events.push({ type: "exp", creatureId: id, nameKo: m.nameKo, amount: gain });
-      if (level > before) {
-        const oldMax = m.stats.hp;
-        const c = toCreature(ctx.data, { ...row, level, exp } as never);
-        if (hp > 0) hp += c.stats.hp - oldMax;
-        events.push({ type: "levelup", creatureId: id, nameKo: m.nameKo, level });
-        // 이번에 새로 떠올릴 수 있게 된 기술(배우는 레벨이 방금 오른 구간에 있는 것)
-        const fresh = (ctx.moves.learnsets[String(row.species_id)] ?? []).filter(([lv]) => lv > before && lv <= level).length;
-        if (fresh > 0) events.push({ type: "learnable", creatureId: id, nameKo: m.nameKo, count: fresh });
-      }
-    }
+    const r = applyExp(ctx, row, m, foes, EXP_MULT);
+    events.push(...r.events);
+    const { exp, level, hp } = r;
     upd.run(hp, JSON.stringify(m.moves), m.status, exp, level, id);
   });
   if (result === "lose") {
