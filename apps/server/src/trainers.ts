@@ -16,7 +16,16 @@ export interface TrainerDef {
   leader?: { badge: string; input: number; items: { item: string; qty: number }[] };
   /** teams[뱃지 수] = 내보내는 순서대로의 [종 번호, 레벨] */
   teams: [number, number][][];
+  /** 관장 전용: 도전자가 표보다 훨씬 강할 때(LEADER_EXTRA_GAP 레벨 이상) 팀 끝에 더하는 같은 진화 계열 종(레벨은 팀 최고 레벨) */
+  extra?: number;
 }
+
+/** 관장은 도전자 파티 최고 레벨과 같은 수준까지, 일반 트레이너는 2 낮은 수준까지 올린다(2026-11-24 완화안). */
+export const LEADER_LEVEL_OFFSET = 0;
+export const TRAINER_LEVEL_OFFSET = -2;
+/** 도전자 최고 레벨이 표의 팀 최고 레벨보다 이만큼 높으면 관장이 한 마리 더 데려온다(팀은 3마리를 넘기지 않는다). */
+export const LEADER_EXTRA_GAP = 15;
+export const LEADER_MAX_TEAM = 3;
 
 export const TRAINER_DEFS: TrainerDef[] = [
   {
@@ -37,6 +46,7 @@ export const TRAINER_DEFS: TrainerDef[] = [
     nameKo: "웅",
     gymId: "tc",
     requires: "tc-gym-2",
+    extra: 75, // 알통몬(꼬마돌 계열)
     leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }, { item: "tm-157", qty: 1 }] },
     teams: [
       [[74, 12], [95, 14]],
@@ -51,11 +61,18 @@ export const TRAINER_DEFS: TrainerDef[] = [
 export const trainerDef = (id: unknown): TrainerDef | undefined => (typeof id === "string" ? TRAINER_DEFS.find((t) => t.id === id) : undefined);
 
 /**
- * 뱃지 수에 맞는 팀. 도전자 파티 최고 레벨을 주면, 팀 최고 레벨이 그보다 2 낮은 값에 못 미칠 때
- * 팀 전체를 같은 만큼 올린다(팀 안의 레벨 차이 유지, 최대 99). 2026-11-23 결정.
+ * 뱃지 수에 맞는 팀. 도전자 파티 최고 레벨을 주면, 팀 최고 레벨이 (관장 +0 / 트레이너 −2) 값에 못 미칠 때
+ * 팀 전체를 같은 만큼 올린다(팀 안의 레벨 차이 유지, 최대 99). 2026-11-23 결정, 2026-11-24 관장 완화안(+0, 마릿수 +1).
+ * 관장은 도전자가 표보다 LEADER_EXTRA_GAP 레벨 이상 높고 팀이 LEADER_MAX_TEAM 마리 미만이면 extra 종 한 마리를 더 데려온다.
  */
 export const teamFor = (def: TrainerDef, badgeCount: number, challengerTopLevel = 0): [number, number][] => {
   const base = def.teams[Math.min(Math.max(0, badgeCount), def.teams.length - 1)]!;
-  const shift = Math.max(0, challengerTopLevel - 2 - Math.max(...base.map(([, lv]) => lv)));
-  return base.map(([sp, lv]) => [sp, Math.min(MAX_LEVEL, lv + shift)]);
+  const baseTop = Math.max(...base.map(([, lv]) => lv));
+  const offset = def.leader ? LEADER_LEVEL_OFFSET : TRAINER_LEVEL_OFFSET;
+  const shift = Math.max(0, challengerTopLevel + offset - baseTop);
+  const team = base.map(([sp, lv]): [number, number] => [sp, Math.min(MAX_LEVEL, lv + shift)]);
+  if (def.leader && def.extra !== undefined && base.length < LEADER_MAX_TEAM && challengerTopLevel - baseTop >= LEADER_EXTRA_GAP) {
+    team.push([def.extra, Math.min(MAX_LEVEL, baseTop + shift)]);
+  }
+  return team;
 };
