@@ -34,6 +34,9 @@ import {
   CREATURES_PATH,
   BOX_PATH,
   BOX_OPEN_PATH,
+  EGG_HATCH_PATH,
+  type EggHatchRequest,
+  type EggHatchResponse,
   INVENTORY_PATH,
   type BoxOpenRequest,
   type BoxOpenResponse,
@@ -142,6 +145,7 @@ import { WsRegistry } from "./ws-registry.js";
 import { moveCreature, PartyError, setRepresentative } from "./party.js";
 import { ActionError, getLastSeq, isActionKind, processAction, validateActionPayload } from "./actions.js";
 import { BoxOpenError, effectiveTown, getEggs, openBox } from "./box-open.js";
+import { HatchError, hatchEgg } from "./hatch.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 import {
   ChatError,
@@ -598,6 +602,23 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return result;
     } catch (e) {
       if (e instanceof BoxOpenError)
+        return reply.code(e.status).send(e.inputBalance === undefined ? { error: e.code } : { error: e.code, inputBalance: e.inputBalance });
+      throw e;
+    }
+  });
+
+  // ---- 알 부화: 알 1개 + 입력 2,000회로 전설·환상 1마리 ----
+  app.post(EGG_HATCH_PATH, async (req, reply): Promise<EggHatchResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    const requestId = ((req.body ?? {}) as Partial<EggHatchRequest>).requestId;
+    if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > 64)
+      return reply.code(400).send({ error: "invalid_request" });
+    try {
+      return hatchEgg(db, g.data, g.account.id, requestId, rng);
+    } catch (e) {
+      if (e instanceof HatchError)
         return reply.code(e.status).send(e.inputBalance === undefined ? { error: e.code } : { error: e.code, inputBalance: e.inputBalance });
       throw e;
     }

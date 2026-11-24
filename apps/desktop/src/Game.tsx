@@ -14,6 +14,7 @@ import {
   useInputSnapshot,
   useRemainingMs,
   useServerUrl,
+  type EggHatchResponse,
 } from "./hooks";
 import { useUi } from "./ui";
 import { setFieldKeysEnabled } from "./fieldInput";
@@ -38,7 +39,7 @@ import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
 import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
-import { HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
+import { EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
@@ -524,6 +525,46 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   // 비전머신: 가진 것 목록과, 가르치는 중인 비전머신(있으면 아래 화면이 파티 고르기로 바뀐다)
   const [hms, setHms] = useState<string[]>([]);
   const [teaching, setTeaching] = useState<BagEntry | null>(null);
+  // 알 부화: 확인 창(예/아니요)과 진행 중 표시. 같은 확인에서 다시 보내도 서버가 한 번만 처리하게 요청 번호를 들고 있는다.
+  const bagInput = useInputSnapshot();
+  const { setReward } = useUi();
+  const [hatchAsk, setHatchAsk] = useState<{ yes: boolean } | null>(null);
+  const [hatching, setHatching] = useState(false);
+  const hatchReq = useRef("");
+  const hatch = async () => {
+    setHatchAsk(null);
+    setHatching(true);
+    setNote(null);
+    try {
+      await invoke("sync_input_now").catch(() => {}); // 방금 친 횟수까지 서버에 맞춘 뒤 부화시킨다
+      const r = await invoke<EggHatchResponse>("hatch_egg", { requestId: hatchReq.current });
+      hatchReq.current = "";
+      setEggs(r.eggs);
+      setReward({ kind: "hatched", creature: r.creature });
+    } catch (e) {
+      sfx("deny");
+      const why: Record<string, string> = {
+        not_enough_input: `입력 횟수가 모자라서 부화시킬 수 없다 (${EGG_HATCH_COST.toLocaleString()}회 필요)`,
+        no_egg: "부화시킬 알이 없다",
+        duel_active: "대전 중에는 부화시킬 수 없다",
+        trade_active: "교환 중에는 부화시킬 수 없다",
+      };
+      if (String(e) === "no_egg" || String(e) === "not_enough_input") hatchReq.current = "";
+      setNote({ text: why[String(e)] ?? "서버에 연결할 수 없다", err: true });
+    }
+    setHatching(false);
+  };
+  const askHatch = () => {
+    if (hatching) return;
+    if (bagInput && bagInput.count < EGG_HATCH_COST) {
+      sfx("deny");
+      setNote({ text: `입력 횟수가 모자라서 부화시킬 수 없다 (${EGG_HATCH_COST.toLocaleString()}회 필요, 지금 ${bagInput.count.toLocaleString()}회)`, err: true });
+      return;
+    }
+    setNote(null);
+    if (!hatchReq.current) hatchReq.current = crypto.randomUUID();
+    setHatchAsk({ yes: true });
+  };
   const useIt = async (entry: BagEntry, target: { id: string; nameKo: string; speciesId?: number }) => {
     const evo = evoMap[target.id];
     if (evo && SHOP_ITEMS.find((i) => i.id === entry.id)?.cat === "evo") {
@@ -603,6 +644,23 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || evolving || teaching) return;
       const ak = arrowOf(e);
+      if (hatching) return;
+      if (hatchAsk) {
+        // 부화 확인: 위아래로 예/아니요, A 로 결정, B 로 취소
+        if (ak === "ArrowUp" || ak === "ArrowDown") {
+          e.preventDefault();
+          setHatchAsk((a) => (a ? { yes: !a.yes } : a));
+        } else if (isA(e) && !e.repeat) {
+          e.preventDefault();
+          if (hatchAsk.yes) void hatch();
+          else setHatchAsk(null);
+        } else if (isB(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          setHatchAsk(null);
+        }
+        return;
+      }
       if (picking) {
         // 누구에게 쓸지 고르는 중: 게임 전체의 Esc(홈으로)보다 먼저 받는다
         if (ak === "ArrowUp" || ak === "ArrowDown") {
@@ -617,6 +675,11 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
           e.stopPropagation();
           setPicking(null);
         }
+        return;
+      }
+      if (isA(e) && !e.repeat && picked && pocket === "key" && picked.id === "egg") {
+        e.preventDefault();
+        askHatch();
         return;
       }
       if (isA(e) && !e.repeat && picked && pocket === "tm") {
@@ -644,7 +707,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap, teaching]);
+  }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap, teaching, hatchAsk, hatching, bagInput?.count]);
 
   const col = BAG_COLOR[pocket]!;
   const curRef = useRef<HTMLLIElement>(null);
@@ -673,7 +736,20 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
             ))}
           </ul>
         )}
-        {!picking && !teaching && <ul className="bagbw-list">
+        {hatchAsk && !picking && !teaching && (
+          <ul className="bagbw-list">
+            <li className="bagbw-empty">알을 부화시킬까요? (입력 {EGG_HATCH_COST.toLocaleString()}회)</li>
+            {([true, false] as const).map((yes) => (
+              <li key={String(yes)}>
+                <button className={hatchAsk.yes === yes ? "bagbw-row on" : "bagbw-row"} onClick={() => (yes ? void hatch() : setHatchAsk(null))}>
+                  <span className="bagbw-dot" />
+                  <span className="bagbw-name">{yes ? "예" : "아니요"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!picking && !teaching && !hatchAsk && <ul className="bagbw-list">
           {entries.length === 0 && <li className="bagbw-empty">비어 있음</li>}
           {entries.map((it, i) => (
             <li key={it.id} ref={i === cur ? curRef : undefined}>

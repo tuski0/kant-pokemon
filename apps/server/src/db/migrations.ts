@@ -464,4 +464,18 @@ export const migrations: Migration[] = [
       db.exec(`ALTER TABLE pokedex ADD COLUMN shiny_caught_at_ms INTEGER`);
     },
   },
+  {
+    version: 30,
+    name: "egg_hatches",
+    up(db) {
+      // 부화 기록: 같은 (계정, requestId) 재요청에 처음 결과를 그대로 돌려준다(상자 개봉 box_opens 와 같은 방식).
+      db.exec(`CREATE TABLE IF NOT EXISTS egg_hatches (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        request_id TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, request_id)
+      )`);
+    },
+  },
 ];

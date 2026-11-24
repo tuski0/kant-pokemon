@@ -26,7 +26,7 @@ function InfoPage({ c, url }: { c: Creature; url: string }) {
         <dt>타입</dt><dd>{c.types.map((t) => t.nameKo).join(" / ") || "-"}</dd>
         <dt>성격</dt><dd>{c.nature.nameKo}</dd>
         <dt>특성</dt><dd>{c.ability.nameKo}{c.ability.hidden ? " (숨겨진 특성)" : ""}</dd>
-        <dt>얻은 곳</dt><dd>{c.traded ? (c.originalTrainerName ? `교환(원래 주인: ${c.originalTrainerName})` : "교환") : c.acquiredVia === "starter" ? "스타팅" : c.acquiredVia === "box" ? "상자" : "-"}</dd>
+        <dt>얻은 곳</dt><dd>{c.traded ? (c.originalTrainerName ? `교환(원래 주인: ${c.originalTrainerName})` : "교환") : c.acquiredVia === "starter" ? "스타팅" : c.acquiredVia === "box" ? "상자" : c.acquiredVia === "wild" ? "야생" : c.acquiredVia === "egg" ? "알" : "-"}</dd>
         <dt>경험치</dt><dd>{c.exp === undefined ? "-" : c.exp.toLocaleString()}</dd>
         <dt>다음 레벨</dt>
         <dd>

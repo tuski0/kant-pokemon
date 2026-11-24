@@ -127,7 +127,7 @@ export type Creature = {
   /** 지금 체력과 상태이상(전투 뒤에도 남는다) */
   hp?: number;
   status?: string | null;
-  acquiredVia?: "starter" | "box" | "wild";
+  acquiredVia?: "starter" | "box" | "wild" | "egg";
   /** 교환으로 받았으면 true, 그때 원래 주인(어버이) 트레이너 이름 */
   traded?: boolean;
   originalTrainerName?: string | null;
@@ -146,7 +146,8 @@ export type CreaturesState = {
   boxes?: { box: number; slots: (string | null)[] }[];
 };
 
-export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" } | { kind: "hatched"; creature: Creature };
+export type EggHatchResponse = { creature: Creature; inputBalance: number; eggs: number };
 export type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
 
 export function ItemImage({ url, name, size = 96 }: { url: string; name: string; size?: number }) {

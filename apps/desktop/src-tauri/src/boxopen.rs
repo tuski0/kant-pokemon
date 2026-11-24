@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::input::InputState;
 
@@ -50,6 +50,23 @@ async fn do_open(app: AppHandle, input: &Arc<InputState>) -> Result<Value, Strin
     }
     // 서버 잔액으로 맞춘다.
     if let Some(b) = resp.get("inputBalance").and_then(Value::as_u64) {
+        let snap = input.set_server_balance(b);
+        crate::input::emit_count(&app, &snap);
+    }
+    Ok(resp)
+}
+
+/// 알 부화(입력 2,000회). 프런트가 먼저 `sync_input_now` 로 남은 입력을 서버에 맞춘 뒤 부른다.
+/// 같은 `request_id` 를 다시 보내면 서버가 처음 결과를 그대로 돌려주므로 두 번 차감되지 않는다.
+#[tauri::command]
+pub async fn hatch_egg(app: AppHandle, request_id: String) -> Result<Value, String> {
+    if request_id.is_empty() || request_id.len() > 64 {
+        return Err("invalid_request".into());
+    }
+    let resp = crate::creature::call(app.clone(), "POST", "/egg/hatch", Some(serde_json::json!({ "requestId": request_id }))).await?;
+    // 서버 잔액으로 화면의 입력 횟수를 맞춘다.
+    if let Some(b) = resp.get("inputBalance").and_then(Value::as_u64) {
+        let input = app.state::<Arc<InputState>>();
         let snap = input.set_server_balance(b);
         crate::input::emit_count(&app, &snap);
     }

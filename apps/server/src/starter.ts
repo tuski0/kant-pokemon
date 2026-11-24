@@ -65,7 +65,7 @@ interface CreatureRow {
   ability_id: number;
   ability_hidden: number;
   created_at_ms: number;
-  acquired_via: "starter" | "box";
+  acquired_via: "starter" | "box" | "wild" | "egg";
   [k: string]: unknown;
 }
 
@@ -200,7 +200,7 @@ export function insertCreature(
   data: LoadedGameData,
   accountId: string,
   speciesId: number,
-  via: "starter" | "box" | "wild",
+  via: "starter" | "box" | "wild" | "egg",
   rng: RandomInt,
   nowMs: number,
   level: number,

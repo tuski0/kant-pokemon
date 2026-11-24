@@ -259,7 +259,7 @@ export interface Creature {
   evs: StatValues;
   /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
   stats: StatValues;
-  acquiredVia: "starter" | "box";
+  acquiredVia: "starter" | "box" | "wild" | "egg";
   /** 이로치(1/100, 획득 순간 서버가 추첨). 모습만 다르다. */
   shiny?: boolean;
   /** 교환으로 받았으면 true(없으면 직접 얻은 것) */
@@ -353,6 +353,21 @@ export interface BoxOpenResponse {
   eggs: number;
 }
 export interface InventoryResponse {
+  eggs: number;
+}
+
+// ---- 알 부화 ----
+export const EGG_HATCH_PATH = "/egg/hatch";
+/** 알 1개를 부화시키는 데 드는 입력 횟수(상자 개봉과 같은 입력 잔액에서 차감). */
+export const EGG_HATCH_COST = 2000;
+export interface EggHatchRequest {
+  requestId: string;
+}
+export interface EggHatchResponse {
+  /** 새로 태어난 포켓몬(Lv.1, 이로치일 수 있다). */
+  creature: Creature;
+  inputBalance: number;
+  /** 부화 뒤 남은 알 개수. */
   eggs: number;
 }
 export * from "./world.js";
@@ -602,7 +617,7 @@ export interface BagItemInfo {
 export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
-  egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "무언가 태어날 것 같은 알이다. 곧 부화할지도 모른다." },
+  egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "전설·환상 포켓몬이 태어나는 알이다. A 키로 부화시킨다(입력 2,000회)." },
 };
 
 // ---- 야생 전투 ----
