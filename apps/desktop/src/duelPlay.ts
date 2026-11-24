@@ -58,7 +58,9 @@ export async function playDuelEvents(env: PlayEnv, events: BattleEvent[], moveIn
       fx(ev.side, "fx-hit");
       if (ev.crit || ev.effectiveness > 1) effect({ kind: "shake" });
       sfx(ev.crit ? "crit" : ev.effectiveness > 1 ? "super" : ev.effectiveness < 1 ? "weak" : "hit");
-    } else if (ev.type === "miss") sfx("miss");
+    } else if (ev.type === "exp") sfx("exp");
+    else if (ev.type === "levelup") sfx("levelUp");
+    else if (ev.type === "miss") sfx("miss");
     else if (ev.type === "faint") {
       fx(ev.side, "fx-faint");
       sfx("faint");

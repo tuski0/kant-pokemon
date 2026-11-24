@@ -5,6 +5,7 @@ import { buildApp, type BuiltApp } from "../src/app.js";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { DuelError, DuelManager } from "../src/duel.js";
+import { expGain } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 10 }, (_, i) => ({
@@ -295,6 +296,29 @@ describe("기절·강제 교체·종료와 저장", () => {
     expect(pp).toBe(33);
     expect(row(strong).cur_hp).toBeGreaterThan(0);
     expect(err(() => mgr.act(A, { kind: "move", slot: 0, turn: 2 }))).toBe("no_duel");
+  });
+
+  it("경험치는 원작 공식 1배: 쓰러뜨린 상대마다 내 파티가 받고, 한 마리도 못 쓰러뜨린 쪽은 받지 않는다", () => {
+    const strong = addCreature(A, 60, 0);
+    const b1 = addCreature(B, 5, 0);
+    const b2 = addCreature(B, 5, 1);
+    const expOf = (id: string) => (db.prepare(`SELECT exp, level FROM creatures WHERE id = ?`).get(id) as { exp: number; level: number });
+    const before = expOf(strong).exp;
+    const bBefore = [expOf(b1).exp, expOf(b2).exp];
+    begin();
+    both({ kind: "move", slot: 0 }, { kind: "move", slot: 0 });
+    mgr.act(B, { kind: "switch", to: 1, turn: 1 });
+    const fin = both({ kind: "move", slot: 0 }, { kind: "move", slot: 0 });
+    expect(fin.end).toMatchObject({ result: "lose", winnerId: A });
+    // baseExp 표가 비어 있어 기초 경험치 50, 상대 Lv.5 두 마리, 배율 1
+    const expected = expGain(50, 5, 60, 1) * 2;
+    const aEnd = msgs(A, "duel_end")[0] as { events: { type: string; amount?: number }[] };
+    expect(aEnd.events.filter((e) => e.type === "exp")).toMatchObject([{ amount: expected }]);
+    expect(expOf(strong).exp).toBe(before + expected);
+    // 한 마리도 못 쓰러뜨린 B 는 경험치 사건도 없고 경험치도 그대로
+    const bEnd = msgs(B, "duel_end")[0] as { events: { type: string }[] };
+    expect(bEnd.events.some((e) => e.type === "exp")).toBe(false);
+    expect([expOf(b1).exp, expOf(b2).exp]).toEqual(bBefore);
   });
 
   it("대전 중 명단이 바뀌어도 시작 때 고정한 파티로 끝난 뒤 저장한다", () => {

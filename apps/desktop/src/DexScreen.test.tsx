@@ -62,18 +62,15 @@ describe("도감 아래 화면(목록)", () => {
     expect(top?.entry?.id).toBe(25);
   });
 
-  it("A 로 상세(설명 보임), 상세에서 B 는 목록으로, 목록에서 B 는 돌아가기", async () => {
+  it("A 를 눌러도 상세 모드가 없고(위 화면 항목 그대로), B 는 곧바로 돌아가기", async () => {
     const onBack = vi.fn();
     render(<Provider><DexScreen version={0} onBack={onBack} /></Provider>);
     await flush();
-    expect(top?.detail).toBe(false);
     await key("z");
-    expect(top?.detail).toBe(true);
-    await key("ArrowDown"); // 상세에서도 다음 포켓몬으로 넘어간다
-    expect(top).toMatchObject({ detail: true });
+    expect(top?.entry?.id).toBe(1);
+    expect(top && "detail" in top).toBe(false);
+    await key("ArrowDown");
     expect(top?.entry?.id).toBe(2);
-    await key("x");
-    expect(top?.detail).toBe(false);
     expect(onBack).not.toHaveBeenCalled();
     await key("x");
     expect(onBack).toHaveBeenCalledTimes(1);
@@ -81,14 +78,15 @@ describe("도감 아래 화면(목록)", () => {
 });
 
 describe("도감 위 화면(상세)", () => {
-  const show = (id: number, detail = false) =>
-    render(<DexTop view={{ entry: dex.entries[id - 1] as never, detail, seen: 2, caught: 1, total: 25 }} />);
+  const show = (id: number) =>
+    render(<DexTop view={{ entry: dex.entries[id - 1] as never, seen: 2, caught: 1, total: 25 }} />);
   it("잡은 종: 이름·타입·분류·키·몸무게·설명", async () => {
     show(1);
     await flush();
     const t = document.body.textContent!;
     expect(t).toContain("본 2 / 잡은 1");
     for (const w of ["No.001", "이상해씨", "풀", "씨앗포켓몬", "0.7m", "6.9kg", "등에 씨앗이 있다."]) expect(t).toContain(w);
+    expect(document.querySelector(".dex-flavor")!.textContent).toBe("등에 씨앗이 있다.");
   });
   it("본 종: 이름·타입만, 분류·키·몸무게·설명은 ???", async () => {
     show(2);

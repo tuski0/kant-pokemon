@@ -97,7 +97,7 @@ export type OnboardScene = {
 
 export type BoxView = {
   title: string;
-  rows: { speciesId: number; nameKo: string; level: number; hp?: number; maxHp?: number; expPct?: number }[];
+  rows: { speciesId: number; nameKo: string; level: number; shiny?: boolean; hp?: number; maxHp?: number; expPct?: number }[];
   sel: number;
   onSelect: (i: number) => void;
 };
@@ -107,8 +107,8 @@ export type BagView = {
   pocketLabel: string;
   item: { nameKo: string; sprite: string; desc: string; count: number | null } | null;
 };
-/** 도감 위 화면. detail 이 true 면 설명 문장까지 크게 보인다(A 키). 본 수·잡은 수는 머리줄에 보인다. */
-export type DexView = { entry: DexEntry | null; detail: boolean; seen: number; caught: number; total: number };
+/** 도감 위 화면: 고른 종의 정보와 설명 문장. 본 수·잡은 수는 머리줄에 보인다. */
+export type DexView = { entry: DexEntry | null; seen: number; caught: number; shinyCaught?: number; total: number };
 export type ChatView = { title: string; messages: ChatMessage[]; me: string };
 
 export const UiContext = createContext<UiState>({

@@ -8,8 +8,8 @@ import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
-import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
-import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
+import { WildError, actWild, fishingTable, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
+import { ShopError, bagCounts, buyItem, getShop, ownedItems } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
@@ -17,7 +17,7 @@ import { buildRoster } from "./roster.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { DEX_PATH, getDex } from "./dex.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
-import { MovesError, getMoves, hmTargets, learnMove, teachHm } from "./moves.js";
+import { MovesError, cdTargets, getMoves, hmTargets, learnMove, listCds, teachCd, teachHm } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -34,6 +34,9 @@ import {
   CREATURES_PATH,
   BOX_PATH,
   BOX_OPEN_PATH,
+  EGG_HATCH_PATH,
+  type EggHatchRequest,
+  type EggHatchResponse,
   INVENTORY_PATH,
   type BoxOpenRequest,
   type BoxOpenResponse,
@@ -113,6 +116,7 @@ import {
   DUEL_FORFEIT_PATH,
   DUEL_READY_PATH,
   WILD_PATH,
+  WILD_FISH_PATH,
   WILD_START_PATH,
   LEGENDARIES_PATH,
   LEGENDARY_START_PATH,
@@ -142,6 +146,7 @@ import { WsRegistry } from "./ws-registry.js";
 import { moveCreature, PartyError, setRepresentative } from "./party.js";
 import { ActionError, getLastSeq, isActionKind, processAction, validateActionPayload } from "./actions.js";
 import { BoxOpenError, effectiveTown, getEggs, openBox } from "./box-open.js";
+import { HatchError, hatchEgg } from "./hatch.js";
 import { BoxTimer, realClock, type Clock } from "./box.js";
 import {
   ChatError,
@@ -214,7 +219,7 @@ const heroFileType = (name: string): string | undefined => {
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -447,6 +452,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       .header("access-control-allow-origin", "*");
     return fs.readFileSync(file);
   });
+  // 이로치 그림: /sprites/shiny/<기본 그림 경로>. 이로치 파일이 없으면 같은 종의 기본 그림을 대신 보낸다.
+  app.get("/sprites/shiny/*", async (req, reply) => {
+    const rel = (req.params as { "*": string })["*"];
+    const m = /^((?:animated\/)?(?:back\/)?)(\d{1,4})\.(png|gif)$/.exec(rel);
+    const id = m ? Number(m[2]) : 0;
+    const ext = m?.[3];
+    const sub = m?.[1] ?? "";
+    // gif 는 animated/ 아래에만, png 는 animated/ 밖에만 있다.
+    const okKind = m && ((ext === "gif" && sub.startsWith("animated/")) || (ext === "png" && !sub.startsWith("animated/")));
+    const tail = `${sub}${id}.${ext}`;
+    const candidates = spritesDir && okKind && id >= 1 && id <= 1025 ? [path.join(spritesDir, "shiny", tail), path.join(spritesDir, tail)] : [];
+    const file = candidates.find((f) => fs.existsSync(f));
+    if (!file) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply
+      .header("content-type", ext === "gif" ? "image/gif" : "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/:file", async (req, reply) => {
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;
@@ -571,11 +598,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > 64)
       return reply.code(400).send({ error: "invalid_request" });
     try {
-      const result = openBox(db, g.data, g.account.id, requestId, rng);
+      const result = openBox(db, g.data, g.account.id, requestId, rng, Date.now(), opts.moveData ?? undefined);
       boxTimer.refresh(g.account.id); // DB 저장 뒤: 상자 없음·진행 0에서 다음 간격이 다시 흐른다.
       return result;
     } catch (e) {
       if (e instanceof BoxOpenError)
+        return reply.code(e.status).send(e.inputBalance === undefined ? { error: e.code } : { error: e.code, inputBalance: e.inputBalance });
+      throw e;
+    }
+  });
+
+  // ---- 알 부화: 알 1개 + 입력 2,000회로 전설·환상 1마리 ----
+  app.post(EGG_HATCH_PATH, async (req, reply): Promise<EggHatchResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    const requestId = ((req.body ?? {}) as Partial<EggHatchRequest>).requestId;
+    if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > 64)
+      return reply.code(400).send({ error: "invalid_request" });
+    try {
+      return hatchEgg(db, g.data, g.account.id, requestId, rng);
+    } catch (e) {
+      if (e instanceof HatchError)
         return reply.code(e.status).send(e.inputBalance === undefined ? { error: e.code } : { error: e.code, inputBalance: e.inputBalance });
       throw e;
     }
@@ -599,7 +643,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (typeof payload !== "object" || payload === null || Array.isArray(payload) || !validateActionPayload(kind, payload))
       return reply.code(400).send({ error: "invalid_request" });
     try {
-      const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload);
+      const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload, Date.now(), opts.moveData);
       if (out.refreshBox) boxTimer.refresh(g.account.id); // DB 저장 뒤
       return out.response;
     } catch (e) {
@@ -838,6 +882,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return wildErr(e, reply);
     }
   });
+  // 낚시: 낚싯대를 가진 사람이 물가(바라보는 물 칸 가까이)에서 낚는다. 나오는 포켓몬은 구간별 낚시 표.
+  app.post(WILD_FISH_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      const body = (req.body ?? {}) as { section?: unknown; x?: unknown; y?: unknown };
+      if (!ownedItems(db, g.account.id).includes("fishing-rod")) return reply.code(400).send({ error: "no_rod" });
+      try {
+        surf.fishCheck(g.account.id, { x: body.x, y: body.y });
+      } catch (e) {
+        if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
+        throw e;
+      }
+      const table = fishingTable(body.section);
+      if (!table) return reply.code(400).send({ error: "nothing_here" });
+      return startWild(db, g.ctx, g.account.id, 0, false, undefined, table);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
   app.get(GYM_TRAINERS_PATH, async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
@@ -925,6 +991,33 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const b = (req.body ?? {}) as { item?: unknown; forgetSlot?: unknown };
     try {
       return teachHm(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.item, b.forgetSlot);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+
+  // ---- 기술머신 CD (1회용) ----
+  app.get("/cds", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return listCds(db, g.ctx.moves, g.account.id);
+  });
+  app.get("/cd/:item/targets", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return cdTargets(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { item: string }).item);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+  app.post("/creatures/:id/teach-cd", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    const b = (req.body ?? {}) as { item?: unknown; forgetSlot?: unknown };
+    try {
+      return teachCd(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.item, b.forgetSlot);
     } catch (e) {
       return movesErr(e, reply);
     }

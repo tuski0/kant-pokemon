@@ -4,14 +4,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { App } from "./App";
 import { type BoxReward, type Creature, ItemImage, Sprite, useServerUrl } from "./hooks";
-import { withObjectParticle } from "./josa";
+import { withObjectParticle, withSubjectParticle } from "./josa";
+import { ShinyMark } from "./shiny";
 import { SummaryView } from "./Summary";
 import { ChatLog } from "./ChatScreen";
 import { QuickChatInput, RecentChatLines } from "./QuickChat";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
 import { type BoxView, type DexView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
-import { BattleTop } from "./BattleScreen";
+import { BattleTop, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { BagTop } from "./BagTop";
 import { DexTop } from "./DexTop";
 import { InteriorView } from "./InteriorView";
@@ -32,30 +33,54 @@ function isTyping(t: EventTarget | null): boolean {
   return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
 }
 
-/** 위 화면의 상자 결과 장면: 스프라이트 + 대화창. 클릭·A 키로 닫는다. */
+/** 부화 결과: 알이 잠깐 흔들린 뒤 태어난 포켓몬이 나온다. */
+const HATCH_SHAKE_MS = 1300;
+
+/** 위 화면의 상자 결과 장면: 스프라이트 + 대화창. 클릭·A 키로 닫는다. 부화 결과는 알이 흔들린 뒤에 나온다. */
 function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => void }) {
   const url = useServerUrl();
+  const hatched = reward.kind === "hatched";
+  const [shaking, setShaking] = useState(hatched);
+  useEffect(() => {
+    if (!hatched) return;
+    setShaking(true);
+    const t = setTimeout(() => setShaking(false), HATCH_SHAKE_MS);
+    return () => clearTimeout(t);
+  }, [hatched, reward]);
+  const close = () => {
+    if (!shaking) onClose();
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (isA(e)) {
         e.preventDefault();
-        onClose();
+        close();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  const c = reward.kind === "creature" ? reward.creature : null;
+  });
+  const c = reward.kind === "creature" || reward.kind === "hatched" ? reward.creature : null;
   return (
     <div className="result">
       <div className="result-art">
-        {c ? <Sprite url={url} speciesId={c.speciesId} size={128} /> : <ItemImage url={url} name="egg" size={96} />}
+        {c && !shaking ? <Sprite url={url} speciesId={c.speciesId} size={128} shiny={c.shiny} /> : <span className={shaking ? "egg-shake" : undefined}><ItemImage url={url} name="egg" size={96} /></span>}
       </div>
-      <button className="dialog" onClick={onClose}>
-        {c ? (
+      <button className="dialog" onClick={close}>
+        {shaking ? (
+          <div>알이 흔들리고 있다…</div>
+        ) : reward.kind === "hatched" ? (
           <>
-            <div>{withObjectParticle(c.nameKo)} 얻었다!</div>
+            <div>알에서 {withSubjectParticle(reward.creature.nameKo)} 태어났다!{reward.creature.shiny ? <ShinyMark shiny /> : null}</div>
+            <div className="dialog-sub">
+              Lv.{reward.creature.level} · {reward.creature.nature.nameKo} · {reward.creature.ability.nameKo}
+              {reward.creature.ability.hidden ? " (숨겨진 특성)" : ""}
+            </div>
+          </>
+        ) : c ? (
+          <>
+            <div>{withObjectParticle(c.nameKo)} 얻었다!{c.shiny ? <ShinyMark shiny /> : null}</div>
             <div className="dialog-sub">
               Lv.{c.level} · {c.nature.nameKo} · {c.ability.nameKo}
               {c.ability.hidden ? " (숨겨진 특성)" : ""}
@@ -63,6 +88,11 @@ function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => vo
           </>
         ) : (
           <div>전설·환상 포켓몬의 알을 얻었다!</div>
+        )}
+        {!shaking && reward.cd && (
+          <div className="dialog-sub" data-testid="box-cd">
+            기술머신 CD 「{reward.cd.nameKo}」<span style={{ color: TYPE_COLOR[reward.cd.typeId] ?? "#999" }}>({TYPE_KO[reward.cd.typeId] ?? "?"})</span>도 얻었다!
+          </div>
         )}
       </button>
     </div>

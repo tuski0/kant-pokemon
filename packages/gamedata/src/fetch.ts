@@ -85,7 +85,7 @@ async function main() {
     }
     moveCsv[name] = readFileSync(p, "utf8");
   }
-  const moveData = buildMoveData(moveCsv, GENERATION_LAST_SPECIES_ID[DATA_GENERATION - 1]!, DATA_GENERATION);
+  const moveData = buildMoveData(moveCsv, GENERATION_LAST_SPECIES_ID[DATA_GENERATION - 1]!, DATA_GENERATION, MAX_GENERATION);
   writeFileSync(join(outDir, "movedata.json"), JSON.stringify(moveData));
   console.log(`기술 ${moveData.moves.length}개, 학습 목록 ${Object.keys(moveData.learnsets).length}종, 상성표 ${Object.keys(moveData.typeChart).length}행`);
 
@@ -150,7 +150,7 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["master-ball", "egg", "bicycle", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]) {
+  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;
@@ -217,6 +217,38 @@ async function main() {
     }),
   );
   console.log(`움직이는 그림: 성공 ${anOk}, 기존 ${anSkipped}, 실패 ${anFailed.length}`);
+  // 이로치 그림(앞·뒤 정지, 앞·뒤 움직이는 그림). 수록 세대 종만. 없는 종은 서버가 기본 그림으로 대신 보낸다.
+  for (const sub of ["shiny", "shiny/back", "shiny/animated", "shiny/animated/back"]) mkdirSync(join(spDir, sub), { recursive: true });
+  const SP = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon";
+  const shinyJobs = backIds.flatMap((id) => [
+    { rel: `shiny/${id}.png`, url: `${SP}/${id <= BW_LAST_ID ? "versions/generation-v/black-white/" : ""}shiny/${id}.png` },
+    { rel: `shiny/back/${id}.png`, url: `${SP}/versions/generation-v/black-white/back/shiny/${id}.png` },
+    { rel: `shiny/animated/${id}.gif`, url: `${SP}/versions/generation-v/black-white/animated/shiny/${id}.gif` },
+    { rel: `shiny/animated/back/${id}.gif`, url: `${SP}/versions/generation-v/black-white/animated/back/shiny/${id}.gif` },
+  ]);
+  let shOk = 0;
+  let shSkipped = 0;
+  const shFailed: string[] = [];
+  let si = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (si < shinyJobs.length) {
+        const job = shinyJobs[si++]!;
+        const p = join(spDir, job.rel);
+        if (existsSync(p)) {
+          shSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(p, await download(job.url));
+          shOk++;
+        } catch {
+          shFailed.push(job.rel);
+        }
+      }
+    }),
+  );
+  console.log(`이로치 그림: 성공 ${shOk}, 기존 ${shSkipped}, 실패 ${shFailed.length}`);
   // 소리: 포켓몬 울음소리(원작 것, 없으면 최신)와 전투 배경음악. 수록 세대의 종만 받고, 저장소에 넣지 않는다.
   const audioDir = join(outDir, "audio");
   mkdirSync(join(audioDir, "cries"), { recursive: true });

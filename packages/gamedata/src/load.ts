@@ -53,5 +53,5 @@ export interface LoadedMoveData extends MoveData {
 export function loadMoveData(path: string): LoadedMoveData {
   const data = JSON.parse(readFileSync(path, "utf8")) as MoveData;
   if (data.moves.length === 0) throw new Error("기술 데이터가 비어 있다");
-  return { ...data, hmLearners: data.hmLearners ?? {}, moveById: new Map(data.moves.map((m) => [m.id, m])) };
+  return { ...data, hmLearners: data.hmLearners ?? {}, cdMoveIds: data.cdMoveIds ?? [], cdLearners: data.cdLearners ?? {}, moveById: new Map(data.moves.map((m) => [m.id, m])) };
 }

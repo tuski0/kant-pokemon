@@ -332,8 +332,9 @@ export class TradeManager {
           throw new TradeError(409, "stale_offer");
         // 도감: 교환으로 받은 종은 잡은 것으로 기록한다(같은 트랜잭션).
         const now = this.now();
-        markCaught(this.db, b.id, infoA.speciesId, now);
-        markCaught(this.db, a.id, infoB.speciesId, now);
+        const isShiny = (id: string) => (this.db.prepare(`SELECT shiny FROM creatures WHERE id = ?`).get(id) as { shiny: number } | undefined)?.shiny === 1;
+        markCaught(this.db, b.id, infoA.speciesId, now, isShiny(a.offer!));
+        markCaught(this.db, a.id, infoB.speciesId, now, isShiny(b.offer!));
       })();
       this.drop(s);
       const mk = (give: TradeMonInfo & { id: string }, got: TradeMonInfo & { id: string }): TradeEnd => ({ tradeId: s.id, result: "done", gave: give, got });

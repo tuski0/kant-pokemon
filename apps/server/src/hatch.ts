@@ -1,0 +1,62 @@
+import type Database from "better-sqlite3";
+import type { LoadedGameData } from "@kant/gamedata";
+import { EGG_HATCH_COST, HATCH_LEVEL, type EggHatchResponse } from "@kant/shared";
+import { insertCreature, toCreature, type RandomInt } from "./starter.js";
+
+export class HatchError extends Error {
+  constructor(
+    public readonly code: "no_egg" | "not_enough_input",
+    public readonly status: number,
+    public readonly inputBalance?: number,
+  ) {
+    super(code);
+  }
+}
+
+/**
+ * 알 부화. 한 트랜잭션: 기록 확인 -> 알·잔액 확인 -> 알 1개·입력 차감 -> 후보 추첨 -> 개체 지급(이로치·도감·자리) -> 기록.
+ * 후보(data.eggCandidates)는 열린 세대의 전설·환상 중 진화 계열 첫 단계다. 지금 가지지 않은 종에서 균등 추첨하고,
+ * 전부 가졌으면 전체 후보에서 추첨한다. 같은 requestId 는 처음 결과를 그대로 돌려준다.
+ */
+export function hatchEgg(
+  db: Database.Database,
+  data: LoadedGameData,
+  accountId: string,
+  requestId: string,
+  rng: RandomInt,
+  nowMs: number = Date.now(),
+): EggHatchResponse {
+  return db.transaction((): EggHatchResponse => {
+    const seen = db.prepare(`SELECT result_json FROM egg_hatches WHERE account_id = ? AND request_id = ?`).get(accountId, requestId) as
+      | { result_json: string }
+      | undefined;
+    if (seen) return JSON.parse(seen.result_json) as EggHatchResponse;
+
+    const p = db.prepare(`SELECT input_balance, eggs FROM players WHERE id = ?`).get(accountId) as { input_balance: number; eggs: number } | undefined;
+    if (!p || p.eggs < 1) throw new HatchError("no_egg", 409);
+    if (p.input_balance < EGG_HATCH_COST) throw new HatchError("not_enough_input", 400, p.input_balance);
+
+    const all = data.eggCandidates;
+    if (all.length === 0) throw new Error("알 부화 후보가 비어 있다");
+    const owned = new Set(
+      (db.prepare(`SELECT species_id FROM creatures WHERE account_id = ?`).all(accountId) as { species_id: number }[]).map((r) => r.species_id),
+    );
+    const fresh = all.filter((id) => !owned.has(id));
+    const pool = fresh.length > 0 ? fresh : all;
+    const speciesId = pool[rng(pool.length)]!;
+
+    const balance = p.input_balance - EGG_HATCH_COST;
+    const eggs = p.eggs - 1;
+    db.prepare(`UPDATE players SET input_balance = ?, eggs = ? WHERE id = ?`).run(balance, eggs, accountId);
+    const id = insertCreature(db, data, accountId, speciesId, "egg", rng, nowMs, HATCH_LEVEL);
+    const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Parameters<typeof toCreature>[1];
+    const result: EggHatchResponse = { creature: toCreature(data, row), inputBalance: balance, eggs };
+    db.prepare(`INSERT INTO egg_hatches (account_id, request_id, result_json, created_at_ms) VALUES (?, ?, ?, ?)`).run(
+      accountId,
+      requestId,
+      JSON.stringify(result),
+      nowMs,
+    );
+    return result;
+  })();
+}

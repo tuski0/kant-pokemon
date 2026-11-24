@@ -34,3 +34,21 @@ export const surfSuccessText = (byNameKo: string): string => `${byNameKo}의 파
 
 /** 도착한 칸이 물이 아니면 내린다. */
 export const dismounts = (collision: readonly string[], x: number, y: number): boolean => !isWaterCell(collision, x, y);
+
+const FISH_ERRORS: Record<string, string> = {
+  no_rod: "낚싯대가 없다.",
+  nothing_here: "여기서는 아무것도 낚이지 않을 것 같다.",
+  not_water: "물가를 바라보고 있어야 한다.",
+  too_far: "잠시 뒤에 다시 해 보자.",
+  no_position: "잠시 뒤에 다시 해 보자.",
+  surfing: "파도타기 중에는 낚시를 할 수 없다.",
+  battle_active: "지금은 쓸 수 없다.",
+  duel_active: "지금은 쓸 수 없다.",
+  trade_active: "지금은 쓸 수 없다.",
+  too_soon: "조금 있다가 다시 해 보자.",
+};
+
+/** 낚시 서버 오류 코드 → 안내 문구. */
+export function fishErrorText(e: unknown): string {
+  return FISH_ERRORS[String(e)] ?? "서버에 연결할 수 없습니다";
+}

@@ -7,6 +7,7 @@ import { PARTY_SLOTS, movePanel } from "./party";
 import { clsKo, moveGridNext, statText } from "./battleMoves";
 import { eventTexts, type TextCtx } from "./battleText";
 import { useServerUrl } from "./hooks";
+import { ShinyMark, spriteRoot } from "./shiny";
 import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, useControls } from "./keymap";
 import { playCry, sfx, startBgm, stopBgm } from "./sound";
 import { BattleFxLayer } from "./BattleFx";
@@ -83,7 +84,7 @@ export function BattleTop({ session }: { session: BattleSession }) {
       <div className="bt-field">
         <div className="bt-box bt-box-enemy">
           <div className="bt-name">
-            {foe.nameKo} <span>Lv.{foe.level}</span>
+            {foe.nameKo}<ShinyMark shiny={foe.shiny} /> <span>Lv.{foe.level}</span>
           </div>
           <Bar hp={disp.enemyHp} max={foe.maxHp} />
           {view.trainer && <div style={{ fontSize: 10, marginTop: 2 }}>남은 포켓몬 {view.trainer.remaining}</div>}
@@ -93,9 +94,9 @@ export function BattleTop({ session }: { session: BattleSession }) {
         <div className="bt-slot bt-slot-enemy">
           <div className="bt-platform" />
           <BtSprite
-            key={`e${foe.speciesId}-${disp.fx.ek}`}
+            key={`e${foe.speciesId}${foe.shiny ? "s" : ""}-${disp.fx.ek}`}
             className={`bt-spr ${disp.fx.enemy}`}
-            sources={[`${url}/sprites/animated/${foe.speciesId}.gif`, `${url}/sprites/${foe.speciesId}.png`]}
+            sources={[`${url}${spriteRoot(foe.shiny)}/animated/${foe.speciesId}.gif`, `${url}${spriteRoot(foe.shiny)}/${foe.speciesId}.png`]}
             scales={[2, 1.5]}
             maxH={82}
           />
@@ -103,9 +104,9 @@ export function BattleTop({ session }: { session: BattleSession }) {
         <div className="bt-slot bt-slot-me">
           <div className="bt-platform bt-platform-me" />
           <BtSprite
-            key={`p${me.speciesId}-${disp.fx.mk}`}
+            key={`p${me.speciesId}${me.shiny ? "s" : ""}-${disp.fx.mk}`}
             className={`bt-spr ${disp.fx.me}`}
-            sources={[`${url}/sprites/animated/back/${me.speciesId}.gif`, `${url}/sprites/back/${me.speciesId}.png`, `${url}/sprites/${me.speciesId}.png`]}
+            sources={[`${url}${spriteRoot(me.shiny)}/animated/back/${me.speciesId}.gif`, `${url}${spriteRoot(me.shiny)}/back/${me.speciesId}.png`, `${url}${spriteRoot(me.shiny)}/${me.speciesId}.png`]}
             scales={[3, 2, 1.5]}
             maxH={108}
             flipFrom={2}
@@ -113,7 +114,7 @@ export function BattleTop({ session }: { session: BattleSession }) {
         </div>
         <div className="bt-box bt-box-me">
           <div className="bt-name">
-            {me.nameKo} <span>Lv.{me.level}</span>
+            {me.nameKo}<ShinyMark shiny={me.shiny} /> <span>Lv.{me.level}</span>
           </div>
           <Bar hp={disp.hp[disp.active] ?? 0} max={me.maxHp} />
           <div className="bt-hp">
@@ -573,7 +574,7 @@ export function BattleScreen() {
               return (
                 <PartyPanel
                   key={i}
-                  c={m ? { speciesId: m.speciesId, nameKo: m.nameKo, level: m.level, hp: m.hp, maxHp: m.maxHp } : null}
+                  c={m ? { speciesId: m.speciesId, nameKo: m.nameKo, level: m.level, hp: m.hp, maxHp: m.maxHp, shiny: m.shiny } : null}
                   lead={i === view.active}
                   url={url}
                   state={i === sel ? "sel" : ""}

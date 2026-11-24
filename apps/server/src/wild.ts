@@ -1,14 +1,15 @@
+import { addCd } from "./cd.js";
 import { markSeen } from "./dex.js";
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
 import { bagCounts, useBagItem } from "./shop.js";
 import { teamFor, trainerDef } from "./trainers.js";
-import { insertCreature, toCreature } from "./starter.js";
+import { insertCreature, rollShiny, toCreature } from "./starter.js";
 
 export class WildError extends Error {
   constructor(
@@ -203,10 +204,12 @@ export function playerMon(ctx: WildCtx, row: Row, creature: ReturnType<typeof to
     moves: own,
     hp: Math.min(stats.hp, row.cur_hp ?? stats.hp),
     status: (row.status as Mon["status"]) ?? null,
+    shiny: creature.shiny === true,
   });
 }
 
-function enemyMon(ctx: WildCtx, speciesId: number, level: number): Mon {
+/** wild 가 true 면 야생 상대로 1/100 로 이로치를 추첨한다(잡으면 그 값이 그대로 개체가 된다). 트레이너 팀은 이로치가 아니다. */
+function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false): Mon {
   const sp = ctx.data.speciesById.get(speciesId)!;
   const iv = () => ctx.rng.int(32);
   const ivs: StatValues = { hp: iv(), atk: iv(), def: iv(), spa: iv(), spd: iv(), spe: iv() };
@@ -218,12 +221,17 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number): Mon {
     types: sp.types,
     stats: calcStats(sp.baseStats, ivs, evs, level, undefined),
     moves: defaultMoves(ctx.moves, speciesId, level),
+    shiny: wild && rollShiny((n) => ctx.rng.int(n)),
   });
 }
 
 function pickEncounter(rng: Rng, section: number, sea = false) {
   const table = (sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section];
   if (!table) throw new WildError(400, "invalid_section");
+  return pickFrom(rng, table);
+}
+
+function pickFrom(rng: Rng, table: { id: number; weight: number; min: number; max: number }[]) {
   const total = table.reduce((s, e) => s + e.weight, 0);
   let r = rng.int(total);
   for (const e of table) {
@@ -258,6 +266,7 @@ export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView 
     hp: m.hp,
     maxHp: m.stats.hp,
     status: m.status,
+    ...(m.shiny ? { shiny: true } : {}),
     ...(creatureId ? { creatureId } : {}),
     // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
     moves: m.moves.map((mv) => {
@@ -294,9 +303,9 @@ export function getWild(db: Database.Database, ctx: WildCtx, accountId: string):
 }
 
 /** sea 가 true 면 파도타기 중 바다 표(SEA_ENCOUNTERS)로 만난다. 파도타기 중인지·물 칸인지는 호출하는 쪽(라우트)이 서버 상태로 확인한다. */
-export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary: string }): WildResponse {
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
   // fixed: 전설 포켓몬처럼 상대가 정해진 전투(출현표를 쓰지 않는다)
-  if (!fixed && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
+  if (!fixed && !fishTable && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
   return db.transaction(() => {
     if (load(db, accountId)) throw new WildError(409, "battle_active");
     const now = ctx.now();
@@ -306,9 +315,9 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
-    const enc = fixed ?? pickEncounter(ctx.rng, section as number, sea);
-    const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level)]);
-    const saved: Saved = { state: st, meta: { section: section as number, creatureIds: ids, attempts: 0, ...(fixed ? { legendary: fixed.legendary } : {}) } };
+    const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea));
+    const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true)]);
+    const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed ? { legendary: fixed.legendary } : {}) } };
     lastStart.set(accountId, now);
     save(db, accountId, saved, now);
     return { battle: view(db, accountId, ctx, saved, null), events: [] };
@@ -354,10 +363,79 @@ function autoSendOut(ctx: WildCtx, st: BattleState, data: Parameters<typeof runT
   events.push(...runTurn(st, [null, { kind: "switch", to }], data, ctx.rng));
 }
 
+/**
+ * 낚시 출현(2026-11-24): 구간 이름 → 표. ④·⑤·쌍둥이섬 동굴은 바다 표(SEA_ENCOUNTERS)를 그대로 쓰고,
+ * 광장·태초마을 연못과 ③ 동굴 웅덩이는 낮은 레벨의 짧은 표를 따로 둔다.
+ */
+export const FISHING_ENCOUNTERS: Record<string, { id: number; weight: number; min: number; max: number }[]> = {
+  none: [
+    { id: 129, weight: 45, min: 5, max: 10 }, // 잉어킹
+    { id: 118, weight: 15, min: 5, max: 9 }, // 콘치
+    { id: 60, weight: 15, min: 5, max: 9 }, // 발챙이
+    { id: 116, weight: 10, min: 6, max: 10 }, // 쏘드라
+    { id: 120, weight: 8, min: 6, max: 10 }, // 별가사리
+    { id: 54, weight: 7, min: 6, max: 10 }, // 고라파덕
+  ],
+  3: [
+    { id: 129, weight: 35, min: 18, max: 28 }, // 잉어킹
+    { id: 118, weight: 15, min: 20, max: 28 }, // 콘치
+    { id: 61, weight: 12, min: 20, max: 28 }, // 슈륙챙이
+    { id: 72, weight: 12, min: 20, max: 28 }, // 왕눈해
+    { id: 116, weight: 10, min: 20, max: 28 }, // 쏘드라
+    { id: 120, weight: 8, min: 20, max: 28 }, // 별가사리
+    { id: 54, weight: 5, min: 20, max: 28 }, // 고라파덕
+    { id: 130, weight: 3, min: 25, max: 30 }, // ★갸라도스
+  ],
+};
+FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
+
+/** 이 구간 이름의 낚시 표(없으면 null: 그 구간에는 낚시로 나오는 포켓몬이 없다). */
+export function fishingTable(section: unknown): { id: number; weight: number; min: number; max: number }[] | null {
+  if (typeof section !== "string") return null;
+  if (FISHING_ENCOUNTERS[section]) return FISHING_ENCOUNTERS[section]!;
+  const n = Number(section);
+  return Number.isInteger(n) ? (SEA_ENCOUNTERS[n] ?? null) : null;
+}
+
 /** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 3배). */
-export function expGain(baseExp: number, foeLevel: number, ownLevel: number): number {
+export function expGain(baseExp: number, foeLevel: number, ownLevel: number, mult: number = EXP_MULT): number {
   const scaled = Math.floor((baseExp * foeLevel) / 5) * Math.pow((2 * foeLevel + 10) / (foeLevel + ownLevel + 10), 2.5);
-  return (Math.floor(scaled) + 1) * EXP_MULT;
+  return (Math.floor(scaled) + 1) * mult;
+}
+
+/** 플레이어 대전 경험치 배율: 원작 그대로 1배(2026-11-24 결정, 야생은 3배). */
+export const DUEL_EXP_MULT = 1;
+
+/**
+ * 쓰러뜨린 상대(foes)마다 그때의 레벨로 경험치를 계산해 이 포켓몬(row, 전투 중 모습 m)에 더한다. 레벨업하면 체력도 늘어난 최대 체력만큼 오른다.
+ * DB 는 건드리지 않고 새 exp·level·hp 와 알림 사건(exp·levelup·learnable)을 돌려준다(호출자가 한 트랜잭션에서 저장).
+ */
+export function applyExp(ctx: WildCtx, row: Row, m: Mon, foes: Mon[], mult: number): { exp: number; level: number; hp: number; events: unknown[] } {
+  const events: unknown[] = [];
+  const sp = ctx.data.speciesById.get(row.species_id)!;
+  let { exp, level } = row;
+  let hp = m.hp;
+  if (foes.length === 0) return { exp, level, hp, events };
+  const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
+  const before = level;
+  let gain = 0;
+  for (const foe of foes) {
+    const g = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level, mult);
+    gain += g;
+    exp = Math.min(cap, exp + g);
+    while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
+  }
+  events.push({ type: "exp", creatureId: row.id, nameKo: m.nameKo, amount: gain });
+  if (level > before) {
+    const oldMax = m.stats.hp;
+    const c = toCreature(ctx.data, { ...row, level, exp } as never);
+    if (hp > 0) hp += c.stats.hp - oldMax;
+    events.push({ type: "levelup", creatureId: row.id, nameKo: m.nameKo, level });
+    // 이번에 새로 떠올릴 수 있게 된 기술(배우는 레벨이 방금 오른 구간에 있는 것)
+    const fresh = (ctx.moves.learnsets[String(row.species_id)] ?? []).filter(([lv]) => lv > before && lv <= level).length;
+    if (fresh > 0) events.push({ type: "learnable", creatureId: row.id, nameKo: m.nameKo, count: fresh });
+  }
+  return { exp, level, hp, events };
 }
 
 function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s: Saved, result: WildBattleView["result"], events: unknown[]) {
@@ -369,31 +447,9 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
   me.forEach((m, i) => {
     const id = s.meta.creatureIds[i]!;
     const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row;
-    const sp = ctx.data.speciesById.get(row.species_id)!;
-    let { exp, level } = row;
-    let hp = m.hp;
-    if (foes.length > 0) {
-      const cap = expForLevel(ctx.data, sp, MAX_LEVEL);
-      const before = level;
-      let gain = 0;
-      for (const foe of foes) {
-        // 쓰러뜨린 상대마다 그때의 레벨로 계산해 더한다.
-        const g = expGain(ctx.moves.baseExp?.[String(foe.speciesId)] ?? 50, foe.level, level);
-        gain += g;
-        exp = Math.min(cap, exp + g);
-        while (level < MAX_LEVEL && exp >= expForLevel(ctx.data, sp, level + 1)) level++;
-      }
-      events.push({ type: "exp", creatureId: id, nameKo: m.nameKo, amount: gain });
-      if (level > before) {
-        const oldMax = m.stats.hp;
-        const c = toCreature(ctx.data, { ...row, level, exp } as never);
-        if (hp > 0) hp += c.stats.hp - oldMax;
-        events.push({ type: "levelup", creatureId: id, nameKo: m.nameKo, level });
-        // 이번에 새로 떠올릴 수 있게 된 기술(배우는 레벨이 방금 오른 구간에 있는 것)
-        const fresh = (ctx.moves.learnsets[String(row.species_id)] ?? []).filter(([lv]) => lv > before && lv <= level).length;
-        if (fresh > 0) events.push({ type: "learnable", creatureId: id, nameKo: m.nameKo, count: fresh });
-      }
-    }
+    const r = applyExp(ctx, row, m, foes, EXP_MULT);
+    events.push(...r.events);
+    const { exp, level, hp } = r;
     upd.run(hp, JSON.stringify(m.moves), m.status, exp, level, id);
   });
   if (result === "lose") {
@@ -422,9 +478,17 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
   db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, L.badge, now);
   db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(accountId, now);
   db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(L.input, accountId);
-  // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다.
-  for (const it of L.items) db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
-  events.push({ type: "reward", badge: L.badge, input: L.input, items: L.items } satisfies TrainerRewardEvent);
+  // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다. 기술머신 CD(tm-<번호>)는 1회용이라 가진 수에 더한다.
+  const items = L.items.map((it) => {
+    const cdId = cdMoveIdOf(it.item);
+    if (cdId !== null) {
+      addCd(db, accountId, cdId, it.qty);
+      return { ...it, nameKo: ctx.moves.moveById.get(cdId)?.nameKo };
+    }
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
+    return it;
+  });
+  events.push({ type: "reward", badge: L.badge, input: L.input, items } satisfies TrainerRewardEvent);
 }
 
 export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, action: unknown): WildResponse {
@@ -468,7 +532,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       const r = throwBall(catchValue(target.stats.hp, target.hp, rate, BALL_MULTIPLIER[item]!, target.status), ctx.rng);
       events.push({ type: "ball", item } satisfies BattleEvent, { type: "shake", times: r.shakes } satisfies BattleEvent);
       if (r.caught) {
-        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level);
+        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level, target.shiny === true);
         const placed = db.prepare(`SELECT party_slot FROM creatures WHERE id = ?`).get(id) as { party_slot: number | null };
         events.push({ type: "caught", speciesId: target.speciesId, nameKo: target.nameKo, toBox: placed.party_slot === null } satisfies BattleEvent);
         // 전설 포켓몬을 잡았으면 기록한다(같은 트랜잭션, 다시 나타나지 않는다)

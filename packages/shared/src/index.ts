@@ -259,7 +259,9 @@ export interface Creature {
   evs: StatValues;
   /** 9세대 공식으로 계산한 실제 능력치(레벨·종족값·개체값·노력값·성격 반영). */
   stats: StatValues;
-  acquiredVia: "starter" | "box";
+  acquiredVia: "starter" | "box" | "wild" | "egg";
+  /** 이로치(1/100, 획득 순간 서버가 추첨). 모습만 다르다. */
+  shiny?: boolean;
   /** 교환으로 받았으면 true(없으면 직접 얻은 것) */
   traded?: boolean;
   /** 교환으로 받은 포켓몬의 원래 주인(어버이) 트레이너 이름 */
@@ -315,18 +317,20 @@ export const INVENTORY_PATH = "/inventory";
 export const BOX_OPEN_COST = 1000;
 /** 개봉 보상이 알일 확률(%). */
 export const EGG_REWARD_PERCENT = 5;
+/** 상자 개봉 때 기본 보상과 따로 기술머신 CD 를 추가로 받을 확률(%). */
+export const CD_REWARD_PERCENT = 25;
 
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
 /**
- * 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 지금 레벨 구간에 따라 다르다(2026-11-23 계단식, 박스는 파티의 약 1/6).
+ * 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 지금 레벨 구간에 따라 다르다(2026-11-23 계단식, 박스는 파티의 약 1/6. 2026-11-24 재미가 없어 약 1/8 로 낮춤, 모두 정수).
  * 낮은 순서로, minLevel 이상이면 그 구간.
  */
 export const TIME_EXP_TIERS: readonly { minLevel: number; party: number; box: number }[] = [
-  { minLevel: 1, party: 150, box: 25 },
-  { minLevel: 20, party: 100, box: 17 },
-  { minLevel: 40, party: 60, box: 10 },
-  { minLevel: 60, party: 40, box: 7 },
+  { minLevel: 1, party: 19, box: 3 },
+  { minLevel: 20, party: 12, box: 2 },
+  { minLevel: 40, party: 8, box: 1 },
+  { minLevel: 60, party: 5, box: 1 },
 ];
 /** 이 레벨의 분당 시간 경험치. */
 export function timeExpPerMin(level: number, inParty: boolean): number {
@@ -344,13 +348,34 @@ export const HATCH_LEVEL = 1;
 export interface BoxOpenRequest {
   requestId: string;
 }
-export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+/** 상자에서 함께 나온 기술머신 CD(25% 추가 보상). */
+export interface BoxCd {
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+}
+export type BoxReward = ({ kind: "creature"; creature: Creature } | { kind: "egg" }) & { cd?: BoxCd };
 export interface BoxOpenResponse {
   reward: BoxReward;
   inputBalance: number;
   eggs: number;
 }
 export interface InventoryResponse {
+  eggs: number;
+}
+
+// ---- 알 부화 ----
+export const EGG_HATCH_PATH = "/egg/hatch";
+/** 알 1개를 부화시키는 데 드는 입력 횟수(상자 개봉과 같은 입력 잔액에서 차감). */
+export const EGG_HATCH_COST = 2000;
+export interface EggHatchRequest {
+  requestId: string;
+}
+export interface EggHatchResponse {
+  /** 새로 태어난 포켓몬(Lv.1, 이로치일 수 있다). */
+  creature: Creature;
+  inputBalance: number;
+  /** 부화 뒤 남은 알 개수. */
   eggs: number;
 }
 export * from "./world.js";
@@ -457,6 +482,7 @@ export const SHOP_ITEMS = [
   // 중요한 물건
   { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다", stack: false, cat: "key" },
   { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다", stack: false, cat: "key" },
+  { id: "fishing-rod", nameKo: "낚싯대", price: 2000, hint: "물가를 보고 v 키로 낚시(WASD 방식은 m)", stack: false, cat: "key" },
   // 볼: 원작 가격(원) × 2 = 입력 횟수
   { id: "poke-ball", nameKo: "몬스터볼", price: 400, hint: "야생 포켓몬에게 던져 잡는 볼", stack: true, cat: "ball" },
   { id: "great-ball", nameKo: "슈퍼볼", price: 1200, hint: "몬스터볼보다 잘 잡히는 볼", stack: true, cat: "ball" },
@@ -521,12 +547,16 @@ export interface DexEntry {
   heightDm?: number;
   weightHg?: number;
   flavor?: string;
+  /** 이로치로 잡은 적이 있으면 true(일반과 별도 칸) */
+  shinyCaught?: boolean;
 }
 /** GET /pokedex: 수록된 세대까지 번호순 전체 목록과 본 수·잡은 수. */
 export interface DexResponse {
   total: number;
   seen: number;
   caught: number;
+  /** 이로치로 잡아 본 종 수 */
+  shinyCaught: number;
   entries: DexEntry[];
 }
 /** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
@@ -596,12 +626,15 @@ export interface BagItemInfo {
 export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
-  egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "무언가 태어날 것 같은 알이다. 곧 부화할지도 모른다." },
+  "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 A 를 누르자." },
+  egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "전설·환상 포켓몬이 태어나는 알이다. A 키로 부화시킨다(입력 2,000회)." },
 };
 
 // ---- 야생 전투 ----
 export const WILD_PATH = "/wild";
 export const WILD_START_PATH = "/wild/start";
+/** 낚시(2026-11-24): 낚싯대를 가진 사람이 물가에서 낚는다. 요청 { section: 구간 이름("none"·"town"·"3"~"6"), x, y: 바라보는 물 칸 }, 응답은 야생 전투 시작과 같다. */
+export const WILD_FISH_PATH = "/wild/fish";
 // ---- 전설 포켓몬(쌍둥이섬 아르티노): 바라보고 A 로 전투를 건다. 전투 중 행동은 /wild/action 을 그대로 쓴다 ----
 export const LEGENDARIES_PATH = "/legendaries";
 export const LEGENDARY_START_PATH = "/legendary/start";
@@ -632,6 +665,34 @@ export const HM_ITEMS = [
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
   { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57 },
 ] as const;
+// ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
+export const CD_ITEM_PREFIX = "tm-";
+export const cdItemId = (moveId: number): string => `${CD_ITEM_PREFIX}${moveId}`;
+/** `tm-157` 같은 가방 키에서 기술 번호를 꺼낸다. CD 키가 아니면 null. */
+export const cdMoveIdOf = (item: unknown): number | null => {
+  if (typeof item !== "string") return null;
+  const m = /^tm-(\d{1,4})$/.exec(item);
+  return m ? Number(m[1]) : null;
+};
+/** 가방의 기술머신 CD 목록(GET /cds). 가진 것만, 기술 번호 오름차순. */
+export interface CdListResponse {
+  cds: { item: string; moveId: number; nameKo: string; typeId: number; qty: number }[];
+}
+/** CD 가르치기 대상 목록(GET /cd/:item/targets). 파티만, 파티 순서. status 는 비전머신과 같다. */
+export interface CdTargetsResponse {
+  item: string;
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+  qty: number;
+  creatures: { id: string; speciesId: number; nameKo: string; level: number; status: "can" | "knows" | "cannot" }[];
+}
+export interface TeachCdRequest {
+  item: string;
+  /** 기술이 4개로 가득일 때 잊을 칸(0~3) */
+  forgetSlot?: number;
+}
+/** CD 가르치기 오류 코드(POST /creatures/:id/teach-cd): invalid_item(400), no_item(404 CD 없음), creature_not_found(404), cannot_learn(400), already_known(400), forget_required(400), invalid_slot(400), battle_active(409), duel_active(409), trade_active(409). GET /cd/:item/targets: invalid_item(400), no_item(404). 성공하면 CD 1개가 줄고 응답은 CreatureMovesResponse + left(남은 CD 수). */
 /** 비전머신 가르치기 대상 목록(GET /hm/:item/targets). 파티만, 파티 순서. status: can 배울 수 있음 / knows 이미 앎 / cannot 못 배움 */
 export interface HmTargetsResponse {
   item: string;
@@ -650,7 +711,7 @@ export interface TrainerRewardEvent {
   type: "reward";
   badge?: string;
   input?: number;
-  items?: { item: string; qty: number }[];
+  items?: { item: string; qty: number; /** CD 는 기술 이름(표시용) */ nameKo?: string }[];
 }
 export interface WildMoveView {
   moveId: number;
@@ -675,6 +736,8 @@ export interface WildMonView {
   maxHp: number;
   status: string | null;
   creatureId?: string;
+  /** 이로치 개체 */
+  shiny?: boolean;
   moves?: WildMoveView[];
 }
 export interface WildBattleView {
@@ -733,6 +796,8 @@ export interface CreatureMovesResponse {
   learnable: (MoveDetail & { level: number; cost?: number })[];
   /** 학습 응답에만: 차감 뒤 입력 잔액 */
   balance?: number;
+  /** CD 가르치기 응답에만: 남은 CD 수 */
+  left?: number;
 }
 export interface LearnMoveRequest {
   moveId: number;
