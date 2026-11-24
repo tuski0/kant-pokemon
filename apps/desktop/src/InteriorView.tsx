@@ -6,6 +6,7 @@ import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
 import { useUi } from "./ui";
+import { interiorCamera } from "./interiorCamera";
 import { drawInterior, TILE as T } from "./interiorArt";
 import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
 import { startSession } from "./BattleScreen";
@@ -109,19 +110,19 @@ export function InteriorView({ visible }: { visible: boolean }) {
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const k = Math.min(cw / (d.w * T), ch / (d.h * T));
-    const ox = (cw - d.w * T * k) / 2;
-    const oy = (ch - d.h * T * k) / 2;
+    const pos = renderPos(st);
+    const cam = interiorCamera(pos.x, pos.y, T, cw, ch, d.w, d.h);
+    const camX = Math.round(cam.x * dpr) / dpr;
+    const camY = Math.round(cam.y * dpr) / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#1d2230";
     ctx.fillRect(0, 0, cw, ch);
-    ctx.setTransform(dpr * k, 0, 0, dpr * k, ox * dpr, oy * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
     drawInterior(ctx, d);
     const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number) => {
       ctx.drawImage(sheet, col * HERO, row * HERO, HERO, HERO, (x + 0.5) * T - HERO / 2, (y + 1) * T - FEET, HERO, HERO);
     };
-    const pos = renderPos(st);
     const actors: { y: number; paint: () => void }[] = d.npcs.flatMap((n) => {
       const sh = sheets.current.npc[n.sheet];
       const p = npcPos.current[n.sheet] ?? n;

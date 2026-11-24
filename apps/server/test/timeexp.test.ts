@@ -29,27 +29,34 @@ beforeEach(async () => {
 });
 
 describe("시간 경험치", () => {
-  it("파티는 분당 150, 박스는 분당 25", () => {
+  it("파티는 분당 19, 박스는 분당 3", () => {
     add("p", 5, { party: 0 });
     add("b", 5, { box: 1 });
     grantTimeExp(db, data, acc, 60_000);
-    expect(get("p").exp).toBe(125 + 150);
-    expect(get("b").exp).toBe(125 + 25);
+    expect(get("p").exp).toBe(125 + 19);
+    expect(get("b").exp).toBe(125 + 3);
   });
-  it("레벨 구간마다 분당 경험치가 다르다(20 이상 100/17, 40 이상 60/10, 60 이상 40/7)", () => {
+  it("60분이면 파티 Lv.5 는 19×60, 박스 Lv.5 는 3×60 만큼 오른다", () => {
+    add("p", 5, { party: 0 });
+    add("b", 5, { box: 1 });
+    grantTimeExp(db, data, acc, 60 * 60_000);
+    expect(get("p").exp).toBe(125 + 19 * 60);
+    expect(get("b").exp).toBe(125 + 3 * 60);
+  });
+  it("레벨 구간마다 분당 경험치가 다르다(20 이상 12/2, 40 이상 8/1, 60 이상 5/1)", () => {
     add("p20", 20, { party: 0 });
     add("b40", 40, { box: 1 });
     add("p60", 60, { party: 1 });
     grantTimeExp(db, data, acc, 60_000);
-    expect(get("p20").exp).toBe(20 ** 3 + 100);
-    expect(get("b40").exp).toBe(40 ** 3 + 10);
-    expect(get("p60").exp).toBe(60 ** 3 + 40);
+    expect(get("p20").exp).toBe(20 ** 3 + 12);
+    expect(get("b40").exp).toBe(40 ** 3 + 1);
+    expect(get("p60").exp).toBe(60 ** 3 + 5);
   });
   it("한 번에 구간을 넘으면 넘은 뒤 남은 시간은 새 구간 속도로 센다", () => {
     add("x", 19, { party: 0 });
-    // Lv.19→20 에 1,141 필요 = 150/분으로 7.607분. 남은 2.393분은 100/분 → 239.
-    grantTimeExp(db, data, acc, 10 * 60_000);
-    expect(get("x")).toMatchObject({ level: 20, exp: 20 ** 3 + 239 });
+    // Lv.19→20 에 1,141 필요 = 19/분으로 60.053분. 남은 9.947분은 12/분 → 119.
+    grantTimeExp(db, data, acc, 70 * 60_000);
+    expect(get("x")).toMatchObject({ level: 20, exp: 20 ** 3 + 119 });
   });
   it("레벨이 오르면 올라간 수를 돌려주고 체력도 함께 늘어난다. 쓰러진 포켓몬은 0 그대로", () => {
     add("p", 5, { party: 0 }, 10);

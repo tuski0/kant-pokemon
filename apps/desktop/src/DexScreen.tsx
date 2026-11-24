@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { DexResponse } from "@kant/shared";
-import { arrowOf, aLabel, bLabel, isA, isB, useControls } from "./keymap";
+import { arrowOf, bLabel, isB, useControls } from "./keymap";
 import { isTyping } from "./typing";
 import { useUi } from "./ui";
 
@@ -13,14 +13,13 @@ export function stepDex(sel: number, count: number, delta: number): number {
   return Math.min(count - 1, Math.max(0, sel + delta));
 }
 
-/** 도감: 아래 화면은 번호순 목록, 위 화면은 고른 포켓몬의 상세. ▲▼ 고르기, A 상세(▲▼ 로 이어서 넘김), B 뒤로. */
+/** 도감: 아래 화면은 번호순 목록, 위 화면은 고른 포켓몬의 상세(설명 문장까지 항상 보인다). ▲▼ 고르기, ◀▶ 10칸, B 뒤로. */
 export function DexScreen({ version, onBack }: { version: number; onBack: () => void }) {
   useControls();
   const { setDexView } = useUi();
   const [data, setData] = useState<DexResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [sel, setSel] = useState(0);
-  const [detail, setDetail] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -39,12 +38,12 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
 
   // 위 화면 맞추기. 화면을 나가면 필드로 돌아간다.
   useEffect(() => {
-    setDexView(data ? { entry, detail, seen: data.seen, caught: data.caught, total: data.total } : null);
-  }, [data, entry, detail, setDexView]);
+    setDexView(data ? { entry, seen: data.seen, caught: data.caught, shinyCaught: data.shinyCaught, total: data.total } : null);
+  }, [data, entry, setDexView]);
   useEffect(() => () => setDexView(null), [setDexView]);
 
-  const keys = useRef({ cur, count: entries.length, detail, onBack });
-  keys.current = { cur, count: entries.length, detail, onBack };
+  const keys = useRef({ cur, count: entries.length, onBack });
+  keys.current = { cur, count: entries.length, onBack };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
@@ -53,17 +52,13 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
       if (ak === "ArrowUp" || ak === "ArrowDown") {
         e.preventDefault();
         setSel(stepDex(k.cur, k.count, ak === "ArrowDown" ? 1 : -1));
-      } else if ((ak === "ArrowLeft" || ak === "ArrowRight") && !k.detail) {
+      } else if (ak === "ArrowLeft" || ak === "ArrowRight") {
         e.preventDefault();
         setSel(stepDex(k.cur, k.count, ak === "ArrowRight" ? PAGE : -PAGE));
-      } else if (isA(e) && !e.repeat && k.count > 0) {
-        e.preventDefault();
-        setDetail(true);
       } else if (isB(e) && !e.repeat) {
         e.preventDefault();
         e.stopPropagation();
-        if (k.detail) setDetail(false);
-        else k.onBack();
+        k.onBack();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -78,7 +73,7 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
   return (
     <div className="dexbw">
       <div className="dexbw-head">
-        <span>본 {data?.seen ?? 0} / 잡은 {data?.caught ?? 0}</span>
+        <span>본 {data?.seen ?? 0} / 잡은 {data?.caught ?? 0}{data?.shinyCaught ? ` / ★ ${data.shinyCaught}` : ""}</span>
         <span className="dexbw-total">전체 {data?.total ?? 0}</span>
       </div>
       {failed && !data && <p className="dexbw-empty">도감을 불러오지 못했습니다</p>}
@@ -87,18 +82,18 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
           <li key={e.id} ref={i === cur ? curRef : undefined}>
             <button
               className={i === cur ? "dexbw-row on" : "dexbw-row"}
-              onClick={() => (i === cur ? setDetail(true) : setSel(i))}
+              onClick={() => setSel(i)}
             >
               <span className="dexbw-no">{pad(e.id)}</span>
               <i className={e.status === "caught" ? "dex-ball" : "dex-ball off"} />
-              <span className="dexbw-name">{e.status === "unseen" ? "???" : e.nameKo}</span>
+              <span className="dexbw-name">{e.status === "unseen" ? "???" : e.nameKo}{e.shinyCaught ? <b className="shiny-star" title="이로치로 잡았다">★</b> : null}</span>
             </button>
           </li>
         ))}
       </ul>
       <div className="dexbw-foot">
-        <span>{detail ? `${bLabel()} 목록으로 · ▲▼ 다음` : `${aLabel()} 자세히 · ◀▶ 10칸`}</span>
-        <button className="dexbw-back" onClick={detail ? () => setDetail(false) : onBack} aria-label="돌아가기">✕ 돌아가기</button>
+        <span>▲▼ 고르기 · ◀▶ 10칸 · {bLabel()} 뒤로</span>
+        <button className="dexbw-back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
     </div>
   );

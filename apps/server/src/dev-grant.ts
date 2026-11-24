@@ -1,5 +1,7 @@
 // 개발용: 계정 가방에 물건을 직접 넣는다(예: 이미 관장을 이긴 계정에 비전머신 보충).
 // 사용: pnpm dev:grant <로그인ID> <아이템> [<아이템> ...]   예) pnpm dev:grant tuski hm-cut hm-fly
+// 특별한 이름: `egg` = 알 1개 추가(부화 시험용), `input=N` = 입력 잔액에 N회 추가(예: input=2500).
+//   예) pnpm dev:grant tuski egg input=2500
 // 켜 둔 서버와 같은 DB 를 쓰므로(WAL) 서버를 끄지 않아도 된다. 운영 DB 에는 쓰지 않는다.
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
@@ -21,6 +23,25 @@ if (!acc) {
   process.exit(1);
 }
 for (const item of items) {
+  if (item === "egg") {
+    const r = db.prepare(`UPDATE players SET eggs = eggs + 1 WHERE id = ?`).run(acc.id);
+    if (r.changes === 0) {
+      console.error(`${login} 은 아직 게임을 시작하지 않았다(players 행 없음)`);
+      process.exit(1);
+    }
+    console.log(`${login} 알 1개 추가`);
+    continue;
+  }
+  const m = /^input=(\d{1,9})$/.exec(item);
+  if (m) {
+    const r = db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(Number(m[1]), acc.id);
+    if (r.changes === 0) {
+      console.error(`${login} 은 아직 게임을 시작하지 않았다(players 행 없음)`);
+      process.exit(1);
+    }
+    console.log(`${login} 입력 잔액 +${Number(m[1]).toLocaleString()}`);
+    continue;
+  }
   if (!/^[a-z0-9-]{1,40}$/.test(item)) {
     console.error(`아이템 이름이 올바르지 않다: ${item}`);
     process.exit(1);

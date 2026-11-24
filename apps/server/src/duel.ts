@@ -18,7 +18,7 @@ import {
 } from "@kant/shared";
 import { getLayout } from "./party.js";
 import { toCreature } from "./starter.js";
-import { monView, playerMon, type Row, type WildCtx } from "./wild.js";
+import { DUEL_EXP_MULT, applyExp, monView, playerMon, type Row, type WildCtx } from "./wild.js";
 
 export class DuelError extends Error {
   constructor(
@@ -486,15 +486,23 @@ export class DuelManager {
 
   // ---------- 끝내기 ----------
   private finish(d: Duel, winner: 0 | 1 | "draw", reason: DuelEndReason, events: ReturnType<typeof runTurn>, detail?: { alive: [number, number]; ratio: [number, number] }): [DuelEnd, DuelEnd] {
-    // 결과 저장: 양쪽 포켓몬의 HP·PP·상태를 한 트랜잭션으로(경험치·보상은 아직 없다).
+    // 결과 저장: 양쪽 포켓몬의 HP·PP·상태와 경험치를 한 트랜잭션으로(보상은 없다).
+    // 경험치는 원작 공식 1배: 상대 파티에서 쓰러뜨린 포켓몬마다 내 파티 전원에게(이기든 지든 비기든 항복이든 쓰러뜨린 만큼).
     // 파티 전원이 기절한 쪽은 야생 전멸처럼 전원 회복시키고 wiped 로 알린다(앱이 센터 문 앞으로 보낸다).
     const wiped = ([0, 1] as const).map((s) => d.state.sides[s].mons.every((m) => m.hp <= 0)) as [boolean, boolean];
-    const upd = this.db.prepare(`UPDATE creatures SET cur_hp = ?, moves_json = ?, status = ? WHERE id = ? AND account_id = ?`);
+    const expEvents: [unknown[], unknown[]] = [[], []];
+    const upd = this.db.prepare(`UPDATE creatures SET cur_hp = ?, moves_json = ?, status = ?, exp = ?, level = ? WHERE id = ? AND account_id = ?`);
     this.db.transaction(() => {
       for (const s of [0, 1] as const) {
+        const foes = d.state.sides[s === 0 ? 1 : 0].mons.filter((f) => f.hp <= 0);
         d.state.sides[s].mons.forEach((m, i) => {
-          if (wiped[s]) upd.run(null, JSON.stringify(m.moves.map((x) => ({ ...x, pp: x.maxPp }))), null, d.p[s].creatureIds[i]!, d.p[s].id);
-          else upd.run(m.hp, JSON.stringify(m.moves), m.status, d.p[s].creatureIds[i]!, d.p[s].id);
+          const id = d.p[s].creatureIds[i]!;
+          const row = this.db.prepare(`SELECT * FROM creatures WHERE id = ? AND account_id = ?`).get(id, d.p[s].id) as Row | undefined;
+          if (!row) return;
+          const r = applyExp(this.ctx, row, m, foes, DUEL_EXP_MULT);
+          expEvents[s].push(...r.events);
+          if (wiped[s]) upd.run(null, JSON.stringify(m.moves.map((x) => ({ ...x, pp: x.maxPp }))), null, r.exp, r.level, id, d.p[s].id);
+          else upd.run(r.hp, JSON.stringify(m.moves), m.status, r.exp, r.level, id, d.p[s].id);
         });
       }
     })();
@@ -517,7 +525,7 @@ export class DuelManager {
     }) as [DuelEnd, DuelEnd];
     for (const s of [0, 1] as const) {
       this.lastEnd.set(d.p[s].id, ends[s]);
-      this.send(d.p[s].id, { type: "duel_end", end: ends[s], events: this.flip(events, s), moveInfo: info });
+      this.send(d.p[s].id, { type: "duel_end", end: ends[s], events: [...this.flip(events, s), ...expEvents[s]], moveInfo: info });
     }
     return ends;
   }

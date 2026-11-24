@@ -454,4 +454,39 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 29,
+    name: "shiny",
+    up(db) {
+      // 이로치: 개체마다 1/100 로 서버가 획득 순간 한 번 추첨해 저장한다(0/1). 이전에 얻은 개체는 일반(소급 추첨 없음).
+      db.exec(`ALTER TABLE creatures ADD COLUMN shiny INTEGER NOT NULL DEFAULT 0`);
+      // 도감: 이로치로 잡은 적이 있는 종(일반과 별도 칸). 이미 가진 종이 다시 나와도 이로치일 수 있어 따로 기록한다.
+      db.exec(`ALTER TABLE pokedex ADD COLUMN shiny_caught_at_ms INTEGER`);
+    },
+  },
+  {
+    version: 30,
+    name: "egg_hatches",
+    up(db) {
+      // 부화 기록: 같은 (계정, requestId) 재요청에 처음 결과를 그대로 돌려준다(상자 개봉 box_opens 와 같은 방식).
+      db.exec(`CREATE TABLE IF NOT EXISTS egg_hatches (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        request_id TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, request_id)
+      )`);
+    },
+  },
+  {
+    version: 31,
+    name: "grant_rock_cd_to_leader_winners",
+    up(db) {
+      // 관장 웅 보상에 바위 기술머신 CD(tm-157 스톤샤워)를 더했다(2026-11-24). 이미 웅을 이긴 계정에는 1개를 따로 준다.
+      // 가방은 (계정, 물건) 이 키라 이미 가진 계정은 건드리지 않아 다시 실행해도 늘지 않는다.
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'tm-157', 1 FROM trainer_defeats WHERE trainer_id = 'tc-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
 ];

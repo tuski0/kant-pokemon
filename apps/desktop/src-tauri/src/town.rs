@@ -63,6 +63,12 @@ pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>) -> Resu
     crate::creature::call(app, "POST", "/wild/start", Some(body)).await
 }
 
+/// 낚시(낚싯대 필요). `section` 은 지도 구간 이름("none"·"town"·"3"~"6"), `x`·`y` 는 바라보는 물 칸. 서버가 낚싯대·물 칸·위치를 확인한다.
+#[tauri::command]
+pub async fn wild_fish(app: AppHandle, section: String, x: i64, y: i64) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/wild/fish", Some(serde_json::json!({ "section": section, "x": x, "y": y }))).await
+}
+
 /// 이 계정이 잡은 전설 포켓몬 목록(잡은 전설은 필드에 다시 나타나지 않는다).
 #[tauri::command]
 pub async fn legendaries_get(app: AppHandle) -> Result<Value, String> {
@@ -199,6 +205,44 @@ pub async fn teach_hm(app: AppHandle, creature_id: String, item: String, forget_
     check_item(&item)?;
     let body = serde_json::json!({ "item": item, "forgetSlot": forget_slot });
     let path = format!("/creatures/{creature_id}/teach-hm");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 기술머신 CD 아이템 id 는 `tm-` 와 숫자만 허용한다(경로에 넣기 전 검사).
+fn check_cd_item(item: &str) -> Result<(), String> {
+    match item.strip_prefix("tm-") {
+        Some(n) if !n.is_empty() && n.len() <= 4 && n.chars().all(|c| c.is_ascii_digit()) => Ok(()),
+        _ => Err("invalid_item".into()),
+    }
+}
+
+/// 가방의 기술머신 CD 목록.
+#[tauri::command]
+pub async fn get_cds(app: AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", "/cds", None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// CD 를 가르칠 수 있는 파티 포켓몬 목록.
+#[tauri::command]
+pub async fn cd_targets(app: AppHandle, item: String) -> Result<Value, String> {
+    check_cd_item(&item)?;
+    let path = format!("/cd/{item}/targets");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", &path, None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// CD 로 기술을 가르친다(성공하면 CD 1개 소모). 판정과 소모는 서버가 한 트랜잭션으로 한다.
+#[tauri::command]
+pub async fn teach_cd(app: AppHandle, creature_id: String, item: String, forget_slot: Option<u32>) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    check_cd_item(&item)?;
+    let body = serde_json::json!({ "item": item, "forgetSlot": forget_slot });
+    let path = format!("/creatures/{creature_id}/teach-cd");
     tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(body)))
         .await
         .map_err(|e| e.to_string())?

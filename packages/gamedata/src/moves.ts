@@ -61,10 +61,16 @@ export interface MoveData {
   evolutions: Record<string, EvolutionInfo[]>;
   /** 비전머신 호환표: 기술 번호("15" 풀베기, "19" 하늘을 나는) → 배울 수 있는 종 번호 목록(오름차순). 원작 1~5세대 기술머신/비전머신 학습 기록에서 모은다. */
   hmLearners: Record<string, number[]>;
+  /** 기술머신 CD 후보 기술 번호(열린 세대 본가의 기술머신 기술, 비전머신 제외, 오름차순). */
+  cdMoveIds: number[];
+  /** CD 호환표: 기술 번호 → 배울 수 있는 종 번호 목록. 각 종의 최초 등장 세대 작품의 기술머신 호환표를 쓴다. */
+  cdLearners: Record<string, number[]>;
 }
 
 /** 비전머신으로 가르치는 기술(레벨업·떠올리기 목록에는 넣지 않는다). */
 export const HM_MOVE_IDS = [15, 19, 57] as const;
+/** 원작 1~5세대에서 비전머신으로 나온 기술(풀베기·공중날기·파도타기·괴력·플래시·소용돌이·폭포오르기·바위깨기·다이빙·안개제거·바위오르기). CD 후보에서 뺀다. */
+export const ALL_HM_MOVE_IDS: ReadonlySet<number> = new Set([15, 19, 57, 70, 148, 250, 127, 249, 291, 432, 431]);
 /** 호환 판정에 쓰는 버전 그룹(1~5세대 = version_group_id 1~14) */
 export const HM_MAX_VERSION_GROUP = 14;
 
@@ -105,9 +111,10 @@ const numOrNull = (s: string | undefined): number | null => (s === undefined || 
 
 /**
  * @param maxSpeciesId 이 번호까지의 종만 학습 목록을 만든다(1세대 = 151, 2세대 = 251).
+ * @param cdGeneration CD 후보로 삼을 세대(열린 세대, `MAX_GENERATION`). 이 세대까지의 본가 작품에서 기술머신으로 나온 기술이 후보다.
  * @param generation 이 세대까지 만든다. 종마다 **자기 세대**가 처음 나온 작품의 레벨업 목록을 쓴다(1세대 종은 레드·블루·옐로, 2세대 종은 골드·실버·크리스탈).
  */
-export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generation = 1): MoveData {
+export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generation = 1, cdGeneration = 1): MoveData {
   const groupsOf = (pid: number): Set<number> => {
     const g = generationOfSpecies(pid);
     return new Set(g <= generation ? (FIRST_VERSION_GROUPS[g] ?? []) : []);
@@ -134,8 +141,26 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
   const hmLearners: MoveData["hmLearners"] = {};
   for (const [id, set] of hmSets) hmLearners[String(id)] = [...set].sort((a, b) => a - b);
 
+  // CD: 열린 세대 본가의 기술머신(방법 4) 기술에서 비전머신 기술을 뺀 목록, 호환은 각 종의 최초 등장 세대 작품 기준
+  const cdGroups = new Set<number>();
+  for (let g = 1; g <= cdGeneration; g++) for (const vg of FIRST_VERSION_GROUPS[g] ?? []) cdGroups.add(vg);
+  const cdSet = new Set<number>();
+  for (const r of rows(csv.pokemon_moves)) {
+    const mv = num(r.move_id);
+    if (num(r.pokemon_move_method_id) === 4 && cdGroups.has(num(r.version_group_id)) && !ALL_HM_MOVE_IDS.has(mv)) cdSet.add(mv);
+  }
+  const cdMoveIds = [...cdSet].sort((a, b) => a - b);
+  const cdSets = new Map<number, Set<number>>(cdMoveIds.map((id) => [id, new Set<number>()]));
+  for (const r of rows(csv.pokemon_moves)) {
+    const set = cdSets.get(num(r.move_id));
+    const pid = num(r.pokemon_id);
+    if (set && pid <= maxSpeciesId && num(r.pokemon_move_method_id) === 4 && groupsOf(pid).has(num(r.version_group_id))) set.add(pid);
+  }
+  const cdLearners: MoveData["cdLearners"] = {};
+  for (const [id, set] of cdSets) cdLearners[String(id)] = [...set].sort((a, b) => a - b);
+
   const learnsets: MoveData["learnsets"] = {};
-  const used = new Set<number>(HM_MOVE_IDS);
+  const used = new Set<number>([...HM_MOVE_IDS, ...cdMoveIds]);
   for (const [pid, m] of best) {
     learnsets[String(pid)] = [...m.entries()].map(([mv, lv]): [number, number] => [lv, mv]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const mv of m.keys()) used.add(mv);
@@ -227,5 +252,5 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     const list = (evolutions[String(from)] ??= []);
     if (!list.some((e) => e.to === info!.to && e.kind === info!.kind && e.item === info!.item)) list.push(info);
   }
-  return { moves, learnsets, typeChart, baseExp, captureRate, evolutions, hmLearners };
+  return { moves, learnsets, typeChart, baseExp, captureRate, evolutions, hmLearners, cdMoveIds, cdLearners };
 }

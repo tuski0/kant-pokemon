@@ -5,7 +5,7 @@
 ## 역할 분담: 리드(Opus)와 구현 담당(Sonnet)
 
 - **리드 = 이 세션(Opus 5.5)**: 사용자와 의논하고, 작업을 잘게 나누고, 구현 담당에게 지시서를 쓰고, 결과를 검토한다. 구현 코드는 직접 쓰지 않는다. 한두 줄 수정이나 문서 수정처럼 지시서를 쓰는 비용이 더 큰 일만 직접 한다.
-- **구현 담당 = `implementer` 서브에이전트**(Sonnet 5.5, medium): Agent 도구에서 `subagent_type: "implementer"`로 부른다. 정의는 [.claude/agents/implementer.md](.claude/agents/implementer.md).
+- **구현 = 지금 세션에서 직접**(2026-11-24 오후 사용자 결정): 하위 세션으로 보내지 않고, 사용자가 모델 메뉴에서 **Sonnet 5.5·effort 중간(medium)** 으로 바꾼 이 세션이 직접 구현·검증·커밋한다. (그 전 오전 결정: 하위 세션 Sonnet 5.5 high. 예전 `implementer` 서브에이전트도 쓰지 않는다.)
   - 띄우기 전에 사용자에게 모델·effort를 먼저 알린다.
   - herdr 우측 창에서 별도 세션으로 띄우는 방식은 쓰지 않는다. MCP·스킬 목록을 모두 불러와 토큰을 더 쓴다(사용자 결정, 2026-11-19).
 - 사용자가 "의견만", "구현하지 마"라고 하면 에이전트도 띄우지 않는다.
@@ -47,15 +47,18 @@ pnpm dev:admin                        # 운영자 웹 http://localhost:5174
 pnpm dev:desktop                      # Tauri 데스크톱 앱 (첫 빌드는 몇 분)
 cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 ```
+- **테스트를 돌린 뒤에는 남은 vitest·node 워커를 반드시 끈다**(`pkill -f vitest; pgrep -fl vitest` 로 확인). 결과는 `| grep`/`| head` 파이프 대신 파일로 받아 읽는다 — 파이프가 끊기면 워커가 남아 쌓이고 Mac 이 멈춘다(2026-11-24 사용자 요청, 실제로 재부팅까지 감). 같은 테스트를 반복 실행하지 않는다.
 - 포트: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420.
 - 사용자가 서버와 앱을 터미널에 켜 둘 수 있다. 시험이 필요하면 **다른 포트(예: 3002)와 임시 폴더(`HOME` 지정)**로 분리해서 돌리고, 끝나면 정리한다.
 - **배포·업데이트 올리기는 `/deploy` 스킬**([.claude/skills/deploy/SKILL.md](.claude/skills/deploy/SKILL.md)). 로컬 Mac·Windows 에서만 된다(서버 키가 로컬에만 있음). `/deploy server`, `/deploy update 0.3.0 "설명"`.
 - 데스크톱 환경 변수: `KANT_SERVER_URL`(서버 주소), `KANT_DISCONNECT_LIMIT_SECS`(연결 끊김 종료 제한, 기본 30).
 
-## 진행 상황 (2026-11-23 기준)
+## 진행 상황 (2026-11-24 기준)
+**새 세션은 먼저 [docs/handoff/2026-11-24-lead-handoff.md](docs/handoff/2026-11-24-lead-handoff.md) 를 읽는다**(배포 버전, 열린 브랜치, 이로치 마이그레이션 번호 충돌 같은 함정, 다음 순서).
+
 게임 규칙의 기준은 요구사항 문서다. **1~5세대만**(지금 수록은 1세대 `MAX_GENERATION = 1`), 원작 레벨·경험치(최대 99), **필드를 걷는 게임**, 플레이어끼리 수동 대전·교환·채팅. 자동 대전·10분 매칭은 없다.
 
-### 배포·테스트 상태 (2026-11-23)
+### 배포·테스트 상태 (2026-11-24)
 - 서버: `https://kant-pokemon.duckdns.org`(EC2 t4g.micro, Ubuntu 26.04, Caddy). 운영자 웹은 `/admin`(계정 `admin`, 추가로 `operator` 만듦). **main `86ed856`(PR #18·#19 + 도감 진화 전 종 보정, 앱 v0.7.0)까지 배포됨**(2026-11-24, DB 스키마 28). 서버 시작 때 한 번 도는 보정 `backfillDexPrevos`(`dex.ts`, 끝난 표시는 `data_fixes` 표)가 가진 포켓몬의 진화 전 종을 도감에 잡음으로 채웠다. 0.7.0: 도감(`GET /pokedex`, 마이그레이션 27), 귓속말 OS 배너·읽지 않은 채팅 수(Mac Dock 배지, Windows 작업표시줄 overlay), 설정의 "채팅 알림" 켜기/끄기. 0.6.4: 대표·친구 창 5세대 정지 그림 + 칠 때 움직이는 그림(시안 A, `petSprite.ts`). 0.6.2~0.6.3 의 HGSS 필드 그림(`/sprites/follow`)은 앱이 더 쓰지 않는다(자료·서버 경로는 남김). 서버는 이번에 `/sprites/follow/`(HGSS 필드 그림 1~493, `packages/gamedata/assets/follow` → `data/generated/follow`)가 추가됐다. **앱 업데이트 v0.7.0 을 서버에 올림**(Windows·Mac, release 실행 45306011690; v0.6.4 는 release 45303188255; v0.6.3 은 release 45301567056; v0.6.2 는 옆모습 그림, release 45295056542; v0.6.1 은 친구 창 흔들기 수정만 담아 이미 나가 있었다). 0.2.0 이상 앱은 설정 → 업데이트 확인으로 받는다(실제 업데이트 성공 여부는 아직 참가자 확인 전). 배포 절차는 `/deploy` 스킬(`.claude/skills/deploy/SKILL.md`). 코드 반영: `git archive --format=tar.gz -o /tmp/k.tar.gz origin/main`(**Windows 에서는 반드시 `git -c core.autocrlf=false -c core.eol=lf archive ...`** — 안 그러면 파일이 CRLF 로 바뀌어 `update.sh` 가 `set: pipefail` 오류로 멈춘다) → scp → 서버에서 `tar -xzf /tmp/k.tar.gz -C /opt/kant && sudo bash /opt/kant/deploy/update.sh`(백업 `deploy/backup.sh` 먼저). `update.sh` 가 `pnpm data:fetch`·`pnpm field:walk` 도 돌린다. 접속: `ssh -i ~/Downloads/kant_pokemon.pem ubuntu@kant-pokemon.duckdns.org`(Mac). Windows 개발 PC 는 2026-11-21 에 공개 키(`~/.ssh/id_ed25519`)를 서버 `authorized_keys` 에 등록해 `ssh ubuntu@kant-pokemon.duckdns.org` 로 바로 접속된다(보안 그룹에 이 PC IP 허용 필요, 필요 없어지면 서버에서 그 키 줄을 지운다).
 - 설치 파일: GitHub Actions `release` 워크플로(Actions → release → Run workflow, 또는 `test-*` 태그)가 Windows NSIS `.exe`와 Mac arm64 `.dmg`를 만든다. 기본 서버 주소는 저장소 변수 `KANT_DEFAULT_SERVER_URL`. **2026-11-24 결정: 배포할 때 바탕화면 공유 파일(`~/Desktop/KANT_POKE_TEST/`·zip)은 더 만들지 않는다**(앱 설정의 업데이트 버튼으로 받는다). 새로 설치할 사람에게 보낼 때만 사용자가 시키면, 이전에는 `KANT_POKE_TEST/`(exe·dmg·설치방법.txt·튜토리얼.txt)와 그 zip(`KANT_POKE_TEST_v<버전>.zip`)을 만들어 직접 보냈다. **zip 은 Finder 압축을 쓰지 않는다**(한글 이름이 NFD·UTF-8 표시 없음으로 들어가고 `__MACOSX` 가 섞여 Windows 에서 안 풀림). Python `zipfile` 로 이름을 NFC 로 바꿔 묶고, exe·dmg 이름은 영문(`KANT-Poke_<버전>_Windows-setup.exe`, `_Mac.dmg`)으로 한다. 안내 txt 원본은 `docs/distribution/`(비공개 저장소라 GitHub 로 못 받음). Mac 은 정식 서명 없음: 받은 `.app` 을 `codesign --force --deep -s -` 로 임시 서명해 dmg 를 다시 만들고, 친구는 `xattr -cr` + 입력 모니터링 재허용이 필요하다.
 - **앱(데스크톱) 코드가 바뀌면 설치 파일을 새로 만들어야 하고, 서버만 바뀌면 서버 갱신만 하면 된다.** 앱 보안 정책(CSP `connect-src`)과 서버 CORS 때문에 필드 지도를 못 받던 문제는 해결됨(서버는 `/field/*` 에만 CORS 허용).
@@ -80,7 +83,7 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 - 2026-11-23 오후 수정(앱 0.4.1): **macOS 27 에서 다른 플레이어가 접속하면 앱이 즉시 꺼지던 문제** — 친구 창을 연결 스레드에서 만들 때 `pet::macos_overlay` 가 NSWindow 를 메인 스레드 밖에서 건드려 "Must only be used from the main thread" 로 죽었다(0.3.0 도 같음). 메인 스레드에서 실행하도록 고침. 진단: `~/Library/Logs/DiagnosticReports/kant-poke-*.ips`.
 - 2026-11-22 추가(PR #11): **교환받은 포켓몬 말 안 듣기**(뱃지 수별 레벨 한도, 야생·체육관 전투에서만, 서버 판정, 요구사항 "말 안 듣기 구현"). 앱 버전 0.3.0 으로 올림(업데이트 종단 시험용).
 
-- **2026-11-23 저녁 추가(브랜치 `feat/tc-region-maps` 에 푸시됨, main 미병합·미배포, 서버 마이그레이션 26 포함, 화면 확인 전)** — 자세한 내용과 다음 작업 순서는 [docs/handoff/2026-11-23-surf-seafoam-gen2.md](docs/handoff/2026-11-23-surf-seafoam-gen2.md):
+- **2026-11-23 저녁 추가(0.6.0 으로 배포됨, 서버 마이그레이션 26 포함, 화면 확인 전)** — 자세한 내용과 다음 작업 순서는 [docs/handoff/2026-11-23-surf-seafoam-gen2.md](docs/handoff/2026-11-23-surf-seafoam-gen2.md):
   - **파도타기**: 비전머신 `hm-surf`(기술 57, 웅 보상 + 기존 가입자 마이그레이션 25), 물가 A 로 올라타기(서버가 뱃지 1개·파티 기술·물 칸·위치 확인), 물 위 걷기·땅 밟으면 내리기, 바다 야생(`SEA_ENCOUNTERS`, 파도타기 중 물 칸에서만), 전용 그림(앉은 주인공 + 라프라스 합성 `hero-<id>-surf.png`), 이동 방식 `surf` 가 다른 플레이어에게도 보임, 지도 `surf: yes` 지시어.
   - **태초 ⑤ 먼 바다 섬**(`tc-5`, 64×64, ④ 아래 바다와 끊김 없이 이음) + **쌍둥이섬 동굴 A~D 전부**: 돔 입구 2곳 → 1층 서쪽·동쪽 방(`tc-5-cave-1w/1e`) → 지하 1~4층(`tc-5-cave-b1~b4`, 사다리 왕복 짝 검증). 원작 B2F~B4F 는 눈으로 읽어 본뜬 **근사**(얼음 퍼즐·바위 밀기·트레이너·아이템볼 없음). 동굴 야생은 지도 section `6`(`ENCOUNTERS[6]`·`SEA_ENCOUNTERS[6]`), **아르티노**(Lv.50 고정·포획 가능·잡을 때까지 재도전·잡으면 그 계정에 다시 안 나옴, 지도 `legendary:` 줄, `legendary_caught` 마이그레이션 26).
   - **2세대 데이터 준비**(`DATA_GENERATION = 2`): 기술·학습 목록·진화·포획률·뒷모습 그림을 251번까지. **열린 세대 `MAX_GENERATION` 은 1 그대로**(연두 지역과 함께 올린다).
@@ -88,8 +91,8 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
   - **출현표 다양화**(서버 `wild.ts` 만, 앱 변경 없음): 표마다 8~10종, 드문 출현 3~7%(① 피카츄, ② 피카츄·독침붕, ③ 롱스톤, ⑤ 섬 캥카, 동굴 물웅덩이 왕콘치). 같은 배포 묶음에 들어간다.
 
 ### 다음에 할 일
-- **도감 "자세히"(A 키 상세 모드) 제거** — 목록에서 고르면 위 화면에 이미 정보가 나오고 상세는 설명 문장만 크게 보여 줘 중복이다(사용자 결정 2026-11-24). 위 화면에 설명 문장을 항상 보이게 하고 `DexScreen.tsx`·`DexTop.tsx` 의 detail 상태·A 키를 지운다. 앱 코드 변경이라 **다음 앱 배포(설치 파일 빌드)에 묶는다**.
-- **(1순위) 직접 확인**: 위 저녁 추가분을 PC 에서 한 번 쭉(파도타기 → ⑤ 섬 → 동굴 1층~B4F → 아르티노) 해 보고 피드백 반영. 그 뒤 main 병합·서버 갱신·설치 파일 빌드를 **묶어서**(`/deploy`, 사용자 지시 후). 앱 코드가 바뀌었으니 설치 파일이 필요하다.
+- **(1순위) 열린 작업 마무리**: [인계 문서](docs/handoff/2026-11-24-lead-handoff.md) "2. 열린 작업" — 연두 브랜치 `claude/johto-town-c79887`(31번도로·도라지시티, 미커밋 이로치는 **마이그레이션 28→29 로 바꿔야 함**), 2세대 열기 여부 사용자 결정, 도감 "자세히" 제거. 그 뒤 서버 갱신 + 앱 0.8.0.
+- **직접 확인**: 0.5.0~0.7.0 으로 나간 것(파도타기·⑤ 섬·쌍둥이섬 동굴·아르티노, 친구 입력 흔들기, 대표 창 정지↔움직이는 그림, 도감, 채팅 알림·Dock 숫자·Windows overlay, 업데이트 버튼 설치)을 실제 앱에서 보고 피드백 반영.
 - **2세대(연두 지역) 도입** — 결정은 요구사항 "2세대 도입 계획"에 있다. 순서: ① 원작 HGSS 연두 지역 그림 + 광장 게이트 위치 시안 → 사용자 결정 ② 지도(마을·①~⑤·센터·상점·체육관)를 구간마다 시안 → 구현 ③ 야생 표·관장 팀(비행 타입 제안)·보상 비전머신 ④ 바닥 그림을 조각으로 나누기(월드가 더 커진다) ⑤ **타운맵을 광장 한 장 + 지역별 한 장으로 나누고**(방향키로 마을 점프 선택·공중날기, 2026-11-23 결정, 요구사항 "지역별 타운맵") ⑥ **`MAX_GENERATION` 1→2 로 올리며** 신규 가입자 스타팅(6마리 중 서로 다른 3마리 무작위, 리롤 없음)과 **기존 가입자 선물(2세대 스타팅 3마리 중 1마리, 계정당 한 번)** 구현, `FLY_TOWNS` 에 연두마을, 타운맵 "지역" 칸 열기. 광장에서 걸어 들어가는 게이트로 잇는다(관장 승리 순간이동 아님).
 - **업데이트 기능 종단 시험(Mac 포함)**: 0.2.0 앱 → 설정 → 업데이트 확인 → 새 버전으로 바뀌는지, Mac 은 업데이트 뒤 입력 모니터링 권한을 다시 허용해야 하는지, `xattr -cr` 가 필요한지 본다.
 - **화면 확인이 안 된 것들**: 체육관·비전머신·공중날기·풀베기 나무·말 안 듣기, 대전·교환·동굴 워프·길 막기·Enter 채팅·월드 지도 화면. 이상하면 피드백으로 고친다.

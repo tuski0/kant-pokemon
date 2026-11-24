@@ -1,3 +1,4 @@
+import { spriteRoot } from "./shiny";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -126,10 +127,12 @@ export type Creature = {
   /** 지금 체력과 상태이상(전투 뒤에도 남는다) */
   hp?: number;
   status?: string | null;
-  acquiredVia?: "starter" | "box" | "wild";
+  acquiredVia?: "starter" | "box" | "wild" | "egg";
   /** 교환으로 받았으면 true, 그때 원래 주인(어버이) 트레이너 이름 */
   traded?: boolean;
   originalTrainerName?: string | null;
+  /** 이로치(1/100, 서버가 추첨) */
+  shiny?: boolean;
 };
 export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =
@@ -143,7 +146,10 @@ export type CreaturesState = {
   boxes?: { box: number; slots: (string | null)[] }[];
 };
 
-export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+/** 상자에서 함께 나온 기술머신 CD(25% 추가 보상) */
+export type BoxCd = { moveId: number; nameKo: string; typeId: number };
+export type BoxReward = ({ kind: "creature"; creature: Creature } | { kind: "egg" } | { kind: "hatched"; creature: Creature }) & { cd?: BoxCd };
+export type EggHatchResponse = { creature: Creature; inputBalance: number; eggs: number };
 export type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
 
 export function ItemImage({ url, name, size = 96 }: { url: string; name: string; size?: number }) {
@@ -171,12 +177,12 @@ export function useServerUrl(): string {
 }
 
 /** 투명 여백을 잘라 크게 보이는 그림: box 크기 칸 가운데에 size 로 확대한 그림을 놓는다. */
-export function CropSprite({ url, speciesId, size, box }: { url: string; speciesId: number; size: number; box: number }) {
+export function CropSprite({ url, speciesId, size, box, shiny }: { url: string; speciesId: number; size: number; box: number; shiny?: boolean }) {
   if (!url) return <div style={{ width: box, height: box }} />;
   return (
-    <div style={{ width: box, height: box, overflow: "hidden", position: "relative" }}>
+    <div className={shiny ? "shiny-spark" : undefined} style={{ width: box, height: box, overflow: "hidden", position: "relative" }}>
       <img
-        src={`${url}/sprites/${speciesId}.png`}
+        src={`${url}${spriteRoot(shiny)}/${speciesId}.png`}
         width={size}
         height={size}
         alt=""
@@ -207,18 +213,20 @@ export function PartyIcon({ url, speciesId, box }: { url: string; speciesId: num
   );
 }
 
-export function Sprite({ url, speciesId, size }: { url: string; speciesId: number; size: number }) {
+export function Sprite({ url, speciesId, size, shiny }: { url: string; speciesId: number; size: number; shiny?: boolean }) {
   if (!url) return <div style={{ width: size, height: size }} />;
-  return (
+  const img = (
     <img
-      src={`${url}/sprites/${speciesId}.png`}
+      src={`${url}${spriteRoot(shiny)}/${speciesId}.png`}
       width={size}
       height={size}
       alt=""
       style={{ imageRendering: "pixelated", display: "block", margin: "0 auto" }}
     />
   );
+  return shiny ? <div className="shiny-spark" style={{ width: size, height: size, margin: "0 auto" }}>{img}</div> : img;
 }
+
 
 export type AuthSnapshot = {
   status: "checking" | "loggedOut" | "loggedIn";

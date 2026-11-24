@@ -202,13 +202,14 @@ describe("승리 보상", () => {
     const before = balance();
     const { events, last } = play();
     expect(last.battle!.result).toBe("win");
-    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }] });
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }, { item: "tm-157", qty: 1 }] });
     expect(last.balance).toBe(before + 3000);
     expect(balance()).toBe(before + 3000);
     expect(count("badges")).toBe(1);
     expect(bag("hm-cut")).toBe(1);
     expect(bag("hm-fly")).toBe(1);
     expect(bag("hm-surf")).toBe(1);
+    expect(bag("tm-157")).toBe(1); // 바위 기술머신 CD(스톤샤워)
     expect(getTrainers(db, acc)).toEqual({ badges: ["boulder"], defeated: ["tc-gym-1", "tc-gym-2", "tc-gym-leader"] });
   });
 

@@ -14,6 +14,7 @@ describe("트레이너 전투 문구", () => {
   });
   it("관장 보상 줄: 뱃지, 입력, 비전머신 순서", () => {
     expect(rewardLines({ badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }] })).toEqual(["회색배지를 받았다!", "입력 3,000회를 받았다!", "풀베기를 받았다!"]);
+    expect(rewardLines({ items: [{ item: "tm-157", qty: 1, nameKo: "스톤샤워" }] })).toEqual(["기술머신 CD 스톤샤워를 받았다!"]);
     expect(rewardLines({})).toEqual([]);
   });
 });

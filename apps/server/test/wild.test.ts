@@ -192,6 +192,27 @@ describe("포획", () => {
     expect((db.prepare(`SELECT qty FROM player_bag WHERE account_id = ?`).get(acc) as { qty: number }).qty).toBe(1);
     expect(getWild(db, ctx, acc).battle).toBeNull();
   });
+  it("야생 상대의 이로치(1/100) 값이 잡은 개체에 그대로 이어지고, 도감 이로치 칸이 채워진다", () => {
+    cid = addCreature(50, 0);
+    giveBalls(2);
+    // rng(0): 모든 추첨이 0 → 이로치 상대. 보여 주는 값과 잡은 개체가 같아야 한다.
+    const started = startWild(db, ctx, acc, 1);
+    expect(started.battle!.enemy.shiny).toBe(true);
+    actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });
+    const caught = db.prepare(`SELECT shiny FROM creatures WHERE account_id = ? AND acquired_via = 'wild'`).get(acc) as { shiny: number };
+    expect(caught.shiny).toBe(1);
+  });
+  it("이로치가 아닌 상대(추첨 값이 0 이 아님)는 일반 개체로 잡힌다", () => {
+    cid = addCreature(50, 0);
+    giveBalls(2);
+    // 이로치 추첨만 1(=실패)을 돌려주고, 포획 판정은 성공하도록 큰 값은 다른 호출에서 쓴다.
+    const picky = { int: (n: number) => (n === 100 ? 1 : 0) };
+    const started = startWild(db, { ...ctx, rng: picky }, acc, 1);
+    expect(started.battle!.enemy.shiny).toBeUndefined();
+    actWild(db, { ...ctx, rng: picky }, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });
+    const caught = db.prepare(`SELECT shiny FROM creatures WHERE account_id = ? AND acquired_via = 'wild'`).get(acc) as { shiny: number };
+    expect(caught.shiny).toBe(0);
+  });
   it("놓치면 볼은 줄고 상대가 공격하며 전투가 이어진다", () => {
     cid = addCreature(50, 0);
     giveBalls(1);

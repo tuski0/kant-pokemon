@@ -65,7 +65,7 @@ interface CreatureRow {
   ability_id: number;
   ability_hidden: number;
   created_at_ms: number;
-  acquired_via: "starter" | "box";
+  acquired_via: "starter" | "box" | "wild" | "egg";
   [k: string]: unknown;
 }
 
@@ -148,6 +148,7 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
     hp: Math.min(calc.hp, (r as { cur_hp?: number | null }).cur_hp ?? calc.hp),
     status: (r as { status?: string | null }).status ?? null,
     acquiredVia: r.acquired_via,
+    ...((r as { shiny?: number }).shiny === 1 ? { shiny: true } : {}),
     ...((r as { traded?: number }).traded === 1
       ? { traded: true, originalTrainerName: (r as { original_trainer_name?: string | null }).original_trainer_name ?? null }
       : {}),
@@ -189,29 +190,36 @@ export function chooseStarter(
   })();
 }
 
+/** 이로치 확률 1/100. 새로 얻는 개체(스타팅·상자·포획·야생 상대)마다 서버가 한 번 추첨한다. */
+export const SHINY_ONE_IN = 100;
+export const rollShiny = (rng: RandomInt): boolean => rng(SHINY_ONE_IN) === 0;
+
 /** 개체 한 마리를 만든다(레벨은 인자, exp는 그 레벨의 누적 경험치, 성격·개체값·특성 추첨, 노력값 0). 호출자의 트랜잭션 안에서 쓴다. */
 export function insertCreature(
   db: Database.Database,
   data: LoadedGameData,
   accountId: string,
   speciesId: number,
-  via: "starter" | "box" | "wild",
+  via: "starter" | "box" | "wild" | "egg",
   rng: RandomInt,
   nowMs: number,
   level: number,
+  /** 지정하지 않으면 1/100 로 추첨한다(포획은 야생 개체의 값을 그대로 넘긴다). */
+  shinyOverride?: boolean,
 ): string {
   const sp = data.speciesById.get(speciesId)!;
   const nature = data.natures[rng(data.natures.length)]!;
   const ability = rollAbility(sp, rng);
   const ivs = STAT_KEYS.map(() => rng(32));
+  const shiny = shinyOverride ?? rollShiny(rng);
   const id = randomUUID();
   db.prepare(
     `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden,
-       iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, accountId, speciesId, level, expForLevel(data, sp, level), nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs);
+       iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, shiny)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, accountId, speciesId, level, expForLevel(data, sp, level), nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs, shiny ? 1 : 0);
   placeNewCreature(db, accountId, id); // 획득과 위치 배정은 같은 트랜잭션
-  markCaught(db, accountId, speciesId, nowMs); // 도감 기록도 같은 트랜잭션(스타팅·상자·포획 모두 여기를 지난다)
+  markCaught(db, accountId, speciesId, nowMs, shiny); // 도감 기록도 같은 트랜잭션(스타팅·상자·포획 모두 여기를 지난다)
   return id;
 }
 

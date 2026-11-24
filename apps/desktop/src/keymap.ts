@@ -10,9 +10,9 @@ type KeyLike = { code: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: bo
 const STORAGE_KEY = "kant.controls";
 const DEFAULT_SCHEME: ControlScheme = "arrows";
 
-const CODES: Record<ControlScheme, { dir: Record<string, KeyDir>; a: string; b: string; bike: string }> = {
-  arrows: { dir: { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }, a: "KeyZ", b: "KeyX", bike: "KeyC" },
-  wasd: { dir: { KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right" }, a: "Period", b: "Slash", bike: "Comma" },
+const CODES: Record<ControlScheme, { dir: Record<string, KeyDir>; a: string; b: string; bike: string; fish: string }> = {
+  arrows: { dir: { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }, a: "KeyZ", b: "KeyX", bike: "KeyC", fish: "KeyV" },
+  wasd: { dir: { KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right" }, a: "Period", b: "Slash", bike: "Comma", fish: "KeyM" },
 };
 const ARROW_OF: Record<KeyDir, ArrowName> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
 
@@ -72,6 +72,8 @@ export const isB = (e: KeyLike): boolean => plain(e) && (e.code === CODES[curren
 export const isEsc = (e: KeyLike): boolean => plain(e) && (e.code === "Escape" || e.code === "Backspace");
 export const isRunKey = (e: KeyLike): boolean => plain(e) && isRunCode(e.code);
 export const isBikeKey = (e: KeyLike): boolean => plain(e) && e.code === CODES[current].bike;
+/** 낚시 키: 방향키 방식 v, WASD 방식 m. */
+export const isFishKey = (e: KeyLike): boolean => plain(e) && e.code === CODES[current].fish;
 export const isEnter = (e: KeyLike): boolean => plain(e) && (e.code === "Enter" || e.code === "NumpadEnter");
 
 export const aLabel = (): string => (current === "wasd" ? "." : "z");
