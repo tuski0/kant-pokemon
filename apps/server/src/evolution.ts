@@ -1,3 +1,4 @@
+import { markCaught } from "./dex.js";
 import type Database from "better-sqlite3";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import { SHOP_ITEMS, type Creature, type EvolutionOption, type EvolutionsResponse, type EvolveResponse } from "@kant/shared";
@@ -77,6 +78,7 @@ export function evolveCreature(db: Database.Database, data: LoadedGameData, move
     const after = toCreature(data, { ...row, species_id: to, ability_id: ability, ability_hidden: hidden, exp } as never);
     const curHp = row.cur_hp === null ? null : Math.min(after.stats.hp, row.cur_hp + Math.max(0, after.stats.hp - before.stats.hp));
     db.prepare(`UPDATE creatures SET species_id = ?, ability_id = ?, ability_hidden = ?, exp = ?, cur_hp = ? WHERE id = ?`).run(to, ability, hidden, exp, curHp, row.id);
+    markCaught(db, accountId, to); // 진화한 뒤의 종도 도감에 잡은 것으로 올린다
     const fresh = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(row.id) as Row;
     return { fromNameKo: from.nameKo, creature: toCreature(data, fresh as never) satisfies Creature };
   })();

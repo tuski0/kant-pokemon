@@ -95,7 +95,37 @@ export const CSV_FILES = [
   "experience",
 ] as const;
 export type CsvName = (typeof CSV_FILES)[number];
-export type CsvTexts = Record<CsvName, string>;
+/** 도감 설명문(없어도 빌드는 된다: 설명이 비어 있을 뿐). 용량이 커서 따로 둔다. */
+export const OPTIONAL_CSV_FILES = ["pokemon_species_flavor_text"] as const;
+export type OptionalCsvName = (typeof OPTIONAL_CSV_FILES)[number];
+export type CsvTexts = Record<CsvName, string> & Partial<Record<OptionalCsvName, string>>;
+
+/**
+ * 도감 설명문을 고르는 게임 버전 우선순위(PokéAPI version id). 4·5세대 DS 게임(DPPt·HGSS·BW·B2W2)이 먼저다.
+ * 단, PokéAPI 에는 DS 게임의 한국어 문장이 없다(한국어는 X·Y(23)부터). 그럴 땐 번호가 가장 낮은(오래된) 한국어 버전의 문장을 쓴다.
+ */
+export const FLAVOR_VERSION_PRIORITY = [17, 18, 21, 22, 15, 16, 14, 12, 13] as const;
+
+/** 줄바꿈(\n·\f)이 섞인 도감 문장을 한 줄로 정리한다. */
+export function cleanFlavor(text: string): string {
+  return text.replace(/[\n\f\r]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** 종마다 도감 설명 한 개를 고른다(키: species_id). */
+export function pickFlavors(rows: Row[], koId: string): Map<number, string> {
+  const best = new Map<number, { rank: number; text: string }>();
+  for (const r of rows) {
+    if (r.language_id !== koId) continue;
+    const v = num(r.version_id);
+    const pi = (FLAVOR_VERSION_PRIORITY as readonly number[]).indexOf(v);
+    const rank = pi >= 0 ? pi : FLAVOR_VERSION_PRIORITY.length + v; // 우선순위 밖은 버전 번호가 낮을수록 앞
+    const id = num(r.species_id);
+    const cur = best.get(id);
+    const text = cleanFlavor(r.flavor_text ?? "");
+    if (text && (!cur || rank < cur.rank)) best.set(id, { rank, text });
+  }
+  return new Map([...best].map(([id, x]) => [id, x.text]));
+}
 
 type Row = Record<string, string>;
 const num = (s: string | undefined): number => Number(s ?? "");
@@ -171,17 +201,26 @@ export function buildGameData(
   const koId = ko.id!;
   const enId = en.id!;
 
-  const speciesNames = new Map<string, { ko?: string; en?: string }>();
+  const flavors = pickFlavors(parseCsv(csv.pokemon_species_flavor_text ?? ""), koId);
+  const speciesNames = new Map<string, { ko?: string; en?: string; genus?: string }>();
   for (const r of t("pokemon_species_names")) {
     const key = r.pokemon_species_id!;
     const e = speciesNames.get(key) ?? {};
-    if (r.local_language_id === koId) e.ko = r.name;
+    if (r.local_language_id === koId) {
+      e.ko = r.name;
+      if (r.genus) e.genus = r.genus;
+    }
     if (r.local_language_id === enId) e.en = r.name;
     speciesNames.set(key, e);
   }
 
   const defaultPokemon = new Map<number, number>(); // species_id -> pokemon id
-  for (const r of t("pokemon")) if (r.is_default === "1") defaultPokemon.set(num(r.species_id), num(r.id));
+  const bodyByPokemon = new Map<number, { heightDm: number; weightHg: number }>();
+  for (const r of t("pokemon")) {
+    if (r.is_default !== "1") continue;
+    defaultPokemon.set(num(r.species_id), num(r.id));
+    bodyByPokemon.set(num(r.id), { heightDm: num(r.height), weightHg: num(r.weight) });
+  }
 
   const typesByPokemon = new Map<number, { slot: number; type: number }[]>();
   for (const r of t("pokemon_types")) {
@@ -273,6 +312,12 @@ export function buildGameData(
       types,
       baseStats: st as SpeciesData["baseStats"],
       abilities: { normal, hidden },
+      dex: {
+        genus: names.genus ?? "",
+        heightDm: bodyByPokemon.get(pid)?.heightDm ?? 0,
+        weightHg: bodyByPokemon.get(pid)?.weightHg ?? 0,
+        flavor: flavors.get(id) ?? "",
+      },
     });
   }
   species.sort((a, b) => a.id - b.id);

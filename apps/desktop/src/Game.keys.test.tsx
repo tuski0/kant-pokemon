@@ -30,7 +30,7 @@ function Provider({ children }: { children: ReactNode }) {
   const [worldFocus, setWorldFocus] = useState<any>(null);
   const [chatView, setChatView] = useState<any>(null);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView: null, setBagView: () => {}, boxView: null, setBoxView: () => {}, trainer: null, setTrainer: () => {}, scene: null, setScene: () => {}, owned: [], setOwned: () => {}, battle: null, setBattle: () => {}, place: null, setPlace: () => {}, interior: null, setInterior: () => {} }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView: null, setBagView: () => {}, dexView: null, setDexView: () => {}, boxView: null, setBoxView: () => {}, trainer: null, setTrainer: () => {}, scene: null, setScene: () => {}, owned: [], setOwned: () => {}, battle: null, setBattle: () => {}, place: null, setPlace: () => {}, interior: null, setInterior: () => {} }}>
       {children}
     </UiContext.Provider>
   );

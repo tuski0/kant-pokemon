@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGameData,
+  cleanFlavor,
+  pickFlavors,
   computeCandidates,
   MAX_GENERATION,
   STARTERS,
@@ -141,5 +143,24 @@ describe("buildGameData (가짜 CSV)", () => {
     expect(d.towns).toHaveLength(1);
     // 보정표가 데이터 이름(영어 "Fake One")보다 우선한다.
     expect(d.towns[0]).toEqual({ generation: 1, identifier: "pallet-town", nameKo: TOWN_NAME_KO_OVERRIDES["pallet-town"] });
+  });
+});
+
+describe("도감 설명문 고르기", () => {
+  const row = (species_id: string, version_id: string, language_id: string, flavor_text: string) => ({ species_id, version_id, language_id, flavor_text });
+  it("한국어만, 4·5세대 게임 문장이 있으면 그것을 먼저 쓴다", () => {
+    const m = pickFlavors(
+      [row("1", "17", "9", "english"), row("1", "23", "3", "엑스 문장"), row("1", "12", "3", "다이아 문장"), row("1", "17", "3", "블랙 문장")],
+      "3",
+    );
+    expect(m.get(1)).toBe("블랙 문장");
+  });
+  it("DS 게임 문장이 없으면 번호가 가장 낮은(오래된) 한국어 버전을 쓴다", () => {
+    const m = pickFlavors([row("2", "33", "3", "소드"), row("2", "24", "3", "와이"), row("2", "23", "3", "엑스")], "3");
+    expect(m.get(2)).toBe("엑스");
+  });
+  it("한국어가 없는 종은 빠지고, 줄바꿈은 공백 한 칸으로 정리한다", () => {
+    expect(pickFlavors([row("3", "17", "9", "only english")], "3").has(3)).toBe(false);
+    expect(cleanFlavor("씨앗을 지고\n태어나\f자란다.")).toBe("씨앗을 지고 태어나 자란다.");
   });
 });

@@ -1,3 +1,4 @@
+import { markSeen } from "./dex.js";
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
@@ -222,13 +223,18 @@ const load = (db: Database.Database, id: string): Saved | null => {
   const r = db.prepare(`SELECT state_json, meta_json FROM wild_battles WHERE account_id = ?`).get(id) as { state_json: string; meta_json: string } | undefined;
   return r ? { state: JSON.parse(r.state_json), meta: JSON.parse(r.meta_json) } : null;
 };
-const save = (db: Database.Database, id: string, s: Saved, now: number) =>
-  db
+const save = (db: Database.Database, id: string, s: Saved, now: number) => {
+  // 도감: 지금 내보내진 상대 포켓몬을 "본 것"으로 기록한다(야생·트레이너·관장. 트레이너의 다음 마리는 저장될 때마다 이어서 기록된다).
+  const foe = s.state.sides[1];
+  const shown = foe.mons[foe.active];
+  if (shown) markSeen(db, id, shown.speciesId, now);
+  return db
     .prepare(
       `INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, ?, ?, ?)
        ON CONFLICT(account_id) DO UPDATE SET state_json = excluded.state_json, meta_json = excluded.meta_json`,
     )
     .run(id, JSON.stringify(s.state), JSON.stringify(s.meta), now);
+};
 
 export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView {
   return {

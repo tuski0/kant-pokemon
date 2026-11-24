@@ -426,4 +426,21 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 27,
+    name: "pokedex",
+    up(db) {
+      // 도감: 계정별로 본 종(seen_at_ms)과 잡은 종(caught_at_ms, 잡았으면 NOT NULL). 잡은 종은 본 것이기도 하다.
+      db.exec(`CREATE TABLE IF NOT EXISTS pokedex (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        species_id INTEGER NOT NULL,
+        seen_at_ms INTEGER NOT NULL,
+        caught_at_ms INTEGER,
+        PRIMARY KEY (account_id, species_id)
+      )`);
+      // 기존 계정: 지금 가진 포켓몬(파티·박스)의 종을 본 것이자 잡은 것으로 한 번 채운다. 시각은 가진 개체 중 가장 이른 획득 시각.
+      db.exec(`INSERT OR IGNORE INTO pokedex (account_id, species_id, seen_at_ms, caught_at_ms)
+        SELECT account_id, species_id, MIN(created_at_ms), MIN(created_at_ms) FROM creatures GROUP BY account_id, species_id`);
+    },
+  },
 ];

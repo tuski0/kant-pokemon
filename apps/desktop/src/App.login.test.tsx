@@ -21,7 +21,7 @@ function Provider({ children }: { children: ReactNode }) {
   lastScene = scene;
   const noop = () => {};
   return (
-    <UiContext.Provider value={{ townName: "", setTownName: noop, reward: null, setReward: noop, summary: null, setSummary: noop, summaryPage: 0, setSummaryPage: noop, worldFocus: null, setWorldFocus: noop, chatView: null, setChatView: noop, bagView: null, setBagView: noop, boxView: null, setBoxView: noop, trainer: null, setTrainer: noop, scene, setScene, owned: [], setOwned: noop, battle: null, setBattle: noop, place: null, setPlace: noop, interior: null, setInterior: noop }}>
+    <UiContext.Provider value={{ townName: "", setTownName: noop, reward: null, setReward: noop, summary: null, setSummary: noop, summaryPage: 0, setSummaryPage: noop, worldFocus: null, setWorldFocus: noop, chatView: null, setChatView: noop, bagView: null, setBagView: noop, dexView: null, setDexView: noop, boxView: null, setBoxView: noop, trainer: null, setTrainer: noop, scene, setScene, owned: [], setOwned: noop, battle: null, setBattle: noop, place: null, setPlace: noop, interior: null, setInterior: noop }}>
       {children}
     </UiContext.Provider>
   );

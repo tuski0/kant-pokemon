@@ -1,4 +1,4 @@
-import type { InteriorKind, WildBattleView, WildMonView, WildMoveView } from "@kant/shared";
+import type { DexEntry, InteriorKind, WildBattleView, WildMonView, WildMoveView } from "@kant/shared";
 import type { FxCall } from "./fxKinds";
 import { createContext, useContext } from "react";
 import type { ChatMessage } from "@kant/shared";
@@ -26,6 +26,9 @@ export type UiState = {
   /** 가방 화면: 위 화면에 가방 그림과 고른 물건 설명을 보인다. null 이면 필드. */
   bagView: BagView | null;
   setBagView: (v: BagView | null) => void;
+  /** 도감 화면: 위 화면에 고른 포켓몬의 상세를 보인다. null 이면 필드. */
+  dexView: DexView | null;
+  setDexView: (v: DexView | null) => void;
   /** 박스 화면: 위 화면에 파티 목록을 보이고 고르게 한다. null 이면 보통 화면. */
   boxView: BoxView | null;
   setBoxView: (v: BoxView | null) => void;
@@ -104,6 +107,8 @@ export type BagView = {
   pocketLabel: string;
   item: { nameKo: string; sprite: string; desc: string; count: number | null } | null;
 };
+/** 도감 위 화면. detail 이 true 면 설명 문장까지 크게 보인다(A 키). 본 수·잡은 수는 머리줄에 보인다. */
+export type DexView = { entry: DexEntry | null; detail: boolean; seen: number; caught: number; total: number };
 export type ChatView = { title: string; messages: ChatMessage[]; me: string };
 
 export const UiContext = createContext<UiState>({
@@ -121,6 +126,8 @@ export const UiContext = createContext<UiState>({
   setChatView: () => {},
   bagView: null,
   setBagView: () => {},
+  dexView: null,
+  setDexView: () => {},
   boxView: null,
   setBoxView: () => {},
   trainer: null,

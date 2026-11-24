@@ -1,3 +1,4 @@
+import { markCaught } from "./dex.js";
 import { randomInt, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
@@ -210,6 +211,7 @@ export function insertCreature(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, accountId, speciesId, level, expForLevel(data, sp, level), nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs);
   placeNewCreature(db, accountId, id); // 획득과 위치 배정은 같은 트랜잭션
+  markCaught(db, accountId, speciesId, nowMs); // 도감 기록도 같은 트랜잭션(스타팅·상자·포획 모두 여기를 지난다)
   return id;
 }
 

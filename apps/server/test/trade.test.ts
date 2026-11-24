@@ -197,6 +197,10 @@ describe("커밋", () => {
     expect(msgs(A, "trade_end")).toMatchObject([{ end: { result: "done", got: { id: b1 } } }]);
     expect(msgs(B, "trade_end")).toMatchObject([{ end: { result: "done", got: { id: a2 } } }]);
     expect(mgr.active(A)).toBe(false);
+    // 도감: 교환으로 받은 종은 잡은 것으로 기록된다(내가 준 종은 새로 기록되지 않는다)
+    const caught = (acc: string) => (db.prepare(`SELECT species_id AS s FROM pokedex WHERE account_id = ? AND caught_at_ms IS NOT NULL ORDER BY species_id`).all(acc) as { s: number }[]).map((r) => r.s);
+    expect(caught(A)).toEqual([5]);
+    expect(caught(B)).toEqual([3]);
   });
 
   it("재전송해도 두 번 처리되지 않는다(되돌려 받은 포켓몬의 어버이는 유지)", () => {

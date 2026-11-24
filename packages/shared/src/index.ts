@@ -509,6 +509,26 @@ export interface EvolutionsResponse {
   /** 개체 id → 진화 경로(진화 계열에 다음 단계가 있는 개체만) */
   creatures: Record<string, EvolutionOption[]>;
 }
+/** 도감 한 칸. 못 본 종(unseen)은 번호만, 본 종(seen)은 이름·타입, 잡은 종(caught)은 분류·키·몸무게·설명까지 온다. */
+export interface DexEntry {
+  id: number;
+  status: "unseen" | "seen" | "caught";
+  nameKo?: string;
+  types?: { id: number; nameKo: string }[];
+  /** 분류(예: "씨앗포켓몬"). 데이터에 없으면 빈 문자열 */
+  genus?: string;
+  /** 키(0.1m 단위)·몸무게(0.1kg 단위) */
+  heightDm?: number;
+  weightHg?: number;
+  flavor?: string;
+}
+/** GET /pokedex: 수록된 세대까지 번호순 전체 목록과 본 수·잡은 수. */
+export interface DexResponse {
+  total: number;
+  seen: number;
+  caught: number;
+  entries: DexEntry[];
+}
 /** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
 export interface EvolveRequest {
   to: number;
