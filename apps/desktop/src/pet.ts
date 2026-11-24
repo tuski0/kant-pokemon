@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
-import { measureSprite } from "./spriteBounds";
+import { measureSprite, pickSpriteUrl } from "./spriteBounds";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 
 installKeyCounter();
@@ -84,10 +84,10 @@ let serverUrl = "";
 let showToken = 0;
 function showSpecies(speciesId: number | null) {
   if (speciesId == null || !serverUrl) return;
-  const url = `${serverUrl}/sprites/${speciesId}.png`;
   const token = ++showToken;
-  // 투명 여백을 뺀 그림 크기를 재서 창을 그림에 맞춘다(실패하면 96×96 전체).
-  void measureSprite(url).then((fit) => {
+  // 1~4세대는 HGSS 필드 그림(칠 때 튀기에 어울리는 도트 그림), 없으면 기존 정지 그림. 투명 여백을 뺀 크기를 재서 창을 그림에 맞춘다.
+  void pickSpriteUrl(serverUrl, speciesId).then(async (url) => {
+    const fit = await measureSprite(url);
     if (token !== showToken) return; // 더 새 요청이 있다
     const petEl = document.getElementById("pet")!;
     petEl.style.width = `${fit.w}px`;

@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { watchFloatScale } from "./floatScale";
-import { measureSprite } from "./spriteBounds";
+import { measureSprite, pickSpriteUrl } from "./spriteBounds";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
 
@@ -33,10 +33,10 @@ function render() {
   if (!info || !serverUrl) return;
   const { name, speciesId } = info;
   nameEl.textContent = name;
-  const src = `${serverUrl}/sprites/${speciesId}.png`;
   const token = ++renderToken;
-  // 투명 여백을 뺀 그림 크기를 재서 창을 그림(가운데) + 닉네임에 맞춘다(실패하면 96×96 전체).
-  void measureSprite(src).then((fit) => {
+  // 1~4세대는 HGSS 필드 그림, 없으면 기존 정지 그림. 투명 여백을 뺀 크기를 재서 창을 그림(가운데) + 닉네임에 맞춘다.
+  void pickSpriteUrl(serverUrl, speciesId).then(async (src) => {
+    const fit = await measureSprite(src);
     if (token !== renderToken) return;
     const w = Math.max(fit.w, nameWidth(name));
     const h = fit.h + NAME_H;

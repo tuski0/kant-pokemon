@@ -4,9 +4,14 @@
 /** 알파가 0 보다 큰 픽셀의 경계 상자(원본 픽셀 단위). */
 export type Bounds = { x: number; y: number; w: number; h: number };
 
-/** 원본 스프라이트를 화면에 그리는 배율(96px → 192px)과 사방 여유(배율 적용 후 px, 위아래 통통 튀는 동작이 잘리지 않게). */
-export const SPRITE_SCALE = 2;
-export const SPRITE_PAD = 6;
+/**
+ * 사방 여유(배율 적용 후 px): 입력할 때 위로 튀어 오르는 동작(reactMotion 의 HOP_PX)이 창 밖으로 잘리지 않게 한다.
+ */
+export const SPRITE_PAD = 10;
+/** 원본 한 변에 따른 확대 배율: 96px 그림은 2배(192), HGSS 필드 그림 32px 는 4배(128), 64px 는 3배(192). */
+export function scaleFor(natW: number): number {
+  return natW <= 32 ? 4 : natW <= 64 ? 3 : 2;
+}
 /** 원작 스프라이트 한 변(측정에 실패했을 때 쓰는 기본 크기). */
 export const SPRITE_DEFAULT_SIDE = 96;
 
@@ -46,15 +51,16 @@ export type SpriteFit = {
 /** 원본 크기와 경계 상자로 배치를 계산한다. 경계 상자가 없으면 그림 전체. */
 export function fitFor(natW: number, natH: number, b: Bounds | null): SpriteFit {
   const box = b ?? { x: 0, y: 0, w: natW, h: natH };
+  const k = scaleFor(natW);
   return {
-    w: box.w * SPRITE_SCALE + SPRITE_PAD * 2,
-    h: box.h * SPRITE_SCALE + SPRITE_PAD * 2,
-    left: SPRITE_PAD - box.x * SPRITE_SCALE,
-    top: SPRITE_PAD - box.y * SPRITE_SCALE,
-    imgW: natW * SPRITE_SCALE,
-    imgH: natH * SPRITE_SCALE,
-    originX: (box.x + box.w / 2) * SPRITE_SCALE,
-    originY: (box.y + box.h / 2) * SPRITE_SCALE,
+    w: box.w * k + SPRITE_PAD * 2,
+    h: box.h * k + SPRITE_PAD * 2,
+    left: SPRITE_PAD - box.x * k,
+    top: SPRITE_PAD - box.y * k,
+    imgW: natW * k,
+    imgH: natH * k,
+    originX: (box.x + box.w / 2) * k,
+    originY: (box.y + box.h / 2) * k,
   };
 }
 
@@ -90,4 +96,30 @@ export function measureSprite(url: string): Promise<SpriteFit> {
     cache.set(url, p);
   }
   return p;
+}
+
+/** HGSS 필드 그림이 있는 마지막 도감 번호(1~4세대). 5세대는 원작에 없다. */
+export const FOLLOW_LAST_ID = 493;
+
+const followOk = new Map<string, Promise<boolean>>();
+
+/**
+ * 대표·친구 창이 보일 그림 주소. 1~493 은 HGSS 필드 그림(오른쪽 정지 자세, 칠 때 튀기에 어울리는 작은 도트 그림)을 쓰고,
+ * 없거나(5세대) 서버가 아직 옛 버전이라 받지 못하면 기존 정지 그림을 쓴다. 같은 번호는 한 번만 확인한다.
+ */
+export function pickSpriteUrl(serverUrl: string, speciesId: number): Promise<string> {
+  const plain = `${serverUrl}/sprites/${speciesId}.png`;
+  if (speciesId < 1 || speciesId > FOLLOW_LAST_ID) return Promise.resolve(plain);
+  const follow = `${serverUrl}/sprites/follow/${speciesId}.png`;
+  let ok = followOk.get(follow);
+  if (!ok) {
+    ok = new Promise<boolean>((resolve) => {
+      const probe = new Image();
+      probe.onload = () => resolve(true);
+      probe.onerror = () => resolve(false);
+      probe.src = follow;
+    });
+    followOk.set(follow, ok);
+  }
+  return ok.then((has) => (has ? follow : plain));
 }
