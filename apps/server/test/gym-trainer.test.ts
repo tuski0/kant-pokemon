@@ -143,11 +143,18 @@ describe("트레이너 전투 시작", () => {
     expect(getWild(db, ctx, acc).battle!.trainer?.id).toBe("tc-gym-leader");
   });
 
-  it("도전자 파티 최고 레벨 -2 까지 팀 전체를 같은 만큼 올린다(낮으면 표 그대로, 최대 99)", () => {
+  it("관장은 도전자 최고 레벨까지, 트레이너는 −2 까지 팀 전체를 같은 만큼 올린다(낮으면 표 그대로, 최대 99)", () => {
     expect(teamFor(TRAINER_DEFS[2]!, 0, 10)).toEqual([[74, 12], [95, 14]]);
-    expect(teamFor(TRAINER_DEFS[2]!, 0, 16)).toEqual([[74, 12], [95, 14]]);
-    expect(teamFor(TRAINER_DEFS[2]!, 0, 30)).toEqual([[74, 26], [95, 28]]);
-    expect(teamFor(TRAINER_DEFS[2]!, 0, 99)).toEqual([[74, 95], [95, 97]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 14)).toEqual([[74, 12], [95, 14]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 20)).toEqual([[74, 18], [95, 20]]);
+    // 도전자가 표 최고(14)보다 15 이상 높으면 같은 진화 계열 한 마리를 더 데려온다(최대 3마리)
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 28)).toEqual([[74, 26], [95, 28]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 29)).toEqual([[74, 27], [95, 29], [75, 29]]);
+    expect(teamFor(TRAINER_DEFS[2]!, 0, 99)).toEqual([[74, 97], [95, 99], [75, 99]]);
+    // 표에 이미 3마리 이상이면 더하지 않는다
+    expect(teamFor(TRAINER_DEFS[2]!, 2, 60)).toHaveLength(3);
+    // 일반 트레이너는 −2, 마릿수 변화 없음
+    expect(teamFor(TRAINER_DEFS[0]!, 0, 30)).toEqual([[27, 28]]);
   });
 
   it("뱃지 수에 따라 팀이 달라진다(관장은 1개 Lv.18/20, 5마리 Lv.40 안팎)", () => {
@@ -178,17 +185,19 @@ describe("트레이너 전투 시작", () => {
 describe("여러 마리 진행과 경험치", () => {
   it("쓰러지면 다음 마리가 자동으로 나오고(switch side 1), 경험치는 두 마리 몫을 합산한다", () => {
     const id = addCreature(60, 0);
+    addCreature(60, 1);
+    addCreature(60, 2); // 관장은 도전자 최고 레벨까지 올라 3마리(표 2마리 + 알통몬)가 되므로 도전자도 3마리로 맞선다
     beat("tc-gym-1", "tc-gym-2");
     startTrainer(db, ctx, acc, "tc-gym-leader");
     const exp0 = row(id).exp;
     const { events, last } = play();
     expect(last.battle!.result).toBe("win");
-    expect(events.filter((e) => e.type === "faint" && e.side === 1)).toHaveLength(2);
+    expect(events.filter((e) => e.type === "faint" && e.side === 1)).toHaveLength(3);
     const sends = events.filter((e) => e.type === "switch" && e.side === 1);
-    expect(sends).toEqual([{ type: "switch", side: 1, to: 1 }]);
-    const exp = events.find((e) => e.type === "exp")!;
-    // 도전자 Lv.60 이라 관장 팀(Lv.12/14)이 Lv.58 에 맞춰 Lv.56/58 로 오른다.
-    expect(exp.amount).toBe(expGain(64, 56, 60) + expGain(64, 58, 60));
+    expect(sends).toEqual([{ type: "switch", side: 1, to: 1 }, { type: "switch", side: 1, to: 2 }]);
+    const exp = events.find((e) => e.type === "exp" && e.creatureId === id)!;
+    // 도전자 Lv.60 이라 관장 팀(Lv.12/14)이 Lv.58/60 으로 오르고, 15 레벨 이상 차이라 알통몬 Lv.60 이 더해진다.
+    expect(exp.amount).toBe(expGain(64, 58, 60) + expGain(64, 60, 60) + expGain(64, 60, 60));
     expect(row(id).exp).toBe(exp0 + (exp.amount as number));
     expect(getWild(db, ctx, acc).battle).toBeNull();
   });
@@ -197,6 +206,8 @@ describe("여러 마리 진행과 경험치", () => {
 describe("승리 보상", () => {
   it("관장 승리: 뱃지 1개·입력 +3000·풀베기·공중날기·파도타기 1개씩·기록, 응답에 reward 와 balance", () => {
     addCreature(60, 0);
+    addCreature(60, 1);
+    addCreature(60, 2);
     beat("tc-gym-1", "tc-gym-2");
     startTrainer(db, ctx, acc, "tc-gym-leader");
     const before = balance();
@@ -232,6 +243,8 @@ describe("승리 보상", () => {
 
   it("이미 이긴 관장은 다시 시작할 수 없고(409), 보상은 한 번만", () => {
     addCreature(60, 0);
+    addCreature(60, 1);
+    addCreature(60, 2);
     beat("tc-gym-1", "tc-gym-2");
     startTrainer(db, ctx, acc, "tc-gym-leader");
     play();
