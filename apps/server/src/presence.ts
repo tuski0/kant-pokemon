@@ -75,7 +75,7 @@ export class Presence {
     }
   }
 
-  /** 중계 중인 마지막 위치(없으면 null). 아이템볼 줍기의 거리 확인에 쓴다. */
+  /** 중계 중인 마지막 위치(없으면 null). 파도타기·전설 포켓몬의 위치 확인에 쓴다. */
   positionOf(id: string): { x: number; y: number } | null {
     const e = this.entries.get(id);
     return e ? { x: e.x, y: e.y } : null;
