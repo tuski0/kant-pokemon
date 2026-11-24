@@ -83,6 +83,20 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 120, weight: 10, min: 35, max: 40 }, // 별가사리
     { id: 79, weight: 10, min: 35, max: 36 }, // 야돈
   ],
+  // 7 = 연두 ① 31번도로(지도 section "7", 2026-11-24). 입구 수준 Lv.3~7. 2세대 종이 섞여 나온다(DATA_GENERATION=2 데이터 사용,
+  // 열린 세대 MAX_GENERATION 은 1 그대로라 이 종들은 도감 번호 범위 밖이다). 원작 HGSS 31번도로 출현 종 위주.
+  7: [
+    { id: 161, weight: 20, min: 3, max: 6 }, // 꼬리선
+    { id: 163, weight: 14, min: 3, max: 6 }, // 부우부
+    { id: 187, weight: 14, min: 4, max: 7 }, // 통통코
+    { id: 165, weight: 10, min: 3, max: 6 }, // 레디바
+    { id: 167, weight: 10, min: 3, max: 6 }, // 페이검
+    { id: 16, weight: 10, min: 3, max: 6 }, // 구구
+    { id: 19, weight: 8, min: 3, max: 5 }, // 꼬렛
+    { id: 10, weight: 5, min: 3, max: 5 }, // 캐터피
+    { id: 13, weight: 5, min: 3, max: 5 }, // 뿔충이
+    { id: 69, weight: 4, min: 4, max: 7 }, // ★모다피
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
