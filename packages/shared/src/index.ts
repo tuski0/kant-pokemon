@@ -319,14 +319,14 @@ export const EGG_REWARD_PERCENT = 5;
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
 /**
- * 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 지금 레벨 구간에 따라 다르다(2026-11-23 계단식, 박스는 파티의 약 1/6).
+ * 시간 경험치: 게임을 켜 둔 시간 분당 경험치. 지금 레벨 구간에 따라 다르다(2026-11-23 계단식, 박스는 파티의 약 1/6. 2026-11-24 재미가 없어 약 1/8 로 낮춤, 모두 정수).
  * 낮은 순서로, minLevel 이상이면 그 구간.
  */
 export const TIME_EXP_TIERS: readonly { minLevel: number; party: number; box: number }[] = [
-  { minLevel: 1, party: 150, box: 25 },
-  { minLevel: 20, party: 100, box: 17 },
-  { minLevel: 40, party: 60, box: 10 },
-  { minLevel: 60, party: 40, box: 7 },
+  { minLevel: 1, party: 19, box: 3 },
+  { minLevel: 20, party: 12, box: 2 },
+  { minLevel: 40, party: 8, box: 1 },
+  { minLevel: 60, party: 5, box: 1 },
 ];
 /** 이 레벨의 분당 시간 경험치. */
 export function timeExpPerMin(level: number, inParty: boolean): number {
