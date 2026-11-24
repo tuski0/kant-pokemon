@@ -160,6 +160,11 @@ export function ChatLog({ title, messages, me }: { title: string; messages: Chat
 export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; onBack: () => void }) {
   const { state, setOpen, send } = chat;
   const ui = useUi();
+  // OS 알림 쪽(Rust)에 "채팅 화면이 열려 있다"를 알린다: 열면 Dock·작업표시줄 읽지 않은 수가 0 으로 돌아간다.
+  useEffect(() => {
+    void invoke("set_chat_open", { open: true }).catch(() => {});
+    return () => void invoke("set_chat_open", { open: false }).catch(() => {});
+  }, []);
   const [tab, setTab] = useState<TabKey>(GLOBAL_TAB);
   const [extra, setExtra] = useState<string[]>([]);
   const [draft, setDraft] = useState("");

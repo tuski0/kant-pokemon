@@ -13,6 +13,7 @@ mod duel;
 mod trade;
 mod input;
 mod mainwin;
+mod notify;
 mod pals;
 mod pet;
 mod presence;
@@ -28,6 +29,7 @@ mod wincore;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             input::get_input_state,
@@ -110,10 +112,12 @@ pub fn run() {
             updater::update_install,
             mainwin::hide_main,
             mainwin::quit_app,
-            mainwin::toggle_main
+            mainwin::toggle_main,
+            notify::set_chat_open
         ])
         .setup(|app| {
             app.manage(updater::PendingUpdate::default());
+            app.manage(notify::Unread::default());
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
