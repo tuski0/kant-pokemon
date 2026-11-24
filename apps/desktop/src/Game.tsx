@@ -249,7 +249,6 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
         )}
         <FlyRow
           pick={pick}
-          here={here}
           locked={locked}
           blocked={!!place || !!interior}
           onFlown={(r) => {

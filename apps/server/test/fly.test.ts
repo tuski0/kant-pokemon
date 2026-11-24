@@ -138,6 +138,19 @@ describe("flyTo", () => {
     expect(fly("plaza")).toEqual({ ok: true, x: 76, y: 68, nameKo: "광장", byNameKo: "나는이" });
     expect(pos()).toEqual({ x: 76, y: 68 });
   });
+  it("지금 위치가 이미 그 마을 구간 안이면 409 already_here(옮기지 않는다), 다른 마을·길에 있으면 허용", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    visits.record(acc, 90, 150); // 태초마을을 가 봄
+    expect(code(() => flyTo(db, data, world, visits, acc, "plaza", { x: 80, y: 70 }))).toBe("409 already_here");
+    expect(code(() => flyTo(db, data, world, visits, acc, "tc-town", { x: 90, y: 150 }))).toBe("409 already_here");
+    expect(pos()).toEqual({ x: null, y: null });
+    // 광장에 서 있으면서 태초마을로: 허용(트레이너의 고향 마을과는 상관없다)
+    expect(flyTo(db, data, world, visits, acc, "tc-town", { x: 80, y: 70 })).toMatchObject({ ok: true, nameKo: "태초마을" });
+    // 길(마을 밖)에서 광장으로, 위치를 모를 때도 허용
+    expect(flyTo(db, data, world, visits, acc, "plaza", { x: 80, y: 100 })).toMatchObject({ ok: true, nameKo: "광장" });
+    expect(flyTo(db, data, world, visits, acc, "plaza", null)).toMatchObject({ ok: true });
+  });
   it("태초마을은 가 본 뒤에 허용한다", () => {
     addBadge();
     addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
