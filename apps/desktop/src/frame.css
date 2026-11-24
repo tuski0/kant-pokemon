@@ -199,11 +199,18 @@ body {
 .screen-top:has(.chatlog) { background: #2c3858; }
 .chatlog { position: absolute; inset: 0; display: flex; flex-direction: column; color: #e6eef8; }
 .chatlog-head { flex: 0 0 24px; line-height: 24px; padding: 0 8px; background: #3a6ea8; font-size: 12px; }
-.chatlog-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 6px 8px; }
-.chatlog-line { margin: 0 0 4px; font-size: 12px; line-height: 1.4; word-break: break-all; }
-.chatlog-line b { color: #ffd98a; font-weight: 700; margin-right: 4px; }
-.chatlog-line.mine { text-align: right; }
-.chatlog-bubble { display: inline-block; max-width: 85%; padding: 2px 8px; border-radius: 10px; background: #fbe9a6; color: #3a2e10; text-align: left; }
+.chatlog-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 8px 8px 6px; background: linear-gradient(#18213a, #1f2b4a); box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.35); }
+.chatlog-line { margin: 0 0 6px; font-size: 12px; line-height: 1.4; word-break: break-all; }
+.chatlog-line.mine { display: flex; justify-content: flex-end; align-items: flex-end; gap: 4px; }
+.chatlog-line.other { display: flex; flex-direction: column; align-items: flex-start; }
+.chatlog-name { color: #ffd98a; font-weight: 700; font-size: 11px; margin: 0 0 2px 4px; }
+.chatlog-row { display: flex; align-items: flex-end; gap: 4px; max-width: 100%; }
+.chatlog-bubble { display: inline-block; max-width: 85%; padding: 3px 9px; border-radius: 10px; background: #fbe9a6; color: #3a2e10; text-align: left; }
+.chatlog-bubble.other { max-width: 82%; background: #e4edfa; color: #1b2a44; border: 1px solid #9db6da; border-top-left-radius: 3px; }
+.chatlog-time { flex: 0 0 auto; font-size: 10px; line-height: 1.2; color: #a9bbd8; }
+.chatlog-time.dim { color: #7f92b3; }
+.chatlog-day { margin: 8px 0 6px; text-align: center; }
+.chatlog-day span { display: inline-block; padding: 1px 10px; border-radius: 9px; background: #2f3f66; color: #c4d2ea; font-size: 10px; }
 .chatlog-empty { margin: 4px 0; font-size: 12px; color: #9fb0cc; }
 
 /* 위 화면: 필드(걷기) */
