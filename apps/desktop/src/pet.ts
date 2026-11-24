@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
-import { measureSprite, pickSpriteUrl } from "./spriteBounds";
+import { createPetSprite } from "./petSprite";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 
 installKeyCounter();
@@ -21,8 +21,11 @@ function play(keyframes: Keyframe[], duration: number) {
   current.onfinish = () => (current = null);
 }
 
-/** 입력 반응: 살짝 눌렀다 튀어오르는 동작. 연속 입력은 마지막 동작을 이어서 덮어쓴다. */
+const sprite = createPetSprite(img);
+
+/** 입력 반응: 움직이는 그림으로 바꾸고(1초 쉬면 정지 그림) 살짝 눌렀다 튀어오른다. 연속 입력은 마지막 동작을 덮어쓴다. */
 function react() {
+  sprite.poke();
   play(reactKeyframes(randomTilt()), REACT_MS);
 }
 
@@ -81,25 +84,16 @@ listen<{ state: string }>("connection-state", (e) => {
 
 // 대표 개체의 스프라이트. 서버 주소는 Rust 가 알려 주고, 그림은 이미지 주소로 직접 불러온다.
 let serverUrl = "";
-let showToken = 0;
 function showSpecies(speciesId: number | null) {
   if (speciesId == null || !serverUrl) return;
-  const token = ++showToken;
-  // 1~4세대는 HGSS 필드 그림(칠 때 튀기에 어울리는 도트 그림), 없으면 기존 정지 그림. 투명 여백을 뺀 크기를 재서 창을 그림에 맞춘다.
-  void pickSpriteUrl(serverUrl, speciesId).then(async (url) => {
-    const fit = await measureSprite(url);
-    if (token !== showToken) return; // 더 새 요청이 있다
+  // 평소엔 5세대 정지 그림, 입력이 오면 움직이는 그림(petSprite.ts). 창은 두 그림이 모두 들어가는 크기.
+  void sprite.show(serverUrl, speciesId).then((size) => {
+    if (!size) return; // 더 새 요청이 있다
     const petEl = document.getElementById("pet")!;
-    petEl.style.width = `${fit.w}px`;
-    petEl.style.height = `${fit.h}px`;
-    slot.style.left = `${fit.w}px`;
-    img.style.left = `${fit.left}px`;
-    img.style.top = `${fit.top}px`;
-    img.style.width = `${fit.imgW}px`;
-    img.style.height = `${fit.imgH}px`;
-    img.style.transformOrigin = `${fit.originX}px ${fit.originY}px`;
-    img.src = url;
-    invoke("set_pet_content_size", { w: fit.w, h: fit.h }).catch(() => {});
+    petEl.style.width = `${size.w}px`;
+    petEl.style.height = `${size.h}px`;
+    slot.style.left = `${size.w}px`;
+    invoke("set_pet_content_size", { w: size.w, h: size.h }).catch(() => {});
   });
 }
 listen<{ speciesId: number | null }>("representative-changed", (e) => showSpecies(e.payload.speciesId));

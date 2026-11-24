@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { watchFloatScale } from "./floatScale";
-import { measureSprite, pickSpriteUrl } from "./spriteBounds";
+import { createPetSprite } from "./petSprite";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
 
@@ -28,28 +28,20 @@ function nameWidth(text: string): number {
   return Math.min(NAME_MAX_W, Math.ceil(measureCtx.measureText(text).width) + NAME_EXTRA_W);
 }
 
-let renderToken = 0;
+const sprite = createPetSprite(img);
 function render() {
   if (!info || !serverUrl) return;
   const { name, speciesId } = info;
   nameEl.textContent = name;
-  const token = ++renderToken;
-  // 1~4세대는 HGSS 필드 그림, 없으면 기존 정지 그림. 투명 여백을 뺀 크기를 재서 창을 그림(가운데) + 닉네임에 맞춘다.
-  void pickSpriteUrl(serverUrl, speciesId).then(async (src) => {
-    const fit = await measureSprite(src);
-    if (token !== renderToken) return;
-    const w = Math.max(fit.w, nameWidth(name));
-    const h = fit.h + NAME_H;
+  // 평소엔 5세대 정지 그림, 친구가 치면 움직이는 그림(petSprite.ts). 창은 그림 + 닉네임에 맞춘다.
+  void sprite.show(serverUrl, speciesId).then((size) => {
+    if (!size) return;
+    const w = Math.max(size.w, nameWidth(name));
+    const h = size.h + NAME_H;
     card.style.width = `${w}px`;
     card.style.height = `${h}px`;
-    art.style.width = `${fit.w}px`;
-    art.style.height = `${fit.h}px`;
-    img.style.left = `${fit.left}px`;
-    img.style.top = `${fit.top}px`;
-    img.style.width = `${fit.imgW}px`;
-    img.style.height = `${fit.imgH}px`;
-    img.style.transformOrigin = `${fit.originX}px ${fit.originY}px`;
-    if (img.getAttribute("src") !== src) img.src = src;
+    art.style.width = `${size.w}px`;
+    art.style.height = `${size.h}px`;
     invoke("set_pal_content_size", { w, h }).catch(() => {});
   });
 }
@@ -59,6 +51,7 @@ watchFloatScale([card]);
 // 친구가 입력하면(Rust 가 횟수만 넘긴다) 내 대표가 입력에 반응하는 것과 같은 동작으로 친 만큼 흔든다.
 let current: Animation | null = null;
 const shake = createShaker(() => {
+  sprite.poke();
   current?.cancel();
   current = img.animate(reactKeyframes(randomTilt()), { duration: REACT_MS, easing: "ease-out" });
   current.onfinish = () => (current = null);
