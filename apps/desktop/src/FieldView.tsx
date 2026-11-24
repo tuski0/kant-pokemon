@@ -8,7 +8,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { interiorKindOfDoor, type LegendariesResponse, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
+import { interiorKindOfDoor, type LegendariesResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
@@ -178,8 +178,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const sentKey = useRef("");
   // 말풍선: 보낸 사람(내 것은 "me", 남은 계정 id)별 마지막 전체 채팅
   const bubbles = useRef(new Map<string, { text: string; until: number; msgId: number }>());
-  const balls = useRef<ItemBallView[]>([]);
-  const ballImg = useRef<HTMLImageElement | null>(null);
   const lastCenter = useRef<Resources["world"]["doors"][number] | null>(null);
   // 베어 낸 풀베기 나무(월드 칸 키). 이 화면이 켜져 있는 동안만 메모리에 둔다(저장·전송 없음).
   const cutKeys = useRef(new Set<string>());
@@ -305,23 +303,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           ctx.fillText(o.name, fx + HERO_CELL / 2, fy + 6);
         },
       });
-    }
-    const bi = ballImg.current;
-    if (bi) {
-      for (const b of balls.current) {
-        if (b.x * T - camX < -T || b.x * T - camX > cw + T || b.y * T - camY < -T || b.y * T - camY > ch + T) continue;
-        actors.push({
-          row: b.y,
-          paint: () => {
-            const bob = Math.sin(nowMs / 400 + b.x * 3 + b.y) * 1.5;
-            ctx.fillStyle = "rgba(0,0,0,0.25)";
-            ctx.beginPath();
-            ctx.ellipse((b.x + 0.5) * T - camX, (b.y + 1) * T - 4 - camY, 7, 3, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.drawImage(bi, (b.x + 0.5) * T - 10 - camX, (b.y + 1) * T - 22 - camY + bob, 20, 20);
-          },
-        });
-      }
     }
     if (r.treeImg) {
       const ti = r.treeImg;
@@ -526,7 +507,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), balls.current, [...treesNow(r), ...legendsNow(r)]), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...legendsNow(r)]), mine);
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -547,31 +528,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     [draw, announce, reportCell, startWarp],
   );
 
-  // 발밑이나 바로 앞 칸의 아이템볼을 줍는다(서버가 거리·가방 여유를 확인하고 먼저 주운 사람에게 준다).
-  const say = (text: string) => setScene({ art: null, artKey: `ball-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
-  const pickFront = (): boolean => {
-    const st = walk.current;
-    if (!st || st.move || !res.current) return false;
-    const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[st.facing];
-    const ball = balls.current.find((b) => (b.x === st.x && b.y === st.y) || (b.x === st.x + v[0]! && b.y === st.y + v[1]!));
-    if (!ball) return false;
-    keys.current = { held: [], run: false, bike: keys.current.bike };
-    invoke<ItemBallPickupResponse>("pickup_itemball", { id: ball.id })
-      .then((r) => {
-        balls.current = balls.current.filter((b) => b.id !== ball.id);
-        sfx("pop");
-        say(`${r.nameKo} ${r.qty}개를 주웠다!`);
-      })
-      .catch((e: unknown) => {
-        const code = String(e);
-        if (code === "not_found") {
-          balls.current = balls.current.filter((b) => b.id !== ball.id);
-          say("앗, 이미 누군가 주워 갔다.");
-        } else if (code === "bag_full") say("가방이 가득 차서 주울 수 없다.");
-        sfx("deny");
-      });
-    return true;
-  };
+  const say = (text: string) => setScene({ art: null, artKey: `say-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
   // 바로 앞이 풀베기 나무면 서버에 조건을 물어 베어 낸다(뱃지·파티의 풀베기). 나무는 대사가 끝난 뒤 사라진다.
   const cutFront = (): boolean => {
     const st = walk.current;
@@ -737,7 +694,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
-  // 앞 칸에 다른 플레이어가 있으면 대전·교환 선택 창을 연다(아이템볼이 먼저다). 서버는 방향을 보지 않으므로 앞 칸 판정은 여기서 한다.
+  // 앞 칸에 다른 플레이어가 있으면 대전·교환 선택 창을 연다(풀베기 나무·파도·전설이 먼저다). 서버는 방향을 보지 않으므로 앞 칸 판정은 여기서 한다.
   const talkFront = () => {
     const st = walk.current;
     if (!st || st.move || !res.current) return;
@@ -826,7 +783,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           surfing.current = true;
           invoke("field_move", { move: "surf", x: saved.x, y: saved.y }).catch(() => (surfing.current = false));
         }
-        loadImage(`${url}/sprites/items/poke-ball.png`).then((img) => ((ballImg.current = img), kickRef.current())).catch(() => {});
         setReady(true);
       })
       .catch((e: unknown) => {
@@ -879,24 +835,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   useEffect(() => {
     if (visible) runFly();
   }, [visible, runFly]);
-
-  // 필드의 아이템볼: 보이는 동안 20초마다 목록을 다시 받는다(누가 주웠거나 새로 놓인 것을 반영).
-  useEffect(() => {
-    if (!ready) return;
-    const load = () => {
-      if (!visibleRef.current) return;
-      invoke<ItemBallsResponse>("get_itemballs")
-        .then((r) => {
-          balls.current = r.balls;
-          kickRef.current();
-          if (!raf.current) drawRef.current();
-        })
-        .catch(() => {});
-    };
-    load();
-    const t = setInterval(load, 20_000);
-    return () => clearInterval(t);
-  }, [ready]);
 
   // 잡은 전설 목록: 필드가 준비되면, 그리고 전투가 끝날 때마다(잡았을 수 있다) 다시 받는다.
   useEffect(() => {
@@ -999,7 +937,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!pickFront() && !cutFront() && !surfFront() && !legendFront()) talkFront();
+        if (!cutFront() && !surfFront() && !legendFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

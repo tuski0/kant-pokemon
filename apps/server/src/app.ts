@@ -14,7 +14,6 @@ import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
-import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { DEX_PATH, getDex } from "./dex.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
 import { MovesError, cdTargets, getMoves, hmTargets, learnMove, listCds, teachCd, teachHm } from "./moves.js";
@@ -97,8 +96,6 @@ import {
   SHOP_BUY_PATH,
   SHOP_PATH,
   EVOLUTIONS_PATH,
-  ITEMBALLS_PATH,
-  ITEMBALL_PICKUP_PATH,
   WILD_ACTION_PATH,
   TRADE_PATH,
   TRADE_INVITE_PATH,
@@ -1023,35 +1020,13 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     }
   });
 
-  // ---- 필드의 아이템볼 ----
-  const ballSpots = (() => {
-    const f = fieldDir ? path.join(fieldDir, "itemball-spots.json") : null;
-    try {
-      return f && fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, "utf8")) as [number, number][]) : [];
-    } catch {
-      return [];
-    }
-  })();
-  const itemBalls = new ItemBalls(ballSpots, rng, () => (opts.clock ?? realClock).now());
-  itemBalls.tick(true);
-  const ballTimer = (opts.clock ?? realClock).setInterval(() => itemBalls.tick(), ITEMBALL_SPAWN_MS);
-  (ballTimer as { unref?: () => void } | null)?.unref?.();
-  app.addHook("onClose", async () => (opts.clock ?? realClock).clearInterval(ballTimer));
-  app.get(ITEMBALLS_PATH, async (req, reply) => {
+  // ---- 필드의 아이템볼(2026-11-24 폐지) ----
+  // 입력 횟수를 모으기 쉬워 무작위 아이템볼의 의미가 없어서 없앴다. 이미 설치된 앱(v0.8.0 이하)이 20초마다 목록을 물으므로
+  // 빈 목록만 돌려준다(그 앱이 남은 볼을 지운다). 모든 참가자가 새 앱으로 바꾸면 이 길도 지운다.
+  app.get("/itemballs", async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
-    return { balls: itemBalls.list() };
-  });
-  app.post(ITEMBALL_PICKUP_PATH, async (req, reply) => {
-    const account = requireRole(db, req, reply, "player");
-    if (!account) return reply;
-    const b = (req.body ?? {}) as { id?: unknown };
-    try {
-      return itemBalls.pickup(db, account.id, b.id, presence.positionOf(account.id));
-    } catch (e) {
-      if (e instanceof ItemBallError) return reply.code(e.status).send({ error: e.code });
-      throw e;
-    }
+    return { balls: [] };
   });
 
   // ---- 접속 중인 친구들의 대표 포켓몬 목록 ----
