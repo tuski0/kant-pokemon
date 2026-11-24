@@ -213,6 +213,23 @@ describe("승리 보상", () => {
     expect(getTrainers(db, acc)).toEqual({ badges: ["boulder"], defeated: ["tc-gym-1", "tc-gym-2", "tc-gym-leader"] });
   });
 
+  it("도라지 도장(연두): 새잡이 소년 → 새잡이 청년 → 팔콘 순서, 승리하면 제퍼배지·입력 +3000·괴력·진흙뿌리기 CD", () => {
+    addCreature(60, 0);
+    const e2 = err(() => startTrainer(db, ctx, acc, "jh-gym-2"));
+    expect([e2?.status, e2?.code, e2?.extra]).toEqual([409, "order_required", { needs: "jh-gym-1" }]);
+    expect(err(() => startTrainer(db, ctx, acc, "jh-gym-leader"))?.extra).toEqual({ needs: "jh-gym-2" });
+    beat("jh-gym-1", "jh-gym-2");
+    startTrainer(db, ctx, acc, "jh-gym-leader");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "zephyr", input: 3000, items: [{ item: "hm-strength", qty: 1 }, { item: "tm-189", qty: 1 }] });
+    expect(balance()).toBe(before + 3000);
+    expect(bag("hm-strength")).toBe(1);
+    expect(bag("tm-189")).toBe(1);
+    expect(getTrainers(db, acc).badges).toEqual(["zephyr"]);
+  });
+
   it("이미 이긴 관장은 다시 시작할 수 없고(409), 보상은 한 번만", () => {
     addCreature(60, 0);
     beat("tc-gym-1", "tc-gym-2");

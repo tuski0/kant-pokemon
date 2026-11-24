@@ -664,6 +664,7 @@ export const HM_ITEMS = [
   { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15 },
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
   { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57 },
+  { id: "hm-strength", nameKo: "괴력", hint: "뱃지가 있으면 길을 막은 큰 바위를 밀 수 있다(바위는 아직 없다)", cat: "tm", moveId: 70 },
 ] as const;
 // ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
 export const CD_ITEM_PREFIX = "tm-";

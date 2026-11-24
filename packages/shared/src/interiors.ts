@@ -6,14 +6,17 @@
 //   (체육관, 글자 뜻이 다르다) W 벽  P 자갈 정원(막힘)  g 돌바닥  s 모래 길  D 계단  F 난간(막힘)
 //   Q 석상(막힘, 바라보고 z/Enter 하면 짧은 안내)  m 매트
 
-export type InteriorKind = "center" | "shop" | "gym";
+//   (도라지 도장 gymViolet) W 벽(위 유리창)  V 허공(막힘)  w 나무 길  L 관장 자리(초록 방석)  p 기둥(막힘)  m 매트
+export type InteriorKind = "center" | "shop" | "gym" | "gymViolet";
+/** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
+export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
 export type InteriorDir = "up" | "down" | "left" | "right";
 
 export interface InteriorNpc {
   x: number;
   y: number;
   /** /field/npc-<sheet>.png */
-  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide";
+  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster";
   facing: InteriorDir;
   /** 말을 걸면 여는 화면. null 이면 line 대사만 보인다. */
   opens: "center" | "shop" | null;
@@ -125,12 +128,55 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 9, y: 20, text: "태초 체육관 / 관장: 웅" },
     ],
   },
+  gymViolet: {
+    kind: "gymViolet",
+    w: 20,
+    h: 28,
+    rows: [
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WVVVVVVVVVVVVVVVVVVW",
+      "WVpVVVVVVVVVVVVVVpVW",
+      "WVVVVVVVVVVVVVVVVVVW",
+      "WVVVVVVVLLLLVVVVVVVW",
+      "WVpVVVVVLLLLVVVVVpVW",
+      "WVVVVVVVLLLLVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVVVVwwwwwwVVpVW",
+      "WVVVVVVVVwwwwwwVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVwwwwwwVVVVVpVW",
+      "WVVVVVwwwwwwVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVVVVwwVVVVVVpVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVVVVwwVVVVVVpVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WWWWWWWWWwwWWWWWWWWW",
+      "WWWWWWWWWmmWWWWWWWWW"
+    ],
+    spawn: { x: 9, y: 25 },
+    npcs: [
+      { x: 9, y: 7, sheet: "falkner", facing: "down", opens: null, nameKo: "관장 팔콘", line: "나는 도라지 도장 관장 팔콘. 새 포켓몬의 우아한 비행을 보여 주마! 덤벼라!", trainerId: "jh-gym-leader", requires: "jh-gym-2", afterLine: "제퍼배지는 이미 줬다. 하늘은 아직 넓다. 더 높이 날아 봐라." },
+      { x: 6, y: 16, sheet: "youngster", facing: "right", opens: null, nameKo: "새잡이 소년", line: "팔콘 님께 가려면 나부터 이겨야 한다!", trainerId: "jh-gym-1", sight: true, afterLine: "졌다... 팔콘 님은 더 높이 난다." },
+      { x: 13, y: 12, sheet: "trainer", facing: "left", opens: null, nameKo: "새잡이 청년", line: "하늘을 나는 포켓몬의 속도를 따라올 수 있을까!", trainerId: "jh-gym-2", requires: "jh-gym-1", sight: true, afterLine: "졌다... 팔콘 님은 더 높이 난다." },
+    ],
+    signs: [],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
 export function interiorKindOfDoor(name: string): InteriorKind | null {
   if (name.includes("센터")) return "center";
   if (name.includes("상점")) return "shop";
+  if (name.includes("도라지 도장")) return "gymViolet";
   if (name.includes("체육관")) return "gym";
   return null;
 }
@@ -140,7 +186,7 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => ((def.kind === "gym" ? "gsDm" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
 }

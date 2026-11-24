@@ -217,7 +217,7 @@ const FIELD_FILES: Record<string, string> = {
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster)\.png$/.test(name) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
 

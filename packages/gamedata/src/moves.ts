@@ -68,7 +68,7 @@ export interface MoveData {
 }
 
 /** 비전머신으로 가르치는 기술(레벨업·떠올리기 목록에는 넣지 않는다). */
-export const HM_MOVE_IDS = [15, 19, 57] as const;
+export const HM_MOVE_IDS = [15, 19, 57, 70] as const;
 /** 원작 1~5세대에서 비전머신으로 나온 기술(풀베기·공중날기·파도타기·괴력·플래시·소용돌이·폭포오르기·바위깨기·다이빙·안개제거·바위오르기). CD 후보에서 뺀다. */
 export const ALL_HM_MOVE_IDS: ReadonlySet<number> = new Set([15, 19, 57, 70, 148, 250, 127, 249, 291, 432, 431]);
 /** 호환 판정에 쓰는 버전 그룹(1~5세대 = version_group_id 1~14) */

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { INTERIORS, interiorCollision, npcInFront, opposite, signInFront, type GymTrainersResponse, type InteriorNpc, type WildResponse } from "@kant/shared";
+import { INTERIORS, interiorCollision, isGymKind, npcInFront, opposite, signInFront, type GymTrainersResponse, type InteriorNpc, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -56,7 +56,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const exclaim = useRef<string | null>(null);
   const timers = useRef<number[]>([]);
   const refreshDefeated = () => {
-    if (live.current.interior?.kind !== "gym") return;
+    if (!live.current.interior || !isGymKind(live.current.interior.kind)) return;
     invoke<GymTrainersResponse>("trainers_get")
       .then((r) => {
         defeated.current = r.defeated;
@@ -163,7 +163,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       walk.current = n;
       draw();
       // 체육관: 멈춰 선 자리가 이기지 않은 트레이너의 시야 안이면 싸움이 시작된다
-      if (!n.move && d.kind === "gym" && phase.current === "idle" && defeated.current && !live.current.place) {
+      if (!n.move && isGymKind(d.kind) && phase.current === "idle" && defeated.current && !live.current.place) {
         const s = sightedBy(d, defeated.current, n.x, n.y);
         if (s) {
           encounter(s.npc, approachPath(s), faceToward(s));

@@ -46,6 +46,34 @@ export const TRAINER_DEFS: TrainerDef[] = [
       [[76, 38], [105, 39], [51, 40], [112, 41], [95, 42]],
     ],
   },
+  // 연두 도라지시티 체육관(2026-11-24, 비행 타입). 원작 HGSS: 사육사 2명 → 관장 팔콘(구구·피죤). 2번째 체육관이라 뱃지 1개 기준 표가 가운데다.
+  {
+    id: "jh-gym-1",
+    nameKo: "새잡이 소년",
+    gymId: "jh",
+    teams: [[[16, 7], [16, 7]], [[16, 11], [16, 11]], [[16, 15], [17, 16]], [[16, 20], [21, 21], [17, 22]], [[17, 28], [21, 29], [17, 30]]],
+  },
+  {
+    id: "jh-gym-2",
+    nameKo: "새잡이 청년",
+    gymId: "jh",
+    requires: "jh-gym-1",
+    teams: [[[21, 9]], [[21, 13]], [[21, 17], [16, 17]], [[22, 22], [17, 23]], [[22, 30], [17, 31], [21, 30]]],
+  },
+  {
+    id: "jh-gym-leader",
+    nameKo: "팔콘",
+    gymId: "jh",
+    requires: "jh-gym-2",
+    leader: { badge: "zephyr", input: 3000, items: [{ item: "hm-strength", qty: 1 }, { item: "tm-189", qty: 1 }] },
+    teams: [
+      [[16, 7], [17, 9]],
+      [[16, 13], [17, 15]],
+      [[17, 17], [21, 18], [17, 19]],
+      [[17, 23], [22, 24], [83, 25], [17, 26]],
+      [[18, 36], [22, 37], [83, 38], [17, 39], [18, 40]],
+    ],
+  },
 ];
 
 export const trainerDef = (id: unknown): TrainerDef | undefined => (typeof id === "string" ? TRAINER_DEFS.find((t) => t.id === id) : undefined);

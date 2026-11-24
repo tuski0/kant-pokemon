@@ -19,7 +19,7 @@ building: houseViolet 36,58
 door: 39,12 -> jh-town-tower 새싹탑(준비 중)
 door: 11,38 -> jh-town-house-1 주민 집
 door: 21,42 -> jh-town-shop 도라지 상점
-door: 31,41 -> jh-town-gym 도라지 도장(준비 중)
+door: 31,41 -> jh-town-gym 도라지 도장
 door: 48,41 -> jh-town-academy 도라지 아카데미(준비 중)
 door: 49,55 -> jh-town-center 도라지 센터
 door: 37,60 -> jh-town-house-2 주민 집
@@ -27,7 +27,7 @@ warp: 63,52 -> jh-1 3,16 down
 warp: 63,53 -> jh-1 2,16 down
 sign: 7,29 서쪽 게이트는 아직 닫혀 있다.
 sign: 37,14 ↑ 새싹탑. 아직 들어갈 수 없다.
-sign: 33,42 도라지 도장. 관장: 팔콘. 준비 중이다.
+sign: 33,42 도라지 도장. 관장: 팔콘.
 sign: 41,68 남쪽 길은 아직 공사 중이다.
 sign: 60,50 도라지시티. 옛 탑과 호수가 있는 마을. → 동쪽은 31번도로.
 ground:

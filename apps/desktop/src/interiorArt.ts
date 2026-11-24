@@ -329,10 +329,72 @@ function drawGym(c: RectCtx, def: InteriorDef) {
     }
 }
 
+
+/** 도라지 도장(HGSS 도라지 체육관 느낌): 어두운 허공 위에 나무 길이 S 자로 놓이고, 양옆 주황 기둥, 위쪽 하늘 창, 맨 위 초록 방석 자리가 관장 자리. */
+function drawGymViolet(c: RectCtx, def: InteriorDef) {
+  const at = (x: number, y: number) => def.rows[y]?.[x] ?? "W";
+  // 허공 바탕
+  rect(c, "#0c0d14", 0, 0, def.w * T, def.h * T);
+  rect(c, "#171826", 0, 3 * T, def.w * T, 4);
+  // 위쪽 하늘 창(3줄 높이): 하늘색 띠와 들보
+  rect(c, "#3a2a22", 0, 0, def.w * T, 3 * T);
+  rect(c, "#8cc4ee", 3 * T, 0, 14 * T, 2 * T + 6);
+  rect(c, "#b8dcf6", 3 * T, 0, 14 * T, T);
+  rect(c, "#e08a2e", 2 * T, 2 * T + 6, 16 * T, 6);
+  rect(c, "#f2b05a", 2 * T, 2 * T + 6, 16 * T, 2);
+  for (let i = 0; i < 7; i++) rect(c, "#8a5a2c", (3 + i * 2) * T + 10, 0, 4, 2 * T + 6);
+  // 나무 길(w)과 관장 방석(L), 길 가장자리에 어두운 테두리
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      const ch = at(x, y);
+      if (ch !== "w" && ch !== "L" && ch !== "m") continue;
+      const px = x * T;
+      const py = y * T;
+      rect(c, (x + y) % 2 === 0 ? "#b98746" : "#a8773a", px, py, T, T);
+      rect(c, "#7f5628", px, py + T - 2, T, 2); // 널빤지 이음
+      rect(c, "#d1a566", px, py, T, 2);
+      if (at(x - 1, y) !== "w" && at(x - 1, y) !== "L" && at(x - 1, y) !== "m") rect(c, "#4a321a", px, py, 3, T);
+      if (at(x + 1, y) !== "w" && at(x + 1, y) !== "L" && at(x + 1, y) !== "m") rect(c, "#4a321a", px + T - 3, py, 3, T);
+    }
+  // 관장 방석(L): 초록 다다미와 하얀 테
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      if (at(x, y) !== "L") continue;
+      const left = at(x - 1, y) !== "L";
+      const right = at(x + 1, y) !== "L";
+      const top = at(x, y - 1) !== "L";
+      const bottom = at(x, y + 1) !== "L";
+      rect(c, "#8fc77a", x * T, y * T, T, T);
+      rect(c, "#a6d890", x * T + 2, y * T + 2, T - 4, T - 4);
+      if (left) rect(c, "#e8f0e0", x * T, y * T, 2, T);
+      if (right) rect(c, "#e8f0e0", x * T + T - 2, y * T, 2, T);
+      if (top) rect(c, "#e8f0e0", x * T, y * T, T, 2);
+      if (bottom) rect(c, "#e8f0e0", x * T, y * T + T - 2, T, 2);
+    }
+  // 기둥(p): 주황 기둥에 검은 머리
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      if (at(x, y) !== "p") continue;
+      const px = x * T;
+      const py = y * T;
+      rect(c, "#e06a1f", px + 6, py - 2 * T, 12, 3 * T);
+      rect(c, "#f2923f", px + 6, py - 2 * T, 4, 3 * T);
+      rect(c, "#a84a10", px + 14, py - 2 * T, 4, 3 * T);
+      rect(c, "#22232e", px + 1, py - 2 * T - 4, 22, 14);
+      rect(c, "#3a3b4a", px + 1, py - 2 * T - 4, 22, 4);
+    }
+  // 아래 출구 매트
+  for (let x = 0; x < def.w; x++) if (at(x, def.h - 1) === "m") mat(c, x * T, (def.h - 1) * T, at(x - 1, def.h - 1) !== "m", at(x + 1, def.h - 1) !== "m");
+}
+
 /** 방 전체를 (0,0)부터 def.w*T x def.h*T 크기로 그린다. */
 export function drawInterior(c: RectCtx, def: InteriorDef): void {
   if (def.kind === "gym") {
     drawGym(c, def);
+    return;
+  }
+  if (def.kind === "gymViolet") {
+    drawGymViolet(c, def);
     return;
   }
   const shop = def.kind === "shop";
