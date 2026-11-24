@@ -31,10 +31,16 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     // 게임 창 닫기 요청(Alt+F4 등) = 종료가 아니라 닫기(Mac 숨김, Windows 최소화).
     if let Some(main) = app.get_webview_window(MAIN) {
         let window = main.clone();
+        let app_for_focus = app.clone();
         main.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                crate::mainwin::close(&window);
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    crate::mainwin::close(&window);
+                }
+                // 채팅 화면이 열린 채 게임 창이 앞으로 오면 읽은 것으로 본다.
+                WindowEvent::Focused(true) => crate::notify::on_main_focused(&app_for_focus),
+                _ => {}
             }
         });
     }
