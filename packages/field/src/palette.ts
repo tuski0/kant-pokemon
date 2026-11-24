@@ -397,6 +397,35 @@ export const PALETTE = {
       overlays: [{ sheet: "doorPallet", src: { x: 14, y: 13, w: 20, h: 17 }, x: 87, y: 128 }],
     },
   },
+  // ---- 연두 도라지시티(HGSS 건물 시트 BuildingsRMXP, 1배 그림을 2배로) ----
+  // 보라 지붕 집(원작 도라지시티 주민 집). 원본 x749 y707 68x80.
+  houseViolet: {
+    type: "object", kind: "house",
+    region: { sheet: "buildings", col: 23, row: 22, cols: 5, rows: 5 },
+    compose: { src: { x: 749, y: 707, w: 68, h: 80 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 2, w: 4, h: 3 }, door: { x: 1, y: 4 },
+  },
+  // 새싹탑. 원본 x740 y1026 106x190.
+  sproutTower: {
+    type: "object", kind: "house",
+    region: { sheet: "buildings", col: 23, row: 32, cols: 7, rows: 12 },
+    compose: { src: { x: 740, y: 1026, w: 106, h: 190 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 6, w: 7, h: 6 }, door: { x: 3, y: 11 },
+  },
+  // 보라 지붕 아카데미(원작 도라지시티 건물). 원본 x750 y817 114x95.
+  academyViolet: {
+    type: "object", kind: "house",
+    region: { sheet: "buildings", col: 23, row: 25, cols: 8, rows: 6 },
+    compose: { src: { x: 750, y: 817, w: 114, h: 95 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 2, w: 7, h: 4 }, door: { x: 3, y: 5 },
+  },
+  // 비행 체육관(HGSS 건물 시트의 FLYING 돔). 원본 x163 y954 113x98.
+  gymFlying: {
+    type: "object", kind: "gym",
+    region: { sheet: "buildings", col: 5, row: 29, cols: 8, rows: 7 },
+    compose: { src: { x: 163, y: 954, w: 113, h: 98 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 1, w: 7, h: 5 }, door: { x: 3, y: 5 },
+  },
   caveEntrance: {
     type: "object",
     kind: "cave",

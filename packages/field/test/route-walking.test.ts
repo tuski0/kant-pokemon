@@ -5,7 +5,7 @@ import { layoutAll, mapToScene, mergeScenes, parseMap, stepOnGrid, type Dir } fr
 import { buildCollision } from "../src/town.js";
 import { advance, initialWalk, type WalkInput } from "../src/walk.js";
 
-const maps = ["jh-1", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
+const maps = ["jh-1", "jh-town", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
 const layout = layoutAll(maps, "tc-town");
 const merged = mergeScenes(maps.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
 const world = { collision: buildCollision(merged.scene), heights: merged.scene.heights };
