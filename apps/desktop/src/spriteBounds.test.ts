@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alphaBounds, fitFor, SPRITE_PAD } from "./spriteBounds";
+import { alphaBounds, fitFor, scaleFor, SPRITE_PAD } from "./spriteBounds";
 
 /** w×h 투명 이미지에 (x0..x1, y0..y1) 칸을 불투명으로 칠한 RGBA. */
 function image(w: number, h: number, x0: number, y0: number, x1: number, y1: number): Uint8ClampedArray {
@@ -37,5 +37,21 @@ describe("fitFor", () => {
     const f = fitFor(96, 96, null);
     expect(f.w).toBe(192 + SPRITE_PAD * 2);
     expect(f.left).toBe(SPRITE_PAD);
+  });
+});
+
+describe("scaleFor / HGSS 필드 그림", () => {
+  it("원본 한 변에 따라 2·3·4배", () => {
+    expect(scaleFor(96)).toBe(2);
+    expect(scaleFor(64)).toBe(3);
+    expect(scaleFor(32)).toBe(4);
+  });
+  it("32px 그림은 4배(128)로 그려진 부분 + 여유를 창으로 만든다", () => {
+    const f = fitFor(32, 32, { x: 6, y: 4, w: 20, h: 24 });
+    expect(f.w).toBe(20 * 4 + SPRITE_PAD * 2);
+    expect(f.h).toBe(24 * 4 + SPRITE_PAD * 2);
+    expect(f.imgW).toBe(128);
+    expect(f.left).toBe(SPRITE_PAD - 6 * 4);
+    expect(f.originX).toBe((6 + 10) * 4);
   });
 });

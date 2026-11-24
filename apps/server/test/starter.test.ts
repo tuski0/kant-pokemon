@@ -313,6 +313,20 @@ describe("sprites", () => {
       expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
     }
   });
+  it("serves follow sprites (1~493) with CORS, 404 outside the range", async () => {
+    const followDir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-follow-"));
+    for (const n of [25, 493, 494]) fs.writeFileSync(path.join(followDir, `${n}.png`), Buffer.from([1, 2, 3]));
+    const { app } = await setup({ followDir });
+    for (const n of [25, 493]) {
+      const r = await app.inject({ method: "GET", url: `/sprites/follow/${n}.png` });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toBe("image/png");
+      expect(r.headers["access-control-allow-origin"]).toBe("*");
+    }
+    for (const u of ["/sprites/follow/494.png", "/sprites/follow/0.png", "/sprites/follow/abc.png", "/sprites/follow/25.jpg", "/sprites/follow/..%2F25.png", "/sprites/follow/26.png"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(404);
+    }
+  });
   it("serves trainer portraits only for allowed ids", async () => {
     const trainersDir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-trainers-"));
     for (const n of ["lucas", "professor", "secret"]) fs.writeFileSync(path.join(trainersDir, `${n}.png`), Buffer.from([1, 2, 3, 4]));

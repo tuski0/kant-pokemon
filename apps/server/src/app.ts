@@ -170,6 +170,8 @@ export interface BuildAppOptions {
   iconsDir?: string | null;
   /** 트레이너 정면 그림 폴더(<id>.png, professor.png). */
   trainersDir?: string | null;
+  /** HGSS 데리고 걷는 포켓몬 그림 폴더(<번호>.png, 1~493, 오른쪽 정지 자세). 대표·친구 창이 쓴다. */
+  followDir?: string | null;
   /** 울음소리·배경음악 폴더(audio/cries/<id>.ogg, audio/bgm/battle.mp3) */
   audioDir?: string | null;
   /** 필드 걷기 출력물 폴더(pnpm field:walk 가 만든다). 없으면 /field 는 404. */
@@ -220,6 +222,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const spritesDir = opts.spritesDir ?? null;
   const iconsDir = opts.iconsDir ?? null;
   const trainersDir = opts.trainersDir ?? null;
+  const followDir = opts.followDir ?? null;
   const audioDir = opts.audioDir ?? null;
   const fieldDir = opts.fieldDir ?? null;
   const rng = opts.rng ?? cryptoRandomInt;
@@ -428,6 +431,21 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
 
+  app.get("/sprites/follow/:file", async (req, reply) => {
+    const m = /^(\d{1,3})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = followDir && id >= 1 && id <= 493 ? path.join(followDir, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    // 인증 없는 공개 그림. 앱 웹뷰가 canvas 로 투명 여백을 재려고 CORS 를 연다.
+    reply
+      .header("content-type", "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
+    return fs.readFileSync(file);
+  });
   app.get("/sprites/:file", async (req, reply) => {
     const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;

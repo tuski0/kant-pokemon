@@ -252,6 +252,13 @@ async function main() {
   for (const f of readdirSync(ownItems)) {
     if (f.endsWith(".png")) copyFileSync(new URL(f, ownItems), join(itemDir, f));
   }
+  // HGSS 데리고 걷는 포켓몬 그림(1~4세대, 오른쪽 정지 자세): 대표·친구 창에서 쓴다. 저장소에 있는 것을 복사만 한다.
+  const followSrc = new URL("../assets/follow/", import.meta.url);
+  const followDir = join(outDir, "follow");
+  mkdirSync(followDir, { recursive: true });
+  for (const f of readdirSync(followSrc)) {
+    if (/^\d+\.png$/.test(f)) copyFileSync(new URL(f, followSrc), join(followDir, f));
+  }
   // 파티 패널용 작은 메뉴 아이콘(1~5세대). 7세대 아이콘이 없으면 8세대로 대신한다.
   const iconDir = join(outDir, "icons");
   mkdirSync(iconDir, { recursive: true });
