@@ -1,4 +1,5 @@
-HGSS 필드에서 데리고 걷는 포켓몬 그림(오른쪽을 보는 정지 자세) #001~#493.
-출처: https://veekun.com/dex/downloads 의 overworld.tar.gz (pokemon/overworld/right/<번호>.png).
+HGSS 필드에서 데리고 걷는 포켓몬 그림(정면, 아래를 보는 정지 자세) #001~#493.
+출처: https://veekun.com/dex/downloads 의 overworld.tar.gz (pokemon/overworld/down/<번호>.png).
+처음에는 오른쪽 보는 자세(right/)를 썼다가 정면이 보기 좋다는 의견으로 바꿨다(2026-11-24). 옆모습은 git 기록(494d713)에 있다.
 그림은 닌텐도·게임프릭 것이다. 비공개 저장소에서만 쓴다(CLAUDE.md "IP").
 5세대(#494~)는 원작에 이 그림이 없어 넣지 않는다. 대표·친구 창은 없으면 기존 그림을 쓴다.
