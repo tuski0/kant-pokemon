@@ -8,8 +8,8 @@ import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
-import { WildError, actWild, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
-import { ShopError, bagCounts, buyItem, getShop } from "./shop.js";
+import { WildError, actWild, fishingTable, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
+import { ShopError, bagCounts, buyItem, getShop, ownedItems } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
@@ -116,6 +116,7 @@ import {
   DUEL_FORFEIT_PATH,
   DUEL_READY_PATH,
   WILD_PATH,
+  WILD_FISH_PATH,
   WILD_START_PATH,
   LEGENDARIES_PATH,
   LEGENDARY_START_PATH,
@@ -218,7 +219,7 @@ const heroFileType = (name: string): string | undefined => {
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -877,6 +878,28 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       const sea = body.sea === true;
       if (sea && !surf.seaEncounterOk(g.account.id)) return reply.code(400).send({ error: "not_surfing" });
       return startWild(db, g.ctx, g.account.id, body.section, sea);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  // 낚시: 낚싯대를 가진 사람이 물가(바라보는 물 칸 가까이)에서 낚는다. 나오는 포켓몬은 구간별 낚시 표.
+  app.post(WILD_FISH_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      const body = (req.body ?? {}) as { section?: unknown; x?: unknown; y?: unknown };
+      if (!ownedItems(db, g.account.id).includes("fishing-rod")) return reply.code(400).send({ error: "no_rod" });
+      try {
+        surf.fishCheck(g.account.id, { x: body.x, y: body.y });
+      } catch (e) {
+        if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
+        throw e;
+      }
+      const table = fishingTable(body.section);
+      if (!table) return reply.code(400).send({ error: "nothing_here" });
+      return startWild(db, g.ctx, g.account.id, 0, false, undefined, table);
     } catch (e) {
       return wildErr(e, reply);
     }

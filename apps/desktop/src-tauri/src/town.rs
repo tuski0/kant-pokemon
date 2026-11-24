@@ -63,6 +63,12 @@ pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>) -> Resu
     crate::creature::call(app, "POST", "/wild/start", Some(body)).await
 }
 
+/// 낚시(낚싯대 필요). `section` 은 지도 구간 이름("none"·"town"·"3"~"6"), `x`·`y` 는 바라보는 물 칸. 서버가 낚싯대·물 칸·위치를 확인한다.
+#[tauri::command]
+pub async fn wild_fish(app: AppHandle, section: String, x: i64, y: i64) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/wild/fish", Some(serde_json::json!({ "section": section, "x": x, "y": y }))).await
+}
+
 /// 이 계정이 잡은 전설 포켓몬 목록(잡은 전설은 필드에 다시 나타나지 않는다).
 #[tauri::command]
 pub async fn legendaries_get(app: AppHandle) -> Result<Value, String> {

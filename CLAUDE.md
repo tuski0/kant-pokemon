@@ -47,6 +47,7 @@ pnpm dev:admin                        # 운영자 웹 http://localhost:5174
 pnpm dev:desktop                      # Tauri 데스크톱 앱 (첫 빌드는 몇 분)
 cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 ```
+- **테스트를 돌린 뒤에는 남은 vitest·node 워커를 반드시 끈다**(`pkill -f vitest; pgrep -fl vitest` 로 확인). 결과는 `| grep`/`| head` 파이프 대신 파일로 받아 읽는다 — 파이프가 끊기면 워커가 남아 쌓이고 Mac 이 멈춘다(2026-11-24 사용자 요청, 실제로 재부팅까지 감). 같은 테스트를 반복 실행하지 않는다.
 - 포트: 서버 3001, 운영자 웹 5174, 데스크톱 Vite 1420.
 - 사용자가 서버와 앱을 터미널에 켜 둘 수 있다. 시험이 필요하면 **다른 포트(예: 3002)와 임시 폴더(`HOME` 지정)**로 분리해서 돌리고, 끝나면 정리한다.
 - **배포·업데이트 올리기는 `/deploy` 스킬**([.claude/skills/deploy/SKILL.md](.claude/skills/deploy/SKILL.md)). 로컬 Mac·Windows 에서만 된다(서버 키가 로컬에만 있음). `/deploy server`, `/deploy update 0.3.0 "설명"`.

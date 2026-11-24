@@ -214,6 +214,10 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false):
 function pickEncounter(rng: Rng, section: number, sea = false) {
   const table = (sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section];
   if (!table) throw new WildError(400, "invalid_section");
+  return pickFrom(rng, table);
+}
+
+function pickFrom(rng: Rng, table: { id: number; weight: number; min: number; max: number }[]) {
   const total = table.reduce((s, e) => s + e.weight, 0);
   let r = rng.int(total);
   for (const e of table) {
@@ -285,9 +289,9 @@ export function getWild(db: Database.Database, ctx: WildCtx, accountId: string):
 }
 
 /** sea 가 true 면 파도타기 중 바다 표(SEA_ENCOUNTERS)로 만난다. 파도타기 중인지·물 칸인지는 호출하는 쪽(라우트)이 서버 상태로 확인한다. */
-export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary: string }): WildResponse {
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
   // fixed: 전설 포켓몬처럼 상대가 정해진 전투(출현표를 쓰지 않는다)
-  if (!fixed && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
+  if (!fixed && !fishTable && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
   return db.transaction(() => {
     if (load(db, accountId)) throw new WildError(409, "battle_active");
     const now = ctx.now();
@@ -297,9 +301,9 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
-    const enc = fixed ?? pickEncounter(ctx.rng, section as number, sea);
+    const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea));
     const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true)]);
-    const saved: Saved = { state: st, meta: { section: section as number, creatureIds: ids, attempts: 0, ...(fixed ? { legendary: fixed.legendary } : {}) } };
+    const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed ? { legendary: fixed.legendary } : {}) } };
     lastStart.set(accountId, now);
     save(db, accountId, saved, now);
     return { battle: view(db, accountId, ctx, saved, null), events: [] };
@@ -343,6 +347,40 @@ function autoSendOut(ctx: WildCtx, st: BattleState, data: Parameters<typeof runT
   const to = foe.mons.findIndex((m) => m.hp > 0);
   if (to < 0) return;
   events.push(...runTurn(st, [null, { kind: "switch", to }], data, ctx.rng));
+}
+
+/**
+ * 낚시 출현(2026-11-24): 구간 이름 → 표. ④·⑤·쌍둥이섬 동굴은 바다 표(SEA_ENCOUNTERS)를 그대로 쓰고,
+ * 광장·태초마을 연못과 ③ 동굴 웅덩이는 낮은 레벨의 짧은 표를 따로 둔다.
+ */
+export const FISHING_ENCOUNTERS: Record<string, { id: number; weight: number; min: number; max: number }[]> = {
+  none: [
+    { id: 129, weight: 45, min: 5, max: 10 }, // 잉어킹
+    { id: 118, weight: 15, min: 5, max: 9 }, // 콘치
+    { id: 60, weight: 15, min: 5, max: 9 }, // 발챙이
+    { id: 116, weight: 10, min: 6, max: 10 }, // 쏘드라
+    { id: 120, weight: 8, min: 6, max: 10 }, // 별가사리
+    { id: 54, weight: 7, min: 6, max: 10 }, // 고라파덕
+  ],
+  3: [
+    { id: 129, weight: 35, min: 18, max: 28 }, // 잉어킹
+    { id: 118, weight: 15, min: 20, max: 28 }, // 콘치
+    { id: 61, weight: 12, min: 20, max: 28 }, // 슈륙챙이
+    { id: 72, weight: 12, min: 20, max: 28 }, // 왕눈해
+    { id: 116, weight: 10, min: 20, max: 28 }, // 쏘드라
+    { id: 120, weight: 8, min: 20, max: 28 }, // 별가사리
+    { id: 54, weight: 5, min: 20, max: 28 }, // 고라파덕
+    { id: 130, weight: 3, min: 25, max: 30 }, // ★갸라도스
+  ],
+};
+FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
+
+/** 이 구간 이름의 낚시 표(없으면 null: 그 구간에는 낚시로 나오는 포켓몬이 없다). */
+export function fishingTable(section: unknown): { id: number; weight: number; min: number; max: number }[] | null {
+  if (typeof section !== "string") return null;
+  if (FISHING_ENCOUNTERS[section]) return FISHING_ENCOUNTERS[section]!;
+  const n = Number(section);
+  return Number.isInteger(n) ? (SEA_ENCOUNTERS[n] ?? null) : null;
 }
 
 /** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 3배). */

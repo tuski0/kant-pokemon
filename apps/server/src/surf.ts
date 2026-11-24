@@ -57,6 +57,24 @@ export class SurfState {
     return this.on.has(accountId) && p !== null && this.world !== null && this.world.isWater(p.x, p.y);
   }
 
+  /**
+   * 낚시: 파도타기 중이 아니고, 바라보는 칸이 물이고, 내 위치가 그 칸 가까이여야 한다. 안 맞으면 오류 코드(400)를 돌려준다.
+   * 월드 격자를 모르면(필드 자료 없음) 낚시도 할 수 없다.
+   */
+  fishCheck(accountId: string, target: unknown): { x: number; y: number } {
+    const t = target as { x?: unknown; y?: unknown } | null;
+    if (!t || typeof t !== "object" || !Number.isInteger(t.x) || !Number.isInteger(t.y)) throw new FieldMoveError(400, "invalid_target");
+    if (!this.world) throw new FieldMoveError(404, "no_field");
+    if (this.on.has(accountId)) throw new FieldMoveError(400, "surfing");
+    const tx = t.x as number;
+    const ty = t.y as number;
+    if (!this.world.isWater(tx, ty)) throw new FieldMoveError(400, "not_water");
+    const p = this.posOf(accountId);
+    if (!p) throw new FieldMoveError(400, "no_position");
+    if (Math.abs(p.x - tx) + Math.abs(p.y - ty) > SURF_BOARD_RANGE) throw new FieldMoveError(400, "too_far");
+    return { x: tx, y: ty };
+  }
+
   forget(accountId: string): void {
     this.on.delete(accountId);
   }

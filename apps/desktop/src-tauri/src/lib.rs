@@ -102,6 +102,7 @@ pub fn run() {
             town::use_bag_item,
             town::wild_get,
             town::wild_start,
+            town::wild_fish,
             town::legendaries_get,
             town::legendary_start,
             town::wild_action,

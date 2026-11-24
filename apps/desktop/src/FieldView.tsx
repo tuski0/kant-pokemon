@@ -10,7 +10,7 @@ import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
 import { interiorKindOfDoor, type LegendariesResponse, type ItemBallPickupResponse, type ItemBallsResponse, type ItemBallView, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
-import { dirOf, dirOfCode, isA, isBikeKey, isRunCode, isRunKey } from "./keymap";
+import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
 import { areaNameAt, bannerFor } from "./worldAreas";
 import { warpAt, warpFrame, type WarpCell } from "./warp";
@@ -20,7 +20,7 @@ import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
 import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
-import { dismounts, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
+import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -187,6 +187,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 파도타기 중(앱 메모리). 올라탈 때 서버가 조건과 위치를 확인하고, 땅을 밟으면 내린다.
   const surfing = useRef(false);
   const surfBusy = useRef(false);
+  const fishBusy = useRef(false);
   /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
@@ -605,6 +606,67 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
+  // 낚시: 낚싯대를 들고 물가를 바라보고 v(WASD 방식 m). 던지고 1~3초 기다리다 입질이 오면 짧은 시간 안에 A 를 눌러야 걸린다(놓치면 아무것도 안 낚임).
+  // 낚싯대·물 칸·위치는 서버가 확인하고, 나오는 포켓몬도 서버가 구간 낚시 표로 정한다.
+  const fishFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r || surfing.current || !ownedRef.current.includes("fishing-rod")) return false;
+    const water = waterInFront(r.world.collision, { x: st.x, y: st.y, facing: st.facing });
+    if (!water) return false;
+    if (fishBusy.current) return true;
+    const m = r.world.maps.find((mm) => st.x >= mm.x && st.x < mm.x + mm.w && st.y >= mm.y && st.y < mm.y + mm.h);
+    const section = String(m?.section ?? "");
+    fishBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    const finish = (text: string | null) => {
+      fishBusy.current = false;
+      if (text) say(text);
+      else setScene(null);
+    };
+    sfx("pop");
+    setScene({
+      art: null,
+      artKey: `fish-${Date.now()}`,
+      anim: "fade",
+      text: "낚싯줄을 던졌다…",
+      onAdvance: () => {
+        setScene(null);
+        window.setTimeout(() => {
+          if (!fishBusy.current) return;
+          let bitten = true;
+          const bite = window.setTimeout(() => {
+            bitten = false;
+            finish("아무것도 낚이지 않았다…");
+          }, 1300);
+          sfx("deny");
+          setScene({
+            art: null,
+            artKey: `bite-${Date.now()}`,
+            anim: "fade",
+            text: "앗! 입질이다! 지금!",
+            onAdvance: () => {
+              if (!bitten) return;
+              window.clearTimeout(bite);
+              setScene(null);
+              invoke<WildResponse>("wild_fish", { section, x: water.x, y: water.y })
+                .then((res2) => {
+                  fishBusy.current = false;
+                  if (!res2.battle) return;
+                  keys.current = { held: [], run: false, bike: keys.current.bike };
+                  setBattle(startSession(res2.battle));
+                })
+                .catch((e: unknown) => {
+                  sfx("deny");
+                  finish(fishErrorText(e));
+                });
+            },
+          });
+        }, 1000 + Math.random() * 2000);
+      },
+    });
+    return true;
+  };
   // 바로 앞이 물이면 서버에 조건과 위치를 확인받고 올라타 물 위로 한 칸 나간다(뱃지·파티의 파도타기). 이미 물 위면 아무것도 하지 않는다.
   const surfFront = (): boolean => {
     const st = walk.current;
@@ -637,6 +699,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         });
       })
       .catch((e: unknown) => {
+        // 파도타기를 못 하는 사람(뱃지·기술 없음)이 낚싯대를 가졌으면 A 로도 낚시를 한다.
+        if ((String(e) === "no_badge" || String(e) === "no_move_pokemon") && fishFront()) return;
         sfx("deny");
         say(surfErrorText(e));
       })
@@ -936,6 +1000,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         kick();
       } else if (isA(e) && !e.repeat) {
         if (!pickFront() && !cutFront() && !surfFront() && !legendFront()) talkFront();
+      } else if (isFishKey(e) && !e.repeat) {
+        fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {
         keys.current.bike = !keys.current.bike;
         kick();
