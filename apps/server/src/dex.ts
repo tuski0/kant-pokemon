@@ -48,3 +48,30 @@ export function getDex(db: Database.Database, data: LoadedGameData, accountId: s
   }
   return { total: entries.length, seen, caught, entries };
 }
+
+export const DEX_PREVO_FIX = "dex-prevo-backfill";
+
+/**
+ * 일회성 보정: 지금 가진 포켓몬(파티·박스)의 진화 전 종들을 도감에 "잡음"으로 채운다(체인 끝까지).
+ * 마이그레이션 27 이 가진 종만 채웠기 때문. 이미 기록된 시각은 바꾸지 않고, 비었거나 "봄"뿐인 칸만 보정 시각으로 채운다.
+ * 끝나면 data_fixes 에 표시해 다시 돌지 않는다. 게임 데이터가 없으면(null) 아무것도 하지 않고 다음 시작 때 다시 시도한다.
+ * @returns 이번 호출에서 실제로 돌았으면 true
+ */
+export function backfillDexPrevos(db: Database.Database, data: LoadedGameData | null, nowMs: number = Date.now()): boolean {
+  if (!data) return false;
+  return db.transaction((): boolean => {
+    if (db.prepare(`SELECT 1 FROM data_fixes WHERE name = ?`).get(DEX_PREVO_FIX)) return false;
+    const owned = db.prepare(`SELECT DISTINCT account_id, species_id FROM creatures`).all() as { account_id: string; species_id: number }[];
+    for (const { account_id, species_id } of owned) {
+      const seen = new Set<number>([species_id]);
+      let from = data.speciesById.get(species_id)?.evolvesFromId ?? null;
+      while (from !== null && !seen.has(from)) {
+        seen.add(from);
+        markCaught(db, account_id, from, nowMs);
+        from = data.speciesById.get(from)?.evolvesFromId ?? null;
+      }
+    }
+    db.prepare(`INSERT INTO data_fixes (name, applied_at_ms) VALUES (?, ?)`).run(DEX_PREVO_FIX, nowMs);
+    return true;
+  })();
+}

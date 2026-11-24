@@ -443,4 +443,15 @@ export const migrations: Migration[] = [
         SELECT account_id, species_id, MIN(created_at_ms), MIN(created_at_ms) FROM creatures GROUP BY account_id, species_id`);
     },
   },
+  {
+    version: 28,
+    name: "data_fixes",
+    up(db) {
+      // 게임 데이터(종 진화 정보)가 필요해서 SQL 만으로 못 하는 일회성 보정이 끝났다는 표시. 서버 시작 때 실행한다(dex.ts backfillDexPrevos).
+      db.exec(`CREATE TABLE IF NOT EXISTS data_fixes (
+        name TEXT PRIMARY KEY,
+        applied_at_ms INTEGER NOT NULL
+      )`);
+    },
+  },
 ];

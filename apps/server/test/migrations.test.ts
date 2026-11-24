@@ -9,13 +9,13 @@ const columns = (db: ReturnType<typeof openDb>, t: string) =>
   new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((r) => r.name));
 
 describe("migrations", () => {
-  it("새 DB: 1~27 가 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
+  it("새 DB: 1~28 가 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
     const db = openDb(":memory:");
-    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
-    expect(schemaVersion(db)).toBe(27);
+    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]);
+    expect(schemaVersion(db)).toBe(28);
     expect(runMigrations(db)).toEqual([]);
     const names = db.prepare(`SELECT name FROM schema_migrations ORDER BY version`).all() as { name: string }[];
-    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db", "trainer", "trainer_name", "player_items", "battle_state", "bag_items", "player_position", "creature_trade_origin", "reset_field_positions", "forgotten_moves", "badges_and_trainer_defeats", "visited_towns", "grant_hm_surf_to_leader_winners", "legendary_caught", "pokedex"]);
+    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db", "trainer", "trainer_name", "player_items", "battle_state", "bag_items", "player_position", "creature_trade_origin", "reset_field_positions", "forgotten_moves", "badges_and_trainer_defeats", "visited_towns", "grant_hm_surf_to_leader_winners", "legendary_caught", "pokedex", "data_fixes"]);
     expect(tables(db).has("visited_towns")).toBe(true);
     expect(tables(db).has("badges")).toBe(true);
     expect(tables(db).has("trainer_defeats")).toBe(true);
@@ -28,7 +28,7 @@ describe("migrations", () => {
     expect(tables(db).has("chat_global")).toBe(true);
   });
 
-  it("맥 브랜치 DB(10=actions, 11=team)도 12~27 로 고쳐진다", () => {
+  it("맥 브랜치 DB(10=actions, 11=team)도 12~28 로 고쳐진다", () => {
     const db = openDb(":memory:");
     runMigrations(db, migrations.filter((m) => m.version <= 9));
     // 맥 브랜치의 10(actions)·11(team)을 그대로 흉내 낸다.
@@ -56,8 +56,8 @@ describe("migrations", () => {
     );
     for (let i = 1; i <= 8; i++) ins.run(`c${i}`, i);
 
-    expect(runMigrations(db)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
-    expect(schemaVersion(db)).toBe(27);
+    expect(runMigrations(db)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]);
+    expect(schemaVersion(db)).toBe(28);
     expect(tables(db).has("chat_global")).toBe(true);
     expect(tables(db).has("chat_dm")).toBe(true);
     expect(tables(db).has("chat_reads")).toBe(true);
@@ -90,7 +90,7 @@ describe("migrations", () => {
     runMigrations(db, migrations.filter((m) => m.version <= 14));
     db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES ('a1', 'u1', 'x', 'player', 1)`).run();
     db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) VALUES ('a1', 5, 0, 'red')`).run();
-    expect(runMigrations(db)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+    expect(runMigrations(db)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]);
     expect(columns(db, "players").has("trainer_name")).toBe(true);
     expect(db.prepare(`SELECT input_balance, trainer, trainer_name FROM players WHERE id = 'a1'`).get()).toEqual({ input_balance: 5, trainer: "red", trainer_name: null });
     // 같은 키는 UNIQUE 로 막히고 NULL 은 여럿 허용.
@@ -108,7 +108,7 @@ describe("migrations", () => {
     acc.run("won", "won");
     acc.run("lost", "lost");
     db.prepare(`INSERT INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES ('won', 'tc-gym-leader', 1), ('lost', 'tc-gym-2', 1)`).run();
-    expect(runMigrations(db)).toEqual([25, 26, 27]);
+    expect(runMigrations(db)).toEqual([25, 26, 27, 28]);
     const bag = (id: string) => db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = 'hm-surf'`).get(id) as { qty: number } | undefined;
     expect(bag("won")?.qty).toBe(1);
     expect(bag("lost")).toBeUndefined();
