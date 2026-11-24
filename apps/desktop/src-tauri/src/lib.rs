@@ -113,11 +113,14 @@ pub fn run() {
             mainwin::hide_main,
             mainwin::quit_app,
             mainwin::toggle_main,
-            notify::set_chat_open
+            notify::set_chat_open,
+            notify::get_chat_notify,
+            notify::set_chat_notify
         ])
         .setup(|app| {
             app.manage(updater::PendingUpdate::default());
             app.manage(notify::Unread::default());
+            notify::init(app.handle());
             app.manage(std::sync::Arc::new(creature::Representative::default()));
             app.manage(std::sync::Arc::new(boxtimer::BoxShared::default()));
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
