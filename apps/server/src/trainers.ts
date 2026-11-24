@@ -75,6 +75,7 @@ export const TRAINER_DEFS: TrainerDef[] = [
     nameKo: "팔콘",
     gymId: "jh",
     requires: "jh-gym-2",
+    extra: 18, // 피죤투(구구 계열)
     leader: { badge: "zephyr", input: 3000, items: [{ item: "hm-strength", qty: 1 }, { item: "tm-189", qty: 1 }] },
     teams: [
       // 원작 팔콘은 구구 + 피죤 두 마리뿐이라(GSC·HGSS Lv.7/9), 뱃지 수에 따라 레벨만 올린다.
