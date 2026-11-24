@@ -85,7 +85,7 @@ async function main() {
     }
     moveCsv[name] = readFileSync(p, "utf8");
   }
-  const moveData = buildMoveData(moveCsv, GENERATION_LAST_SPECIES_ID[DATA_GENERATION - 1]!, DATA_GENERATION);
+  const moveData = buildMoveData(moveCsv, GENERATION_LAST_SPECIES_ID[DATA_GENERATION - 1]!, DATA_GENERATION, MAX_GENERATION);
   writeFileSync(join(outDir, "movedata.json"), JSON.stringify(moveData));
   console.log(`기술 ${moveData.moves.length}개, 학습 목록 ${Object.keys(moveData.learnsets).length}종, 상성표 ${Object.keys(moveData.typeChart).length}행`);
 

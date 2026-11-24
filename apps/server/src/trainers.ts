@@ -3,6 +3,7 @@ import { MAX_LEVEL } from "@kant/shared";
 /**
  * 트레이너 전투 정의(이 게임에서 새로 정한 표). 팀은 "가진 뱃지 수"에 따라 달라진다:
  * teams[뱃지 수] 이고, 표보다 뱃지가 많으면 마지막 줄을 쓴다. 수정은 이 표만 고치면 된다.
+ * 관장 보상 `tm-<기술번호>` 는 기술머신 CD(1회용, 가진 수에 더한다). 웅의 `tm-157` = 바위타입 기술 스톤샤워(Rock Slide, 1세대 기술머신 기술).
  * 종 번호: 27 모래두지, 28 고지, 51 닥트리오, 74 꼬마돌, 75 데구리, 76 딱구리, 95 롱스톤, 105 텅구리, 111 뿔카노, 112 코뿌리.
  */
 export interface TrainerDef {
@@ -36,7 +37,7 @@ export const TRAINER_DEFS: TrainerDef[] = [
     nameKo: "웅",
     gymId: "tc",
     requires: "tc-gym-2",
-    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }] },
+    leader: { badge: "boulder", input: 3000, items: [{ item: "hm-cut", qty: 1 }, { item: "hm-fly", qty: 1 }, { item: "hm-surf", qty: 1 }, { item: "tm-157", qty: 1 }] },
     teams: [
       [[74, 12], [95, 14]],
       [[74, 18], [95, 20]],

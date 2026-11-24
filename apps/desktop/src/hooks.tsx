@@ -146,7 +146,9 @@ export type CreaturesState = {
   boxes?: { box: number; slots: (string | null)[] }[];
 };
 
-export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" } | { kind: "hatched"; creature: Creature };
+/** 상자에서 함께 나온 기술머신 CD(25% 추가 보상) */
+export type BoxCd = { moveId: number; nameKo: string; typeId: number };
+export type BoxReward = ({ kind: "creature"; creature: Creature } | { kind: "egg" } | { kind: "hatched"; creature: Creature }) & { cd?: BoxCd };
 export type EggHatchResponse = { creature: Creature; inputBalance: number; eggs: number };
 export type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: number };
 

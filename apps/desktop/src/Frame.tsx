@@ -12,7 +12,7 @@ import { QuickChatInput, RecentChatLines } from "./QuickChat";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
 import { type BoxView, type DexView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
-import { BattleTop } from "./BattleScreen";
+import { BattleTop, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { BagTop } from "./BagTop";
 import { DexTop } from "./DexTop";
 import { InteriorView } from "./InteriorView";
@@ -88,6 +88,11 @@ function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => vo
           </>
         ) : (
           <div>전설·환상 포켓몬의 알을 얻었다!</div>
+        )}
+        {!shaking && reward.cd && (
+          <div className="dialog-sub" data-testid="box-cd">
+            기술머신 CD 「{reward.cd.nameKo}」<span style={{ color: TYPE_COLOR[reward.cd.typeId] ?? "#999" }}>({TYPE_KO[reward.cd.typeId] ?? "?"})</span>도 얻었다!
+          </div>
         )}
       </button>
     </div>

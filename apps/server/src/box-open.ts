@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
-import type { LoadedGameData } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import { BOX_CREATURE_MAX_LEVEL, BOX_CREATURE_MIN_LEVEL, BOX_OPEN_COST, EGG_REWARD_PERCENT, type BoxOpenResponse } from "@kant/shared";
+import { rollBoxCd } from "./cd.js";
 import { insertCreature, toCreature, type RandomInt } from "./starter.js";
 
 /** 저장된 마을이 수록 범위 밖(없어진 마을)이면 첫 마을(태초마을)로 돌린다. */
@@ -41,6 +42,7 @@ export function openBox(
   requestId: string,
   rng: RandomInt,
   nowMs: number = Date.now(),
+  moves?: Pick<LoadedMoveData, "cdMoveIds" | "moveById">,
 ): BoxOpenResponse {
   return db.transaction((): BoxOpenResponse => {
     const seen = db.prepare(`SELECT result_json FROM box_opens WHERE account_id = ? AND request_id = ?`).get(accountId, requestId) as
@@ -74,6 +76,9 @@ export function openBox(
       const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Parameters<typeof toCreature>[1];
       result = { reward: { kind: "creature", creature: toCreature(data, row) }, inputBalance: balance, eggs };
     }
+    // 기본 보상과 독립으로 CD 25%(같은 트랜잭션·같은 requestId 결과에 들어간다). 기술 데이터가 없으면 건너뛴다.
+    const cd = moves ? rollBoxCd(db, moves, accountId, rng) : null;
+    if (cd) result = { ...result, reward: { ...result.reward, cd } };
     db.prepare(`UPDATE players SET input_balance = ?, has_box = 0, progress_ms = 0, eggs = ? WHERE id = ?`).run(balance, eggs, accountId);
     db.prepare(`INSERT INTO box_opens (account_id, request_id, result_json, created_at_ms) VALUES (?, ?, ?, ?)`).run(
       accountId,

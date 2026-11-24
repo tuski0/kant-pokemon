@@ -1,8 +1,9 @@
+import { addCd } from "./cd.js";
 import { markSeen } from "./dex.js";
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
@@ -412,9 +413,17 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
   db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, L.badge, now);
   db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(accountId, now);
   db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(L.input, accountId);
-  // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다.
-  for (const it of L.items) db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
-  events.push({ type: "reward", badge: L.badge, input: L.input, items: L.items } satisfies TrainerRewardEvent);
+  // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다. 기술머신 CD(tm-<번호>)는 1회용이라 가진 수에 더한다.
+  const items = L.items.map((it) => {
+    const cdId = cdMoveIdOf(it.item);
+    if (cdId !== null) {
+      addCd(db, accountId, cdId, it.qty);
+      return { ...it, nameKo: ctx.moves.moveById.get(cdId)?.nameKo };
+    }
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
+    return it;
+  });
+  events.push({ type: "reward", badge: L.badge, input: L.input, items } satisfies TrainerRewardEvent);
 }
 
 export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, action: unknown): WildResponse {

@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { LoadedGameData } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import type { ActionResponse, ActionSeqGapResponse } from "@kant/shared";
 import { applyInputBatch, NEW_PLAYER_GRACE_MS } from "./inputs.js";
 import { BoxOpenError, openBox } from "./box-open.js";
@@ -19,6 +19,7 @@ interface ActionCtx {
   accountId: string;
   seq: number;
   nowMs: number;
+  moves?: LoadedMoveData | null;
   payload: Record<string, unknown>;
 }
 type HandlerOutcome =
@@ -47,7 +48,7 @@ const handlers = new Map<string, ActionHandler>([
       validate: () => true,
       handle: (c) => {
         try {
-          return { ok: true, result: openBox(c.db, c.data, c.accountId, `act-${c.seq}`, c.rng, c.nowMs), refreshBox: true };
+          return { ok: true, result: openBox(c.db, c.data, c.accountId, `act-${c.seq}`, c.rng, c.nowMs, c.moves ?? undefined), refreshBox: true };
         } catch (e) {
           if (e instanceof BoxOpenError)
             return e.inputBalance === undefined
@@ -85,6 +86,7 @@ export function processAction(
   kind: string,
   payload: Record<string, unknown>,
   nowMs: number = Date.now(),
+  moves?: LoadedMoveData | null,
 ): { response: ActionResponse; refreshBox: boolean } {
   const handler = handlers.get(kind);
   if (!handler) throw new Error(`unknown kind ${kind}`);
@@ -103,7 +105,7 @@ export function processAction(
     }
     if (seq > last + 1) throw new ActionError({ error: "seq_gap", expected: last + 1 });
 
-    const out = handler.handle({ db, data, rng, accountId, seq, nowMs, payload });
+    const out = handler.handle({ db, data, rng, accountId, seq, nowMs, moves, payload });
     const response: ActionResponse = out.ok
       ? { seq, ok: true, result: out.result }
       : out.detail === undefined

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { CreatureMovesResponse, HmTargetsResponse } from "@kant/shared";
+import type { CdTargetsResponse, CreatureMovesResponse, HmTargetsResponse } from "@kant/shared";
 import { HM_ITEMS, MAX_MOVE_SLOTS } from "@kant/shared";
 import { TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { sfx } from "./sound";
@@ -15,8 +15,8 @@ export const HM_ERRORS: Record<string, string> = {
   already_known: "이미 배웠다",
   forget_required: "잊을 기술을 골라야 한다",
   invalid_slot: "잘못된 칸이다",
-  no_item: "그 비전머신이 없다",
-  invalid_item: "그 비전머신이 없다",
+  no_item: "그 기술머신이 없다",
+  invalid_item: "그 기술머신이 없다",
   creature_not_found: "그 포켓몬을 찾을 수 없다",
 };
 const STATUS_KO = { can: "배울 수 있다", knows: "이미 배웠다", cannot: "배울 수 없다" } as const;
@@ -41,9 +41,9 @@ type Phase = "pick" | "forget";
  * 비전머신 가르치기: 파티 목록에서 포켓몬을 고른다. 기술이 4개면 잊을 기술을 고른다.
  * 비전머신은 줄지 않으므로 다른 포켓몬에게도 이어서 가르칠 수 있다. B 로 돌아간다.
  */
-export function HmTeach({ item, nameKo, onClose, onNote }: { item: string; nameKo: string; onClose: () => void; onNote?: (n: { text: string; err: boolean } | null) => void }) {
+export function HmTeach({ item, nameKo, kind = "hm", onClose, onNote, onTaught }: { item: string; nameKo: string; /** cd = 1회용 기술머신 CD(가르치면 1개 줄고, 0개가 되면 닫힌다) */ kind?: "hm" | "cd"; onClose: () => void; onNote?: (n: { text: string; err: boolean } | null) => void; onTaught?: () => void }) {
   useControls();
-  const [targets, setTargets] = useState<HmTargetsResponse | null>(null);
+  const [targets, setTargets] = useState<HmTargetsResponse | CdTargetsResponse | null>(null);
   const [sel, setSel] = useState(0);
   const [phase, setPhase] = useState<Phase>("pick");
   const [moves, setMoves] = useState<CreatureMovesResponse | null>(null);
@@ -59,7 +59,7 @@ export function HmTeach({ item, nameKo, onClose, onNote }: { item: string; nameK
   closeRef.current = onClose;
 
   const load = () =>
-    invoke<HmTargetsResponse>("hm_targets", { item })
+    invoke<HmTargetsResponse | CdTargetsResponse>(kind === "cd" ? "cd_targets" : "hm_targets", { item })
       .then(setTargets)
       .catch((e) => setMsg({ text: HM_ERRORS[String(e)] ?? "불러오지 못했다", err: true }));
   useEffect(() => {
@@ -74,11 +74,19 @@ export function HmTeach({ item, nameKo, onClose, onNote }: { item: string; nameK
     if (busy) return;
     setBusy(true);
     try {
-      await invoke<CreatureMovesResponse>("teach_hm", { creatureId, item, forgetSlot });
+      const res = await invoke<CreatureMovesResponse>(kind === "cd" ? "teach_cd" : "teach_hm", { creatureId, item, forgetSlot });
       sfx("levelUp");
       setMsg({ text: forgetSlot === undefined ? `${who}은(는) ${moveName}을(를) 배웠다!` : `${who}은(는) 기술을 잊고 ${moveName}을(를) 배웠다!`, err: false });
       setPhase("pick");
       setMoves(null);
+      if (kind === "cd") {
+        onTaught?.();
+        // 마지막 CD 를 썼으면 CD 가 사라졌으니 가방으로 돌아간다(안내 문장은 남는다).
+        if ((res.left ?? 0) < 1) {
+          closeRef.current();
+          return;
+        }
+      }
       await load();
     } catch (e) {
       sfx("deny");

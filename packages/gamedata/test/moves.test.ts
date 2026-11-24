@@ -85,4 +85,25 @@ describe("buildMoveData", () => {
     const one = buildMoveData(t, 251, 1);
     expect(one.learnsets["152"]).toBeUndefined();
   });
+  it("CD: 열린 세대 본가 기술머신 기술(비전머신 제외), 호환은 종의 최초 등장 세대 작품 기준", () => {
+    const t: MoveCsvTexts = {
+      ...csv,
+      moves: csv.moves + "15,cut,1,1,50,30,95,0,10,2,1,,5,1,5\n",
+      move_names: csv.move_names + "15,3,풀베기\n",
+      pokemon_moves:
+        "pokemon_id,version_group_id,move_id,pokemon_move_method_id,level,order,mastery\n" +
+        // 1번(1세대 종): 그룹 1 에서 45(기술머신), 33(기술머신), 15(비전머신 → CD 아님), 그룹 3(2세대 작품)에서 99 는 열린 세대가 아니라 후보 아님
+        "1,1,45,4,0,1,\n1,1,33,4,0,1,\n1,1,15,4,0,1,\n1,3,99,4,0,1,\n" +
+        // 2번: 그룹 2(옐로)에서 33. 3번: 6세대 작품(그룹 15)은 무시. 152(2세대 종): 그룹 1 기록은 무시, 그룹 3 에서만 33
+        "2,2,33,4,0,1,\n3,15,45,4,0,1,\n152,1,45,4,0,1,\n152,3,33,4,0,1,\n",
+    };
+    const one = buildMoveData(t, 251, 2, 1);
+    expect(one.cdMoveIds).toEqual([33, 45]);
+    expect(one.cdLearners).toEqual({ "33": [1, 2, 152], "45": [1] });
+    expect(one.moves.map((m) => m.id)).toEqual(expect.arrayContaining([33, 45, 15]));
+    expect(one.cdMoveIds).not.toContain(15);
+    // 2세대까지 열면 2세대 작품(그룹 3)의 기술머신도 후보에 들어온다
+    expect(buildMoveData(t, 251, 2, 2).cdMoveIds).toEqual([33, 45, 99]);
+    expect(buildMoveData(t, 151).cdMoveIds).toEqual([33, 45]);
+  });
 });

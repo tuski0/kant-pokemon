@@ -34,10 +34,10 @@ import { DexScreen } from "./DexScreen";
 import { sfx } from "./sound";
 import { SettingsScreen } from "./SettingsScreen";
 import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
-import { BattleScreen, startSession } from "./BattleScreen";
+import { BattleScreen, startSession, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
-import type { EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
+import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
@@ -504,7 +504,7 @@ const POCKETS = [
 ] as const;
 type PocketKey = (typeof POCKETS)[number]["key"];
 
-type BagEntry = { id: string; nameKo: string; sprite: string; desc: string; count: number | null };
+type BagEntry = { id: string; nameKo: string; sprite: string; desc: string; count: number | null; /** 기술머신 CD 의 기술 타입(줄 앞 색 점) */ typeId?: number };
 
 function BagScreen({ version, onBack }: { version: number; onBack: () => void }) {
   useControls();
@@ -524,6 +524,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const [reload, setReload] = useState(0);
   // 비전머신: 가진 것 목록과, 가르치는 중인 비전머신(있으면 아래 화면이 파티 고르기로 바뀐다)
   const [hms, setHms] = useState<string[]>([]);
+  // 기술머신 CD(1회용): 가진 것 목록(기술 이름·타입·수량)
+  const [cds, setCds] = useState<CdListResponse["cds"]>([]);
   const [teaching, setTeaching] = useState<BagEntry | null>(null);
   // 알 부화: 확인 창(예/아니요)과 진행 중 표시. 같은 확인에서 다시 보내도 서버가 한 번만 처리하게 요청 번호를 들고 있는다.
   const bagInput = useInputSnapshot();
@@ -615,6 +617,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   }, [version, reload]);
   useEffect(() => {
     void ownedHms().then(setHms);
+    invoke<CdListResponse>("get_cds").then((r) => setCds(r.cds)).catch(() => setCds([]));
   }, [version, reload]);
 
   // 주머니별 물건 목록. 기술머신 주머니에는 가진 비전머신이 들어간다.
@@ -622,7 +625,10 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo"
       ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
       : pocket === "tm"
-      ? HM_ITEMS.filter((h) => hms.includes(h.id)).map((h) => ({ id: h.id, nameKo: h.nameKo, sprite: h.id, desc: h.hint, count: null }))
+      ? [
+          ...HM_ITEMS.filter((h) => hms.includes(h.id)).map((h): BagEntry => ({ id: h.id, nameKo: h.nameKo, sprite: h.id, desc: h.hint, count: null })),
+          ...cds.map((c): BagEntry => ({ id: c.item, nameKo: `CD ${c.nameKo}`, sprite: "tm-cd", desc: `${TYPE_KO[c.typeId] ?? "?"}타입 기술머신 CD. 한 번 가르치면 사라진다`, count: c.qty, typeId: c.typeId })),
+        ]
       : pocket === "key"
       ? [
           ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
@@ -721,7 +727,17 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         <div className="bagbw-art">
           <BagArt pocket={pocket} size={144} />
         </div>
-        {teaching && <HmTeach item={teaching.id} nameKo={teaching.nameKo} onClose={() => setTeaching(null)} onNote={setNote} />}
+        {teaching && (
+          <HmTeach
+            key={teaching.id}
+            item={teaching.id}
+            nameKo={teaching.typeId !== undefined ? teaching.nameKo.replace(/^CD /, "") : teaching.nameKo}
+            kind={teaching.typeId !== undefined ? "cd" : "hm"}
+            onClose={() => (setTeaching(null), setReload((n) => n + 1))}
+            onNote={setNote}
+            onTaught={() => setReload((n) => n + 1)}
+          />
+        )}
         {!teaching && picking && (
           <ul className="bagbw-list">
             <li className="bagbw-empty">{picking.nameKo}을(를) 누구에게 쓸까요?</li>
@@ -754,7 +770,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
           {entries.map((it, i) => (
             <li key={it.id} ref={i === cur ? curRef : undefined}>
               <button className={i === cur ? "bagbw-row on" : "bagbw-row"} onClick={() => setSel((m) => ({ ...m, [pocket]: i }))}>
-                <span className="bagbw-dot" />
+                <span className="bagbw-dot" style={it.typeId !== undefined ? { background: TYPE_COLOR[it.typeId] ?? "#999" } : undefined} />
                 <span className="bagbw-name">{it.nameKo}</span>
                 {it.count !== null && <span className="bagbw-n">×{it.count}</span>}
               </button>

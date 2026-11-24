@@ -478,4 +478,15 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 31,
+    name: "grant_rock_cd_to_leader_winners",
+    up(db) {
+      // 관장 웅 보상에 바위 기술머신 CD(tm-157 스톤샤워)를 더했다(2026-11-24). 이미 웅을 이긴 계정에는 1개를 따로 준다.
+      // 가방은 (계정, 물건) 이 키라 이미 가진 계정은 건드리지 않아 다시 실행해도 늘지 않는다.
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'tm-157', 1 FROM trainer_defeats WHERE trainer_id = 'tc-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
 ];

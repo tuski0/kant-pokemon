@@ -204,6 +204,44 @@ pub async fn teach_hm(app: AppHandle, creature_id: String, item: String, forget_
         .map_err(|e| e.to_string())?
 }
 
+/// 기술머신 CD 아이템 id 는 `tm-` 와 숫자만 허용한다(경로에 넣기 전 검사).
+fn check_cd_item(item: &str) -> Result<(), String> {
+    match item.strip_prefix("tm-") {
+        Some(n) if !n.is_empty() && n.len() <= 4 && n.chars().all(|c| c.is_ascii_digit()) => Ok(()),
+        _ => Err("invalid_item".into()),
+    }
+}
+
+/// 가방의 기술머신 CD 목록.
+#[tauri::command]
+pub async fn get_cds(app: AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", "/cds", None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// CD 를 가르칠 수 있는 파티 포켓몬 목록.
+#[tauri::command]
+pub async fn cd_targets(app: AppHandle, item: String) -> Result<Value, String> {
+    check_cd_item(&item)?;
+    let path = format!("/cd/{item}/targets");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "GET", &path, None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// CD 로 기술을 가르친다(성공하면 CD 1개 소모). 판정과 소모는 서버가 한 트랜잭션으로 한다.
+#[tauri::command]
+pub async fn teach_cd(app: AppHandle, creature_id: String, item: String, forget_slot: Option<u32>) -> Result<Value, String> {
+    check_id(&creature_id)?;
+    check_cd_item(&item)?;
+    let body = serde_json::json!({ "item": item, "forgetSlot": forget_slot });
+    let path = format!("/creatures/{creature_id}/teach-cd");
+    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, "POST", &path, Some(body)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// 공중날기: 타운맵에서 고른 마을(`plaza`, `tc-town`)의 센터 앞으로. 조건 확인과 위치 변경은 서버가 한다. 오류 코드는 그대로 전달한다.
 #[tauri::command]
 pub async fn fly_to(app: AppHandle, town: String) -> Result<Value, String> {

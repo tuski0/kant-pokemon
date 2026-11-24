@@ -317,6 +317,8 @@ export const INVENTORY_PATH = "/inventory";
 export const BOX_OPEN_COST = 1000;
 /** 개봉 보상이 알일 확률(%). */
 export const EGG_REWARD_PERCENT = 5;
+/** 상자 개봉 때 기본 보상과 따로 기술머신 CD 를 추가로 받을 확률(%). */
+export const CD_REWARD_PERCENT = 25;
 
 /** 개체 최대 레벨, 새로 얻는 레벨(스타팅 5, 상자 2~5, 부화 1). */
 export const MAX_LEVEL = 99;
@@ -346,7 +348,13 @@ export const HATCH_LEVEL = 1;
 export interface BoxOpenRequest {
   requestId: string;
 }
-export type BoxReward = { kind: "creature"; creature: Creature } | { kind: "egg" };
+/** 상자에서 함께 나온 기술머신 CD(25% 추가 보상). */
+export interface BoxCd {
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+}
+export type BoxReward = ({ kind: "creature"; creature: Creature } | { kind: "egg" }) & { cd?: BoxCd };
 export interface BoxOpenResponse {
   reward: BoxReward;
   inputBalance: number;
@@ -653,6 +661,34 @@ export const HM_ITEMS = [
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
   { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57 },
 ] as const;
+// ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
+export const CD_ITEM_PREFIX = "tm-";
+export const cdItemId = (moveId: number): string => `${CD_ITEM_PREFIX}${moveId}`;
+/** `tm-157` 같은 가방 키에서 기술 번호를 꺼낸다. CD 키가 아니면 null. */
+export const cdMoveIdOf = (item: unknown): number | null => {
+  if (typeof item !== "string") return null;
+  const m = /^tm-(\d{1,4})$/.exec(item);
+  return m ? Number(m[1]) : null;
+};
+/** 가방의 기술머신 CD 목록(GET /cds). 가진 것만, 기술 번호 오름차순. */
+export interface CdListResponse {
+  cds: { item: string; moveId: number; nameKo: string; typeId: number; qty: number }[];
+}
+/** CD 가르치기 대상 목록(GET /cd/:item/targets). 파티만, 파티 순서. status 는 비전머신과 같다. */
+export interface CdTargetsResponse {
+  item: string;
+  moveId: number;
+  nameKo: string;
+  typeId: number;
+  qty: number;
+  creatures: { id: string; speciesId: number; nameKo: string; level: number; status: "can" | "knows" | "cannot" }[];
+}
+export interface TeachCdRequest {
+  item: string;
+  /** 기술이 4개로 가득일 때 잊을 칸(0~3) */
+  forgetSlot?: number;
+}
+/** CD 가르치기 오류 코드(POST /creatures/:id/teach-cd): invalid_item(400), no_item(404 CD 없음), creature_not_found(404), cannot_learn(400), already_known(400), forget_required(400), invalid_slot(400), battle_active(409), duel_active(409), trade_active(409). GET /cd/:item/targets: invalid_item(400), no_item(404). 성공하면 CD 1개가 줄고 응답은 CreatureMovesResponse + left(남은 CD 수). */
 /** 비전머신 가르치기 대상 목록(GET /hm/:item/targets). 파티만, 파티 순서. status: can 배울 수 있음 / knows 이미 앎 / cannot 못 배움 */
 export interface HmTargetsResponse {
   item: string;
@@ -671,7 +707,7 @@ export interface TrainerRewardEvent {
   type: "reward";
   badge?: string;
   input?: number;
-  items?: { item: string; qty: number }[];
+  items?: { item: string; qty: number; /** CD 는 기술 이름(표시용) */ nameKo?: string }[];
 }
 export interface WildMoveView {
   moveId: number;
@@ -756,6 +792,8 @@ export interface CreatureMovesResponse {
   learnable: (MoveDetail & { level: number; cost?: number })[];
   /** 학습 응답에만: 차감 뒤 입력 잔액 */
   balance?: number;
+  /** CD 가르치기 응답에만: 남은 CD 수 */
+  left?: number;
 }
 export interface LearnMoveRequest {
   moveId: number;

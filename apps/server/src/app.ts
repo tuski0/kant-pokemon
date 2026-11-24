@@ -17,7 +17,7 @@ import { buildRoster } from "./roster.js";
 import { ITEMBALL_SPAWN_MS, ItemBallError, ItemBalls } from "./itemballs.js";
 import { DEX_PATH, getDex } from "./dex.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
-import { MovesError, getMoves, hmTargets, learnMove, teachHm } from "./moves.js";
+import { MovesError, cdTargets, getMoves, hmTargets, learnMove, listCds, teachCd, teachHm } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
@@ -597,7 +597,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (typeof requestId !== "string" || requestId.length < 1 || requestId.length > 64)
       return reply.code(400).send({ error: "invalid_request" });
     try {
-      const result = openBox(db, g.data, g.account.id, requestId, rng);
+      const result = openBox(db, g.data, g.account.id, requestId, rng, Date.now(), opts.moveData ?? undefined);
       boxTimer.refresh(g.account.id); // DB 저장 뒤: 상자 없음·진행 0에서 다음 간격이 다시 흐른다.
       return result;
     } catch (e) {
@@ -642,7 +642,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (typeof payload !== "object" || payload === null || Array.isArray(payload) || !validateActionPayload(kind, payload))
       return reply.code(400).send({ error: "invalid_request" });
     try {
-      const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload);
+      const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload, Date.now(), opts.moveData);
       if (out.refreshBox) boxTimer.refresh(g.account.id); // DB 저장 뒤
       return out.response;
     } catch (e) {
@@ -968,6 +968,33 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const b = (req.body ?? {}) as { item?: unknown; forgetSlot?: unknown };
     try {
       return teachHm(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.item, b.forgetSlot);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+
+  // ---- 기술머신 CD (1회용) ----
+  app.get("/cds", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return listCds(db, g.ctx.moves, g.account.id);
+  });
+  app.get("/cd/:item/targets", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return cdTargets(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { item: string }).item);
+    } catch (e) {
+      return movesErr(e, reply);
+    }
+  });
+  app.post("/creatures/:id/teach-cd", async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    const b = (req.body ?? {}) as { item?: unknown; forgetSlot?: unknown };
+    try {
+      return teachCd(db, g.ctx.data, g.ctx.moves, g.account.id, (req.params as { id: string }).id, b.item, b.forgetSlot);
     } catch (e) {
       return movesErr(e, reply);
     }
