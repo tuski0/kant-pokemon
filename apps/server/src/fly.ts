@@ -111,9 +111,21 @@ export function partyMoveUserSpecies(db: Database.Database, accountId: string, m
   return user ? user.species_id : null;
 }
 
-/** 조건을 확인하고 위치를 옮긴다. 전투·대전·교환 중 확인은 호출한 쪽(라우트)이 한다. */
-export function flyTo(db: Database.Database, data: LoadedGameData, world: FlyWorld | null, visits: VisitTracker, accountId: string, townRaw: unknown): FlyResponse {
+/**
+ * 조건을 확인하고 위치를 옮긴다. 전투·대전·교환 중 확인은 호출한 쪽(라우트)이 한다.
+ * pos 는 지금 필드 위치(중계 중인 칸). 이미 가려는 마을 구간 안이면 409 already_here — 트레이너의 고향 마을이 아니라 실제 위치로 판정한다.
+ */
+export function flyTo(
+  db: Database.Database,
+  data: LoadedGameData,
+  world: FlyWorld | null,
+  visits: VisitTracker,
+  accountId: string,
+  townRaw: unknown,
+  pos: { x: number; y: number } | null = null,
+): FlyResponse {
   if (!isFlyTown(townRaw)) throw new FlyError(400, "invalid_town");
+  if (pos && townAt(world, pos.x, pos.y) === townRaw) throw new FlyError(409, "already_here");
   return db.transaction(() => {
     if (db.prepare(`SELECT 1 FROM wild_battles WHERE account_id = ?`).get(accountId)) throw new FlyError(409, "battle_active");
     if (!db.prepare(`SELECT 1 FROM badges WHERE account_id = ? LIMIT 1`).get(accountId)) throw new FlyError(403, "no_badge");

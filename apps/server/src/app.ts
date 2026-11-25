@@ -1081,7 +1081,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!g) return reply;
     if (duelLocked(g.account.id, reply)) return reply;
     try {
-      return flyTo(db, g.data, flyWorld, visits, g.account.id, ((req.body ?? {}) as { town?: unknown }).town);
+      return flyTo(db, g.data, flyWorld, visits, g.account.id, ((req.body ?? {}) as { town?: unknown }).town, presence.positionOf(g.account.id));
     } catch (e) {
       if (e instanceof FlyError) return reply.code(e.status).send({ error: e.code });
       throw e;
