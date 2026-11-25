@@ -6,8 +6,9 @@ import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
+import { giftDoneShort, giftErrorShort } from "./boxGift";
 
-type Info = { name: string; speciesId: number };
+type Info = { name: string; speciesId: number; hasBox: boolean };
 const card = document.querySelector<HTMLDivElement>("#pal")!;
 const img = card.querySelector("img")!;
 const nameEl = card.querySelector("span")!;
@@ -29,7 +30,46 @@ function nameWidth(text: string): number {
 }
 
 const sprite = createPetSprite(img);
+
+// ── 친구의 상자 ───────────────────────────────────────────────────────────────
+// 친구가 열지 않은 상자를 가지고 있으면(roster 의 hasBox) 몬스터볼이 뜬다. 누르면 내 입력 1,000회로 대신 열어 준다(보상은 친구가 받는다).
+const ball = document.querySelector<HTMLButtonElement>("#ball")!;
+const ballImg = ball.querySelector("img")!;
+const ballNote = document.querySelector<HTMLDivElement>("#ballnote")!;
+let noteTimer: ReturnType<typeof setTimeout> | undefined;
+function showNote(text: string, ms: number) {
+  ballNote.textContent = text;
+  ballNote.classList.add("on");
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => ballNote.classList.remove("on"), ms);
+}
+function renderBall() {
+  const on = !!info?.hasBox;
+  ball.classList.toggle("on", on);
+  if (!on) ballNote.classList.remove("on");
+}
+let opening = false;
+ball.addEventListener("click", async () => {
+  if (opening || !info?.hasBox) return;
+  opening = true;
+  ball.disabled = true;
+  showNote("여는 중", 8000);
+  try {
+    const res = await invoke<{ reward: Parameters<typeof giftDoneShort>[0] }>("open_box_for_pal");
+    showNote(giftDoneShort(res.reward), 3500);
+    // 친구의 hasBox 는 서버가 곧 새 roster 로 알려 준다. 그 사이 다시 누르지 못하게 숨긴다.
+    if (info) info = { ...info, hasBox: false };
+    renderBall();
+  } catch (e) {
+    showNote(giftErrorShort(e), 3000);
+  } finally {
+    opening = false;
+    ball.disabled = false;
+  }
+});
+
 function render() {
+  renderBall();
   if (!info || !serverUrl) return;
   const { name, speciesId } = info;
   nameEl.textContent = name;
@@ -66,6 +106,7 @@ self.listen<Info>("pal-info", (e) => {
 });
 invoke<string>("get_server_url").then((u) => {
   serverUrl = u;
+  ballImg.src = `${u}/sprites/items/poke-ball.png`;
   render();
 });
 invoke<Info | null>("get_pal_info")

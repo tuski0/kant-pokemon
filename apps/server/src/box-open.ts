@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { BOX_CREATURE_MAX_LEVEL, BOX_CREATURE_MIN_LEVEL, BOX_OPEN_COST, EGG_REWARD_PERCENT, type BoxOpenResponse } from "@kant/shared";
+import { BOX_CREATURE_MAX_LEVEL, BOX_CREATURE_MIN_LEVEL, BOX_OPEN_COST, EGG_REWARD_PERCENT, type BoxGiftResult, type BoxOpenResponse, type BoxReward } from "@kant/shared";
 import { rollBoxCd } from "./cd.js";
 import { insertCreature, toCreature, type RandomInt } from "./starter.js";
 
@@ -11,7 +11,7 @@ export function effectiveTown(data: Pick<LoadedGameData, "towns">, selected: num
 
 export class BoxOpenError extends Error {
   constructor(
-    public readonly code: "no_box" | "not_enough_input",
+    public readonly code: "no_box" | "not_enough_input" | "invalid_target" | "target_no_box",
     public readonly status: number,
     public readonly inputBalance?: number,
   ) {
@@ -29,6 +29,45 @@ interface PlayerRow {
 export function getEggs(db: Database.Database, accountId: string): number {
   const r = db.prepare(`SELECT eggs FROM players WHERE id = ?`).get(accountId) as { eggs: number } | undefined;
   return r?.eggs ?? 0;
+}
+
+/**
+ * 상자 보상 추첨(트랜잭션 안에서 부른다): 알 5% 또는 일반 포켓몬 95%(상자 주인의 마을 후보, 아직 없는 종 우선)에 더해 CD 25%.
+ * 일반 포켓몬이면 주인의 보유 목록에 바로 넣는다. 알이면 새 알 수(eggs)를 돌려주고, 저장은 호출한 쪽이 한다.
+ */
+function drawBoxReward(
+  db: Database.Database,
+  data: LoadedGameData,
+  ownerId: string,
+  selectedTown: number,
+  eggsNow: number,
+  rng: RandomInt,
+  nowMs: number,
+  moves?: Pick<LoadedMoveData, "cdMoveIds" | "moveById">,
+): { reward: BoxReward; eggs: number } {
+  let eggs = eggsNow;
+  let reward: BoxReward;
+  if (rng(100) < EGG_REWARD_PERCENT) {
+    eggs += 1;
+    reward = { kind: "egg" };
+  } else {
+    const all = data.townCandidates[String(effectiveTown(data, selectedTown))] ?? [];
+    const owned = new Set(
+      (db.prepare(`SELECT species_id FROM creatures WHERE account_id = ?`).all(ownerId) as { species_id: number }[]).map((r) => r.species_id),
+    );
+    const fresh = all.filter((id) => !owned.has(id));
+    const pool = fresh.length > 0 ? fresh : all;
+    if (pool.length === 0) throw new Error("마을 후보가 비어 있다");
+    const speciesId = pool[rng(pool.length)]!;
+    const level = BOX_CREATURE_MIN_LEVEL + rng(BOX_CREATURE_MAX_LEVEL - BOX_CREATURE_MIN_LEVEL + 1);
+    const id = insertCreature(db, data, ownerId, speciesId, "box", rng, nowMs, level);
+    const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Parameters<typeof toCreature>[1];
+    reward = { kind: "creature", creature: toCreature(data, row) };
+  }
+  // 기본 보상과 독립으로 CD 25%. 기술 데이터가 없으면 건너뛴다.
+  const cd = moves ? rollBoxCd(db, moves, ownerId, rng) : null;
+  if (cd) reward = { ...reward, cd };
+  return { reward, eggs };
 }
 
 /**
@@ -56,29 +95,10 @@ export function openBox(
     if (!p || p.has_box !== 1) throw new BoxOpenError("no_box", 409);
     if (p.input_balance < BOX_OPEN_COST) throw new BoxOpenError("not_enough_input", 400, p.input_balance);
 
-    let eggs = p.eggs;
-    let result: BoxOpenResponse;
     const balance = p.input_balance - BOX_OPEN_COST;
-    if (rng(100) < EGG_REWARD_PERCENT) {
-      eggs += 1;
-      result = { reward: { kind: "egg" }, inputBalance: balance, eggs };
-    } else {
-      const all = data.townCandidates[String(effectiveTown(data, p.selected_town))] ?? [];
-      const owned = new Set(
-        (db.prepare(`SELECT species_id FROM creatures WHERE account_id = ?`).all(accountId) as { species_id: number }[]).map((r) => r.species_id),
-      );
-      const fresh = all.filter((id) => !owned.has(id));
-      const pool = fresh.length > 0 ? fresh : all;
-      if (pool.length === 0) throw new Error("마을 후보가 비어 있다");
-      const speciesId = pool[rng(pool.length)]!;
-      const level = BOX_CREATURE_MIN_LEVEL + rng(BOX_CREATURE_MAX_LEVEL - BOX_CREATURE_MIN_LEVEL + 1);
-      const id = insertCreature(db, data, accountId, speciesId, "box", rng, nowMs, level);
-      const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Parameters<typeof toCreature>[1];
-      result = { reward: { kind: "creature", creature: toCreature(data, row) }, inputBalance: balance, eggs };
-    }
-    // 기본 보상과 독립으로 CD 25%(같은 트랜잭션·같은 requestId 결과에 들어간다). 기술 데이터가 없으면 건너뛴다.
-    const cd = moves ? rollBoxCd(db, moves, accountId, rng) : null;
-    if (cd) result = { ...result, reward: { ...result.reward, cd } };
+    const drawn = drawBoxReward(db, data, accountId, p.selected_town, p.eggs, rng, nowMs, moves);
+    const eggs = drawn.eggs;
+    const result: BoxOpenResponse = { reward: drawn.reward, inputBalance: balance, eggs };
     db.prepare(`UPDATE players SET input_balance = ?, has_box = 0, progress_ms = 0, eggs = ? WHERE id = ?`).run(balance, eggs, accountId);
     db.prepare(`INSERT INTO box_opens (account_id, request_id, result_json, created_at_ms) VALUES (?, ?, ?, ?)`).run(
       accountId,
@@ -87,5 +107,40 @@ export function openBox(
       nowMs,
     );
     return result;
+  })();
+}
+
+/**
+ * 친구의 상자를 대신 연다(2026-11-25). 한 트랜잭션: 대상 확인 -> 연 사람 입력 1,000회 차감 -> 주인의 마을 후보로 보상 추첨·저장 ->
+ * 주인의 상자 소모·타이머 0. 연 사람에게 보상은 없고 입력만 줄어든다. 재전송 안전은 액션 큐의 seq 가 맡는다.
+ */
+export function openBoxFor(
+  db: Database.Database,
+  data: LoadedGameData,
+  openerId: string,
+  targetId: string,
+  rng: RandomInt,
+  nowMs: number = Date.now(),
+  moves?: Pick<LoadedMoveData, "cdMoveIds" | "moveById">,
+): BoxGiftResult {
+  return db.transaction((): BoxGiftResult => {
+    if (openerId === targetId) throw new BoxOpenError("invalid_target", 400);
+    const owner = db
+      .prepare(
+        `SELECT p.has_box, p.selected_town, p.eggs, COALESCE(p.trainer_name, a.login_id) AS name
+           FROM players p JOIN accounts a ON a.id = p.id WHERE p.id = ? AND a.role = 'player'`,
+      )
+      .get(targetId) as { has_box: number; selected_town: number; eggs: number; name: string } | undefined;
+    if (!owner) throw new BoxOpenError("invalid_target", 400);
+    if (owner.has_box !== 1) throw new BoxOpenError("target_no_box", 409);
+    const opener = db.prepare(`SELECT input_balance FROM players WHERE id = ?`).get(openerId) as { input_balance: number } | undefined;
+    const have = opener?.input_balance ?? 0;
+    if (have < BOX_OPEN_COST) throw new BoxOpenError("not_enough_input", 400, have);
+
+    const drawn = drawBoxReward(db, data, targetId, owner.selected_town, owner.eggs, rng, nowMs, moves);
+    const balance = have - BOX_OPEN_COST;
+    db.prepare(`UPDATE players SET input_balance = ? WHERE id = ?`).run(balance, openerId);
+    db.prepare(`UPDATE players SET has_box = 0, progress_ms = 0, eggs = ? WHERE id = ?`).run(drawn.eggs, targetId);
+    return { ownerName: owner.name, reward: drawn.reward, inputBalance: balance };
   })();
 }

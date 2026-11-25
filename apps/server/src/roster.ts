@@ -5,7 +5,7 @@ import type { RosterEntry } from "@kant/shared";
 export function buildRoster(db: Database.Database, onlineIds: string[]): RosterEntry[] {
   if (onlineIds.length === 0) return [];
   const q = db.prepare(
-    `SELECT a.id AS id, COALESCE(p.trainer_name, a.login_id) AS name, c.species_id AS speciesId
+    `SELECT a.id AS id, COALESCE(p.trainer_name, a.login_id) AS name, c.species_id AS speciesId, p.has_box AS hasBox
        FROM accounts a
        JOIN players p ON p.id = a.id
        JOIN creatures c ON c.id = p.representative_creature_id AND c.account_id = a.id
@@ -13,8 +13,8 @@ export function buildRoster(db: Database.Database, onlineIds: string[]): RosterE
   );
   const out: RosterEntry[] = [];
   for (const id of onlineIds) {
-    const r = q.get(id) as RosterEntry | undefined;
-    if (r) out.push(r);
+    const r = q.get(id) as (Omit<RosterEntry, "hasBox"> & { hasBox: number }) | undefined;
+    if (r) out.push({ ...r, hasBox: r.hasBox === 1 });
   }
   return out.sort((x, y) => x.name.localeCompare(y.name, "ko"));
 }
