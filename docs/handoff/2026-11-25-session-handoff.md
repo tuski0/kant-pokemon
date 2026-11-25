@@ -15,6 +15,8 @@
 - **서버·앱 모두 main `2721c85`(PR #23) = 앱 v0.9.0**(2026-11-25, DB 스키마 31, release 실행 45549668554). 이전: v0.8.2 = main `11f0503`(release 45522657440), v0.8.1 = `82acc97`, v0.8.0 = `5ec79d9`.
 - **v0.9.0 에 들어간 것**: 친구 상자 대신 열어 주기, 야생·트레이너·관장 경험치 원작 1배, 기술머신 CD·비전머신 그림과 한국어 기술 설명, `ItemImage` 가 다음 물건 그림까지 지우던 버그 수정.
 - **2026-11-25 결정: 2세대(연두) 오픈은 앱 1.0.0 으로 올리며 한꺼번에 배포한다.**
+- **미배포(브랜치 `feat/trade-box`, 커밋 `15f2cd7`, 2026-11-25 사용자 결정으로 1.0.0 과 함께 배포)**: **교환을 박스 포켓몬끼리로 변경 + 교환 취소 버튼**(서버 `trade.ts`·앱 `TradeOverlay.tsx`·`tradeLogic.ts`). 서버·앱이 모두 바뀐다(옛 앱은 파티 목록을 보여 주므로 새 서버와 안 맞는다). **1.0.0 배포 전에 연두 브랜치에 합쳐야 한다**: `git merge origin/feat/trade-box`(충돌은 문서 정도).
+- **미배포(브랜치 `claude/changelog-c5577c`, 커밋 `9636190`, 1.0.0 과 함께)**: 버전별 업데이트 내역 문서 `docs/changelog.md` 와 앱 설정 → "업데이트 내역" 화면(`ChangelogScreen.tsx`·`changelog.ts`). 새 배포 때마다 두 파일(문서·앱 데이터)에 그 버전 줄을 같이 더한다. 1.0.0 배포 전에 연두 브랜치에 합친다(`git merge claude/changelog-c5577c`).
 - **미배포(연두 브랜치 `claude/johto-town-c79887` 에만)**: 연두 ①~③ 지역 전부(31번도로·도라지시티·도라지 도장·32번도로·알프의 유적 바깥), 알프 연구소 실내, 바닥 그림 조각 나누기(옛 앱 호환 때문에 1.0.0 과 함께), 괴력 그림. 연두 브랜치는 `git merge origin/main` 으로 main 을 받아 온다.
 - 배포 절차 기억: `git archive` → scp → 서버에서 `backup.sh` → `tar -xzf`·`update.sh`(몇 분). 앱은 GitHub Actions `release`(`gh workflow run release --ref main`) → 성공하면 `gh run download` → scp → 서버 `node deploy/publish-update.mjs <버전> "<설명>" <win폴더> <mac폴더>`. 접속 `ssh -i ~/Downloads/kant_pokemon.pem ubuntu@kant-pokemon.duckdns.org`. 서버 비밀 파일(`/etc/kant/server.env`)은 읽지 않는다.
 

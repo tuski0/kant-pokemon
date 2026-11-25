@@ -58,6 +58,8 @@ interface CreatureRowLite {
   id: string;
   account_id: string;
   party_slot: number | null;
+  box_no: number | null;
+  box_slot: number | null;
   [k: string]: unknown;
 }
 
@@ -108,8 +110,10 @@ export class TradeManager {
     return { speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, nature: c.nature.nameKo, ability: c.ability.nameKo, types: c.types };
   }
   /** 내놓을 수 있는 포켓몬이 하나라도 있는지(대표를 뺀 파티가 있어야 한다). */
+  /** 내놓을 수 있는 포켓몬이 있는가: 박스에 한 마리라도 있어야 한다(교환은 박스 포켓몬끼리). */
   private hasTradable(id: string): boolean {
-    return getLayout(this.db, id).party.length >= 2;
+    const r = this.db.prepare(`SELECT COUNT(*) AS n FROM creatures WHERE account_id = ? AND party_slot IS NULL AND box_no IS NOT NULL`).get(id) as { n: number };
+    return r.n >= 1;
   }
 
   // ---------- 신청 ----------
@@ -257,7 +261,7 @@ export class TradeManager {
   }
 
   // ---------- 선택·확인 ----------
-  /** 내놓을 파티 포켓몬 고르기. 같은 것을 다시 보내면 아무 일도 없고, 다른 것으로 바꾸면 양쪽의 확인이 풀린다. */
+  /** 내놓을 박스 포켓몬 고르기. 같은 것을 다시 보내면 아무 일도 없고, 다른 것으로 바꾸면 양쪽의 확인이 풀린다. */
   offer(id: string, raw: unknown): TradeActionResponse {
     this.tick();
     const b = (raw ?? {}) as { tradeId?: unknown; creatureId?: unknown };
@@ -279,8 +283,8 @@ export class TradeManager {
   private checkOfferable(id: string, creatureId: string) {
     const r = this.row(creatureId);
     if (!r || r.account_id !== id) throw new TradeError(404, "creature_not_found");
-    if (r.party_slot === null) throw new TradeError(409, "not_in_party");
-    if (r.party_slot === 0) throw new TradeError(409, "representative_locked");
+    // 교환은 박스에 있는 포켓몬끼리만(파티·대표는 내놓을 수 없다).
+    if (r.party_slot !== null || r.box_no === null || r.box_no === undefined) throw new TradeError(409, "not_in_box");
   }
 
   private finished(id: string, tradeId: unknown): TradeActionResponse | null {
@@ -316,19 +320,19 @@ export class TradeManager {
       const nameA = this.nameOf(a.id);
       const nameB = this.nameOf(b.id);
       this.db.transaction(() => {
-        // 커밋 직전 다시 검증: 각자 파티에 있고 대표가 아니다(교환 중 막은 API 가 뚫려도 한쪽만 바뀌지 않게).
+        // 커밋 직전 다시 검증: 각자 박스에 있다(교환 중 막은 API 가 뚫려도 한쪽만 바뀌지 않게).
         this.checkOfferable(a.id, a.offer!);
         this.checkOfferable(b.id, b.offer!);
-        const slotA = this.row(a.offer!)!.party_slot!;
-        const slotB = this.row(b.offer!)!.party_slot!;
-        const clear = this.db.prepare(`UPDATE creatures SET party_slot = NULL WHERE id = ? AND account_id = ?`);
+        const rowA = this.row(a.offer!)!;
+        const rowB = this.row(b.offer!)!;
+        const clear = this.db.prepare(`UPDATE creatures SET box_no = NULL, box_slot = NULL WHERE id = ? AND account_id = ?`);
         const give = this.db.prepare(
-          `UPDATE creatures SET account_id = ?, party_slot = ?, box_no = NULL, box_slot = NULL, traded = 1,
+          `UPDATE creatures SET account_id = ?, party_slot = NULL, box_no = ?, box_slot = ?, traded = 1,
              original_trainer_name = COALESCE(original_trainer_name, ?) WHERE id = ? AND account_id = ?`,
         );
         if (clear.run(a.offer!, a.id).changes !== 1 || clear.run(b.offer!, b.id).changes !== 1) throw new TradeError(409, "stale_offer");
-        // A 의 포켓몬은 B 의 파티에서 B 가 내놓은 칸으로, B 의 포켓몬은 A 의 칸으로.
-        if (give.run(b.id, slotB, nameA, a.offer!, a.id).changes !== 1 || give.run(a.id, slotA, nameB, b.offer!, b.id).changes !== 1)
+        // A 의 포켓몬은 B 의 박스에서 B 가 내놓은 칸으로, B 의 포켓몬은 A 의 칸으로(서로 자리를 맞바꾼다).
+        if (give.run(b.id, rowB.box_no, rowB.box_slot, nameA, a.offer!, a.id).changes !== 1 || give.run(a.id, rowA.box_no, rowA.box_slot, nameB, b.offer!, b.id).changes !== 1)
           throw new TradeError(409, "stale_offer");
         // 도감: 교환으로 받은 종은 잡은 것으로 기록한다(같은 트랜잭션).
         const now = this.now();

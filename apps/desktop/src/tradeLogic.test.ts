@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TradeEnd, TradeMonInfo, TradeView } from "@kant/shared";
-import { INITIAL_TRADE, applyTradeEvent, applyTradeServerState, blocksFieldForTrade, confirmQuestion, endText, expireTradeUi, offerRule, tradeErrorText } from "./tradeLogic";
+import { INITIAL_TRADE, applyTradeEvent, applyTradeServerState, blocksFieldForTrade, confirmQuestion, endText, moveBoxSel, expireTradeUi, tradeErrorText } from "./tradeLogic";
 
 const mon = (nameKo: string, speciesId = 1): TradeMonInfo => ({ speciesId, nameKo, level: 20, nature: "성격", ability: "특성", types: [{ id: 1, nameKo: "노말" }] });
 const view = (o: Partial<TradeView> = {}): TradeView => ({
@@ -8,13 +8,21 @@ const view = (o: Partial<TradeView> = {}): TradeView => ({
 });
 const done: TradeEnd = { tradeId: "t1", result: "done", gave: { ...mon("알파"), id: "x" }, got: { ...mon("베타", 2), id: "y" } };
 
-describe("내놓을 수 있는 규칙", () => {
-  it("대표(1번 칸)와, 파티에 1마리뿐이면 그 1마리는 못 낸다", () => {
-    expect(offerRule(0, 3)).toMatchObject({ ok: false, reason: "대표 포켓몬은 내놓을 수 없다" });
-    expect(offerRule(1, 3)).toEqual({ ok: true, reason: null });
-    expect(offerRule(5, 6).ok).toBe(true);
-    expect(offerRule(0, 1).ok).toBe(false);
-    expect(offerRule(0, 1).reason).toContain("한 마리뿐");
+describe("박스 포켓몬 고르기", () => {
+  it("한 쪽(2x3) 안에서는 칸을 옮기고, 끝에서는 앞뒤 쪽으로 넘어간다", () => {
+    // 14마리 = 3쪽(6, 6, 2)
+    expect(moveBoxSel(0, "ArrowRight", 14)).toBe(1);
+    expect(moveBoxSel(0, "ArrowDown", 14)).toBe(2);
+    expect(moveBoxSel(1, "ArrowLeft", 14)).toBe(0);
+    expect(moveBoxSel(5, "ArrowDown", 14)).toBe(6); // 쪽 맨 아래 → 다음 쪽 첫 칸
+    expect(moveBoxSel(5, "ArrowRight", 14)).toBe(6);
+    expect(moveBoxSel(6, "ArrowUp", 14)).toBe(5); // 다음 쪽 첫 칸에서 위 → 앞 쪽 마지막 칸
+    expect(moveBoxSel(6, "ArrowLeft", 14)).toBe(5);
+    expect(moveBoxSel(0, "ArrowUp", 14)).toBe(0); // 맨 처음 칸은 더 못 간다
+    expect(moveBoxSel(13, "ArrowDown", 14)).toBe(13); // 맨 끝 칸
+    expect(moveBoxSel(12, "ArrowDown", 14)).toBe(12); // 마지막 쪽에 아래 칸이 없다
+    expect(moveBoxSel(12, "ArrowRight", 14)).toBe(13);
+    expect(moveBoxSel(13, "ArrowRight", 14)).toBe(13); // 빈 칸으로는 못 간다
   });
 });
 
@@ -65,7 +73,7 @@ describe("교환 상태 변환", () => {
     expect(applyTradeServerState(INITIAL_TRADE, { ...base, pendingInvite: { inviteId: "i", direction: "in", otherId: "a", otherName: "민지", expiresInMs: 9000 } }, 100).ui).toMatchObject({ kind: "in", expiresAt: 9100 });
   });
   it("오류 코드는 한국어 문구", () => {
-    expect(tradeErrorText("representative_locked")).toBe("대표 포켓몬은 내놓을 수 없다.");
+    expect(tradeErrorText("not_in_box")).toBe("박스에 있는 포켓몬만 내놓을 수 있다.");
     expect(tradeErrorText("already_in_duel")).toContain("대전 중");
     expect(tradeErrorText("zzz")).toBe("교환을 진행하지 못했다.");
   });

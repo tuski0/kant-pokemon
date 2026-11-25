@@ -6,12 +6,12 @@ import "./trade.css";
 import { CropSprite, useServerUrl, type CreaturesState } from "./hooks";
 import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, isEnter, useControls } from "./keymap";
 import { PartyPanel } from "./PartyPanel";
-import { PARTY_SLOTS, movePanel } from "./party";
+import { PARTY_SLOTS } from "./party";
 import { sfx } from "./sound";
 import { isTyping } from "./typing";
 import { withSubjectParticle, withWaParticle } from "./josa";
 import { acceptTradeInvite, cancelTrade, cancelTradeInvite, closeTradeResult, confirmTrade, declineTradeInvite, dismissTradeInfo, expireTrade, offerTrade, useTrade } from "./tradeState";
-import { confirmQuestion, endText, offerRule } from "./tradeLogic";
+import { TRADE_PAGE, confirmQuestion, endText, moveBoxSel } from "./tradeLogic";
 import type { TradeMonInfo } from "@kant/shared";
 
 export const INFO_AUTO_CLOSE_MS = 7000;
@@ -84,6 +84,7 @@ export function TradeBottom() {
   const [cursor, setCursor] = useState(0);
   const [sel, setSel] = useState(0);
   const [repick, setRepick] = useState(false);
+  // 내놓을 수 있는 포켓몬 = 박스에 있는 포켓몬 전부(박스 번호·칸 순서). 교환은 박스 포켓몬끼리 한다.
   const [party, setParty] = useState<{ id: string; speciesId: number; nameKo: string; level: number; hp?: number; maxHp?: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,18 +93,19 @@ export function TradeBottom() {
   // 교환이 시작되면 내 파티를 읽는다(내놓을 포켓몬 목록)
   useEffect(() => {
     if (!tradeId) return;
-    setSel(1);
+    setSel(0);
     setRepick(false);
     setError(null);
     invoke<CreaturesState>("get_creatures")
       .then((d) => {
         const byId = new Map(d.creatures.map((c) => [c.id, c]));
-        setParty((d.party ?? []).flatMap((id) => {
+        const ids = (d.boxes ?? []).flatMap((b) => b.slots.filter((x): x is string => !!x));
+        setParty(ids.flatMap((id) => {
           const c = byId.get(id);
           return c ? [{ id, speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, hp: c.hp, maxHp: c.stats?.hp }] : [];
         }));
       })
-      .catch(() => setError("파티를 불러오지 못했다."));
+      .catch(() => setError("박스를 불러오지 못했다."));
   }, [tradeId]);
 
   // 신청 창이 새로 열리면 커서를 맨 위로
@@ -146,12 +148,6 @@ export function TradeBottom() {
   const pick = (i: number) => {
     const c = party[i];
     if (!c || !trade) return;
-    const rule = offerRule(i, party.length);
-    if (!rule.ok) {
-      sfx("deny");
-      setError(rule.reason);
-      return;
-    }
     if (c.id === trade.myOfferId) {
       setRepick(false);
       return;
@@ -184,7 +180,7 @@ export function TradeBottom() {
       if (picking) {
         if (ak) {
           sfx("select");
-          setSel((s) => (movePanel(s, ak) < party.length ? movePanel(s, ak) : s));
+          setSel((s) => moveBoxSel(s, ak, party.length));
         } else if (isA(e)) pick(sel);
         else if (isB(e)) {
           if (repick) setRepick(false);
@@ -229,36 +225,51 @@ export function TradeBottom() {
   }
 
   if (trade) {
-    const reason = picking && party[sel] ? offerRule(sel, party.length).reason : null;
+    const page = Math.floor(sel / TRADE_PAGE);
+    const pages = Math.max(1, Math.ceil(party.length / TRADE_PAGE));
     return (
       <div className="trade-bottom">
         <div className="trade-body">
           {picking && (
             <>
-              <p className="hint">{repick ? "다시 고를 포켓몬을 선택하세요" : "내놓을 포켓몬을 고르세요"}</p>
-              <div className="party-grid bs-party">
-                {Array.from({ length: PARTY_SLOTS }, (_, i) => {
-                  const c = party[i];
-                  const rule = c ? offerRule(i, party.length) : { ok: false, reason: null };
-                  const offered = !!c && c.id === trade.myOfferId;
-                  return (
-                    <PartyPanel
-                      key={i}
-                      c={c ? { speciesId: c.speciesId, nameKo: offered ? `${c.nameKo} ⇄` : c.nameKo, level: c.level, hp: c.hp, maxHp: c.maxHp } : null}
-                      lead={i === 0}
-                      url={url}
-                      state={i === sel ? "sel" : ""}
-                      disabled={!!c && !rule.ok}
-                      onClick={() => {
-                        if (!c) return;
-                        setSel(i);
-                        pick(i);
-                      }}
-                    />
-                  );
-                })}
+              <p className="hint">{repick ? "다시 고를 포켓몬을 선택하세요" : "내놓을 박스 포켓몬을 고르세요"}</p>
+              {party.length === 0 ? (
+                <p className="hint">박스에 포켓몬이 없다. 교환은 박스에 있는 포켓몬끼리 한다.</p>
+              ) : (
+                <div className="party-grid bs-party">
+                  {Array.from({ length: TRADE_PAGE }, (_, i) => {
+                    const idx = page * TRADE_PAGE + i;
+                    const c = party[idx];
+                    const offered = !!c && c.id === trade.myOfferId;
+                    return (
+                      <PartyPanel
+                        key={i}
+                        c={c ? { speciesId: c.speciesId, nameKo: offered ? `${c.nameKo} ⇄` : c.nameKo, level: c.level, hp: c.hp, maxHp: c.maxHp } : null}
+                        lead={false}
+                        url={url}
+                        state={idx === sel ? "sel" : ""}
+                        disabled={false}
+                        onClick={() => {
+                          if (!c) return;
+                          setSel(idx);
+                          pick(idx);
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+              <div className="bs-grid trade-pager">
+                <button className="bs-btn" disabled={page === 0} onClick={() => setSel(Math.max(0, (page - 1) * TRADE_PAGE))}>
+                  ◀ 이전
+                </button>
+                <span className="hint">
+                  {page + 1} / {pages} 쪽 · 박스 {party.length}마리
+                </span>
+                <button className="bs-btn" disabled={page + 1 >= pages} onClick={() => setSel((page + 1) * TRADE_PAGE)}>
+                  다음 ▶
+                </button>
               </div>
-              {reason && <p className="trade-reason">{reason}</p>}
             </>
           )}
           {confirming && (
@@ -279,6 +290,11 @@ export function TradeBottom() {
               </div>
             </div>
           )}
+          <div className="bs-grid">
+            <button className="bs-btn trade-cancel" disabled={busy} onClick={() => void run(cancelTrade)}>
+              교환 취소
+            </button>
+          </div>
           <p className="hint bs-hint">
             {picking
               ? `${dirLabel()}로 고르고 ${aLabel()} 선택 · ${bLabel()} ${repick ? "뒤로" : "교환 취소"}`
