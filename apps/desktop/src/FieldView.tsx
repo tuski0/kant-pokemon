@@ -31,6 +31,8 @@ type WorldJson = {
   start: { x: number; y: number };
   collision: string[];
   heights: string[];
+  /** 바닥 그림 조각(world-base-<열>-<줄>.png, 한 변 size 칸). 옛 서버 파일에는 없다(그때는 world-base.png 한 장) */
+  baseTiles?: { size: number; cols: number; rows: number };
   sprites: Record<string, SpriteInfo>;
   objects: ({ id: string; b: number; floor?: boolean } & OccludingPlacement)[];
   /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
@@ -48,7 +50,9 @@ type Placement = WorldJson["objects"][number];
 type Resources = {
   world: WorldJson;
   heights: number[][];
-  base: HTMLImageElement;
+  /** 바닥 그림 조각 [줄][열]. 옛 서버면 한 장짜리를 1x1 조각으로 담는다. tileCells = 조각 한 변(칸), 한 장짜리는 0 */
+  base: HTMLImageElement[][];
+  tileCells: number;
   objs: HTMLImageElement;
   heroes: Record<MoveMode, HTMLImageElement>;
   /** 내 주인공의 파도타기 그림이 서버에 있는가(없는 옛 서버면 임시 튜브로 그린다) */
@@ -130,9 +134,10 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const res = await fetch(`${url}/field/world.json`);
   if (!res.ok) throw new Error(`world.json ${res.status}`);
   const world = (await res.json()) as WorldJson;
-  const [base, objs, walk] = await Promise.all(
-    ["world-base", "world-objects", `hero-${trainer}-walk`].map((n) => loadImage(`${url}/field/${n}.png`)),
-  );
+  const bt = world.baseTiles;
+  const baseNames = bt ? Array.from({ length: bt.rows }, (_, ty) => Array.from({ length: bt.cols }, (_, tx) => `world-base-${tx}-${ty}`)) : [["world-base"]];
+  const [objs, walk] = await Promise.all(["world-objects", `hero-${trainer}-walk`].map((n) => loadImage(`${url}/field/${n}.png`)));
+  const base = await Promise.all(baseNames.map((row) => Promise.all(row.map((n) => loadImage(`${url}/field/${n}.png`)))));
   // 달리기·자전거 그림이 없는 주인공(레드)은 걷기 그림으로 대신한다.
   const [run, bike] = await Promise.all(
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
@@ -140,7 +145,7 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const surf = await loadImage(`${url}/field/hero-${trainer}-surf.png`).catch(() => null);
   const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base: base!, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
+  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -251,7 +256,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#1c3a1c";
     ctx.fillRect(0, 0, cw, ch);
-    ctx.drawImage(r.base, -camX, -camY);
+    if (r.tileCells === 0) ctx.drawImage(r.base[0]![0]!, -camX, -camY);
+    else {
+      // 바닥 그림 조각 중 화면에 걸리는 것만 그린다(조각 한 변 = tileCells 칸).
+      const tp = r.tileCells * T;
+      const tx0 = Math.max(0, Math.floor(camX / tp)), tx1 = Math.min((r.base[0]?.length ?? 1) - 1, Math.floor((camX + cw) / tp));
+      const ty0 = Math.max(0, Math.floor(camY / tp)), ty1 = Math.min(r.base.length - 1, Math.floor((camY + ch) / tp));
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) ctx.drawImage(r.base[ty]![tx]!, tx * tp - camX, ty * tp - camY);
+    }
 
     const nowMs = performance.now();
     const rowOf = (y: number) => Math.round(y);

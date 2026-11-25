@@ -205,11 +205,12 @@ const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const ROSTER_SOON_MS = 300;
 const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
-  "world-base.png": "image/png",
   "world-objects.png": "image/png",
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
 };
+/** 바닥 그림 조각 world-base-<열>-<줄>.png (옛 앱은 world-base.png 한 장을 찾는다: 새 서버는 더 만들지 않으므로 앱을 같이 올려야 한다) */
+const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}-\d{1,3}\.png$/.test(name) ? "image/png" : undefined);
 /** hero-<트레이너 id>-<walk|run|bike|surf>.png */
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
@@ -334,7 +335,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
-    const type = FIELD_FILES[name] ?? heroFileType(name);
+    const type = FIELD_FILES[name] ?? baseTileType(name) ?? heroFileType(name);
     const file = fieldDir && type ? path.join(fieldDir, name) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);

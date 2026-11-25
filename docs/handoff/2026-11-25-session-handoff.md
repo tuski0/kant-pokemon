@@ -62,3 +62,8 @@
 - 도구 사용: `python3 - <<'E'` 로 한글 포함 코드를 흘려 보내면 가끔 "Non-UTF-8" 오류가 난다 → 파일로 저장해 `# -*- coding: utf-8 -*-` 를 붙여 실행하고 `open(p, encoding='utf-8')`. macOS `sed -i ''`. zsh 에서 `grep --include=*.ts` 는 글로브 오류 → `--include='*.ts'`. `set -- $var` 는 zsh 에서 분리되지 않는다.
 - 테스트는 항상 파일로 받고(`> 파일 2>&1`) 끝나면 `pkill -f vitest; pgrep -fl vitest` 로 워커 0개 확인(Mac 이 멈춘 적 있음).
 - `hasBox` 가 roster 에 들어가므로 roster 테스트의 기대값에도 `hasBox` 가 있다. `box-open.ts` 의 `drawBoxReward` 는 rng 호출 순서를 바꾸면 기존 테스트가 깨지니 주의.
+
+## 5. 이어서 한 일 (2026-11-25 오후~저녁, 연두 브랜치, **미커밋**)
+- **연두 ③ 알프의 유적 바깥 `jh-3`**(50×52칸): 원작 그림을 눈금으로 읽어 건물 15채(귀 없는 기둥 입구·이끼 덩어리)·연구소·청록 게이트·연못·갈색 산(둥근 언덕 그림을 늘림, 서쪽 2개는 2중+동굴 아치)·숲을 놓았다. 생성기 `docs/mockups/jh-3-gen/gen_jh3.py`(+`ruins-kmeans.txt`), 읽기 메모 `docs/mockups/jh-3-alph-notes.md`·`jh-3-alph-interiors-notes.md`. 동쪽 게이트는 앞모습 그림을 90도 돌린 `ruinGateSide`(통로 동서)로 32번도로 유적 입구(`routeGate`)와 워프로 이어진다. 팔레트에 `ruinHouse`·`roundMountain` 함수·`ComposeDef.blank/rotate90/transparentColors`·overlay `scale` 추가.
+- **알프 연구소 실내**: 원작 HGSS 연구소 화면(`apps/desktop/public/interiors/alph-lab-hgss.png`, Bulbapedia Archives 에서 2026-11-25 사용자 허락 받아 내려받음)을 배경으로 쓴다(`InteriorDef.bg`). 그림 속 연구원 셋은 `hidden` NPC(말 걸기 칸만). 문 이름 "알프 연구소" → `alphLab`. 지하 홀·퍼즐 방·숨은 방은 안농(2세대)과 함께 나중에(결정 대기).
+- **바닥 그림 조각 나누기**: `world-base.png` 한 장(8064×10800px, 서버 갱신 때 메모리 약 1.6GB) 대신 `world-base-<열>-<줄>.png`(한 조각 72칸, 35개)를 만든다(`walk-export.ts writeBaseTiles`, `world.json.baseTiles`). 타운맵 축소 지도도 조각별로 만든다. 앱 `FieldView` 는 보이는 조각만 그린다(옛 서버면 한 장). 서버 갱신 때 최대 메모리 약 0.85GB(같은 PC 측정). `field:walk` 는 `node --expose-gc` 로 돈다. **옛 앱(≤0.8.2)은 `world-base.png` 를 찾으므로 새 서버를 올릴 때 새 앱 업데이트가 같이 나가야 한다(2세대 배포 때 같이).**

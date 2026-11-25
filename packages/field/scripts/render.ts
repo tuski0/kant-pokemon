@@ -242,10 +242,17 @@ function drawSea(dst: Img, q: number[], cx: number, cy: number, ocean = false): 
 }
 
 /** compose 가 있는 물체(연구소): 원본 사각형을 잘라 키우고 조각을 덧붙여 그린다. */
+function keyOutColors(img: Img, colors: [number, number, number][] | undefined): void {
+  if (!colors?.length) return;
+  for (let i = 0; i < img.data.length; i += 4)
+    for (const k of colors) if (img.data[i] === k[0] && img.data[i + 1] === k[1] && img.data[i + 2] === k[2]) img.data[i + 3] = 0;
+}
+
 function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
   const c = d.compose!;
   const tmp = makeImg(c.src.w, c.src.h);
-  blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  if (!c.blank) blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  keyOutColors(tmp, c.transparentColors);
   if (c.alphaMask) {
     const mask = sheet(c.alphaMask.sheet);
     const { src, x, y } = c.alphaMask;
@@ -268,11 +275,22 @@ function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
         const ly = y - c.src.y;
         if (lx >= 0 && ly >= 0 && lx < c.src.w && ly < c.src.h) tmp.data[(ly * c.src.w + lx) * 4 + 3] = 0;
       }
-  const big = scaleNearest(tmp, c.src.w * c.scale, c.src.h * c.scale);
+  let base = tmp;
+  if (c.rotate90) {
+    base = makeImg(tmp.h, tmp.w);
+    for (let y = 0; y < tmp.h; y++) for (let x = 0; x < tmp.w; x++) {
+      const si = (y * tmp.w + x) * 4;
+      const di = (x * base.w + (tmp.h - 1 - y)) * 4;
+      for (let k = 0; k < 4; k++) base.data[di + k] = tmp.data[si + k]!;
+    }
+  }
+  const big = scaleNearest(base, base.w * c.scale, base.h * c.scale);
   for (const o of c.overlays ?? []) {
     const piece = makeImg(o.src.w, o.src.h);
     blit(piece, sheet(o.sheet), o.src.x, o.src.y, o.src.w, o.src.h, 0, 0);
-    const pb = scaleNearest(piece, o.src.w * c.scale, o.src.h * c.scale);
+    keyOutColors(piece, c.transparentColors);
+    const os = o.scale ?? c.scale;
+    const pb = scaleNearest(piece, o.src.w * os, o.src.h * os);
     blit(big, pb, 0, 0, pb.w, pb.h, o.x, o.y);
   }
   blit(dst, big, 0, 0, big.w, big.h, rx * T + c.dx, ry * T + c.dy);
