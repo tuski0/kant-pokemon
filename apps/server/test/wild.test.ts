@@ -69,7 +69,7 @@ describe("야생 전투 시작", () => {
   it("파티가 없으면 400, 모르는 구간은 400", () => {
     expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("no_party");
     cid = addCreature(50, 0);
-    expect(err(() => startWild(db, ctx, acc, 9))?.code).toBe("invalid_section");
+    expect(err(() => startWild(db, ctx, acc, 99))?.code).toBe("invalid_section");
   });
 
   it("시작하면 파티와 상대가 보이고, 같은 구간 표의 종·레벨이 나온다", () => {
@@ -281,8 +281,8 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
   });
   it("모든 표가 8종 이상이고 종이 겹치지 않으며 1세대·레벨 범위가 맞다(출현표 다양화)", () => {
-    // 연두(2세대 종이 나오는 구간 7·8)는 아래 따로 본다
-    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => k !== "7" && k !== "8").map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => k !== "8").map(([, v]) => v)]) {
+    // 연두(2세대 종이 나오는 구간 7·8·9)는 아래 따로 본다
+    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => k !== "7" && k !== "8" && k !== "9").map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => k !== "8" && k !== "9").map(([, v]) => v)]) {
       expect(t.length).toBeGreaterThanOrEqual(8);
       expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
       expect(within(t, 1, 100)).toBe(true);
@@ -313,6 +313,29 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     const fish = fishingTable("8")!;
     expect(fish.map((e) => e.id).sort((a, b) => a - b)).toEqual([72, 129, 211]);
     expect(fish).not.toBe(sea); // 낚시는 파도타기 표가 아니라 따로 둔 원작 낚시 표
+  });
+  it("연두 ③ 알프의 유적(구간 9)은 원작 네이티·스메그르·우파·누오를 주력으로 8~10종으로 다양화했고 ②(Lv.8~14)와 이어지는 Lv.12~25다", () => {
+    const g = ENCOUNTERS[9]!;
+    expect(g.length).toBeGreaterThanOrEqual(8);
+    expect(g.length).toBeLessThanOrEqual(10);
+    expect(new Set(g.map((e) => e.id)).size).toBe(g.length);
+    expect(g.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= 12 && e.max <= 20 && e.min <= e.max)).toBe(true);
+    const total = g.reduce((a, e) => a + e.weight, 0);
+    const natu = g.find((e) => e.id === 177)!;
+    expect(natu.weight / total).toBeGreaterThan(0.25); // 원작 풀숲 주력
+    expect(g.find((e) => e.id === 235)).toBeDefined();
+    const sea = SEA_ENCOUNTERS[9]!;
+    expect(sea.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(sea.map((e) => e.id)).size).toBe(sea.length);
+    expect(sea.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= 12 && e.max <= 25 && e.min <= e.max)).toBe(true);
+    const wooper = sea.find((e) => e.id === 194)!;
+    const quag = sea.find((e) => e.id === 195)!;
+    expect(wooper.weight).toBeGreaterThan(quag.weight);
+    expect(quag.weight).toBeGreaterThan(sea.find((e) => e.id === 54)!.weight);
+    const fish = fishingTable("9")!;
+    expect(fish).not.toBe(sea);
+    expect(fish.map((e) => e.id)).toEqual(expect.arrayContaining([60, 129]));
+    expect(fish.every((e) => e.weight > 0 && e.min >= 10 && e.max <= 20 && e.min <= e.max)).toBe(true);
   });
   it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
     addCreature(50, 0);

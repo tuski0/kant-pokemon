@@ -109,6 +109,19 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 41, weight: 7, min: 8, max: 12 }, // 주뱃
     { id: 194, weight: 4, min: 9, max: 13 }, // ★우파
   ],
+  // 9 = 연두 ③ 알프의 유적 바깥(지도 section "9", 2026-11-25). 원작 HGSS 풀숲은 네이티 Lv.18·20·22·24(90%)·스메그르 Lv.20·22(10%) 뿐이라
+  // ② Lv.8~14 와 이어지게 레벨을 4 낮추고(Lv.14~20), 앞 구간처럼 8~10종·드문 출현으로 다양화했다. 바위깨기 바위의 꼬마돌도 풀숲에 섞는다.
+  9: [
+    { id: 177, weight: 28, min: 14, max: 20 }, // 네이티(원작 주력)
+    { id: 187, weight: 12, min: 13, max: 17 }, // 통통코
+    { id: 179, weight: 11, min: 13, max: 17 }, // 메리프
+    { id: 23, weight: 10, min: 12, max: 16 }, // 아보
+    { id: 74, weight: 10, min: 12, max: 16 }, // 꼬마돌
+    { id: 41, weight: 9, min: 13, max: 17 }, // 주뱃
+    { id: 194, weight: 8, min: 12, max: 16 }, // 우파
+    { id: 235, weight: 7, min: 16, max: 18 }, // ★스메그르(원작 10%)
+    { id: 79, weight: 4, min: 14, max: 18 }, // ★야돈
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
@@ -156,6 +169,17 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 72, weight: 60, min: 12, max: 20 }, // 왕눈해
     { id: 195, weight: 30, min: 15, max: 22 }, // 누오
     { id: 73, weight: 10, min: 18, max: 24 }, // 독파리
+  ],
+  // 9 = 연두 ③ 알프의 유적 연못(파도타기). 원작 HGSS 우파 Lv.10~20(60%)·누오 Lv.10~25(40%)를 주력으로 두고 연못 종을 더했다(진화 레벨 20 을 넘는 쪽은 누오).
+  9: [
+    { id: 194, weight: 30, min: 12, max: 20 }, // 우파
+    { id: 195, weight: 20, min: 18, max: 25 }, // 누오
+    { id: 54, weight: 12, min: 14, max: 20 }, // 고라파덕
+    { id: 60, weight: 10, min: 12, max: 18 }, // 발챙이
+    { id: 61, weight: 8, min: 18, max: 24 }, // 슈륙챙이
+    { id: 118, weight: 8, min: 14, max: 20 }, // 콘치
+    { id: 72, weight: 7, min: 14, max: 20 }, // ★왕눈해
+    { id: 116, weight: 5, min: 15, max: 20 }, // ★쏘드라
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -410,6 +434,15 @@ FISHING_ENCOUNTERS[8] = [
   { id: 129, weight: 55, min: 8, max: 14 }, // 잉어킹
   { id: 72, weight: 37, min: 12, max: 18 }, // 왕눈해
   { id: 211, weight: 8, min: 16, max: 20 }, // ★침바루
+];
+FISHING_ENCOUNTERS[9] = [
+  // 연두 ③ 알프의 유적 연못: 원작은 낚싯대별 발챙이·잉어킹. 이 게임은 낚싯대 구분이 없어 한 표로 합치고 연못 종을 더했다, Lv.10~20
+  { id: 129, weight: 38, min: 10, max: 18 }, // 잉어킹
+  { id: 60, weight: 24, min: 10, max: 16 }, // 발챙이
+  { id: 194, weight: 14, min: 12, max: 18 }, // 우파
+  { id: 118, weight: 10, min: 12, max: 18 }, // 콘치
+  { id: 72, weight: 7, min: 14, max: 20 }, // ★왕눈해
+  { id: 54, weight: 7, min: 14, max: 20 }, // ★고라파덕
 ];
 FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
 

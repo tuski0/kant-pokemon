@@ -64,7 +64,7 @@ TTTTTTTTTT..................TTTTTTTTTTTTTTTTTTTTTT
 TTTTTTTTTT.......uuuuu......TTTTTTTTTTTTTTTTTTTTTT
 TTTTTT............uuu...........TTTTTTTTTTTTTTTTTT
 TTTTTT...........Suuu...........TTTTTTTTTTTTTTTTTT
-TTTT..............uuu...........TTTTTTTTTTTTTTTTTT
+TTTT..............uuu.,,........TTTTTTTTTTTTTTTTTT
 TTTT..............uuu...........TTTTTTTTTTTTTTTTTT
 TTTT..............uuu...........TTTTTTTTTTTTTTTTTT
 TTTT..............uuu...........TTTTTTTTTTTTTTTTTT
@@ -75,10 +75,10 @@ TTTT.NNNNNN.......uuu...........TTTTTTTTTTTTTTTTTT
 TTTT.NNNNNN.................TTTTTTTTTTTTTTTTTTTTTT
 TTTT.NNNNNN............uuuu.TTTTTTTTTTTTTTTTTTTTTT
 TTTT.NNNNNN............uuuu.....TTTTTTTTTTTTTTTTTT
-TTTT.NNNNNN............uuuu.....TTTTTTTTTTTTTTTTTT
-TTTT...................uuuu.....TTTTTTTTTTTTTTTTTT
-TTTT...................uuuu.....TTTTTTTTTTTTTTTTTT
-TTTT.............S.....uuuu..uuuu.TTTTTTTTTTTTTTTT
+TTTT.NNNNNN...........,,uuu.....TTTTTTTTTTTTTTTTTT
+TTTT..................,,uuu.....TTTTTTTTTTTTTTTTTT
+TTTT..................,,uuu.....TTTTTTTTTTTTTTTTTT
+TTTT.............S....,,uuu..uuuu.TTTTTTTTTTTTTTTT
 TTTT..............uuu...uuu..Suuu.TTTTTTTTTTTTTTTT
 TTTT..............uuu...uuu..uuuu.TTTTTTTTTTTTTTTT
 TTTT..............uuuuuuuuuuuuuuTTTTTTTTTTTTTTTTTT
@@ -90,8 +90,8 @@ TTTT........................uuuuuuuu........TTTTTT
 TTTT........................................TTTTTT
 TTTT..............................TT........TTTTTT
 TTTT..............................TT........TTTTTT
-TTTT...............NNNNNNNNNNNNNTTTTTTTT....TTTTTT
-TTTT...............NNNNNNNNNNNNNTTTTTTTTTTTTTTTTTT
+TTTT.,,,,,,,.......NNNNNNNNNNNNNTTTTTTTT....TTTTTT
+TTTT.,,,,,,,.......NNNNNNNNNNNNNTTTTTTTTTTTTTTTTTT
 TTTT....................................TTTTTTTTTT
 TTTT......................................TTTTTTTT
 TTTT......................................TTTTTTTT
@@ -99,8 +99,8 @@ TTTT......................................TTTTTTTT
 TTTT......................................TTTTTTTT
 TTTT......................................TTTTTTTT
 TTTT......................................TTTTTTTT
-TTTT......................................TTTTTTTT
-TTTT......................................TTTTTTTT
+TTTT......,,,.............................TTTTTTTT
+TTTT......,,,.............................TTTTTTTT
 TTTT......................................TTTTTTTT
 TTTT..................................TTTTTTTTTTTT
 TTTT..................................TTTT..TTTTTT
