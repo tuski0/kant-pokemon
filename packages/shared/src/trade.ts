@@ -1,4 +1,4 @@
-// 플레이어 교환. 서버가 기준 상태이고, 앱은 선택·확인만 보낸다. 교환 대상은 파티 포켓몬뿐이다.
+// 플레이어 교환. 서버가 기준 상태이고, 앱은 선택·확인만 보낸다. 교환 대상은 박스에 있는 포켓몬뿐이다(2026-11-25 변경: 파티 포켓몬 -> 박스 포켓몬). 서로 내놓은 칸을 맞바꿔 들어간다.
 // 흐름: 신청(POST TRADE_INVITE_PATH) → 상대에게 WebSocket trade_invite → 수락(POST TRADE_ACCEPT_PATH) → 양쪽 trade_start
 //       → 각자 내놓을 포켓몬 선택(POST TRADE_OFFER_PATH, 확인 전까지 다시 고를 수 있다) → 양쪽 선택이 모이면 서로의 정보가 보인다
 //       → 둘 다 확인(POST TRADE_CONFIRM_PATH)하면 서버가 한 트랜잭션으로 맞바꾸고 양쪽에 trade_end(done).
@@ -33,7 +33,7 @@ export interface TradeView {
   /** choose = 각자 고르는 중, confirm = 양쪽이 골라서 서로 정보를 보고 확인하는 중 */
   phase: "choose" | "confirm";
   partner: { id: string; name: string };
-  /** 내가 내놓은 파티 포켓몬 id(고르기 전 null) */
+  /** 내가 내놓은 박스 포켓몬 id(고르기 전 null) */
   myOfferId: string | null;
   /** 상대가 골랐는지 */
   foeChosen: boolean;
@@ -88,7 +88,7 @@ export interface TradeStartResponse {
 }
 export interface TradeOfferRequest {
   tradeId: string;
-  /** 내놓을 파티 포켓몬 id */
+  /** 내놓을 박스 포켓몬 id */
   creatureId: string;
 }
 export interface TradeConfirmRequest {
@@ -115,7 +115,7 @@ export interface TradeStateResponse {
  *  invalid_request(400), self_trade(400), target_not_found(404), no_invite(404), no_trade(404),
  *  not_adjacent(409), not_in_field(409), target_offline(409), already_in_trade(409, 나 또는 상대가 교환 중),
  *  invite_pending(409), already_in_duel(409, 대전 중이거나 대전 신청 중), in_wild_battle(409), foe_not_ready(409),
- *  creature_not_found(404, 내 포켓몬이 아님), not_in_party(409), representative_locked(409, 대표 포켓몬은 못 내놓는다),
+ *  creature_not_found(404, 내 포켓몬이 아님), not_in_box(409, 박스에 있는 포켓몬만 내놓을 수 있다), no_tradable(409, 박스에 포켓몬이 없다),
  *  not_chosen(409, 아직 양쪽이 고르지 않아 확인할 수 없다), stale_offer(409),
  *  gamedata_missing(503), trade_active(409, 교환 중에는 포켓몬 상태·명단을 바꾸는 요청을 할 수 없다).
  */
