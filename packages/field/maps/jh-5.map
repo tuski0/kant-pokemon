@@ -8,9 +8,9 @@ bg: maps/hgss/jh-5-lower-clean.png 8,5
 legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
-warp: 4,38 -> jh-4 96,11 left
-warp: 5,38 -> jh-4 96,11 left
-warp: 6,38 -> jh-4 96,12 left
+warp: 4,38 -> jh-4 93,11 left
+warp: 5,38 -> jh-4 93,11 left
+warp: 6,38 -> jh-4 93,11 left
 warp: 12,9 -> jh-5-up 14,29 down
 rock: 18,2
 rock: 5,23

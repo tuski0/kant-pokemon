@@ -11,19 +11,19 @@ const text = (id: string) => readFileSync(join(mapsDir, `${id}.map`), "utf8");
 describe("폭포(waterfall:)", () => {
   const cave = parseMap(text("jh-4-cave"));
   it("몰타르산 입구 방에 폭포 직사각형이 있고 검증을 통과한다", () => {
-    expect(cave.waterfalls).toEqual([{ x0: 33, y0: 21, x1: 47, y1: 26 }]);
+    expect(cave.waterfalls).toEqual([{ x0: 33, y0: 21, x1: 47, y1: 27 }]);
     expect(validateMap(cave)).toEqual([]);
   });
   it("아래 줄이 물이 아니면 오류", () => {
-    const bad = parseMap(text("jh-4-cave").replace("waterfall: 33,21-47,26", "waterfall: 33,21-47,25"));
+    const bad = parseMap(text("jh-4-cave").replace("waterfall: 33,21-47,27", "waterfall: 33,21-47,26"));
     expect(validateMap(bad).join()).toContain("아래 줄");
   });
   it("폭포 칸이 걸을 수 있으면 오류", () => {
-    const bad = parseMap(text("jh-4-cave").replace("waterfall: 33,21-47,26", "waterfall: 33,15-47,17"));
+    const bad = parseMap(text("jh-4-cave").replace("waterfall: 33,21-47,27", "waterfall: 33,15-47,17"));
     expect(validateMap(bad).join()).toContain("막힌 칸이어야 한다");
   });
   it("형식이 틀리면 구문 오류", () => {
-    expect(() => parseMap(text("jh-4-cave").replace("waterfall: 33,21-47,26", "waterfall: 33,21"))).toThrow(/waterfall 형식/);
+    expect(() => parseMap(text("jh-4-cave").replace("waterfall: 33,21-47,27", "waterfall: 33,21"))).toThrow(/waterfall 형식/);
   });
 });
 

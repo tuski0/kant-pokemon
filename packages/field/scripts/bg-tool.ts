@@ -224,6 +224,25 @@ if (cmd === "grid") {
       const f = cellFeat(img, ox, oy, tx, ty);
       const blue = f.b > f.r + 40 && f.b > f.g;
       let c = "B";
+      if (mode === "route") {
+        // 42번도로: 물=파랑, 풀숲=어두운 청록, 연한 민트·모래=평지, 나무(노란 초록)·갈색 절벽=막힘, 아주 어두운 입구=D
+        if (blue && f.tex < 12) c = "~";
+        else if (f.dark > 0.45 && f.lum < 72) c = "D";
+        else if (f.g - f.r > 50 && f.lum < 140) c = ",";
+        else if (f.g - f.r > 50) c = ".";
+        else if (f.r > f.b + 30 && f.g >= f.r - 8) c = "B";
+        else if (f.tex < 2.5) c = ".";
+        else if (f.r > 190 && f.g > 170 && f.b < 175 && f.lum > 160) c = "."; // 모래(가장자리 그림자 칸 포함)
+        else c = "B";
+        line += c;
+        continue;
+      }
+      if (mode === "cave") {
+        // 동굴 방: 바깥 검정=막힘, 파랑=물, 질감이 낮은 칸=바닥(어두운 회색·베이지), 줄무늬 벽(질감 5 안팎)=막힘
+        c = f.lum < 8 ? "B" : blue ? "~" : f.tex < 4.7 ? "." : "B";
+        line += c;
+        continue;
+      }
       if (mode === "lower") {
         // 아래 산허리: 풀숲=청록 초록, 나무=노란 초록, 계단=가로 줄무늬(h 큼), 세로 절벽=줄무늬, 나머지 평지
         if (f.g - f.r > 50) c = ",";

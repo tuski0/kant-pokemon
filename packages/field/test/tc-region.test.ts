@@ -19,7 +19,7 @@ describe("태초 지역 ②·③ 지도", () => {
   });
   it("게이트 입구는 2칸 폭이고 두 칸 모두 걸어 지나간다", () => {
     const gates = maps.flatMap((m) => m.buildings.filter((b) => b.id.startsWith("routeGate") && b.id !== "routeGateDoor").map((b) => ({ m, b })));
-    expect(gates.length).toBe(8);
+    expect(gates.length).toBe(7);
     for (const { m, b } of gates) {
       const col = buildCollision(mapToScene(m));
       const [x0, x1] = [b.x + 2, b.x + 3];

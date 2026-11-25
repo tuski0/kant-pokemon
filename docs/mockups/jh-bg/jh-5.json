@@ -8,9 +8,9 @@
   "class": "jh-5-class.txt",
   "start": [5, 36],
   "warps": [
-    { "at": [4, 38], "to": "jh-4 96,11 left" },
-    { "at": [5, 38], "to": "jh-4 96,11 left" },
-    { "at": [6, 38], "to": "jh-4 96,12 left" },
+    { "at": [4, 38], "to": "jh-4 93,11 left" },
+    { "at": [5, 38], "to": "jh-4 93,11 left" },
+    { "at": [6, 38], "to": "jh-4 93,11 left" },
     { "at": [12, 9], "to": "jh-5-up 14,29 down" }
   ],
   "extra": [

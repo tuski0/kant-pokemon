@@ -294,8 +294,8 @@ legend: u = beachHgss
 {chr(10).join(prop_lines)}
 warp: {X(42)},30 -> jh-2 5,11 down
 warp: {X(42)},31 -> jh-2 6,11 down
-warp: {X(14) + 2},4 -> jh-4 7,12 down
-warp: {X(14) + 3},4 -> jh-4 8,12 down
+warp: {X(14) + 2},4 -> jh-4 4,13 right
+warp: {X(14) + 3},4 -> jh-4 4,14 right
 sign: {X(16)},9 알프의 유적. 오랜 세월 이 자리를 지켜 온 돌 방들이 모여 있다.
 sign: {X(16)},24 알프의 유적 한가운데. 둘러싼 방마다 입구가 다르다.
 sign: {X(28)},25 알프 연구소는 이 앞 파란 지붕 건물이다.
