@@ -259,11 +259,12 @@ describe("수록 범위 밖 종", () => {
 });
 
 describe("경험치 공식", () => {
-  it("상대 레벨이 높을수록 많이, 3배로 준다", () => {
+  it("상대 레벨이 높을수록 많이, 원작 1배로 준다", () => {
     expect(expGain(64, 5, 5)).toBeGreaterThan(0);
     expect(expGain(64, 20, 5)).toBeGreaterThan(expGain(64, 5, 5));
     expect(expGain(64, 5, 50)).toBeLessThan(expGain(64, 5, 5));
-    expect(expGain(100, 10, 10)).toBe((Math.floor((100 * 10) / 5) + 1) * 3);
+    expect(expGain(100, 10, 10)).toBe(Math.floor((100 * 10) / 5) + 1);
+    expect(expGain(100, 10, 10, 3)).toBe((Math.floor((100 * 10) / 5) + 1) * 3); // 배율 인자는 그대로 곱한다
   });
 });
 
