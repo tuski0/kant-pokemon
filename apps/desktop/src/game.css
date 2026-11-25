@@ -213,10 +213,13 @@
 .pcbox-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
 .pcbox-party-label { font-size: 11px; color: #5a6478; margin-top: 2px; }
 .pcbox-party { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
-.pcbox-cell { height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; background: #fbfdff; border: 2px solid #9bb0cf; border-radius: 5px; cursor: pointer; }
+.pcbox-cell { position: relative; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; background: #fbfdff; border: 2px solid #9bb0cf; border-radius: 5px; cursor: pointer; }
 .pcbox-cell.empty { background: #dbe6f4; }
 .pcbox-cell.on { border-color: #f08a24; box-shadow: 0 0 0 1px #fff inset; }
 .pcbox-cell.held { border-style: dashed; opacity: 0.6; }
+.pcbox-hold { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); z-index: 2; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4)); }
+.pcbox-cell.on .pcbox-hold { animation: pcbox-bob 0.6s ease-in-out infinite alternate; }
+@keyframes pcbox-bob { from { top: -6px; } to { top: -2px; } }
 .pcbox .party-msg { margin: 2px 0 0; min-height: 16px; }
 .panel .p-exp { grid-column: 2; display: block; height: 4px; background: #26324a; border: 1px solid #fff; margin-top: 1px; }
 .panel .p-exp i { display: block; height: 100%; background: #f5a623; }

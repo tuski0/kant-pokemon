@@ -9,7 +9,7 @@ import { useUi } from "./ui";
 import { isTyping } from "./typing";
 
 const COLS = 6;
-type Mode = "browse" | "menu" | "pick";
+type Mode = "browse" | "menu" | "pick" | "carry";
 type PickKind = "swap" | "deposit";
 
 const expPct = (c: Creature) =>
@@ -17,7 +17,9 @@ const expPct = (c: Creature) =>
 
 /**
  * 박스(PC): 30칸 박스를 넘겨 보고 파티와 포켓몬을 옮긴다.
- * 포켓몬에서 A → 메뉴(파티와 교체 / 파티에 넣기), 빈 칸에서 A → 맡길 파티 포켓몬 고르기.
+ * 포켓몬에서 A → 메뉴(파티와 교체 / 파티에 넣기 / 옮기기), 빈 칸에서 A → 맡길 파티 포켓몬 고르기.
+ * 옮기기(원작 방식): 포켓몬을 집어 커서로 칸(다른 박스 포함)을 골라 A 로 놓는다.
+ * 빈 칸이면 놓이고 포켓몬이 있으면 둘만 자리를 바꾼다. B 는 취소. 자동 정렬은 없다.
  * 고르는 파티 목록은 위 화면에 보인다.
  */
 export function BoxScreen({ version, onBack }: { version: number; onBack: () => void }) {
@@ -33,6 +35,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   const [pickSel, setPickSel] = useState(0);
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [heldId, setHeldId] = useState<string | null>(null);
 
   useEffect(() => {
     invoke<CreaturesState>("get_creatures").then(setData).catch((e) => setMsg({ text: partyErrorText(e), err: true }));
@@ -45,13 +48,25 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   const boxSlot = (i: number) => byId(box?.slots[i]);
   const party = (data?.party ?? []).map((id) => byId(id)).filter((c): c is Creature => !!c);
   const under = boxSlot(cur);
-  const menuItems = under ? [{ id: "swap", label: "파티와 교체" }, ...(party.length < PARTY_SIZE ? [{ id: "add", label: "파티에 넣기" }] : []), { id: "cancel", label: "취소" }] : [];
+  const held = byId(heldId);
+  const menuItems = under
+    ? [{ id: "swap", label: "파티와 교체" }, ...(party.length < PARTY_SIZE ? [{ id: "add", label: "파티에 넣기" }] : []), { id: "carry", label: "옮기기" }, { id: "cancel", label: "취소" }]
+    : [];
+
+  const hint =
+    mode === "carry" && held
+      ? under && under.id !== held.id
+        ? `${held.nameKo}와(과) ${under.nameKo}의 자리를 바꿉니다 · ${aLabel()} 놓기 · ${bLabel()} 취소`
+        : `${held.nameKo}을(를) 들고 있습니다 · ${aLabel()} 놓기 · ${bLabel()} 취소`
+      : under
+        ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴 · Tab 정보/능력치/기술`
+        : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기`;
 
   // 위 화면: 고르는 중이면 파티 목록, 아니면 커서 밑 포켓몬의 강점 보기. 나갈 때 필드로 돌아간다.
   useEffect(() => {
     if (mode === "pick") setSummary(null);
-    else setSummary(under ?? null);
-  }, [under?.id, mode, setSummary]);
+    else setSummary((mode === "carry" ? held : under) ?? null);
+  }, [under?.id, held?.id, mode, setSummary]);
   useEffect(() => {
     if (mode !== "pick") {
       setBoxView(null);
@@ -82,6 +97,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
       setData(await invoke<CreaturesState>("move_creature", { creatureId, to }));
       sfx("select");
       setMsg({ text: ok, err: false });
+      setHeldId(null);
       setMode("browse");
     } catch (e) {
       sfx("deny");
@@ -104,10 +120,46 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
       setPickSel(0);
       setMode("pick");
     } else if (id === "add") await move(under.id, { kind: "party", slot: party.length }, `${under.nameKo}을(를) 파티에 넣었습니다`);
-    else setMode("browse");
+    else if (id === "carry") {
+      setHeldId(under.id);
+      setMode("carry");
+      setMsg(null);
+    } else setMode("browse");
   };
-  const act = useRef({ confirm, choose });
-  act.current = { confirm, choose };
+  /** 집은 포켓몬을 커서 칸에 놓는다. 제자리면 그냥 내려놓고, 빈 칸이면 이동, 차 있으면 서버가 둘을 맞바꾼다. */
+  const drop = async () => {
+    if (busy || !held) return;
+    if (under?.id === held.id) {
+      setHeldId(null);
+      setMode("browse");
+      return;
+    }
+    const text = under ? `${held.nameKo}와(과) ${under.nameKo}의 자리를 바꿨습니다` : `${held.nameKo}을(를) 옮겼습니다`;
+    await move(held.id, { kind: "box", box: box?.box ?? 1, slot: cur }, text);
+  };
+  const act = useRef({ confirm, choose, drop });
+  act.current = { confirm, choose, drop };
+
+  /** 커서 이동. 박스 좌우 끝에서 더 가면 이웃 박스로 넘어간다. */
+  const navigate = (k: string) => {
+    sfx("select");
+    const col = cur % COLS;
+    const row = Math.floor(cur / COLS);
+    if (k === "ArrowLeft") {
+      if (col > 0) setCur(cur - 1);
+      else {
+        setBoxNo((b) => ((b - 2 + total) % total) + 1);
+        setCur(row * COLS + COLS - 1);
+      }
+    } else if (k === "ArrowRight") {
+      if (col < COLS - 1) setCur(cur + 1);
+      else {
+        setBoxNo((b) => (b % total) + 1);
+        setCur(row * COLS);
+      }
+    } else if (k === "ArrowUp") setCur(Math.max(0, cur - COLS));
+    else if (k === "ArrowDown") setCur(Math.min(BOX_SIZE - 1, cur + COLS));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -135,25 +187,25 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
         else if (back) setMode("browse");
         return;
       }
+      if (mode === "carry") {
+        // Enter(전체 채팅) 같은 다른 키는 가로채지 않는다.
+        if (!k && !isA(e) && !back) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (k) navigate(k);
+        else if (isA(e)) {
+          if (!e.repeat) void act.current.drop();
+        } else {
+          sfx("deny");
+          setHeldId(null);
+          setMode("browse");
+          setMsg(null);
+        }
+        return;
+      }
       if (k) {
         e.preventDefault();
-        sfx("select");
-        const col = cur % COLS;
-        const row = Math.floor(cur / COLS);
-        if (k === "ArrowLeft") {
-          if (col > 0) setCur(cur - 1);
-          else {
-            setBoxNo((b) => ((b - 2 + total) % total) + 1);
-            setCur(row * COLS + COLS - 1);
-          }
-        } else if (k === "ArrowRight") {
-          if (col < COLS - 1) setCur(cur + 1);
-          else {
-            setBoxNo((b) => (b % total) + 1);
-            setCur(row * COLS);
-          }
-        } else if (k === "ArrowUp") setCur(Math.max(0, cur - COLS));
-        else setCur(Math.min(BOX_SIZE - 1, cur + COLS));
+        navigate(k);
       } else if (isA(e) && !e.repeat) {
         e.preventDefault();
         if (under) {
@@ -190,15 +242,22 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
       <div className="pcbox-grid">
         {Array.from({ length: BOX_SIZE }, (_, i) => {
           const c = boxSlot(i);
+          const origin = mode === "carry" && !!c && c.id === heldId;
+          const hover = mode === "carry" && !!held && i === cur;
           return (
-            <button key={i} className={["pcbox-cell", c ? "" : "empty", i === cur && mode !== "pick" ? "on" : ""].filter(Boolean).join(" ")} aria-label={c ? c.nameKo : "빈 칸"} onClick={() => setCur(i)}>
+            <button key={i} className={["pcbox-cell", c ? "" : "empty", i === cur && mode !== "pick" ? "on" : "", origin ? "held" : ""].filter(Boolean).join(" ")} aria-label={c ? c.nameKo : "빈 칸"} onClick={() => setCur(i)}>
               {c && <PartyIcon url={url} speciesId={c.speciesId} box={34} />}
+              {hover && held && (
+                <span className="pcbox-hold" data-testid="pcbox-hold">
+                  <PartyIcon url={url} speciesId={held.speciesId} box={34} />
+                </span>
+              )}
             </button>
           );
         })}
       </div>
       <p className={msg?.err ? "party-msg err" : "party-msg"}>
-        {msg?.text ?? (under ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴 · Tab 정보/능력치/기술` : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기`)}
+        {msg?.text ?? hint}
       </p>
       {mode === "menu" && under && (
         <div className="party-menu" role="menu">
