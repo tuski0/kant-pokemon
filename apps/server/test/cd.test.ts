@@ -132,8 +132,8 @@ describe("CD 가르치기", () => {
     addCd(db, acc, 7, 2);
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'tm-99', 1), (?, 'hm-cut', 1)`).run(acc, acc);
     expect(listCds(db, moves, acc).cds).toEqual([
-      { item: "tm-7", moveId: 7, nameKo: "기술7", typeId: 1, qty: 2 },
-      { item: "tm-9", moveId: 9, nameKo: "기술9", typeId: 6, qty: 1 },
+      { item: "tm-7", moveId: 7, nameKo: "기술7", typeId: 1, qty: 2, damageClass: "physical", power: 40, accuracy: 100, pp: 17, flavor: "" },
+      { item: "tm-9", moveId: 9, nameKo: "기술9", typeId: 6, qty: 1, damageClass: "physical", power: 40, accuracy: 100, pp: 19, flavor: "" },
     ]);
   });
   it("대상 목록: 배울 수 있음/이미 배움/배울 수 없음, CD 없으면 404, 모르는 키 400", () => {

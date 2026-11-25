@@ -39,7 +39,7 @@ import { PlaceScreen } from "./PlaceScreen";
 import { MovesPanel } from "./MovesPanel";
 import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
-import { EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
+import { cdSprite, EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
@@ -78,6 +78,14 @@ type GameData = {
   remaining: number | null;
   stopReason: string;
 };
+
+const CD_CLASS_KO = { physical: "물리", special: "특수", status: "변화" } as const;
+/** 가방 기술머신 CD 설명: 타입·분류·위력·명중·PP 와 원작 설명문. 옛 서버는 숫자를 안 보내므로 있는 것만 쓴다. */
+function cdDesc(c: CdListResponse["cds"][number]): string {
+  const head = `${TYPE_KO[c.typeId] ?? "?"}타입 ${c.damageClass ? `${CD_CLASS_KO[c.damageClass]} ` : ""}기술.`;
+  const stats = c.pp ? ` 위력 ${c.power ?? "―"} · 명중 ${c.accuracy ?? "필중"} · PP ${c.pp}.` : "";
+  return `${head}${stats}${c.flavor ? ` ${c.flavor}` : ""} 한 번 가르치면 사라진다.`;
+}
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -625,8 +633,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
       : pocket === "tm"
       ? [
-          ...HM_ITEMS.filter((h) => hms.includes(h.id)).map((h): BagEntry => ({ id: h.id, nameKo: h.nameKo, sprite: h.id, desc: h.hint, count: null })),
-          ...cds.map((c): BagEntry => ({ id: c.item, nameKo: `CD ${c.nameKo}`, sprite: "tm-cd", desc: `${TYPE_KO[c.typeId] ?? "?"}타입 기술머신 CD. 한 번 가르치면 사라진다`, count: c.qty, typeId: c.typeId })),
+          ...HM_ITEMS.filter((h) => hms.includes(h.id)).map((h): BagEntry => ({ id: h.id, nameKo: h.nameKo, sprite: h.sprite, desc: h.hint, count: null })),
+          ...cds.map((c): BagEntry => ({ id: c.item, nameKo: `CD ${c.nameKo}`, sprite: cdSprite(c.typeId), desc: cdDesc(c), count: c.qty, typeId: c.typeId })),
         ]
       : pocket === "key"
       ? [
