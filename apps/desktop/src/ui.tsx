@@ -109,7 +109,7 @@ export type BagView = {
 };
 /** 도감 위 화면: 고른 종의 정보와 설명 문장. 본 수·잡은 수는 머리줄에 보인다. */
 export type DexView = { entry: DexEntry | null; seen: number; caught: number; shinyCaught?: number; total: number };
-export type ChatView = { title: string; messages: ChatMessage[]; me: string };
+export type ChatView = { title: string; messages: ChatMessage[]; me: string; /** 귓속말 탭이면 true(모든 글에 시간을 보인다). */ dm?: boolean };
 
 export const UiContext = createContext<UiState>({
   townName: "",

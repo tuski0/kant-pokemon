@@ -3,7 +3,7 @@ import type { ChatMessage } from "@kant/shared";
 import {
   GLOBAL_TAB, applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
   escapeGoesBack, mergeMessages, peerDisplayName, peerOf, prepareBody, shouldSendOnEnter, tabOrder, dmUnread, tabBadge,
-  isMine, canOpenQuickChat,
+  isMine, canOpenQuickChat, buildChatRows, formatChatDay, formatChatTime,
 } from "./chat";
 
 const msg = (id: number, from: string, to?: string, body = "x"): ChatMessage => ({
@@ -143,5 +143,47 @@ describe("Enter 빠른 입력", () => {
     expect(shouldSendOnEnter({ key: "Enter", isComposing: true, shiftKey: false })).toBe(false);
     expect(shouldSendOnEnter({ key: "Enter", isComposing: false, keyCode: 229, shiftKey: false })).toBe(false);
     expect(shouldSendOnEnter({ key: "Enter", isComposing: false, shiftKey: false })).toBe(true);
+  });
+});
+
+describe("채팅 시간 표시", () => {
+  const at = (day: number, h: number, mi: number, s = 0) => new Date(2026, 10, day, h, mi, s).getTime();
+  const m = (id: number, from: string, ms: number): ChatMessage => ({ ...msg(id, from), createdAtMs: ms });
+  const now = at(24, 15, 0);
+
+  it("시간은 24시간제 HH:MM, 날짜 글자는 오늘·올해·다른 해로 나뉜다", () => {
+    expect(formatChatTime(at(24, 9, 5))).toBe("09:05");
+    expect(formatChatTime(at(24, 23, 59))).toBe("23:59");
+    expect(formatChatDay(at(24, 1, 0), now)).toBe("오늘");
+    expect(formatChatDay(at(23, 23, 0), now)).toBe("11월 23일");
+    expect(formatChatDay(new Date(2025, 11, 31, 12).getTime(), now)).toBe("2025년 12월 31일");
+  });
+
+  it("귓속말은 모든 글에 시간을 보이고, 오늘 글만 있으면 날짜 구분선은 없다", () => {
+    const rows = buildChatRows([m(1, "a", at(24, 14, 30)), m(2, "a", at(24, 14, 30, 20)), m(3, "b", at(24, 14, 31))], true, now);
+    expect(rows.map((r) => (r.kind === "msg" ? r.time : "day"))).toEqual(["14:30", "14:30", "14:31"]);
+  });
+
+  it("전체 채팅은 같은 사람이 같은 분에 이어 쓴 글은 마지막에만 시간을 보인다", () => {
+    const rows = buildChatRows(
+      [m(1, "a", at(24, 14, 30)), m(2, "a", at(24, 14, 30, 40)), m(3, "b", at(24, 14, 30, 50)), m(4, "a", at(24, 14, 31))],
+      false,
+      now,
+    );
+    expect(rows.map((r) => (r.kind === "msg" ? r.time : "day"))).toEqual([null, "14:30", "14:30", "14:31"]);
+  });
+
+  it("날짜가 바뀌는 곳에 구분선이 들어가고, 지난 날로 시작하면 맨 위에도 들어간다", () => {
+    const rows = buildChatRows([m(1, "a", at(23, 22, 0)), m(2, "b", at(23, 22, 5)), m(3, "a", at(24, 9, 0))], true, now);
+    expect(rows.map((r) => (r.kind === "day" ? `day:${r.label}` : `msg:${r.m.id}`))).toEqual(["day:11월 23일", "msg:1", "msg:2", "day:오늘", "msg:3"]);
+  });
+
+  it("자정을 넘겨 같은 분 숫자가 이어져도 다른 날이면 합치지 않는다", () => {
+    const rows = buildChatRows([m(1, "a", at(23, 14, 30)), m(2, "a", at(24, 14, 30))], false, now);
+    expect(rows.filter((r) => r.kind === "msg").map((r) => (r.kind === "msg" ? r.time : null))).toEqual(["14:30", "14:30"]);
+  });
+
+  it("글이 없으면 줄도 없다", () => {
+    expect(buildChatRows([], false, now)).toEqual([]);
   });
 });

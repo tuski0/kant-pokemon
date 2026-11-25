@@ -163,7 +163,7 @@ export function Frame() {
           ) : summary ? (
             <SummaryView creature={summary} page={summaryPage} onPage={setSummaryPage} />
           ) : chatView ? (
-            <ChatLog title={chatView.title} messages={chatView.messages} me={chatView.me} />
+            <ChatLog title={chatView.title} messages={chatView.messages} me={chatView.me} dm={chatView.dm} />
           ) : bagView ? (
             <BagTop view={bagView} />
           ) : dexView ? (

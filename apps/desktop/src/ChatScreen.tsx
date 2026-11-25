@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChatListResponse, ChatMessage, ChatPlayerItem, ChatPlayersResponse, ChatSendResponse, ChatDmsResponse } from "@kant/shared";
 import {
   GLOBAL_TAB, type ChatState, type TabKey,
-  applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
+  applyDms, applyIncoming, applyList, buildChatRows, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
   escapeGoesBack, isMine, peerDisplayName, peerOfTab, prepareBody, shouldSendOnEnter, tabBadge, tabOrder,
 } from "./chat";
 import { pushRecentChat } from "./chatOverlay";
@@ -129,27 +129,42 @@ export function useChat(me: string) {
 export type ChatApi = ReturnType<typeof useChat>;
 
 /** 위 화면: 고른 탭의 대화 내용(오래된 글이 위). */
-export function ChatLog({ title, messages, me }: { title: string; messages: ChatMessage[]; me: string }) {
+export function ChatLog({ title, messages, me, dm = false }: { title: string; messages: ChatMessage[]; me: string; dm?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [messages]);
+  const rows = buildChatRows(messages, dm, Date.now());
   return (
     <div className="chatlog">
       <div className="chatlog-head">{title}</div>
       <div className="chatlog-body">
         {messages.length === 0 && <p className="chatlog-empty">아직 글이 없습니다</p>}
-        {messages.map((m) => (
-          isMine(m, me) ? (
+        {rows.map((r) => {
+          if (r.kind === "day") {
+            return (
+              <p key={r.key} className="chatlog-day">
+                <span>{r.label}</span>
+              </p>
+            );
+          }
+          const { m, time } = r;
+          const stamp = time ? <time className={dm ? "chatlog-time" : "chatlog-time dim"}>{time}</time> : null;
+          return isMine(m, me) ? (
             <p key={m.id} className="chatlog-line mine">
+              {stamp}
               <span className="chatlog-bubble">{m.body}</span>
             </p>
           ) : (
-            <p key={m.id} className="chatlog-line">
-              <b>{m.senderName || m.senderLoginId}</b> {m.body}
+            <p key={m.id} className="chatlog-line other">
+              <b className="chatlog-name">{m.senderName || m.senderLoginId}</b>
+              <span className="chatlog-row">
+                <span className="chatlog-bubble other">{m.body}</span>
+                {stamp}
+              </span>
             </p>
-          )
-        ))}
+          );
+        })}
         <div ref={end} />
       </div>
     </div>
@@ -195,7 +210,7 @@ export function ChatScreen({ chat, me, onBack }: { chat: ChatApi; me: string; on
   const { setChatView } = ui;
   const peerName = peer ? peerDisplayName(state, peer, names) : "";
   useEffect(() => {
-    setChatView({ title: peer ? `${peerName}와(과)의 귓속말` : "전체 채팅", messages, me });
+    setChatView({ title: peer ? `${peerName}와(과)의 귓속말` : "전체 채팅", messages, me, dm: !!peer });
   }, [peer, peerName, messages, me, setChatView]);
   useEffect(() => () => setChatView(null), [setChatView]);
 

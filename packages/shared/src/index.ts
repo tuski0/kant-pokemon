@@ -808,47 +808,6 @@ export interface LearnMoveRequest {
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
 
-// ---- 필드의 아이템볼(주우면 물건이 든 볼) ----
-export const ITEMBALLS_PATH = "/itemballs";
-export const ITEMBALL_PICKUP_PATH = "/itemballs/pickup";
-/** 아이템볼을 주울 수 있는 최대 거리(칸, 가로·세로 중 큰 쪽). 걷는 중 위치가 조금 늦게 와도 되게 여유를 둔다. */
-export const ITEMBALL_PICKUP_RANGE = 3;
-export interface ItemBallView {
-  id: string;
-  x: number;
-  y: number;
-}
-export interface ItemBallsResponse {
-  balls: ItemBallView[];
-}
-export interface ItemBallPickupResponse {
-  item: string;
-  nameKo: string;
-  qty: number;
-}
-/** 줍기 오류 코드: not_found(404, 이미 누가 주웠거나 사라짐), too_far(400), bag_full(409, 볼은 그대로 남는다), invalid_request(400). */
-/** 아이템볼 안의 물건: 흔한 물건이 대부분이고 진화의 돌 같은 값비싼 물건은 아주 드물다. */
-export const ITEMBALL_LOOT: { item: string; weight: number; min: number; max: number }[] = [
-  { item: "poke-ball", weight: 30, min: 1, max: 3 },
-  { item: "potion", weight: 24, min: 1, max: 2 },
-  { item: "antidote", weight: 8, min: 1, max: 1 },
-  { item: "paralyze-heal", weight: 6, min: 1, max: 1 },
-  { item: "awakening", weight: 6, min: 1, max: 1 },
-  { item: "burn-heal", weight: 6, min: 1, max: 1 },
-  { item: "ice-heal", weight: 4, min: 1, max: 1 },
-  { item: "super-potion", weight: 8, min: 1, max: 1 },
-  { item: "great-ball", weight: 6, min: 1, max: 2 },
-  { item: "full-heal", weight: 2, min: 1, max: 1 },
-  { item: "ultra-ball", weight: 1, min: 1, max: 1 },
-  { item: "hyper-potion", weight: 1, min: 1, max: 1 },
-  { item: "revive", weight: 1, min: 1, max: 1 },
-  { item: "fire-stone", weight: 0.5, min: 1, max: 1 },
-  { item: "water-stone", weight: 0.5, min: 1, max: 1 },
-  { item: "thunder-stone", weight: 0.5, min: 1, max: 1 },
-  { item: "leaf-stone", weight: 0.5, min: 1, max: 1 },
-  { item: "moon-stone", weight: 0.5, min: 1, max: 1 },
-];
-
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
 export type FieldMoveName = "cut" | "surf";

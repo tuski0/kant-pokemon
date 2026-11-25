@@ -9,8 +9,12 @@ export function flyTownOf(pick: Pick): FlyTownId | null {
   return getRegion(pick).generation === 1 ? "tc-town" : null;
 }
 
+export const FLY_HERE_TEXT = "이미 여기에 있다.";
+export const FLY_INDOOR_TEXT = "건물 안에서는 쓸 수 없다.";
+
 /** 서버 오류 코드 → 안내 문구. */
 const FLY_ERRORS: Record<string, string> = {
+  already_here: FLY_HERE_TEXT,
   no_badge: "뱃지가 없어 쓸 수 없다. 체육관 관장을 이기자.",
   no_fly_pokemon: "공중날기를 쓸 수 있는 포켓몬이 파티에 없다.",
   not_visited: "아직 가 본 적 없는 곳이다.",
@@ -20,9 +24,6 @@ const FLY_ERRORS: Record<string, string> = {
   town_not_found: "그곳으로는 갈 수 없다.",
   invalid_town: "그곳으로는 갈 수 없다.",
 };
-export const FLY_HERE_TEXT = "이미 여기에 있다.";
-export const FLY_INDOOR_TEXT = "건물 안에서는 쓸 수 없다.";
-
 export function flyErrorText(e: unknown): string {
   return FLY_ERRORS[String(e)] ?? "서버에 연결할 수 없습니다";
 }

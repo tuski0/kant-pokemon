@@ -84,6 +84,52 @@ export const dmUnread = (s: ChatState): number =>
 /** 탭 이름표에 보일 읽지 않음 배지 수 (전체 탭은 항상 0). */
 export const tabBadge = (s: ChatState, tab: TabKey): number => (tab === GLOBAL_TAB ? 0 : (s.unread[tab] ?? 0));
 
+/** 화면에 그릴 줄: 날짜 구분선 또는 글 하나(time 은 보일 때만 "HH:MM"). */
+export type ChatRow =
+  | { kind: "day"; key: string; label: string }
+  | { kind: "msg"; m: ChatMessage; time: string | null };
+
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+const dayKeyOf = (ms: number): string => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+const minuteKeyOf = (ms: number): string => `${dayKeyOf(ms)} ${new Date(ms).getHours()}:${new Date(ms).getMinutes()}`;
+
+/** 기기 시간대 기준 24시간제 "HH:MM". */
+export const formatChatTime = (ms: number): string => {
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+/** 날짜 구분선 글자: 오늘이면 "오늘", 올해면 "11월 23일", 다른 해면 "2025년 11월 23일". */
+export const formatChatDay = (ms: number, nowMs: number): string => {
+  if (dayKeyOf(ms) === dayKeyOf(nowMs)) return "오늘";
+  const d = new Date(ms);
+  const md = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  return d.getFullYear() === new Date(nowMs).getFullYear() ? md : `${d.getFullYear()}년 ${md}`;
+};
+
+/**
+ * 채팅 줄 만들기. 날짜가 바뀌는 곳(그리고 오늘이 아닌 날의 첫 글 앞)에 날짜 구분선을 넣는다.
+ * 귓속말(dm)은 모든 글에 시간을 보이고, 전체 채팅은 같은 사람이 같은 분에 이어 쓴 글들 중 마지막에만 보인다.
+ */
+export function buildChatRows(messages: ChatMessage[], dm: boolean, nowMs: number): ChatRow[] {
+  const rows: ChatRow[] = [];
+  const today = dayKeyOf(nowMs);
+  messages.forEach((m, i) => {
+    const prev = messages[i - 1];
+    const day = dayKeyOf(m.createdAtMs);
+    if (prev ? dayKeyOf(prev.createdAtMs) !== day : day !== today) {
+      rows.push({ kind: "day", key: `day-${m.id}`, label: formatChatDay(m.createdAtMs, nowMs) });
+    }
+    const next = messages[i + 1];
+    const sameRun = !dm && !!next && next.senderLoginId === m.senderLoginId && minuteKeyOf(next.createdAtMs) === minuteKeyOf(m.createdAtMs);
+    rows.push({ kind: "msg", m, time: sameRun ? null : formatChatTime(m.createdAtMs) });
+  });
+  return rows;
+}
+
 /** 채팅 화면에서 내 글인지(오른쪽에 그린다). */
 export const isMine = (m: ChatMessage, me: string): boolean => m.senderLoginId === me;
 
