@@ -12,12 +12,12 @@
 | `claude/johto-town-c79887` | `.claude/worktrees/johto-town-c79887` | 연두 ①~⑤ 지도·도라지 도장·알프 연구소 실내(원작 화면 그림 배경)·바닥 그림 조각 나누기·바위깨기·괴력·폭포오르기·2세대 열기(MAX_GENERATION 2, 타운맵 지역 분할, 기존 가입자 2세대 스타팅 선물)·원작 bg 지도(42번도로·몰타르산·은빛산). 원격에도 올라가 있음(`78ebe8f`) | 구현 끝, **앱 화면 확인 전** |
 | `feat/trade-box` | `.claude/worktrees/deploy-090` | 교환을 박스 포켓몬끼리로, 받은 포켓몬은 내보낸 박스 칸에 들어감, "교환 취소" 버튼(`15f2cd7`) + 미배포 기록 문서(`ca5a7ad`·`728aafc`). main(v0.9.0) 기준 | 완료, 원격 있음 |
 | `claude/changelog-c5577c` | `.claude/worktrees/pokedex-70e0ec` | `docs/changelog.md`(v0.1.0~0.9.0)와 설정 → "업데이트 내역" 화면(`ChangelogScreen.tsx`·`changelog.ts`) `9636190`. `feat/trade-box` 에서 갈라짐 | 완료, 원격 없음 |
-| `claude/box-move-e85b85` | `.claude/worktrees/pal-shake-bff6c9` | **박스 안 칸 옮기기(원작 PC 방식, 정렬 없음)** — 세션 `box-move`(`local_94d80748-1029-4abd-86aa-82ee2839b313`)가 진행 중. `feat/trade-box` 에서 갈라짐 | **진행 중** |
+| `claude/box-move-e85b85` | `.claude/worktrees/pal-shake-bff6c9` | **박스 안 칸 옮기기(원작 PC 방식, 정렬 없음)** `0238093`: 박스에서 A → 메뉴에 "옮기기", 집기→놓기(빈 칸 이동·차 있으면 두 마리 맞바꿈, 박스 넘기기, B 취소). `feat/trade-box` 에서 갈라짐 | 완료(테스트 통과, **앱 화면 확인 전**), 원격 없음 |
 - **합치는 순서(1.0.0 배포 직전)**: 연두 브랜치에서 `git merge feat/trade-box` → `git merge claude/changelog-c5577c` → `git merge claude/box-move-e85b85`(앞 둘과 겹치는 커밋은 같은 조상이라 자연히 합쳐진다). 충돌은 문서·`CLAUDE.md`·`changelog.ts` 정도일 것.
 - worktree 는 서로 다른 브랜치라 동시에 돌려도 파일이 겹치지 않는다. **같은 브랜치/폴더에는 한 번에 한 세션만** 쓴다.
 
 ## 3. 남은 일 (순서)
-1. **`box-move` 세션 결과 확인**(박스 안 칸 옮기기). 끝나면 보고가 온다. 보고 내용을 믿지 말고 `git log`·테스트로 확인한다.
+1. (끝) `box-move` 세션: 박스 안 칸 옮기기 완료(`0238093`).
 2. **5단계 안농·퍼즐 방 4개·지하 홀·숨은 방·유니온동굴**(`docs/mockups/jh-3-alph-interiors-notes.md`): 크고, 안농은 알프 퍼즐 방 전용 콘텐츠라 **1.0.0 에 꼭 있어야 하는 건 아니다. 1.0.0 을 먼저 내고 1.1.0 으로 미루는 것을 사용자에게 권했고 답은 아직 못 받았다**("이 순서로 가도 괜찮을까요?" 대기 중).
 3. **6단계 1.0.0 배포 준비**: 위 브랜치 합치기 → 앱 버전 1.0.0(`apps/desktop/src-tauri/tauri.conf.json`) → **업데이트 내역에 1.0.0 줄 추가(문서 `docs/changelog.md` + 앱 `apps/desktop/src/changelog.ts` 두 곳)** → 연두 브랜치를 main 에 PR 병합(CI `test-linux`·`desktop-windows` 통과) → `/deploy` 로 서버 갱신 + release 빌드 + 업데이트 올리기 → `CLAUDE.md`·인계 문서의 배포 상태 갱신. **바닥 그림 조각(`world-base-*.png`) 때문에 옛 앱(≤0.9.0)은 새 서버에서 필드를 못 불러온다 → 업데이트 공지.**
 4. **앱에서 직접 확인(사용자가 함, 연두는 아무도 앱에서 걸어 보지 못했다)**: 타운맵 지역 전환·도라지시티 공중날기, 스타팅 선물 버튼(홈), ③④⑤ 걷기, 바위 밀기·폭포 오르내리기·눈 그림, 알프 연구소 안, 친구 상자 몬스터볼(친구 상자가 "도착!"이고 안 열린 상태에서 최대 1분 뒤 친구 창에 뜸 — **0.9.0 에서 아직 안 떴다는 보고, 시간 문제인지 버그인지 모름**), 0.8.0~0.9.0 기능. 로컬 서버·앱은 사용자가 켜고 싶어 하지 않았다(필요하면 설치 파일로).
