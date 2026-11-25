@@ -27,6 +27,10 @@
 //   legendary: 29,22 articuno 144 50   전설 포켓몬이 선 칸(x,y), 식별자, 종 번호, 레벨. 걸을 수 있는 땅 칸이어야 한다. 앱이 그 칸에 그림을 그리고 막으며 바라보고 A 로 전투를 건다(서버가 확인). 여러 줄 가능.
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
+//   rock: 31,24                   바위깨기로 부수는 작은 바위가 서는 칸. 걸을 수 있는 땅 글자여야 한다. tree 와 같게 충돌 격자는 바꾸지 않고(앱이 동적으로 막고
+//                                  부수면 사라진다) 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
+//   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
+//                                  걸을 수 있는 땅 글자여야 하고 막는 칸으로 취급한다(줍기 전 앱이 그 칸을 막는다). 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
 //   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~3. 없으면 모두 0. 끝은 end.
@@ -106,6 +110,14 @@ export interface LegendaryDef extends Pt {
 }
 /** 풀베기로 베어 내는 작은 나무가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
 export type CutTreeDef = Pt;
+/** 바위깨기로 부수는 작은 바위가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
+export type RockDef = Pt;
+/** 고정 위치 줍기 아이템(지도 좌표). 계정당 한 번만 주울 수 있다. */
+export interface PickupDef extends Pt {
+  id: string;
+  item: string;
+  qty: number;
+}
 export interface GridMap {
   id: string;
   name: string;
@@ -123,6 +135,8 @@ export interface GridMap {
   warps: WarpDef[];
   signs: SignDef[];
   cutTrees: CutTreeDef[];
+  rocks: RockDef[];
+  pickups: PickupDef[];
   /** 전설 포켓몬이 선 칸(지도 좌표) */
   legendaries: LegendaryDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
@@ -184,6 +198,8 @@ export function parseMap(text: string): GridMap {
     warps: [],
     signs: [],
     cutTrees: [],
+    rocks: [],
+    pickups: [],
     legendaries: [],
     surf: false,
   };
@@ -252,6 +268,13 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "tree": map.cutTrees.push(pt(val, line)); break;
+      case "rock": map.rocks.push(pt(val, line)); break;
+      case "pickup": {
+        const pm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+([a-z0-9-]+)\s+(\d+)$/.exec(val);
+        if (!pm) throw new MapSyntaxError(`pickup 형식 오류: ${line}`);
+        map.pickups.push({ ...pt(pm[1]!, line), id: pm[2]!, item: pm[3]!, qty: Number(pm[4]) });
+        break;
+      }
       case "legendary": {
         const lm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+(\d+)\s+(\d+)$/.exec(val);
         if (!lm) throw new MapSyntaxError(`legendary 형식 오류: ${line}`);
@@ -710,6 +733,27 @@ export function validateMap(map: GridMap): string[] {
     treeSeen.add(cellOf(t.x, t.y));
   }
 
+  // 바위깨기 바위·줍기 아이템: 걸을 수 있는 땅 칸이어야 하고 같은 칸에 둘 이상 놓을 수 없다(충돌 격자에는 반영하지 않는다). 나무와도 겹치지 않는다.
+  const propSeen = new Map<string, string>(treeSeen.size ? [...treeSeen].map((k) => [k, "tree"] as const) : []);
+  const checkProp = (label: string, p: Pt) => {
+    if (p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) {
+      err(`${label}: 칸이 지도 밖이다`);
+      return;
+    }
+    if (!walk(p.x, p.y)) err(`${label}: 걸을 수 있는 땅 칸이어야 한다 ('${at(p.x, p.y)}')`);
+    const k = cellOf(p.x, p.y);
+    if (propSeen.has(k)) err(`${label}: 같은 칸에 ${propSeen.get(k)} 가 이미 있다`);
+    propSeen.set(k, label.split(" ")[0]!);
+  };
+  for (const r of map.rocks) checkProp(`rock (${r.x},${r.y})`, r);
+  const pickupIds = new Set<string>();
+  for (const q of map.pickups) {
+    checkProp(`pickup (${q.x},${q.y})`, q);
+    if (pickupIds.has(q.id)) err(`pickup ${q.id}: 식별자가 같은 지도 안에서 겹친다`);
+    pickupIds.add(q.id);
+    if (!Number.isInteger(q.qty) || q.qty < 1 || q.qty > 99) err(`pickup ${q.id}: 개수는 1~99 여야 한다`);
+  }
+
   // 연결(끊김 없는 이어짐)
   const connCells: Pt[] = [];
   const connKeys = new Set<string>();
@@ -808,10 +852,15 @@ export function validateMap(map: GridMap): string[] {
 export function validateWorld(maps: GridMap[]): string[] {
   const errors: string[] = [];
   const ids = new Set<string>();
+  const pickupIds = new Set<string>();
   for (const m of maps) {
     if (ids.has(m.id)) errors.push(`지도 id 중복: ${m.id}`);
     ids.add(m.id);
     errors.push(...validateMap(m));
+    for (const q of m.pickups) {
+      if (pickupIds.has(q.id)) errors.push(`[${m.id}] pickup ${q.id}: 다른 지도와 식별자가 겹친다`);
+      pickupIds.add(q.id);
+    }
   }
   const byId = new Map(maps.map((m) => [m.id, m]));
   for (const m of maps) {

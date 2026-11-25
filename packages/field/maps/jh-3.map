@@ -1,6 +1,6 @@
 # HGSS 알프의 유적 바깥(연두 ③)을 원작 그림(624x832px = 39x52칸)에서 읽어 본뜬 지도(50x52칸). 왼쪽 1열·오른쪽 10열은 숲(동쪽 게이트가 원작 그림 밖으로 이어져서 더했다).
 # 건물 그림은 HGSS 건물 시트의 유적 방 5종(문/무문/돔/기둥/이끼)·연구소·청록 게이트. 나무는 칸 분류로 읽어 2x2 막힘 칸으로 놓았다. 갈색 산은 높이 1 의 바위 바닥(오를 수 없음).
-# 아직 없는 것: 지붕 위 이끼·금 간 무늬 덧그림, 바위·돌 장식, 퍼즐 방 안쪽, 연구원·숨은 아이템, 바위깨기, 서쪽·북쪽 연결.
+# 바위깨기 바위(rock:)와 고정 위치 줍기(pickup:)는 생성기의 ROCKS·PICKUPS 목록. 아직 없는 것: 지붕 위 이끼·금 간 무늬 덧그림, 돌 장식, 퍼즐 방 안쪽, 연구원, 북쪽 연결.
 id: jh-3
 name: 연두 ③ 알프의 유적
 region: jh
@@ -47,6 +47,34 @@ door: 24,42 -> jh-3-room-10 안쪽 방(준비 중)
 door: 13,42 -> jh-3-room-11 안쪽 방(준비 중)
 door: 8,27 -> jh-3-cave-w1 갈색 산 동굴(준비 중)
 door: 8,43 -> jh-3-cave-w2 갈색 산 동굴(준비 중)
+rock: 15,7
+rock: 26,18
+rock: 27,22
+rock: 27,25
+rock: 24,26
+rock: 23,26
+rock: 27,26
+rock: 31,32
+rock: 30,34
+rock: 31,34
+rock: 32,34
+rock: 10,35
+rock: 11,35
+rock: 22,43
+rock: 21,43
+rock: 12,44
+rock: 14,44
+rock: 9,46
+rock: 14,46
+rock: 10,47
+rock: 12,47
+rock: 16,47
+rock: 9,14
+pickup: 27,14 alph-potion potion 1
+pickup: 25,44 alph-great-ball great-ball 1
+pickup: 12,19 alph-full-heal full-heal 1
+pickup: 13,8 alph-super-potion super-potion 1
+pickup: 10,14 alph-hyper-potion hyper-potion 1
 warp: 43,30 -> jh-2 5,11 down
 warp: 43,31 -> jh-2 6,11 down
 sign: 17,9 알프의 유적. 오랜 세월 이 자리를 지켜 온 돌 방들이 모여 있다.
