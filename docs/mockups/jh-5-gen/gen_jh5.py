@@ -167,11 +167,12 @@ PICKUPS = [
     (48, 43, "silver-revive", "revive", 1),
     (30, 4, "silver-ultra-ball", "ultra-ball", 2),
 ]
-BOULDERS = []
+# 괴력 바위(밀어 길을 연다): 아래 산허리 계단(T2→T3, T0→T1) 위쪽 끝을 가로막는 세 칸. 뒤 칸(위)으로 밀어 지나간다.
+BOULDERS = [(44, 65), (45, 65), (46, 65), (44, 81), (45, 81), (46, 81)]
 rows = ["".join(r) for r in out]
 hrows = ["".join(str(v) for v in r) for r in height]
 header = f"""# HGSS 은빛산(연두 ⑤ 높은 산 정상) 근사 지도({W}x{H}칸): 아래 산허리(풀숲·갈색 단) → 위 산허리(눈 덮인 단·동굴 입구 셋) → 정상(눈 덮인 계단 길). 원작 그림 셋(Lower/Upper Mountainside·Summit)을 위아래로 이었다.
-# 높이층 1~9 의 지그재그 단이고 계단 '^' 로 한 단씩 오른다. 눈 덮인 단은 바위 그림을 하얗게 칠한 rockFloorSnow(글자 q)다. 동굴 입구 셋은 문만 있다(안은 준비 중).
+# 높이층 1~9 의 지그재그 단이고 계단 '^' 로 한 단씩 오른다. 눈 덮인 단은 바위 그림을 하얗게 칠한 rockFloorSnow(글자 q)다. 동굴 입구 셋은 문만 있다(안은 준비 중). 아래 산허리 계단 위에는 괴력 바위가 길을 막는다.
 id: jh-5
 name: 연두 ⑤ 은빛산
 region: jh
@@ -186,6 +187,7 @@ legend: ; = snowTallGrass
 {chr(10).join(warp_lines)}
 {chr(10).join(f"sign: {sx},{sy} {t}" for (sx, sy, t) in signs)}
 {chr(10).join(f"pickup: {x},{y} {i} {it} {q}" for (x, y, i, it, q) in PICKUPS)}
+{chr(10).join(f"boulder: {x},{y}" for (x, y) in BOULDERS)}
 ground:
 """
 with open(OUT, "w", encoding="utf-8") as f:

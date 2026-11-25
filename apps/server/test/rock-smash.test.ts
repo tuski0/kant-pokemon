@@ -70,3 +70,18 @@ describe("RockTickets (꼬마돌 만남 표)", () => {
     expect(ROCK_ENCOUNTER.max).toBe(grass.max);
   });
 });
+
+describe("괴력·폭포오르기 필드 기술(연두 ④, 2026-11-26)", () => {
+  it("기술 번호 70·127 이고 비전머신 hm-strength·hm-waterfall 과 같은 기술이다", () => {
+    expect(FIELD_MOVE_IDS.strength).toBe(70);
+    expect(FIELD_MOVE_IDS.waterfall).toBe(127);
+    expect(HM_ITEMS.find((h) => h.id === "hm-strength")?.moveId).toBe(70);
+    expect(HM_ITEMS.find((h) => h.id === "hm-waterfall")?.moveId).toBe(127);
+  });
+  it("관장 팔콘 보상에 괴력·폭포오르기가 모두 들어 있다", () => {
+    const leader = TRAINER_DEFS.find((t) => t.id === "jh-gym-leader")!;
+    const items = leader.leader!.items.map((i) => i.item);
+    expect(items).toContain("hm-strength");
+    expect(items).toContain("hm-waterfall");
+  });
+});

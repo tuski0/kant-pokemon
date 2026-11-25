@@ -22,6 +22,7 @@ import { subscribeTrade, tradeBlocks } from "./tradeState";
 import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
 import { pickupErrorText, pickupInFront, pickupSuccessText, rockErrorText, rockSuccessText, standingPickups, type PickupCell } from "./rockSmash";
+import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText, type FallRect } from "./fieldMoves";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -46,6 +47,10 @@ type WorldJson = {
   trees?: TreeCell[];
   /** 바위깨기 바위가 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
   rocks?: TreeCell[];
+  /** 괴력으로 미는 큰 바위(월드 칸 좌표, 처음 자리). 옛 서버 파일에는 없다 */
+  boulders?: TreeCell[];
+  /** 폭포 직사각형(월드 칸 좌표, 양 끝 포함). 옛 서버 파일에는 없다 */
+  waterfalls?: FallRect[];
   /** 고정 위치 줍기 아이템(월드 칸 좌표, 계정당 한 번). 옛 서버 파일에는 없다 */
   pickups?: PickupCell[];
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
@@ -66,6 +71,8 @@ type Resources = {
   treeImg: HTMLImageElement | null;
   /** 바위깨기 바위·줍기 아이템 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
   rockImg: HTMLImageElement | null;
+  /** 괴력 바위 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
+  boulderImg: HTMLImageElement | null;
   pickupImg: HTMLImageElement | null;
   /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
   rows: Placement[][];
@@ -154,8 +161,9 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
   const rockImg = await loadImage(`${url}/field/rock-smash.png`).catch(() => null);
   const pickupImg = await loadImage(`${url}/field/pickup.png`).catch(() => null);
+  const boulderImg = await loadImage(`${url}/field/boulder.png`).catch(() => null);
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, rockImg, pickupImg, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
+  return { world, rockImg, pickupImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -204,6 +212,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const smashBusy = useRef(false);
   const takenPickups = useRef(new Set<string>());
   const pickupBusy = useRef(false);
+  // 괴력으로 민 바위(처음 자리 키 → 지금 자리, 메모리만: 앱을 다시 켜면 제자리)와 폭포 이동 중 표시
+  const boulderMoves = useRef(new Map<string, TreeCell>());
+  const boulderBusy = useRef(false);
+  const fallBusy = useRef(false);
   // 파도타기 중(앱 메모리). 올라탈 때 서버가 조건과 위치를 확인하고, 땅을 밟으면 내린다.
   const surfing = useRef(false);
   const surfBusy = useRef(false);
@@ -211,6 +223,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
+  const bouldersNow = (r: Resources): TreeCell[] => (r.boulderImg ? boulderCells(r.world.boulders, boulderMoves.current) : []);
   const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? standingPickups(r.world.pickups, takenPickups.current) : []);
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
   const legendCaught = useRef(new Set<string>());
@@ -349,6 +362,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         actors.push({ row: t.y, paint: () => ctx.drawImage(ri, t.x * T - camX, t.y * T - camY, T, T) });
       }
     }
+    if (r.boulderImg) {
+      const bi = r.boulderImg;
+      for (const t of bouldersNow(r)) {
+        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
+        actors.push({ row: t.y, paint: () => ctx.drawImage(bi, t.x * T - camX, t.y * T - camY, T, T) });
+      }
+    }
     if (r.pickupImg) {
       const pi = r.pickupImg;
       for (const t of pickupsNow(r)) {
@@ -479,7 +499,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   }, []);
 
   const startWarp = useCallback(
-    (r: Resources, w: WarpCell, onDone?: () => void) => {
+    (r: Resources, w: WarpCell, onDone?: () => void, keepSurf = false) => {
       warping.current = true;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       const t0 = performance.now();
@@ -488,7 +508,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         const f = warpFrame(performance.now() - t0);
         if (f.teleport && !moved) {
           moved = true;
-          surfing.current = false;
+          if (!keepSurf) surfing.current = false;
           walk.current = initialWalk(w.toX, w.toY, w.dir);
           reportCell(r, w.toX, w.toY);
           sentKey.current = "";
@@ -552,7 +572,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...pickupsNow(r), ...legendsNow(r)]), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r)]), mine);
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -649,6 +669,76 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       })
       .finally(() => {
         smashBusy.current = false;
+      });
+    return true;
+  };
+  // 바로 앞이 괴력 바위면 서버에 조건을 물어(뱃지·파티의 괴력) 한 칸 민다. 뒤 칸이 땅이고 비어 있어야 한다. 민 자리는 메모리에만 둔다(앱을 다시 켜면 제자리).
+  const pushFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r || surfing.current) return false;
+    const b = boulderInFront(bouldersNow(r).length ? r.world.boulders : undefined, boulderMoves.current, { x: st.x, y: st.y, facing: st.facing });
+    if (!b) return false;
+    if (boulderBusy.current) return true;
+    boulderBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<{ ok: true; byNameKo: string }>("field_move", { move: "strength" })
+      .then((v) => {
+        const others_ = [...others.current.values()].map((o) => o.w);
+        const blocked = [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...blockedCells(others_, [])];
+        const to = boulderPushTarget(b.at, st.facing, r.world.collision, r.heights, blocked);
+        if (!to) {
+          sfx("deny");
+          say(BOULDER_STUCK_TEXT);
+          return;
+        }
+        sfx("pop");
+        boulderMoves.current.set(`${b.origin.x},${b.origin.y}`, to);
+        if (!raf.current) drawRef.current();
+        say(strengthSuccessText(v.byNameKo));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(strengthErrorText(e));
+      })
+      .finally(() => {
+        boulderBusy.current = false;
+      });
+    return true;
+  };
+  // 파도타기 중 폭포 앞에서 A: 아래 물에서 위를 보면 폭포오르기(서버가 뱃지·기술 확인)로 위 물로 올라가고, 위 물에서 아래를 보면 조건 없이 내려간다.
+  const fallFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r || !surfing.current || warping.current) return false;
+    const m = fallMove(r.world.waterfalls, { x: st.x, y: st.y, facing: st.facing });
+    if (!m) return false;
+    if (fallBusy.current) return true;
+    fallBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    const go = (text: string | null) => {
+      const done = () => {
+        fallBusy.current = false;
+      };
+      startWarp(r, { x: st.x, y: st.y, toX: m.toX, toY: m.toY, dir: m.dir }, () => {
+        done();
+        if (text) say(text);
+      }, true);
+    };
+    if (m.kind === "descend") {
+      sfx("pop");
+      go(null);
+      return true;
+    }
+    invoke<{ ok: true; byNameKo: string }>("field_move", { move: "waterfall" })
+      .then((v) => {
+        sfx("pop");
+        go(fallSuccessText(v.byNameKo));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        fallBusy.current = false;
+        say(fallErrorText(e));
       });
     return true;
   };
@@ -1070,7 +1160,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pickupFront() && !surfFront() && !legendFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !surfFront() && !legendFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

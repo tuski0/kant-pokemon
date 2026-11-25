@@ -679,7 +679,8 @@ export const HM_ITEMS = [
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19, sprite: "hm-flying" },
   { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57, sprite: "hm-water" },
   { id: "hm-rock-smash", nameKo: "바위깨기", hint: "뱃지가 있으면 길을 막은 작은 바위를 부술 수 있다(가끔 꼬마돌이 튀어나온다)", cat: "tm", moveId: 249, sprite: "hm-normal" },
-  { id: "hm-strength", nameKo: "괴력", hint: "뱃지가 있으면 길을 막은 큰 바위를 밀 수 있다(바위는 아직 없다)", cat: "tm", moveId: 70, sprite: "hm-normal" },
+  { id: "hm-strength", nameKo: "괴력", hint: "뱃지가 있으면 길을 막은 큰 바위를 한 칸 밀 수 있다", cat: "tm", moveId: 70, sprite: "hm-normal" },
+  { id: "hm-waterfall", nameKo: "폭포오르기", hint: "뱃지가 있으면 파도타기 중 폭포를 오르내릴 수 있다", cat: "tm", moveId: 127, sprite: "hm-water" },
 ] as const;
 // ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
 export const CD_ITEM_PREFIX = "tm-";
@@ -848,7 +849,7 @@ export interface PickupTakeResponse {
 
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
-export type FieldMoveName = "cut" | "surf" | "rock";
+export type FieldMoveName = "cut" | "surf" | "rock" | "strength" | "waterfall";
 export interface FieldMoveRequest {
   move: FieldMoveName;
 }

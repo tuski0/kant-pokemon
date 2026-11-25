@@ -17,6 +17,8 @@ export const FIELD_MOVE_IDS: Record<string, number> = {
   cut: 15, // 풀베기
   surf: 57, // 파도타기
   rock: 249, // 바위깨기(2026-11-25, 비전머신 hm-rock-smash 는 도라지 관장 팔콘 보상)
+  strength: 70, // 괴력(큰 바위를 한 칸 민다, 비전머신 hm-strength 는 팔콘 보상)
+  waterfall: 127, // 폭포오르기(2026-11-26, 비전머신 hm-waterfall 은 팔콘 보상에 더했다)
 };
 
 /** 조건을 확인하고 쓸 포켓몬을 알려 준다(뱃지 1개 이상 + 파티에 그 기술을 아는 포켓몬). 상태는 저장하지 않는다. 대전·교환 중 확인은 호출한 쪽이 한다. */

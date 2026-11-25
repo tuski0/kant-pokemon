@@ -4,7 +4,7 @@
 //   world-mini.png     타운맵용 축소 지도(칸 2px)
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
-//   rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
+//   boulder.png        괴력 바위 한 칸(24x24, world.json 의 boulders 칸). rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 //   npc-<id>.png               실내 NPC 시트(같은 형식)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
@@ -17,7 +17,7 @@ import { PALETTE, isFloorObject, type ObjectDef, type PaletteId } from "./palett
 import { buildCollision, type TownScene } from "./town.js";
 import { MINI_PX, renderMiniMap } from "./minimap.js";
 import { drawCutTree } from "./tree-cut.js";
-import { drawPickup, drawSmashRock } from "./rock-smash.js";
+import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
 import { renderTown } from "../scripts/render.js";
 import { withSurfMount } from "./surf-sheet.js";
 
@@ -269,12 +269,22 @@ function main(): void {
   const trees = members.flatMap((m) => m.cutTrees.map((t) => wx(m.id, t)));
   // 바위깨기 바위·줍기 아이템: 월드 칸 좌표. 바위는 trees 처럼 충돌 격자에 넣지 않고 앱이 동적으로 막는다(부수면 사라진다). 줍기는 서버가 계정별로 한 번만 준다.
   const rocks = members.flatMap((m) => m.rocks.map((r) => wx(m.id, r)));
+  // 괴력으로 미는 큰 바위(월드 칸 좌표, 충돌 격자에 넣지 않고 앱이 동적으로 막는다)와 폭포 직사각형(월드 칸 좌표, 칸 자체는 충돌 격자에서 막혀 있다).
+  const boulders = members.flatMap((m) => m.boulders.map((b) => wx(m.id, b)));
+  const waterfalls = members.flatMap((m) =>
+    m.waterfalls.map((f) => {
+      const a = wx(m.id, { x: f.x0, y: f.y0 });
+      const b = wx(m.id, { x: f.x1, y: f.y1 });
+      return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    }),
+  );
   const pickups = members.flatMap((m) => m.pickups.map((q) => ({ id: q.id, item: q.item, qty: q.qty, ...wx(m.id, q) })));
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 앱이 그림을 그리고 막고, 서버가 전투 시작을 확인한다 */
   const legendaries = members.flatMap((m) => m.legendaries.map((l) => ({ id: l.id, species: l.species, level: l.level, ...wx(m.id, l) })));
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
   writePng(join(outDir, "rock-smash.png"), drawSmashRock());
   writePng(join(outDir, "pickup.png"), drawPickup());
+  writePng(join(outDir, "boulder.png"), drawBoulder());
   const json = {
     tile: TILE,
     w: scene.w,
@@ -288,6 +298,8 @@ function main(): void {
     warps,
     trees,
     rocks,
+    boulders,
+    waterfalls,
     pickups,
     legendaries,
     sprites,
