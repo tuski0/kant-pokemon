@@ -40,6 +40,9 @@ pub struct Pal {
     name: String,
     #[serde(rename = "speciesId")]
     species_id: i64,
+    /// 이 친구가 열지 않은 상자를 가지고 있다(내가 대신 열어 줄 수 있다). 옛 서버 메시지에는 없어 기본 false.
+    #[serde(rename = "hasBox", default)]
+    has_box: bool,
 }
 
 /// 화면에 보낼 정보(id 는 보내지 않는다).
@@ -48,11 +51,13 @@ pub struct PalInfo {
     name: String,
     #[serde(rename = "speciesId")]
     species_id: i64,
+    #[serde(rename = "hasBox")]
+    has_box: bool,
 }
 
 impl From<&Pal> for PalInfo {
     fn from(p: &Pal) -> Self {
-        Self { name: p.name.clone(), species_id: p.species_id }
+        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box }
     }
 }
 
@@ -277,6 +282,11 @@ fn label_of(wins: &HashMap<String, Win>, pal_id: &str) -> Option<String> {
 /// 친구 창으로 넘기는 횟수 상한(서버 상한과 같다).
 const MAX_SHAKE_COUNT: u64 = 20;
 
+/// 이 창이 그리는 친구의 서버 계정 id(창 라벨로 찾는다). 화면에는 id 를 보내지 않고, 대신 열기 명령이 이 값을 쓴다.
+pub fn pal_id_of_label(label: &str) -> Option<String> {
+    state().lock().unwrap().wins.iter().find(|(_, w)| w.label == label).map(|(id, _)| id.clone())
+}
+
 /// 친구 창이 자기 친구의 정보를 읽는다(창 라벨로 찾는다).
 #[tauri::command]
 pub fn get_pal_info(window: WebviewWindow) -> Option<PalInfo> {
@@ -345,7 +355,7 @@ mod tests {
     use super::*;
 
     fn pal(id: &str, name: &str, sp: i64) -> Pal {
-        Pal { id: id.into(), name: name.into(), species_id: sp }
+        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false }
     }
 
     #[test]
@@ -387,8 +397,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parse_roster(&v), Some(vec![pal("p1", "나", 25)]));
+        // hasBox 가 있으면 읽는다
+        let v2: serde_json::Value = serde_json::from_str(
+            r#"{"type":"roster","players":[{"id":"p1","name":"나","speciesId":25,"hasBox":true}]}"#,
+        )
+        .unwrap();
+        assert_eq!(parse_roster(&v2), Some(vec![Pal { has_box: true, ..pal("p1", "나", 25) }]));
         let other: serde_json::Value = serde_json::from_str(r#"{"type":"presence"}"#).unwrap();
         assert_eq!(parse_roster(&other), None);
+    }
+
+    #[test]
+    fn box_state_change_updates_without_reopening() {
+        let mut have = HashMap::new();
+        have.insert("a".to_string(), pal("a", "A", 1));
+        let with_box = Pal { has_box: true, ..pal("a", "A", 1) };
+        let (close, open, update) = plan(&have, &[with_box.clone()]);
+        assert!(close.is_empty() && open.is_empty());
+        assert_eq!(update, vec![with_box]);
     }
 
     #[test]

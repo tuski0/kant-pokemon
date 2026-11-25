@@ -166,7 +166,7 @@ export function listCds(db: Database.Database, moves: LoadedMoveData, accountId:
   for (const r of rows) {
     const id = cdMoveIdOf(r.item);
     const m = id === null ? undefined : moves.moveById.get(id);
-    if (id !== null && m && moves.cdMoveIds.includes(id)) cds.push({ item: r.item, moveId: id, nameKo: m.nameKo, typeId: m.typeId, qty: r.qty });
+    if (id !== null && m && moves.cdMoveIds.includes(id)) cds.push({ item: r.item, moveId: id, nameKo: m.nameKo, typeId: m.typeId, qty: r.qty, damageClass: m.damageClass, power: m.power, accuracy: m.accuracy, pp: m.pp, flavor: m.flavorKo ?? "" });
   }
   return { cds: cds.sort((a, b) => a.moveId - b.moveId) };
 }

@@ -154,6 +154,8 @@ export type BoxOpenResponse = { reward: BoxReward; inputBalance: number; eggs: n
 
 export function ItemImage({ url, name, size = 96 }: { url: string; name: string; size?: number }) {
   const [failed, setFailed] = useState(false);
+  // 다른 물건으로 바뀌면 실패 표시를 지운다(없는 그림 다음 물건의 그림까지 안 보이던 문제).
+  useEffect(() => setFailed(false), [name, url]);
   // 그림을 못 불러오면(아직 없는 그림 등) 그림 없이 둔다.
   if (!url || failed) return <div style={{ width: size, height: size }} />;
   return (

@@ -240,6 +240,25 @@ pub fn on_chat_event(app: &AppHandle, me: Option<&str>, ev: &Value) {
     }
 }
 
+/// 친구가 내 상자를 대신 열어 줬을 때(`box_gift`)의 배너 내용.
+fn gift_body(ev: &Value) -> String {
+    let by = ev["byName"].as_str().filter(|s| !s.is_empty()).unwrap_or("친구");
+    let what = match ev["reward"]["kind"].as_str() {
+        Some("egg") => "전설·환상 포켓몬의 알".to_string(),
+        _ => ev["reward"]["creature"]["nameKo"].as_str().unwrap_or("포켓몬").to_string(),
+    };
+    format!("{by}님이 내 상자를 열어 줬다! 얻은 것: {what}")
+}
+
+/// 연결 스레드가 `box_gift` 를 받을 때마다 부른다. 게임 창이 보이고 포커스를 잡고 있으면 화면의 안내가 있으니 배너는 생략한다.
+/// "채팅 알림" 설정을 따른다(끄면 배너 없음).
+pub fn on_box_gift(app: &AppHandle, ev: &Value) {
+    if !enabled() || window_active(app) {
+        return;
+    }
+    banner(app, "상자 선물", &gift_body(ev));
+}
+
 /// 읽음 처리: 수를 0 으로 하고 표시를 지운다.
 pub fn clear(app: &AppHandle) {
     if let Some(state) = app.try_state::<Unread>() {
@@ -277,6 +296,14 @@ mod tests {
         assert!(!Unread::should_count(true, true, false), "내 글은 세지 않는다");
         assert!(!Unread::should_count(true, false, true), "게임 창을 보는 중이면 세지 않는다");
         assert!(!Unread::should_count(false, false, false), "알림을 끄면 세지도 알리지도 않는다");
+    }
+
+    #[test]
+    fn gift_banner_names_friend_and_reward() {
+        let creature: Value = serde_json::from_str(r#"{"byName":"민수","reward":{"kind":"creature","creature":{"nameKo":"피카츄"}}}"#).unwrap();
+        assert_eq!(gift_body(&creature), "민수님이 내 상자를 열어 줬다! 얻은 것: 피카츄");
+        let egg: Value = serde_json::from_str(r#"{"byName":"","reward":{"kind":"egg"}}"#).unwrap();
+        assert_eq!(gift_body(&egg), "친구님이 내 상자를 열어 줬다! 얻은 것: 전설·환상 포켓몬의 알");
     }
 
     #[test]

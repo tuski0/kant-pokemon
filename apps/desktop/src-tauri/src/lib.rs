@@ -53,6 +53,7 @@ pub fn run() {
             boxtimer::get_box_state,
             boxopen::open_box,
             boxopen::open_box_from_pet,
+            boxopen::open_box_for_pal,
             boxopen::hatch_egg,
             boxopen::get_inventory,
             pet::set_pet_box_slot,

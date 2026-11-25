@@ -169,6 +169,8 @@ export type WsServerMessage =
   /** 시간 경험치로 레벨이 오른 포켓몬(evolve: 지금 진화할 수 있다) */
   /** 지금 접속 중인 다른 플레이어와 그 대표 포켓몬(내 바탕화면에 같이 띄운다). 나는 빼고 보낸다. */
   | { type: "roster"; players: RosterEntry[] }
+  /** 다른 플레이어가 내 상자를 대신 열어 준 결과(내 보유 목록에 이미 들어 있다). */
+  | { type: "box_gift"; byName: string; reward: BoxReward }
   | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
 
 export interface RosterEntry {
@@ -177,6 +179,8 @@ export interface RosterEntry {
   name: string;
   /** 대표 포켓몬 도감 번호 */
   speciesId: number;
+  /** 이 사람이 열지 않은 상자를 가지고 있다(친구가 대신 열어 줄 수 있다). */
+  hasBox: boolean;
 }
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
@@ -359,6 +363,16 @@ export interface BoxOpenResponse {
   reward: BoxReward;
   inputBalance: number;
   eggs: number;
+}
+/**
+ * 친구의 상자 대신 열어 주기(액션 "box.gift", payload `{ targetId }`, 2026-11-25).
+ * 입력 1,000회는 연 사람이 내고(`inputBalance` = 연 사람의 새 잔액) 보상은 상자 주인이 받는다. 연 사람에게 보상은 없다.
+ * 실패 코드: invalid_target(자기 자신·없는 사람), target_no_box(그 사람에게 상자가 없다), not_enough_input(연 사람 입력 부족).
+ */
+export interface BoxGiftResult {
+  ownerName: string;
+  reward: BoxReward;
+  inputBalance: number;
 }
 export interface InventoryResponse {
   eggs: number;
@@ -661,13 +675,17 @@ export interface TrainerStartRequest {
 }
 /** 비전머신(가방 "기술머신" 주머니). 상점에서 팔지 않고 체육관 관장 보상으로만 받는다. */
 export const HM_ITEMS = [
-  { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15 },
-  { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19 },
-  { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57 },
+  { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15, sprite: "hm-normal" },
+  { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19, sprite: "hm-flying" },
+  { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57, sprite: "hm-water" },
 ] as const;
 // ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
 export const CD_ITEM_PREFIX = "tm-";
 export const cdItemId = (moveId: number): string => `${CD_ITEM_PREFIX}${moveId}`;
+/** 타입 번호(PokéAPI) -> 영문 이름. 기술머신 CD 그림 이름(`tm-<타입>`)에 쓴다. */
+export const TYPE_IDENTIFIER: Record<number, string> = { 1: "normal", 2: "fighting", 3: "flying", 4: "poison", 5: "ground", 6: "rock", 7: "bug", 8: "ghost", 9: "steel", 10: "fire", 11: "water", 12: "grass", 13: "electric", 14: "psychic", 15: "ice", 16: "dragon", 17: "dark", 18: "fairy" };
+/** 이 타입 기술머신 CD 의 그림(/sprites/items/<이름>.png). */
+export const cdSprite = (typeId: number): string => `tm-${TYPE_IDENTIFIER[typeId] ?? "normal"}`;
 /** `tm-157` 같은 가방 키에서 기술 번호를 꺼낸다. CD 키가 아니면 null. */
 export const cdMoveIdOf = (item: unknown): number | null => {
   if (typeof item !== "string") return null;
@@ -676,7 +694,8 @@ export const cdMoveIdOf = (item: unknown): number | null => {
 };
 /** 가방의 기술머신 CD 목록(GET /cds). 가진 것만, 기술 번호 오름차순. */
 export interface CdListResponse {
-  cds: { item: string; moveId: number; nameKo: string; typeId: number; qty: number }[];
+  /** 옛 서버는 아래 damageClass~flavor 를 보내지 않는다(없으면 설명을 줄인다). */
+  cds: { item: string; moveId: number; nameKo: string; typeId: number; qty: number; damageClass?: "status" | "physical" | "special"; power?: number | null; accuracy?: number | null; pp?: number; flavor?: string }[];
 }
 /** CD 가르치기 대상 목록(GET /cd/:item/targets). 파티만, 파티 순서. status 는 비전머신과 같다. */
 export interface CdTargetsResponse {

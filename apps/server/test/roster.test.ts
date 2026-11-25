@@ -26,8 +26,8 @@ describe("roster", () => {
     rep("alice", 25, "앨리스");
     rep("bob", 4, null); // 이름이 없으면 로그인 ID
     expect(buildRoster(db, [ids.alice!, ids.bob!, ids.carol!])).toEqual([
-      { id: ids.alice, name: "앨리스", speciesId: 25 },
-      { id: ids.bob, name: "bob", speciesId: 4 },
+      { id: ids.alice, name: "앨리스", speciesId: 25, hasBox: false },
+      { id: ids.bob, name: "bob", speciesId: 4, hasBox: false },
     ]);
     expect(buildRoster(db, [ids.alice!])).toHaveLength(1);
     expect(buildRoster(db, [])).toEqual([]);

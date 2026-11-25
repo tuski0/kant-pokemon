@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::actions::{HttpTransport, Queue, Transport, TxError, KIND_BOX_OPEN, KIND_INPUT_SYNC};
+use crate::actions::{HttpTransport, Queue, Transport, TxError, KIND_BOX_GIFT, KIND_BOX_OPEN, KIND_INPUT_SYNC};
 
 /// 대표 캐릭터 반응 이벤트의 최소 간격.
 const PULSE_MIN_INTERVAL_MS: u64 = 60;
@@ -67,7 +67,7 @@ struct SyncData {
 }
 
 /// 큐를 어떻게 돌릴지.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Plan {
     /// 로컬 입력을 큐에 넣고 보낸다. 보낼 것이 없으면 잔액만 읽는다.
     Sync,
@@ -75,6 +75,8 @@ enum Plan {
     Flush,
     /// 입력 → 상자 개봉 순으로 큐에 넣고 보낸다. 앞서 못 끝낸 개봉이 있으면 그것을 다시 보낸다.
     BoxOpen,
+    /// 입력 → 친구(서버 계정 id)의 상자 대신 열기 순으로 큐에 넣고 보낸다. 앞서 못 끝낸 것이 있으면 그것을 다시 보낸다.
+    BoxGift(String),
 }
 
 /// 액션 하나의 처리 결과.
@@ -348,8 +350,19 @@ impl InputState {
 
     fn drain_locked(&self, tx: &mut dyn Transport, plan: Plan, retries: u32) -> Result<Vec<Done>, SyncError> {
         self.ensure_ready(tx)?;
-        match plan {
+        match &plan {
             Plan::Sync | Plan::Flush => self.enqueue_input(),
+            Plan::BoxGift(target) => {
+                let mut s = self.sync.lock().unwrap();
+                // 앞서 응답을 못 받은 대신 열기가 큐에 남아 있으면 새로 넣지 않고 그것을 다시 보낸다.
+                if !s.queue.has_kind(KIND_BOX_GIFT) {
+                    let delta = self.pending.swap(0, Ordering::Relaxed);
+                    if delta > 0 {
+                        s.queue.push(KIND_INPUT_SYNC, serde_json::json!({ "delta": delta }));
+                    }
+                    s.queue.push(KIND_BOX_GIFT, serde_json::json!({ "targetId": target }));
+                }
+            }
             Plan::BoxOpen => {
                 let mut s = self.sync.lock().unwrap();
                 // 앞서 응답을 못 받은 개봉이 큐에 남아 있으면 새로 넣지 않고 그것을 다시 보낸다.
@@ -414,7 +427,7 @@ impl InputState {
             return Ok(Err(code));
         }
         let result = body.get("result").cloned().unwrap_or(Value::Null);
-        let balance_key = if action.kind == KIND_BOX_OPEN { "inputBalance" } else { "balance" };
+        let balance_key = if action.kind == KIND_BOX_OPEN || action.kind == KIND_BOX_GIFT { "inputBalance" } else { "balance" };
         if let Some(b) = result.get(balance_key).and_then(Value::as_u64) {
             s.server_balance = b;
         }
@@ -518,6 +531,21 @@ pub(crate) fn open_box_blocking(app: &AppHandle, state: &InputState) -> Result<V
             .into_iter()
             .rev()
             .find(|d| d.kind == KIND_BOX_OPEN)
+            .map_or_else(|| Err("network".to_string()), |d| d.outcome),
+        Err(SyncError::Unauthorized) => Err("session_invalid".into()),
+        Err(SyncError::Other(e)) if e == "로그인 필요" => Err("session_invalid".into()),
+        Err(SyncError::Other(_)) => Err("network".into()),
+    }
+}
+
+/// 친구의 상자 대신 열기: 남은 입력(`input.sync`)과 `box.gift` 를 순서대로 처리하고 서버 result 를 돌려준다.
+/// 실패는 서버 오류 코드(invalid_target·target_no_box·not_enough_input) 또는 "network" / "session_invalid".
+pub(crate) fn gift_box_blocking(app: &AppHandle, state: &InputState, target_id: &str) -> Result<Value, String> {
+    match run_with_session(app, state, Plan::BoxGift(target_id.to_string()), Duration::from_secs(5), 1) {
+        Ok(done) => done
+            .into_iter()
+            .rev()
+            .find(|d| d.kind == KIND_BOX_GIFT)
             .map_or_else(|| Err("network".to_string()), |d| d.outcome),
         Err(SyncError::Unauthorized) => Err("session_invalid".into()),
         Err(SyncError::Other(e)) if e == "로그인 필요" => Err("session_invalid".into()),
@@ -993,6 +1021,43 @@ mod tests {
         let snap = st.snapshot();
         assert_eq!((snap.server_balance, snap.pending, snap.in_flight), (5, 0, 0));
         assert_eq!(st.sync.lock().unwrap().queue.last_acked, 6);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn ok_gift(balance: u64) -> Result<Value, TxError> {
+        Ok(serde_json::json!({"seq":0,"ok":true,"result":{"ownerName":"친구","reward":{"kind":"egg"},"inputBalance":balance}}))
+    }
+
+    #[test]
+    fn input_then_box_gift_sent_in_order_and_balance_follows() {
+        let (st, dir) = active_state("gift-order");
+        st.pending.store(30, Ordering::Relaxed);
+        let mut tx = Fake::new(4);
+        tx.post_replies.push_back(ok_sync(1030));
+        tx.post_replies.push_back(ok_gift(30));
+        let done = st.drain("a", &mut tx, Plan::BoxGift("friend-id".into()), 0).ok().unwrap();
+        assert_eq!(tx.sent, vec![(5, "input.sync".to_string()), (6, "box.gift".to_string())]);
+        assert_eq!(done.len(), 2);
+        assert_eq!(done[1].kind, "box.gift");
+        assert!(done[1].outcome.is_ok());
+        assert_eq!(st.snapshot().server_balance, 30);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn box_gift_resent_with_same_target_when_response_lost() {
+        let (st, dir) = active_state("gift-resend");
+        let mut tx = Fake::new(0);
+        tx.post_replies.push_back(Err(TxError::Network));
+        assert!(st.drain("a", &mut tx, Plan::BoxGift("friend-id".into()), 0).is_err());
+        let queued = st.sync.lock().unwrap().queue.front().cloned().unwrap();
+        assert_eq!(queued.kind, "box.gift");
+        assert_eq!(queued.payload["targetId"], "friend-id");
+        // 같은 계정이 다른 친구를 골라도 응답을 못 받은 앞의 대신 열기를 먼저 다시 보낸다(새로 쌓지 않는다).
+        let mut tx2 = Fake::new(0);
+        tx2.post_replies.push_back(ok_gift(0));
+        st.drain("a", &mut tx2, Plan::BoxGift("other-id".into()), 0).ok().unwrap();
+        assert_eq!(tx2.sent, vec![(queued.seq, "box.gift".to_string())]);
         let _ = fs::remove_dir_all(&dir);
     }
 

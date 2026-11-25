@@ -216,7 +216,7 @@ const heroFileType = (name: string): string | undefined => {
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -642,6 +642,9 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     try {
       const out = processAction(db, g.data, rng, g.account.id, seq, kind, payload, Date.now(), opts.moveData);
       if (out.refreshBox) boxTimer.refresh(g.account.id); // DB 저장 뒤
+      // 친구 상자를 대신 열었으면: 주인의 상자 상태를 다시 읽게 하고 알려 준다(roster 의 hasBox 는 요청 뒤 곧 다시 나간다).
+      for (const id of out.after?.refreshAccounts ?? []) boxTimer.refresh(id);
+      if (out.after?.gift) wsRegistry.sendToAccount(out.after.gift.to, { type: "box_gift", byName: out.after.gift.byName, reward: out.after.gift.reward });
       return out.response;
     } catch (e) {
       if (e instanceof ActionError) return reply.code(409).send(e.body);

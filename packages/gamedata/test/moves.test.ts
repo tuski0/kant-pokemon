@@ -24,6 +24,17 @@ const csv: MoveCsvTexts = {
 
 describe("buildMoveData", () => {
   const d = buildMoveData(csv, 151);
+  it("기술 설명문: 한국어 중 가장 최근 작품 것, 줄바꿈은 공백으로. 자료가 없으면 비운다", () => {
+    expect(d.moves.find((m) => m.id === 33)?.flavorKo).toBeUndefined();
+    const withFlavor: MoveCsvTexts = {
+      ...csv,
+      move_flavor_text:
+        "move_id,version_group_id,language_id,flavor_text\n33,3,9,Pounds with forelegs\n33,15,3,\"상대를 향해서 몸 전체를\n부딪쳐 공격한다.\"\n33,17,3,\"온몸으로\n힘껏 부딪친다.\"\n45,16,3,\"울음소리를 들려준다.\"\n",
+    };
+    const f = buildMoveData(withFlavor, 151);
+    expect(f.moves.find((m) => m.id === 33)?.flavorKo).toBe("온몸으로 힘껏 부딪친다.");
+    expect(f.moves.find((m) => m.id === 45)?.flavorKo).toBe("울음소리를 들려준다.");
+  });
   it("진화: 레벨·물건·교환, 특수 조건은 뺀다", () => {
     expect(d.evolutions["1"]).toEqual([{ to: 2, kind: "level", minLevel: 16, item: null }]);
     expect(d.evolutions["2"]).toEqual([{ to: 3, kind: "level", minLevel: 32, item: null }]);

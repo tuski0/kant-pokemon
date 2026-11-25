@@ -1,3 +1,5 @@
+import { parseCsv } from "./csv.js";
+
 // 기술 데이터: 기술 표, 종별 레벨업 학습 목록, 타입 상성표. 전투 엔진이 쓴다.
 // 첫 버전은 1세대 종만 다루고, 학습 목록은 그 종이 처음 나온 작품(레드·블루·옐로)의 것이다.
 
@@ -14,7 +16,8 @@ export const MOVE_CSV_FILES = [
   "items",
 ] as const;
 export type MoveCsvName = (typeof MOVE_CSV_FILES)[number];
-export type MoveCsvTexts = Record<MoveCsvName, string>;
+/** move_flavor_text 는 없어도 된다(기술 설명만 비게 된다). */
+export type MoveCsvTexts = Record<MoveCsvName, string> & { move_flavor_text?: string };
 
 export type DamageClass = "status" | "physical" | "special";
 export type BattleStat = "atk" | "def" | "spa" | "spd" | "spe" | "acc" | "eva";
@@ -45,6 +48,8 @@ export interface MoveInfo {
   minHits: number | null;
   maxHits: number | null;
   statChanges: { stat: BattleStat; change: number }[];
+  /** 한국어 기술 설명문(원작 도감 문장, 가장 최근 작품 것). 설명문 자료가 없으면 빈 문자열 또는 없음. */
+  flavorKo?: string;
 }
 
 export interface MoveData {
@@ -168,6 +173,15 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
 
   const names = new Map<number, string>();
   for (const r of rows(csv.move_names)) if (num(r.local_language_id) === 3) names.set(num(r.move_id), r.name!);
+  // 한국어 설명문: 기술마다 가장 최근 작품(version_group 이 큰 것)의 문장. 줄바꿈은 공백으로.
+  const flavor = new Map<number, { vg: number; text: string }>();
+  if (csv.move_flavor_text)
+    for (const r of parseCsv(csv.move_flavor_text)) { // 설명문은 따옴표 안에 줄바꿈이 있어 전용 파서를 쓴다
+      if (num(r.language_id) !== 3) continue;
+      const id = num(r.move_id);
+      const vg = num(r.version_group_id);
+      if (vg >= (flavor.get(id)?.vg ?? 0)) flavor.set(id, { vg, text: (r.flavor_text ?? "").replace(/[\n\f\u00ad]+/g, " ").replace(/\s+/g, " ").trim() });
+    }
   const meta = new Map<number, Row>();
   for (const r of rows(csv.move_meta)) meta.set(num(r.move_id), r);
   const stat = new Map<number, { stat: BattleStat; change: number }[]>();
@@ -206,6 +220,7 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
       minHits: numOrNull(m?.min_hits),
       maxHits: numOrNull(m?.max_hits),
       statChanges: stat.get(id) ?? [],
+      ...(flavor.get(id)?.text ? { flavorKo: flavor.get(id)!.text } : {}),
     });
   }
 

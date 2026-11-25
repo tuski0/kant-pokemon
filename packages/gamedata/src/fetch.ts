@@ -45,6 +45,10 @@ async function download(url: string, tries = 3): Promise<Buffer> {
   throw new Error(`${url}: ${String(last)}`);
 }
 
+const TM_TYPES = ["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"];
+/** 기술머신 CD 그림(타입별 디스크 18종)과 비전머신 그림(풀베기·괴력=normal, 공중날기=flying, 파도타기=water). */
+const TM_DISC_SPRITES = [...TM_TYPES.map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"];
+
 async function main() {
   mkdirSync(outDir, { recursive: true });
   const sha = await getSha();
@@ -84,6 +88,17 @@ async function main() {
       downloaded++;
     }
     moveCsv[name] = readFileSync(p, "utf8");
+  }
+  // 기술 한국어 설명문(기술머신 설명 등): 받지 못해도 나머지 데이터는 만든다.
+  try {
+    const p = join(cacheDir, "move_flavor_text.csv");
+    if (!existsSync(p)) {
+      writeFileSync(p, await download(`https://raw.githubusercontent.com/${REPO}/${sha}/data/v2/csv/move_flavor_text.csv`));
+      downloaded++;
+    }
+    moveCsv.move_flavor_text = readFileSync(p, "utf8");
+  } catch (e) {
+    console.warn(`경고: move_flavor_text.csv 를 받지 못했다 — 기술 설명 없이 만든다 (${String(e)})`);
   }
   const moveData = buildMoveData(moveCsv, GENERATION_LAST_SPECIES_ID[DATA_GENERATION - 1]!, DATA_GENERATION, MAX_GENERATION);
   writeFileSync(join(outDir, "movedata.json"), JSON.stringify(moveData));
@@ -150,7 +165,7 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone"]) {
+  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", ...TM_DISC_SPRITES]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;

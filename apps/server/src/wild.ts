@@ -129,7 +129,8 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
 export const MIN_ENCOUNTER_GAP_MS = 3000;
-const EXP_MULT = 3;
+/** 야생·트레이너·관장 전투 경험치 배율. 원작 그대로 1배(2026-11-25: 3배가 시간 경험치(1/8 로 낮춤)·대전(1배)보다 너무 빨라 낮췄다). */
+const EXP_MULT = 1;
 
 export interface WildCtx {
   data: LoadedGameData;
@@ -383,13 +384,13 @@ export function fishingTable(section: unknown): { id: number; weight: number; mi
   return Number.isInteger(n) ? (SEA_ENCOUNTERS[n] ?? null) : null;
 }
 
-/** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 3배). */
+/** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 1배). */
 export function expGain(baseExp: number, foeLevel: number, ownLevel: number, mult: number = EXP_MULT): number {
   const scaled = Math.floor((baseExp * foeLevel) / 5) * Math.pow((2 * foeLevel + 10) / (foeLevel + ownLevel + 10), 2.5);
   return (Math.floor(scaled) + 1) * mult;
 }
 
-/** 플레이어 대전 경험치 배율: 원작 그대로 1배(2026-11-24 결정, 야생은 3배). */
+/** 플레이어 대전 경험치 배율: 원작 그대로 1배(2026-11-24 결정, 야생도 2026-11-25 부터 1배). */
 export const DUEL_EXP_MULT = 1;
 
 /**

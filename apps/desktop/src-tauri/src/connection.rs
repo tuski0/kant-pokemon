@@ -185,6 +185,9 @@ pub fn start(app: &AppHandle) {
                             let _ = app.emit("trade-event", ev);
                         }
                         for ev in c.take_presence() {
+                            if ev["type"] == "box_gift" {
+                                crate::notify::on_box_gift(&app, &ev);
+                            }
                             let _ = app.emit("presence-event", ev);
                         }
                         for (id, n) in c.take_keys() {

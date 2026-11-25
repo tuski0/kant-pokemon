@@ -1,0 +1,64 @@
+# 인계: 2026-11-25 세션 정리 (새 세션은 이 문서부터 읽는다)
+
+규칙·취향은 루트 [CLAUDE.md](../../CLAUDE.md)와 [요구사항](../../pokemon-game-requirements.md)이 기준이다. 이 문서는 **지금 상태, 이번 세션에서 한 일, 함정, 다음에 할 일 순서**만 적는다. 이전 인계: [2026-11-24-evening-tui.md](2026-11-24-evening-tui.md)(7절에 연두 ② 구현 메모가 있다).
+
+## 0. 작업 폴더와 브랜치 (헷갈리기 쉬움)
+| 폴더 | 브랜치 | 쓰는 곳 |
+|---|---|---|
+| `/Users/sbc/Desktop/DEV/KANT_POKEMON` | `feat/tc-region-maps` | **배포용 줄기**. main 에는 PR 로 병합해 배포한다(PR #20·#21·#22 이 이 브랜치). 지금 main `11f0503`. |
+| `/Users/sbc/Desktop/DEV/KANT_POKEMON/.claude/worktrees/johto-town-c79887` | `claude/johto-town-c79887` | **연두(2세대) 작업**. main 에 안 합친다(2세대는 ②~⑤ 다 만든 뒤 연다). `feat/tc-region-maps` 를 가끔 `git merge feat/tc-region-maps` 로 받아 온다(2026-11-25 마지막으로 합침). |
+- 로컬 `main` 은 옛 맥 작업이 남아 갈라져 있으니 건드리지 않는다(`origin/main` 사용).
+- 연두 worktree 가 한 번 "detached HEAD" 로 보인 적이 있다. `git branch --show-current` 가 비어 있으면 `git switch claude/johto-town-c79887`(커밋은 그대로 있다).
+- 오래된 worktree 4개(`chat-notify`·`pokedex`·`pal-shake`·`dex-backfill`)는 main 에 들어갔다. 사용자 확인 후 정리 가능.
+
+## 1. 배포 상태
+- **서버·앱 모두 main `11f0503`(PR #22) = 앱 v0.8.2**(2026-11-25, DB 스키마 31, release 실행 45522657440). 이전: v0.8.1 = main `82acc97`(release 45357906108), v0.8.0 = `5ec79d9`.
+- **2026-11-25 결정: 아래 "미배포"는 2세대 구현이 끝날 때 한꺼번에 배포한다**(그때 앱 버전을 올리고 서버·앱을 같이 올린다. `/deploy` 스킬).
+- **미배포**:
+  1. **친구 상자 대신 열어 주기**(`feat/tc-region-maps` `5c0af7a`, 연두 브랜치에도 합쳐 둠). 앱(Rust·화면)과 서버가 모두 바뀌었다.
+  2. **연두 지역 전부**: ①31번도로·도라지시티·도라지 도장·②32번도로(`jh-2`) 등(연두 브랜치).
+- 배포 절차 기억: `git archive` → scp → 서버에서 `backup.sh` → `tar -xzf`·`update.sh`(몇 분). 앱은 GitHub Actions `release`(`gh workflow run release --ref main`) → 성공하면 `gh run download` → scp → 서버 `node deploy/publish-update.mjs <버전> "<설명>" <win폴더> <mac폴더>`. 접속 `ssh -i ~/Downloads/kant_pokemon.pem ubuntu@kant-pokemon.duckdns.org`. 서버 비밀 파일(`/etc/kant/server.env`)은 읽지 않는다.
+
+## 2. 이번 세션(2026-11-24 저녁 ~ 11-25)에서 한 일
+**배포됨(v0.8.1·v0.8.2)**
+- 관장 난이도 완화(관장은 도전자 최고 레벨까지, 15레벨 이상 차이면 한 마리 추가), 팔콘 `extra: 18`.
+- 채팅: 귓속말은 모든 글에 `HH:MM`, 전체 채팅은 같은 사람이 같은 분에 이어 쓴 글 중 마지막에만 흐리게, 날짜 구분선, 어두운 채팅 배경·상대 글 밝은 말풍선(`chat.ts buildChatRows`, `frame.css`).
+- **필드 무작위 아이템볼 폐지**(서버 스폰·줍기 제거, 앱·지도 내보내기·Tauri 명령 정리). `GET /itemballs` 는 설치된 앱(v0.8.0 이하)용으로 빈 목록만 돌려준다 → **모두 새 앱이 되면 그 길도 지운다**.
+- **공중날기 오판정 수정**: 타운맵의 "이미 여기에 있다"가 고향 마을 세대로 계산돼 광장에서 태초로 못 날던 문제. 서버가 실제 위치로 `409 already_here` 판정(`fly.ts flyTo(…, pos)`), 앱의 사전 차단 제거. (태초마을을 한 번도 걸어서 가 본 적 없으면 `not_visited` 는 정상.)
+
+**미배포(브랜치에만 있음)**
+- **친구 상자 대신 열어 주기**: 친구가 열지 않은 상자를 가지고 있으면 친구 플로팅 창 오른쪽 아래에 몬스터볼. 누르면 **연 사람 입력 1,000회**로 대신 열고 **보상은 주인**, 연 사람 보상 없음, 항상 허용. 서버 `box.gift` 액션(`box-open.ts openBoxFor`, `actions.ts`), roster `hasBox`, WS `box_gift` 알림(주인에게 토스트 + 게임 창 안 보이면 OS 배너, 설정 "채팅 알림"을 따름), 앱 `pals.ts`·`pals.html`·`boxopen.rs open_box_for_pal`·`input.rs Plan::BoxGift`. 친구 창 볼은 내 입력이 모자라도 뜨고 눌렀을 때 "입력 부족"(대표 옆 볼과 다름).
+- **연두 ② 32번도로(`jh-2`, 34×125칸)**: 원작 그림 `archives.bulbagarden.net/media/upload/8/86/Johto_Route_32_HGSS.png`(490×2000px)를 칸(16px, 가로 오프셋 6px, 30×125)마다 색으로 분류한 격자에서 생성. 도구: `docs/mockups/jh-2-gen/gen_jh2.py`·`r32-classes.txt`(`python3 docs/mockups/jh-2-gen/gen_jh2.py packages/field/maps/jh-2.map` 로 재생성). 도라지시티 남쪽 x43~46 을 열어 `connect`. 서버 `wild.ts` section 8(풀숲 Lv.8~14 원작 종, 바다 왕눈해·누오·독파리 Lv.12~24, 낚시 잉어킹·왕눈해·침바루). 풀베기 나무 (13,30) 한 그루. 유적 건물(서쪽)·유니온동굴(남쪽) 문은 닫아 둠(준비 중). 한계: 갈색 언덕·절벽은 높이층 근사, 나무 ±1칸, 돌계단은 3칸 통로(그림 없음). **앱에서 걸어 본 사람은 아직 없다.**
+- 연두 ③ 알프의 유적: **읽기만 끝남**(아래 3절).
+
+**결정·기록(요구사항 반영됨)**
+- 3~5세대 마을은 원작 중심 도시로: 3세대 **루네시티**(Sootopolis, 물), 4세대 **장막시티**(Veilstone, 격투), 5세대 **쌍용시티**(Opelucid, 드래곤). 관장은 그 도시의 **원작 관장과 타입**을 쓴다("타입은 지역마다 다르게"·"원작 첫 체육관 관장" 규칙은 버림). 1·2세대는 만든 대로(태초=웅·바위, 연두=팔콘·비행).
+- **Mac 입력 모니터링이 업데이트마다 풀리는 문제**: 원인은 ad-hoc 서명(`cdhash` 가 빌드마다 바뀜). 해결안 A(고정 자체 서명 인증서, 무료)·B(Developer ID $99/년)가 있었으나 사용자가 "어쩔 수 없지"로 **그대로 두기로 했다**. 다시 하려면 A: 인증서 만들어 맥 앱을 그 신원으로 서명(CI 비밀 값 또는 이 Mac 에서 직접 빌드), 첫 업데이트 때만 재허용.
+- GitHub Actions 사용량: release 한 번 ≈ 30분(Windows ×2·mac ×10), 이번 달 release 20회 안팎·ci 55회 안팎. 정확한 남은 양은 `gh auth refresh -h github.com -s user` 로 권한을 더해야 조회된다(사용자가 해야 함).
+
+## 3. 다음에 할 일 (이 순서)
+**A. 연두 ③ 알프의 유적**(사용자 결정 2026-11-25: 퍼즐 방 입구·연구원 NPC·숨은 아이템·바위깨기 **모두 구현**, 동쪽·북쪽 게이트 열어 둠, 야생 원작 종·레벨 그대로, **없는 건물 그림은 찾아서 구현하고 바위 덩어리로 근사하지 않는다**). 읽기 메모: `docs/mockups/jh-3-alph-notes.md`(원작 그림 주소·구조·유적 건물 사각형).
+1. **바깥 지도** `jh-3`(원작 624×832px = **39×52칸**, 오프셋 0 추정 — ② 처럼 색 분류로 확인): ① 원작 그림에서 칸 분류 격자 만들기(Claude in Chrome 으로 `https://archives.bulbagarden.net/media/upload/4/49/Ruins_of_Alph_Outside_HGSS.png` 를 열고 `fetch(location.href)`→canvas. k-means 16색으로 나무 A/H 교대·물 B·연한 모래 C·모래 P·갈색 바위 F·돌 E/I·풀숲 J·청록 지붕 L·파란 지붕 M 을 구분하는 것까지 해 봤다). ② **유적 건물 5종 팔레트 객체 추가**(`packages/field/src/palette.ts`, `compose`: 시트 `BuildingsRMXP.png` 1배 사각형 — 퍼즐 문 방 890,11,99,106(+가장자리 992,11,6,70), 문 없는 방 890,139,99,106, 둥근 지붕 동굴 방 890,270,99,103, 양옆 날개·기둥 방 872,392,120,124, 이끼 방 891,552,114,93. 노란색(255,245,104)·분홍(240,91,161)은 `transparentRange` 로 지움, scale 2, 폭 7칸 발치·문은 가운데 칸, 원작 위치에 맞춤). ③ 청록 게이트 2개(북 x13~20 y0~5, 동 x34~39 y27~34), 파란 지붕 연구소 x27~32 y20~25, 서쪽·아래 연못, 서쪽 갈색 산(동굴 입구), 석판·바위. ④ **동쪽 게이트 ↔ ② 서쪽 유적 건물**(`jh-2.map` 의 `routeGateDoor` 문 (6,10) 이 지금 `jh-2-ruins` 준비 중이므로 워프로 잇는다), 북쪽 게이트는 ④ 가 생길 때까지 표지판. ⑤ 서버 `wild.ts` section 9: 풀숲 네이티 Lv.18·20·22·24(90%)·스메그르 Lv.20·22(10%), 파도타기 우파 Lv.10~20·누오 Lv.10~25, 낚시 발챙이·잉어킹. 바위깨기 바위는 꼬마돌 Lv.3~14.
+2. **퍼즐 방 4개**: 안쪽 방 지도·슬라이드 퍼즐(카부토·프테라·칠색조·암나이트)·지하 홀(안농 Lv.5, 퍼즐로 글자 해금)·숨은 방. 입구: 오른쪽 위 방은 바로 열림, 오른쪽 아래는 파도타기, 왼쪽 둘은 유니온동굴 지하에서만(유니온동굴 안은 아직 없음 → 그 입구는 우선 닫아 둔다).
+3. **연구원 NPC·숨은 아이템**: 원작 아이템 목록은 메모(Bulbapedia Ruins of Alph) 참고(포션·그레이트볼·알굵은버섯·상급상처약·금구슬 등). 필드 아이템볼은 폐지했으니 고정 위치 줍기로.
+4. **바위깨기 필드 기술**: 비전머신·파티 기술 판정·`rock:` 같은 지도 지시어(`tree:` 참고)·서버 `fieldMove.ts` 의 `FIELD_MOVE_IDS`·앱 길막기·보상(어느 체육관이 줄지 사용자와 결정).
+(작업 하나는 10~15분 크기로 자르고, 끝나면 사용자 확인 → 커밋 → 다음. 지도 작업은 원작 그림과 우리 렌더를 나란히 비교해 보여 준다. `pnpm field:maps` 로 PNG 미리보기, 구간 자르기는 node `pngjs` 스크립트(`packages/field` 에서 `require("pngjs")`)를 쓴다 — macOS `sips --cropOffset` 은 위치 지정이 안 먹었다.)
+
+**B. 연두 ④ 폭포 계곡·⑤ 높은 산 정상**: 구간마다 원작 HGSS 그림 + 시안을 먼저 보여 주고 승인받는다(연두 계획: 들판 풀숲 → 마을 → 강과 연못 → 고대 유적 → 폭포 계곡 → 높은 산 정상). 폭포오르기·괴력 길막기·나머지 뱃지도 같이.
+
+**C. 월드 커짐 대응**: 지금 월드 바닥 그림이 308×450칸(7392×10800px)이다(웹뷰 한도 16384px 안이지만 큼). **연두 ③ 이후를 더하기 전에 "바닥 그림 조각 나누기"를 먼저** 한다(`walk-export.ts`·앱 바닥 그림 로딩).
+
+**D. 2세대 열기 준비**: 타운맵을 광장 한 장 + 지역별 한 장으로 나누고(마을 점프·공중날기), `FLY_TOWNS` 에 도라지시티, `MAX_GENERATION` 1→2(도감 #251, 신규 가입자 스타팅 6마리 중 서로 다른 3마리 무작위·리롤 없음, **기존 가입자 2세대 스타팅 3마리 중 1마리 선물**, 계정당 한 번), 지역 칸 열기.
+
+**E. 2세대 배포**(사용자 지시 후): 앱 버전 올림 → 연두 브랜치를 main 에 PR 병합(미배포 항목 전부 포함) → 서버 갱신 + 앱 업데이트. 배포 후 CLAUDE.md "배포·테스트 상태" 갱신.
+
+**F. 그 뒤**: 3~5세대(루네시티·장막시티·쌍용시티, 원작 관장), 챔피언로드·사천왕, 알 부화·이로치 등 후속.
+
+**G. 사용자 확인 대기(앱에서 직접)**: 0.8.0 새 기능(이로치·알 부화·기술머신 CD·낚시·대전 경험치·시간 경험치 1/8·체육관 카메라·Mac 알림), 0.8.1(채팅 시간·배경, 아이템볼 사라짐), 0.8.2(광장→태초 공중날기), 연두 ② 걷기. 이상하면 피드백으로 고친다.
+
+## 4. 알아 둘 함정 (이번 세션에서 겪음)
+- **원작 그림 읽기**: Bulbapedia 본문 페이지는 WebFetch·`agent-browser`·gstack 브라우저 모두 Cloudflare 403. **Claude in Chrome(사용자 실제 Chrome)** 은 열린다(`ToolSearch` 로 `mcp__claude-in-chrome__*` 불러오기). 이미지는 `archives.bulbagarden.net/media/upload/…` 를 직접 열면 같은 출처라 `fetch`→`createImageBitmap`→canvas 로 픽셀을 읽을 수 있다(그림은 저장하지 않는다). 사람 확인(Cloudflare)은 우회하지 않는다. 파일 페이지의 진짜 주소는 `fetch('/wiki/File:이름.png')` 의 `.fullMedia a`.
+- 팔레트 객체는 `docs/field-assets.md` 의 "글자 격자 지도" 절과 `packages/field/src/gridmap.ts` 머리 주석이 기준. 나무는 2×2 막힘 칸(그림이 위 2칸·왼쪽 1칸 튀어나옴), `building:` 은 막힘 영역 왼쪽 위 칸, 높이가 다른 칸 사이는 걸을 수 없고 물도 같은 규칙을 받는다(바다 지도에서는 땅 전체를 높이 0, 언덕만 1).
+- 도구 사용: `python3 - <<'E'` 로 한글 포함 코드를 흘려 보내면 가끔 "Non-UTF-8" 오류가 난다 → 파일로 저장해 `# -*- coding: utf-8 -*-` 를 붙여 실행하고 `open(p, encoding='utf-8')`. macOS `sed -i ''`. zsh 에서 `grep --include=*.ts` 는 글로브 오류 → `--include='*.ts'`. `set -- $var` 는 zsh 에서 분리되지 않는다.
+- 테스트는 항상 파일로 받고(`> 파일 2>&1`) 끝나면 `pkill -f vitest; pgrep -fl vitest` 로 워커 0개 확인(Mac 이 멈춘 적 있음).
+- `hasBox` 가 roster 에 들어가므로 roster 테스트의 기대값에도 `hasBox` 가 있다. `box-open.ts` 의 `drawBoxReward` 는 rng 호출 순서를 바꾸면 기존 테스트가 깨지니 주의.
