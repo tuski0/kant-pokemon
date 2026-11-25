@@ -32,9 +32,10 @@ describe("tree 줄", () => {
     expect(tc3.cutTrees).toEqual([{ x: 90, y: 7 }]);
     expect(validateMap(tc3)).toEqual([]);
   });
-  it("다른 지도에는 아직 나무가 없다", () => {
-    for (const f of readdirSync(mapsDir).filter((n) => n.endsWith(".map") && n !== "tc-3.map"))
+  it("다른 지도에는 아직 나무가 없다(연두 ② 32번도로의 풀베기 나무 하나는 예외)", () => {
+    for (const f of readdirSync(mapsDir).filter((n) => n.endsWith(".map") && n !== "tc-3.map" && n !== "jh-2.map"))
       expect(parseMap(readFileSync(join(mapsDir, f), "utf8")).cutTrees).toEqual([]);
+    expect(parseMap(readFileSync(join(mapsDir, "jh-2.map"), "utf8")).cutTrees).toEqual([{ x: 16, y: 30 }]);
   });
 });
 

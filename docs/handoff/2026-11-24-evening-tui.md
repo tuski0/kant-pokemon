@@ -48,3 +48,11 @@
 - Windows 에서 서버로 코드를 보낼 때는 `git -c core.autocrlf=false -c core.eol=lf archive ...`(Mac 은 필요 없음).
 - Mac zsh 에서는 ssh 키 옵션을 변수에 넣지 말고 `ssh -i ~/Downloads/kant_pokemon.pem ...` 을 직접 쓴다. `/etc/kant/server.env` 같은 비밀 파일은 읽지 않는다.
 - Mac 설치 앱은 임시 서명(ad-hoc)이다. 업데이트마다 서명 값이 바뀌므로 알림·입력 모니터링 권한이 풀릴 수 있다.
+
+## 7. 연두 ② 32번도로 구현 (2026-11-25, 브랜치 `claude/johto-town-c79887`)
+- **지도**: `packages/field/maps/jh-2.map`(34×125칸). 원작 그림 `archives.bulbagarden.net/media/upload/8/86/Johto_Route_32_HGSS.png`(490×2000px)를 Claude in Chrome 으로 열어 칸(16px, 가로 오프셋 6px, 30×125)마다 색으로 분류한 격자를 만들고, 그 격자에서 `.map` 을 생성했다. 그림은 저장하지 않았다.
+- **생성 도구(커밋됨. 단 `docs/mockups/` 는 `.git/info/exclude` 로 무시되는 폴더라 새 파일은 `git add -f`)**: `docs/mockups/jh-2-gen/gen_jh2.py`(변환), `r32-classes.txt`(분류 격자). `python3 docs/mockups/jh-2-gen/gen_jh2.py packages/field/maps/jh-2.map` 로 같은 지도를 다시 만든다. 원작 읽은 메모: `docs/mockups/jh-2-route32-notes.md`.
+- **연결**: 도라지시티 남쪽 울타리 x40~42·x47 은 남기고 x43~46 을 열어 `connect: down 43-46 -> jh-2 -19`. 월드에서는 도라지시티 바로 아래(y263)에 붙는다. 월드가 308×450칸(7392×10800px)이 되었으니 연두 ③ 이후를 만들기 전에 바닥 그림 조각 나누기를 먼저 한다.
+- **서버**: `wild.ts` 에 section 8 표(풀숲·바다·낚시). 마이그레이션 없음.
+- **원작과 다른 곳**: 필드 트레이너·부두 낚시꾼·NPC 선물·마그넷 레일·바위깨기 제외, 유적 건물(서쪽)·유니온동굴(남쪽)은 문만(준비 중), 갈색 언덕·절벽은 높이층 근사, 나무는 2×2 막힘 칸이라 ±1칸, 돌계단은 절벽 띠를 뚫은 3칸 통로(그림 없음), 물속 바위는 `oceanRock` 일부만.
+- **다음**: 사용자가 앱에서 걸어 보고 원작과 다른 곳을 알려 주면 `r32-classes.txt`·`gen_jh2.py` 를 고쳐 다시 만든다. 유니온동굴·고대 유적(③)·센터 안은 다음 구간.

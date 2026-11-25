@@ -98,6 +98,17 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 13, weight: 5, min: 3, max: 5 }, // 뿔충이
     { id: 69, weight: 4, min: 4, max: 7 }, // ★모다피
   ],
+  // 8 = 연두 ② 32번도로(지도 section "8", 2026-11-25). 원작 HGSS 32번도로 풀숲 종 그대로, 레벨만 Lv.8~14(원작은 Lv.4~6).
+  // 원작에서 밤에만 나오는 우파는 이 게임에 낮밤이 없어 드문 출현으로 둔다.
+  8: [
+    { id: 69, weight: 24, min: 9, max: 14 }, // 모다피
+    { id: 19, weight: 22, min: 8, max: 12 }, // 꼬렛
+    { id: 179, weight: 16, min: 9, max: 14 }, // 메리프
+    { id: 23, weight: 14, min: 8, max: 12 }, // 아보
+    { id: 187, weight: 10, min: 9, max: 13 }, // 통통코
+    { id: 41, weight: 7, min: 8, max: 12 }, // 주뱃
+    { id: 194, weight: 4, min: 9, max: 13 }, // ★우파
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
@@ -139,6 +150,12 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 90, weight: 10, min: 35, max: 40 }, // 셀러
     { id: 99, weight: 10, min: 35, max: 44 }, // 킹크랩
     { id: 119, weight: 5, min: 35, max: 42 }, // ★왕콘치
+  ],
+  // 8 = 연두 ② 32번도로 바다(파도타기). 원작 HGSS 32번도로 파도타기 종(왕눈해 60%·누오 30%·독파리 10%), 레벨 Lv.12~24.
+  8: [
+    { id: 72, weight: 60, min: 12, max: 20 }, // 왕눈해
+    { id: 195, weight: 30, min: 15, max: 22 }, // 누오
+    { id: 73, weight: 10, min: 18, max: 24 }, // 독파리
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -387,6 +404,12 @@ export const FISHING_ENCOUNTERS: Record<string, { id: number; weight: number; mi
     { id: 130, weight: 3, min: 25, max: 30 }, // ★갸라도스
   ],
 };
+FISHING_ENCOUNTERS[8] = [
+  // 연두 ② 32번도로: 원작 낚시 종 그대로(잉어킹이 대부분, 왕눈해, 드문 침바루), 레벨 Lv.8~20
+  { id: 129, weight: 55, min: 8, max: 14 }, // 잉어킹
+  { id: 72, weight: 37, min: 12, max: 18 }, // 왕눈해
+  { id: 211, weight: 8, min: 16, max: 20 }, // ★침바루
+];
 FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
 
 /** 이 구간 이름의 낚시 표(없으면 null: 그 구간에는 낚시로 나오는 포켓몬이 없다). */

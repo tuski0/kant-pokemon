@@ -4,7 +4,7 @@ import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata
 import type { WildResponse } from "@kant/shared";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
+import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, fishingTable, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 60 }, (_, i) => ({
@@ -280,7 +280,8 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
   });
   it("모든 표가 8종 이상이고 종이 겹치지 않으며 1세대·레벨 범위가 맞다(출현표 다양화)", () => {
-    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => k !== "7").map(([, v]) => v), ...Object.values(SEA_ENCOUNTERS)]) {
+    // 연두(2세대 종이 나오는 구간 7·8)는 아래 따로 본다
+    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => k !== "7" && k !== "8").map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => k !== "8").map(([, v]) => v)]) {
       expect(t.length).toBeGreaterThanOrEqual(8);
       expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
       expect(within(t, 1, 100)).toBe(true);
@@ -299,6 +300,18 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(t.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= 3 && e.max <= 7 && e.min <= e.max)).toBe(true);
     expect(t.filter((e) => e.id > 151).length).toBeGreaterThanOrEqual(3);
     expect(SEA_ENCOUNTERS[7]).toBeUndefined();
+  });
+  it("연두 ② 32번도로(구간 8)는 원작 HGSS 종 그대로: 풀숲 Lv.8~14, 바다 왕눈해·누오·독파리, 낚시 잉어킹·왕눈해·침바루", () => {
+    const g = ENCOUNTERS[8]!;
+    expect(new Set(g.map((e) => e.id)).size).toBe(g.length);
+    expect(g.map((e) => e.id).sort((a, b) => a - b)).toEqual([19, 23, 41, 69, 179, 187, 194]);
+    expect(g.every((e) => e.weight > 0 && e.min >= 8 && e.max <= 14 && e.min <= e.max)).toBe(true);
+    const sea = SEA_ENCOUNTERS[8]!;
+    expect(sea.map((e) => e.id).sort((a, b) => a - b)).toEqual([72, 73, 195]);
+    expect(sea.every((e) => e.weight > 0 && e.min <= e.max)).toBe(true);
+    const fish = fishingTable("8")!;
+    expect(fish.map((e) => e.id).sort((a, b) => a - b)).toEqual([72, 129, 211]);
+    expect(fish).not.toBe(sea); // 낚시는 파도타기 표가 아니라 따로 둔 원작 낚시 표
   });
   it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
     addCreature(50, 0);
