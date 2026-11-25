@@ -85,3 +85,26 @@ describe("괴력·폭포오르기 필드 기술(연두 ④, 2026-11-26)", () => 
     expect(items).toContain("hm-waterfall");
   });
 });
+
+describe("괴력·폭포오르기: 뱃지 없음·포켓몬 없음·쓸 수 있음 판정(바위깨기와 같은 구조)", () => {
+  for (const [name, moveId, moveKey] of [["괴력", 70, "strength"], ["폭포오르기", 127, "waterfall"]] as const) {
+    it(`${name}: 뱃지가 없으면 no_badge, 기술을 아는 파티 포켓몬이 없으면 no_move_pokemon, 둘 다 있으면 쓸 수 있다`, async () => {
+      const db = openDb(":memory:");
+      runMigrations(db);
+      await createAccount(db, "alice", "password123", "player", 0);
+      const acc = (db.prepare(`SELECT id FROM accounts WHERE login_id = 'alice'`).get() as { id: string }).id;
+      db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, 0)`).run(acc);
+      const insert = (moves: unknown[]) =>
+        db.prepare(
+          `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot, moves_json)
+           VALUES ('c1', ?, 66, 10, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 'starter', 0, 1, ?)`,
+        ).run(acc, JSON.stringify(moves));
+      insert([{ moveId: 1, pp: 35, maxPp: 35 }]); // 기술을 모른다
+      expect(() => fieldMove(db, data, acc, moveKey)).toThrow(/no_badge/);
+      db.prepare(`INSERT INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, 'zephyr', 0)`).run(acc);
+      expect(() => fieldMove(db, data, acc, moveKey)).toThrow(/no_move_pokemon/);
+      db.prepare(`UPDATE creatures SET moves_json = ? WHERE id = 'c1'`).run(JSON.stringify([{ moveId, pp: 15, maxPp: 15 }]));
+      expect(fieldMove(db, data, acc, moveKey)).toEqual({ ok: true, byNameKo: "알통몬" });
+    });
+  }
+});

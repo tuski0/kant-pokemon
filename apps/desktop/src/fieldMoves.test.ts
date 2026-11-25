@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, strengthErrorText } from "./fieldMoves";
+import { cutErrorText, cutSuccessText } from "./cutTree";
+import { rockErrorText, rockSuccessText } from "./rockSmash";
+import { surfErrorText, surfSuccessText } from "./surfWater";
+import { boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText } from "./fieldMoves";
 
 const col = ["#####", "#...#", "#.g~#", "#...#", "#####"];
 const flat = col.map((r) => r.split("").map(() => 0));
@@ -51,4 +54,21 @@ describe("폭포오르기", () => {
   it("오류 문구", () => {
     expect(fallErrorText("no_move_pokemon")).toContain("폭포오르기");
   });
+});
+
+describe("길막기 장애물 안내 문장(A 를 눌렀을 때 조건이 안 맞으면 어떤 기술이 필요한지 알려 준다)", () => {
+  const obstacles = [
+    { name: "풀베기 나무", err: cutErrorText, ok: cutSuccessText, move: "풀베기" },
+    { name: "바위깨기 바위", err: rockErrorText, ok: rockSuccessText, move: "바위깨기" },
+    { name: "파도타기 물가", err: surfErrorText, ok: surfSuccessText, move: "파도타기" },
+    { name: "괴력 바위", err: strengthErrorText, ok: strengthSuccessText, move: "괴력" },
+    { name: "폭포오르기 폭포", err: fallErrorText, ok: fallSuccessText, move: "폭포오르기" },
+  ] as const;
+  for (const o of obstacles) {
+    it(`${o.name}: 뱃지가 없을 때·기술을 쓸 포켓몬이 없을 때·쓸 때 문장이 있다`, () => {
+      expect(o.err("no_badge")).toContain("뱃지가 없어");
+      expect(o.err("no_move_pokemon")).toContain(`${o.move}${o.move === "괴력" ? "을" : "를"} 쓸 수 있는 포켓몬이 있으면`);
+      expect(o.ok("피카츄")).toContain(`피카츄의 ${o.move}`);
+    });
+  }
 });
