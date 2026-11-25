@@ -35,6 +35,9 @@
 //                                  파도타기 중 아래 물에서 위를 보고 A → 폭포오르기(뱃지+기술)로 위 물 칸으로 오르고, 위에서 아래를 보고 A 로 내려간다. 도달 검사는 폭포를 건너지 않는다.
 //   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
 //                                  걸을 수 있는 땅 글자여야 하고 막는 칸으로 취급한다(줍기 전 앱이 그 칸을 막는다). 여러 줄 가능.
+//   bg: maps/hgss/X.png 5,8       (선택) 원작 지도 그림을 바닥 그림으로 그대로 쓴다. 경로는 data/assets/ 기준 PNG, 5,8 은 그 그림에서 이 지도 (0,0) 칸의 왼쪽 위 픽셀(16px 칸).
+//                                  그림은 칸마다 정수 2배로 그려 타일 그림 위를 덮는다(그 아래 글자 격자는 충돌·높이만 정하고 보이지 않는다). 그림 안에 칸 수만큼 들어 있어야 한다(테스트가 확인).
+//                                  이 지도에는 표지판 S 와 sign 줄을 쓰지 않는다(그림에 원작 표지판이 이미 있다).
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
 //   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~9. 없으면 모두 0. 끝은 end.
@@ -156,6 +159,8 @@ export interface GridMap {
   legendaries: LegendaryDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
   surf: boolean;
+  /** 원작 지도 그림을 바닥으로 쓰는 지도(`bg:` 줄). 없으면 null */
+  bg: { file: string; sx: number; sy: number } | null;
 }
 
 export const DEFAULT_LEGEND: Record<string, string> = {
@@ -219,6 +224,7 @@ export function parseMap(text: string): GridMap {
     pickups: [],
     legendaries: [],
     surf: false,
+    bg: null,
   };
   let i = 0;
   let sawGround = false;
@@ -306,6 +312,12 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "surf": map.surf = val.trim() === "yes"; break;
+      case "bg": {
+        const bm = /^(\S+\.png)\s+(\d+),(\d+)$/.exec(val.trim());
+        if (!bm || bm[1]!.includes("..")) throw new MapSyntaxError(`bg 형식 오류: ${line}`);
+        map.bg = { file: bm[1]!, sx: Number(bm[2]), sy: Number(bm[3]) };
+        break;
+      }
       case "ground": {
         sawGround = true;
         for (;;) {
@@ -385,6 +397,7 @@ export function compileMap(map: GridMap): Compiled {
   }
   if (errors.length > 0) return { scene, errors };
   if (map.heights.length > 0) scene.heights = map.heights.map((r) => r.split("").map(Number));
+  if (map.bg && map.rows.length > 0) scene.bgs = [{ file: map.bg.file, sx: map.bg.sx, sy: map.bg.sy, x: 0, y: 0, w: map.rows[0]!.length, h: map.rows.length }];
   // 높이 1 이상인 칸 위의 물체·나무·장식은 바닥이 흙바닥이다(풀색이 비치지 않게)
   const rockUnder = (x: number, y: number) => {
     if ((scene.heights?.[y]?.[x] ?? 0) > 0 && scene.ground[y]![x] !== "rockFloorSnow") scene.ground[y]![x] = "rockFloor";
@@ -1084,6 +1097,7 @@ export function mergeScenes(placements: { scene: TownScene; origin: Pt }[]): { s
     objects: [],
     ledges: [],
     heights: Array.from({ length: H }, () => Array<number>(W).fill(0)),
+    bgs: [],
   };
   const covered = Array.from({ length: H }, () => Array<boolean>(W).fill(false));
   for (const { scene: s, origin } of placements) {
@@ -1100,6 +1114,7 @@ export function mergeScenes(placements: { scene: TownScene; origin: Pt }[]): { s
     for (const t of s.stretches) scene.stretches.push({ ...t, x: t.x + ox, y: t.y + oy });
     for (const o of s.objects) scene.objects.push({ ...o, x: o.x + ox, y: o.y + oy });
     for (const l of s.ledges ?? []) scene.ledges!.push({ ...l, x: l.x + ox, y: l.y + oy });
+    for (const b of s.bgs ?? []) scene.bgs!.push({ ...b, x: b.x + ox, y: b.y + oy });
   }
   return { scene, covered, offset: { x: minX, y: minY } };
 }

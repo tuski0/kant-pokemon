@@ -14,6 +14,20 @@ export interface StretchPlaced {
   w: number;
   h: number;
 }
+/**
+ * 원작 지도 그림을 바닥 그림으로 그대로 쓰는 영역(지도 `bg:` 줄). file 은 data/assets/ 기준 PNG, (sx,sy) 는 그 그림에서 이 영역 (0,0) 칸의 왼쪽 위 픽셀(16px 칸 기준),
+ * (x,y,w,h) 는 장면 칸 좌표. 그림은 칸마다 정수 2배(32px)로 그려 타일 바닥·오토타일·바위 단 그림 위를 덮고, 오브젝트는 그 위에 그려진다.
+ */
+export interface BgPlaced {
+  file: string;
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface TownScene {
   w: number;
   h: number;
@@ -28,6 +42,8 @@ export interface TownScene {
   ledges?: LedgePlaced[];
   /** 높이층 0~3(칸마다). 없으면 모두 0. 높이가 다른 이웃 칸 사이는 걸을 수 없고(계단·턱·문 제외), 높은 단의 남쪽 가장자리는 벽면이 된다. */
   heights?: number[][];
+  /** 원작 그림을 바닥으로 쓰는 영역(없으면 빈 배열). 충돌·높이는 ground·heights 가 따로 정한다. */
+  bgs?: BgPlaced[];
 }
 export interface LedgePlaced {
   id: PaletteId;

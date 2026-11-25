@@ -80,6 +80,7 @@ function padScene(scene: TownScene, covered: boolean[][], margin: number): { sce
     objects: scene.objects.map((o) => ({ ...o, x: o.x + margin, y: o.y + margin })),
     ledges: (scene.ledges ?? []).map((l) => ({ ...l, x: l.x + margin, y: l.y + margin })),
     heights: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => scene.heights?.[y - margin]?.[x - margin] ?? 0)),
+    bgs: (scene.bgs ?? []).map((b) => ({ ...b, x: b.x + margin, y: b.y + margin })),
   };
   const cov = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => covered[y - margin]?.[x - margin] ?? false));
   const col0 = buildCollision(out);
@@ -171,6 +172,7 @@ function sliceScene(scene: TownScene, x0: number, y0: number, x1: number, y1: nu
     objects: [],
     ledges: (scene.ledges ?? []).filter((l) => inside(l.x, l.y)).map((l) => ({ ...l, x: l.x - x0, y: l.y - y0 })),
     heights: scene.heights?.slice(y0, y1).map((r) => r.slice(x0, x1)),
+    bgs: (scene.bgs ?? []).filter((b) => b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0).map((b) => ({ ...b, x: b.x - x0, y: b.y - y0 })),
   };
 }
 

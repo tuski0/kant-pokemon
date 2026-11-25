@@ -3,15 +3,15 @@ import type { LoadedGameData } from "@kant/gamedata";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { Presence } from "../src/presence.js";
-import { FLY_MOVE_ID, FlyError, VisitTracker, centerFront, flyTo, townAt, type FlyWorld } from "../src/fly.js";
+import { FLY_MOVE_ID, FlyError, VisitTracker, centerFront, flyTo, generationOfRegion, regionAt, townAt, type FlyWorld } from "../src/fly.js";
 import type { WsRegistry } from "../src/ws-registry.js";
 
 const world: FlyWorld = {
   maps: [
-    { id: "plaza", x: 68, y: 58, w: 40, h: 30 },
-    { id: "tc-1", x: 68, y: 88, w: 29, h: 55 },
-    { id: "tc-town", x: 67, y: 143, w: 42, h: 28 },
-    { id: "jh-town", x: 10, y: 191, w: 64, h: 72 },
+    { id: "plaza", region: "plaza", x: 68, y: 58, w: 40, h: 30 },
+    { id: "tc-1", region: "tc", x: 68, y: 88, w: 29, h: 55 },
+    { id: "tc-town", region: "tc", x: 67, y: 143, w: 42, h: 28 },
+    { id: "jh-town", region: "yd", x: 10, y: 191, w: 64, h: 72 },
   ],
   doors: [
     { x: 76, y: 67, name: "센터" },
@@ -98,6 +98,41 @@ describe("가 본 마을 기록", () => {
   it("이미 기록된 마을은 새 트래커도 DB 에서 읽어 인식한다", () => {
     db.prepare(`INSERT INTO visited_towns (account_id, town_id, first_at_ms) VALUES (?, 'tc-town', 1)`).run(acc);
     expect(new VisitTracker(db, world).has(acc, "tc-town")).toBe(true);
+  });
+});
+
+describe("상자 마을(세대)은 지금 있는 지역으로 정해진다", () => {
+  const town = () => (db.prepare(`SELECT selected_town AS s FROM players WHERE id = ?`).get(acc) as { s: number }).s;
+  it("지역 id → 세대, 광장·모르는 지역은 null", () => {
+    expect(generationOfRegion("tc")).toBe(1);
+    expect(generationOfRegion("yd")).toBe(2);
+    expect(generationOfRegion("plaza")).toBeNull();
+    expect(generationOfRegion(null)).toBeNull();
+    expect(regionAt(world, 30, 200)).toBe("yd");
+    expect(regionAt(world, 80, 70)).toBe("plaza");
+    expect(regionAt({ maps: [{ id: "x", x: 0, y: 0, w: 5, h: 5 }], doors: [] }, 1, 1)).toBeNull(); // 옛 월드 파일(지역 없음)
+  });
+  it("연두 지도에 들어서면 2, 태초로 돌아오면 1, 광장·길 밖은 그대로", () => {
+    expect(town()).toBe(1);
+    visits.record(acc, 80, 70); // 광장
+    expect(town()).toBe(1);
+    visits.record(acc, 30, 200); // 도라지시티(연두)
+    expect(town()).toBe(2);
+    visits.record(acc, 80, 70); // 광장: 그대로
+    expect(town()).toBe(2);
+    visits.record(acc, 5, 5); // 지도 밖: 그대로
+    expect(town()).toBe(2);
+    visits.record(acc, 80, 100); // 태초 ①
+    expect(town()).toBe(1);
+  });
+  it("같은 세대를 계속 보고해도 DB 를 다시 쓰지 않고, 새 트래커는 DB 값을 보고 다시 맞춘다", () => {
+    visits.record(acc, 30, 200);
+    db.prepare(`UPDATE players SET selected_town = 1 WHERE id = ?`).run(acc); // 외부 변경(PUT /town 등)
+    visits.record(acc, 31, 200); // 같은 세대라 캐시가 막는다
+    expect(town()).toBe(1);
+    visits.forget(acc);
+    visits.record(acc, 31, 200);
+    expect(town()).toBe(2);
   });
 });
 

@@ -44,11 +44,11 @@ describe("computeCandidates", () => {
 });
 
 describe("수록 범위(1~5세대)", () => {
-  it("첫 버전은 1세대만: 스타팅 3마리(이상해씨·파이리·꼬부기), 마을 1곳, 모두 #151 이하", () => {
-    expect(MAX_GENERATION).toBe(1);
-    expect(STARTERS).toEqual([[1, 4, 7]]);
-    expect(STARTERS.flat().every((id) => id <= 151)).toBe(true);
-    expect(TOWN_IDENTIFIERS).toHaveLength(1);
+  it("2세대까지 열림: 스타팅 6마리(1세대 이상해씨·파이리·꼬부기, 2세대 치코리타·브케인·리아코), 마을 2곳, 모두 #251 이하", () => {
+    expect(MAX_GENERATION).toBe(2);
+    expect(STARTERS).toEqual([[1, 4, 7], [152, 155, 158]]);
+    expect(STARTERS.flat().every((id) => id <= 251)).toBe(true);
+    expect(TOWN_IDENTIFIERS).toEqual(["pallet-town", "new-bark-town"]);
   });
   it("6세대 이후 종은 마을·알 후보에서 빠진다", () => {
     const r = computeCandidates([
@@ -140,9 +140,10 @@ describe("buildGameData (가짜 CSV)", () => {
     expect(d.natures[0]).toMatchObject({ increasedStat: null, decreasedStat: null });
     expect(d.natures[1]).toMatchObject({ increasedStat: "atk", decreasedStat: "def" });
     expect(d.townCandidates["1"]).toEqual([1]);
-    expect(d.towns).toHaveLength(1);
+    expect(d.towns).toHaveLength(2);
     // 보정표가 데이터 이름(영어 "Fake One")보다 우선한다.
     expect(d.towns[0]).toEqual({ generation: 1, identifier: "pallet-town", nameKo: TOWN_NAME_KO_OVERRIDES["pallet-town"] });
+    expect(d.towns[1]).toEqual({ generation: 2, identifier: "new-bark-town", nameKo: "연두마을" });
   });
 });
 

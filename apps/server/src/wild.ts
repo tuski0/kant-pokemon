@@ -84,8 +84,8 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 120, weight: 10, min: 35, max: 40 }, // 별가사리
     { id: 79, weight: 10, min: 35, max: 36 }, // 야돈
   ],
-  // 7 = 연두 ① 31번도로(지도 section "7", 2026-11-24). 입구 수준 Lv.3~7. 2세대 종이 섞여 나온다(DATA_GENERATION=2 데이터 사용,
-  // 열린 세대 MAX_GENERATION 은 1 그대로라 이 종들은 도감 번호 범위 밖이다). 원작 HGSS 31번도로 출현 종 위주.
+  // 7 = 연두 ① 31번도로(지도 section "7", 2026-11-24). 입구 수준 Lv.3~7. 2세대 종이 섞여 나온다(2026-11-26 MAX_GENERATION=2 로 열려
+  // 이 종들도 도감 번호 범위 안이다). 원작 HGSS 31번도로 출현 종 위주.
   7: [
     { id: 161, weight: 20, min: 3, max: 6 }, // 꼬리선
     { id: 163, weight: 14, min: 3, max: 6 }, // 부우부

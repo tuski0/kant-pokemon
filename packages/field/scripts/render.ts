@@ -15,6 +15,15 @@ function sheet(id: SheetId): Img {
   return s;
 }
 
+const DATA_ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../data/assets");
+const bgCache = new Map<string, Img>();
+/** data/assets/ 아래 원작 지도 그림(bg). 한 번만 읽는다. */
+export function bgImage(file: string): Img {
+  let img = bgCache.get(file);
+  if (!img) bgCache.set(file, (img = readPng(join(DATA_ASSET_ROOT, file))));
+  return img;
+}
+
 /** 투명색 처리와 연못 가장자리 색 보정(TILE_FIXES). */
 function fixSheet(id: SheetId, img: Img): Img {
   const k = TILE_FIXES.colorKey;
@@ -407,6 +416,32 @@ export function renderTown(scene: TownScene): Img {
         for (let k = 0; k < 4; k++) tmp.data[di + k] = src.data[si + k]!;
       }
     blit(out, tmp, 0, 0, T, T, l.x * T, l.y * T);
+  }
+  // 4-3) 원작 지도 그림(bg): 칸마다 정수 2배로 그려 위 그림들을 덮는다(오브젝트는 이 위에 그린다)
+  for (const b of scene.bgs ?? []) {
+    const src = bgImage(b.file);
+    if (b.sx + b.w * 16 > src.w + 8 || b.sy + b.h * 16 > src.h + 8) throw new Error(`bg ${b.file}: 그림(${src.w}x${src.h})보다 영역이 크다`);
+    const px0 = b.x * T;
+    const py0 = b.y * T;
+    for (let y = 0; y < b.h * T; y++) {
+      const dy = py0 + y;
+      if (dy < 0 || dy >= out.h) continue;
+      const sy = b.sy + (y >> 1);
+      if (sy < 0 || sy >= src.h) continue;
+      for (let x = 0; x < b.w * T; x++) {
+        const dx = px0 + x;
+        if (dx < 0 || dx >= out.w) continue;
+        const sx = b.sx + (x >> 1);
+        if (sx < 0 || sx >= src.w) continue;
+        const si = (sy * src.w + sx) * 4;
+        if (src.data[si + 3] === 0) continue;
+        const di = (dy * out.w + dx) * 4;
+        out.data[di] = src.data[si]!;
+        out.data[di + 1] = src.data[si + 1]!;
+        out.data[di + 2] = src.data[si + 2]!;
+        out.data[di + 3] = 255;
+      }
+    }
   }
   // 5) 오브젝트: 발밑(footprint 아래쪽)이 아래일수록 나중에 그린다
   const bottom = (p: { id: keyof typeof PALETTE; y: number }) => {

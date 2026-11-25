@@ -54,6 +54,8 @@ export function getDex(db: Database.Database, data: LoadedGameData, accountId: s
 }
 
 export const DEX_PREVO_FIX = "dex-prevo-backfill";
+/** 2세대를 열 때(MAX_GENERATION 1→2) 새로 도감에 들어온 2세대 종(피츄·삐 등 아기 포켓몬)만 채우는 보정 */
+export const DEX_PREVO_FIX_GEN2 = "dex-prevo-backfill-gen2";
 
 /**
  * 일회성 보정: 지금 가진 포켓몬(파티·박스)의 진화 전 종들을 도감에 "잡음"으로 채운다(체인 끝까지).
@@ -61,21 +63,33 @@ export const DEX_PREVO_FIX = "dex-prevo-backfill";
  * 끝나면 data_fixes 에 표시해 다시 돌지 않는다. 게임 데이터가 없으면(null) 아무것도 하지 않고 다음 시작 때 다시 시도한다.
  * @returns 이번 호출에서 실제로 돌았으면 true
  */
-export function backfillDexPrevos(db: Database.Database, data: LoadedGameData | null, nowMs: number = Date.now()): boolean {
+export function backfillDexPrevos(
+  db: Database.Database,
+  data: LoadedGameData | null,
+  nowMs: number = Date.now(),
+  fix: string = DEX_PREVO_FIX,
+  /** 이 세대 이상인 진화 전 종만 채운다(2세대 보정은 2). 기본 1 = 전부 */
+  fromGeneration = 1,
+): boolean {
   if (!data) return false;
   return db.transaction((): boolean => {
-    if (db.prepare(`SELECT 1 FROM data_fixes WHERE name = ?`).get(DEX_PREVO_FIX)) return false;
+    if (db.prepare(`SELECT 1 FROM data_fixes WHERE name = ?`).get(fix)) return false;
     const owned = db.prepare(`SELECT DISTINCT account_id, species_id FROM creatures`).all() as { account_id: string; species_id: number }[];
     for (const { account_id, species_id } of owned) {
       const seen = new Set<number>([species_id]);
       let from = data.speciesById.get(species_id)?.evolvesFromId ?? null;
       while (from !== null && !seen.has(from)) {
         seen.add(from);
-        markCaught(db, account_id, from, nowMs);
+        if ((data.speciesById.get(from)?.generation ?? 1) >= fromGeneration) markCaught(db, account_id, from, nowMs);
         from = data.speciesById.get(from)?.evolvesFromId ?? null;
       }
     }
-    db.prepare(`INSERT INTO data_fixes (name, applied_at_ms) VALUES (?, ?)`).run(DEX_PREVO_FIX, nowMs);
+    db.prepare(`INSERT INTO data_fixes (name, applied_at_ms) VALUES (?, ?)`).run(fix, nowMs);
     return true;
   })();
+}
+
+/** 2세대 열기 보정: 가진 포켓몬의 진화 전 종 중 2세대 종만 채운다(1세대 쪽은 DEX_PREVO_FIX 가 이미 처리했다). */
+export function backfillDexPrevosGen2(db: Database.Database, data: LoadedGameData | null, nowMs: number = Date.now()): boolean {
+  return backfillDexPrevos(db, data, nowMs, DEX_PREVO_FIX_GEN2, 2);
 }
