@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { interiorKindOfDoor, type LegendariesResponse, type WildResponse } from "@kant/shared";
+import { interiorKindOfDoor, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
@@ -21,6 +21,7 @@ import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
 import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
+import { pickupErrorText, pickupInFront, pickupSuccessText, rockErrorText, rockSuccessText, standingPickups, type PickupCell } from "./rockSmash";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -43,6 +44,10 @@ type WorldJson = {
   warps?: WarpCell[];
   /** 풀베기 나무가 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
   trees?: TreeCell[];
+  /** 바위깨기 바위가 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  rocks?: TreeCell[];
+  /** 고정 위치 줍기 아이템(월드 칸 좌표, 계정당 한 번). 옛 서버 파일에는 없다 */
+  pickups?: PickupCell[];
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
   legendaries?: { id: string; species: number; level: number; x: number; y: number }[];
 };
@@ -59,6 +64,9 @@ type Resources = {
   hasSurfSheet: boolean;
   /** 풀베기 나무 그림(없는 옛 서버면 null: 나무는 그리지 않고 막지도 않는다) */
   treeImg: HTMLImageElement | null;
+  /** 바위깨기 바위·줍기 아이템 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
+  rockImg: HTMLImageElement | null;
+  pickupImg: HTMLImageElement | null;
   /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
   rows: Placement[][];
   /** 걸을 수 있는 바닥 장식(계단 등). 캐릭터보다 먼저 그린다. */
@@ -144,8 +152,10 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   );
   const surf = await loadImage(`${url}/field/hero-${trainer}-surf.png`).catch(() => null);
   const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
+  const rockImg = await loadImage(`${url}/field/rock-smash.png`).catch(() => null);
+  const pickupImg = await loadImage(`${url}/field/pickup.png`).catch(() => null);
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
+  return { world, rockImg, pickupImg, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -189,12 +199,19 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 베어 낸 풀베기 나무(월드 칸 키). 이 화면이 켜져 있는 동안만 메모리에 둔다(저장·전송 없음).
   const cutKeys = useRef(new Set<string>());
   const cutBusy = useRef(false);
+  // 부순 바위(월드 칸 키, 메모리만: 앱을 다시 켜면 다시 놓인다)와 이미 주운 줍기 아이템 id(서버 기록을 받아 둔다)
+  const smashKeys = useRef(new Set<string>());
+  const smashBusy = useRef(false);
+  const takenPickups = useRef(new Set<string>());
+  const pickupBusy = useRef(false);
   // 파도타기 중(앱 메모리). 올라탈 때 서버가 조건과 위치를 확인하고, 땅을 밟으면 내린다.
   const surfing = useRef(false);
   const surfBusy = useRef(false);
   const fishBusy = useRef(false);
   /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
+  const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
+  const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? standingPickups(r.world.pickups, takenPickups.current) : []);
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
   const legendCaught = useRef(new Set<string>());
   const legendImgs = useRef(new Map<number, HTMLImageElement | "loading">());
@@ -323,6 +340,20 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       for (const t of treesNow(r)) {
         if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
         actors.push({ row: t.y, paint: () => ctx.drawImage(ti, t.x * T - camX, t.y * T - camY, T, T) });
+      }
+    }
+    if (r.rockImg) {
+      const ri = r.rockImg;
+      for (const t of rocksNow(r)) {
+        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
+        actors.push({ row: t.y, paint: () => ctx.drawImage(ri, t.x * T - camX, t.y * T - camY, T, T) });
+      }
+    }
+    if (r.pickupImg) {
+      const pi = r.pickupImg;
+      for (const t of pickupsNow(r)) {
+        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
+        actors.push({ row: t.y, paint: () => ctx.drawImage(pi, t.x * T - camX, t.y * T - camY, T, T) });
       }
     }
     for (const l of legendsNow(r)) {
@@ -521,7 +552,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...legendsNow(r)]), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...pickupsNow(r), ...legendsNow(r)]), mine);
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -574,6 +605,80 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       })
       .finally(() => {
         cutBusy.current = false;
+      });
+    return true;
+  };
+  // 바로 앞이 바위깨기 바위면 서버에 조건을 물어 부순다(뱃지·파티의 바위깨기). 서버가 약 30% 로 꼬마돌이 튀어나오게 굴려 알려 주고,
+  // 그러면 대사가 끝난 뒤 서버에 야생 전투 시작을 요청한다(서버가 준 표 없이는 시작되지 않는다).
+  const smashFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const rock = treeInFront(rocksNow(r), { x: st.x, y: st.y, facing: st.facing });
+    if (!rock) return false;
+    if (smashBusy.current) return true;
+    smashBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<{ ok: true; byNameKo: string; encounter?: boolean }>("field_move", { move: "rock" })
+      .then((v) => {
+        sfx("pop");
+        setScene({
+          art: null,
+          artKey: `rock-${Date.now()}`,
+          anim: "fade",
+          text: rockSuccessText(v.byNameKo),
+          onAdvance: () => {
+            setScene(null);
+            smashKeys.current.add(treeKey(rock));
+            if (!raf.current) drawRef.current();
+            if (v.encounter) {
+              invoke<WildResponse>("wild_start", { section: 9, rock: true })
+                .then((w) => {
+                  if (!w.battle) return;
+                  keys.current = { held: [], run: false, bike: keys.current.bike };
+                  setBattle(startSession(w.battle));
+                })
+                .catch(() => {});
+            }
+          },
+        });
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(rockErrorText(e));
+      })
+      .finally(() => {
+        smashBusy.current = false;
+      });
+    return true;
+  };
+  // 바로 앞이 줍기 아이템이면 줍는다(서버가 위치와 이미 주웠는지를 확인하고 가방에 넣는다).
+  const pickupFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const p = pickupInFront(pickupsNow(r), { x: st.x, y: st.y, facing: st.facing });
+    if (!p) return false;
+    if (pickupBusy.current) return true;
+    pickupBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<PickupTakeResponse>("pickup_take", { id: p.id })
+      .then((v) => {
+        sfx("pop");
+        takenPickups.current.add(p.id);
+        if (!raf.current) drawRef.current();
+        say(pickupSuccessText(v.nameKo, v.qty));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        if (String(e) === "already_taken") {
+          takenPickups.current.add(p.id);
+          if (!raf.current) drawRef.current();
+        }
+        say(pickupErrorText(e));
+      })
+      .finally(() => {
+        pickupBusy.current = false;
       });
     return true;
   };
@@ -864,6 +969,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       .catch(() => {});
   }, [ready, battle]);
 
+  // 이미 주운 줍기 아이템: 필드가 준비되면 서버 기록을 받아 둔다(주운 것은 그리지도 막지도 않는다).
+  useEffect(() => {
+    if (!ready) return;
+    invoke<PickupsResponse>("pickups_get")
+      .then((r) => {
+        takenPickups.current = new Set(r.taken);
+        if (!raf.current) drawRef.current();
+      })
+      .catch(() => {});
+  }, [ready]);
+
   // 전체 채팅이 오면 보낸 사람 머리 위에 몇 초 동안 말풍선을 띄운다.
   useEffect(() => {
     const on = (e: Event) => {
@@ -954,7 +1070,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !surfFront() && !legendFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pickupFront() && !surfFront() && !legendFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

@@ -104,6 +104,8 @@ pub fn run() {
             town::wild_fish,
             town::legendaries_get,
             town::legendary_start,
+            town::pickups_get,
+            town::pickup_take,
             town::wild_action,
             town::trainers_get,
             town::trainer_start,

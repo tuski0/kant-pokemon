@@ -57,9 +57,16 @@ pub async fn wild_get(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>) -> Result<Value, String> {
+pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>, rock: Option<bool>) -> Result<Value, String> {
     // sea: 파도타기 중 바다에서 만나는 야생(서버가 파도타기 상태와 물 칸 위치를 확인한다).
-    let body = if sea == Some(true) { serde_json::json!({ "section": section, "sea": true }) } else { serde_json::json!({ "section": section }) };
+    // rock: 바위깨기로 튀어나온 꼬마돌(서버가 방금 부술 때 굴려 준 표를 확인한다).
+    let body = if rock == Some(true) {
+        serde_json::json!({ "section": section, "rock": true })
+    } else if sea == Some(true) {
+        serde_json::json!({ "section": section, "sea": true })
+    } else {
+        serde_json::json!({ "section": section })
+    };
     crate::creature::call(app, "POST", "/wild/start", Some(body)).await
 }
 
@@ -82,6 +89,39 @@ pub async fn legendary_start(app: AppHandle, id: String) -> Result<Value, String
         return Err("not_found".to_string());
     }
     crate::creature::call(app, "POST", "/legendary/start", Some(serde_json::json!({ "id": id }))).await
+}
+
+/// 이 계정이 이미 주운 줍기 아이템 id 목록(알프의 유적 등, 계정당 한 번).
+#[tauri::command]
+pub async fn pickups_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/pickups", None).await
+}
+
+/// 고정 위치 줍기 아이템을 줍는다(`id` 예: alph-potion). 위치·이미 주웠는지는 서버가 확인하고 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn pickup_take(app: AppHandle, id: String) -> Result<Value, String> {
+    if !valid_pickup_id(&id) {
+        return Err("not_found".to_string());
+    }
+    crate::creature::call(app, "POST", "/pickup/take", Some(serde_json::json!({ "id": id }))).await
+}
+
+fn valid_pickup_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 48 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+#[cfg(test)]
+mod pickup_tests {
+    use super::valid_pickup_id;
+
+    #[test]
+    fn pickup_ids() {
+        assert!(valid_pickup_id("alph-potion"));
+        assert!(!valid_pickup_id(""));
+        assert!(!valid_pickup_id("../x"));
+        assert!(!valid_pickup_id("Alph"));
+        assert!(!valid_pickup_id(&"a".repeat(49)));
+    }
 }
 
 #[tauri::command]
@@ -275,6 +315,7 @@ mod field_move_tests {
     fn move_names() {
         assert!(check_field_move("cut").is_ok());
         assert!(check_field_move("surf").is_ok());
+        assert!(check_field_move("rock").is_ok());
         assert_eq!(check_field_move("").unwrap_err(), "invalid_move");
         assert_eq!(check_field_move("../x").unwrap_err(), "invalid_move");
         assert_eq!(check_field_move("Cut").unwrap_err(), "invalid_move");
