@@ -46,7 +46,7 @@ export interface GroundDef {
   source?: Rect;
   colorShift?: [number, number, number];
   /** 바닥 위에 코드로 덧그리는 그림(render.ts 의 drawOverlay). 사다리 */
-  overlay?: "ladder";
+  overlay?: "ladder" | "fall" | "fallFoam";
   collision: Collision;
 }
 
@@ -136,6 +136,8 @@ export interface LedgeDef {
 export interface RockFloorDef {
   type: "rockFloor";
   collision: Collision;
+  /** true 면 같은 그림을 눈 덮인 색으로 하얗게 칠해 그린다(바닥·벽면·테두리). 높이가 있어도 이 글자는 흙바닥으로 바뀌지 않는다. */
+  snow?: boolean;
 }
 
 /** 계단 칸(그림은 render.ts 의 drawStair). 높이층 사이를 오르내린다. */
@@ -232,6 +234,9 @@ export const PALETTE = {
   caveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 784, y: 250, w: 32, h: 22 }, colorShift: [-110, -76, -48], collision: "block" },
   caveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 284, w: 32, h: 20 }, colorShift: [-112, -80, -52], collision: "block" },
   // 쌍둥이섬(⑤) 안: HGSS 회색 바위산 그림(NatureRMXP x880~1007, 갈색보다 144px 오른쪽)을 푸른빛 도는 회색으로 어둡게 쓴다(2026-11-23).
+  // 몰타르산 입구 방의 폭포(코드로 그린 물줄기). 막힌 칸이고 지도 waterfall 줄이 오르내리는 길을 정한다.
+  fallBody: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "fall", collision: "block" },
+  fallFoam: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "fallFoam", collision: "block" },
   seaCaveFloor: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
   seaCaveFloorB: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
   // 쌍둥이섬 사다리(코드로 그림). 걸어 들어가면 워프가 있는 칸(Ladder) / 아직 아래층이 없어 막아 둔 칸(LadderSealed)
@@ -577,6 +582,7 @@ export const PALETTE = {
 
   // ---- 갈색 바위산: 바닥과 계단(벽·테두리는 높이층에서 자동으로 그린다) ----
   rockFloor: { type: "rockFloor", collision: "walk" },
+  rockFloorSnow: { type: "rockFloor", collision: "walk", snow: true },
   stair: { type: "stair", collision: "stair" },
 
   // ---- 턱: 가로 3조각(줄 31 열 3~5), 세로 3조각(열 4 줄 20~22, 가운데는 반복) ----

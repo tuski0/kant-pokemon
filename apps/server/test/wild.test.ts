@@ -281,14 +281,29 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
   });
   it("모든 표가 8종 이상이고 종이 겹치지 않으며 1세대·레벨 범위가 맞다(출현표 다양화)", () => {
-    // 연두(2세대 종이 나오는 구간 7·8·9)는 아래 따로 본다
-    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => k !== "7" && k !== "8" && k !== "9").map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => k !== "8" && k !== "9").map(([, v]) => v)]) {
+    // 연두(2세대 종이 나오는 구간 7~12)는 아래 따로 본다
+    const JH = ["7", "8", "9", "10", "11", "12"];
+    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => !JH.includes(k)).map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => !JH.includes(k)).map(([, v]) => v)]) {
       expect(t.length).toBeGreaterThanOrEqual(8);
       expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
       expect(within(t, 1, 100)).toBe(true);
     }
     expect(within(ENCOUNTERS[1]!, 3, 6)).toBe(true);
     expect(within(ENCOUNTERS[2]!, 8, 14)).toBe(true);
+  });
+  it("연두 ④ 42번도로(10)·몰타르산 입구 방(11)·⑤ 은빛산(12): 8종 이상, 종 겹침 없음, 251번 이하, 레벨 범위, 바다·낚시 표", () => {
+    const ranges: Record<string, [number, number]> = { "10": [16, 23], "11": [18, 28], "12": [34, 44] };
+    for (const k of ["10", "11", "12"]) {
+      const t = ENCOUNTERS[Number(k)]!;
+      expect(t.length, k).toBeGreaterThanOrEqual(8);
+      expect(new Set(t.map((e) => e.id)).size, k).toBe(t.length);
+      expect(t.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= ranges[k]![0] && e.max <= ranges[k]![1] && e.min <= e.max), k).toBe(true);
+    }
+    for (const k of [10, 11]) {
+      expect(SEA_ENCOUNTERS[k]!.length).toBeGreaterThanOrEqual(4);
+      expect(fishingTable(String(k))!.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(SEA_ENCOUNTERS[12]).toBeUndefined();
   });
   it("쌍둥이섬 동굴(구간 6)은 땅 표와 물 표가 모두 있고 Lv.35~45", () => {
     expect(within(ENCOUNTERS[6]!, 35, 45)).toBe(true);

@@ -12,7 +12,7 @@ legend: . = ruinGround
 legend: B = ruinGroundBlock
 legend: N = sea
 legend: u = beachHgss
-building: ruinGateDoor 16,3
+building: routeGate 15,4
 building: ruinGateSide 36,28
 building: ruinDome 22,5
 building: ruinOpenA 27,9
@@ -32,7 +32,6 @@ building: ruinDome 11,38
 building: ruinMountainCave 5,22
 building: ruinMountainCave 5,38
 building: ruinMountainBig 34,39
-door: 19,6 -> jh-3-gate-n 알프의 유적 북쪽 게이트(36번도로 쪽, 준비 중)
 door: 24,9 -> jh-3-room-1 안쪽 방(준비 중)
 door: 29,13 -> jh-3-room-2 안쪽 방(준비 중)
 door: 13,17 -> jh-3-room-3 안쪽 방(준비 중)
@@ -47,7 +46,7 @@ door: 24,42 -> jh-3-room-10 안쪽 방(준비 중)
 door: 13,42 -> jh-3-room-11 안쪽 방(준비 중)
 door: 8,27 -> jh-3-cave-w1 갈색 산 동굴(준비 중)
 door: 8,43 -> jh-3-cave-w2 갈색 산 동굴(준비 중)
-rock: 15,7
+rock: 14,10
 rock: 26,18
 rock: 27,22
 rock: 27,25
@@ -77,21 +76,22 @@ pickup: 13,8 alph-super-potion super-potion 1
 pickup: 10,14 alph-hyper-potion hyper-potion 1
 warp: 43,30 -> jh-2 5,11 down
 warp: 43,31 -> jh-2 6,11 down
+warp: 17,4 -> jh-4 7,12 down
+warp: 18,4 -> jh-4 8,12 down
 sign: 17,9 알프의 유적. 오랜 세월 이 자리를 지켜 온 돌 방들이 모여 있다.
 sign: 17,24 알프의 유적 한가운데. 둘러싼 방마다 입구가 다르다.
 sign: 29,25 알프 연구소는 이 앞 파란 지붕 건물이다.
-sign: 31,29 동쪽 ↔ 32번도로. 북쪽 ↔ 36번도로(준비 중).
-sign: 16,7 북쪽 게이트 너머는 아직 길이 이어지지 않았다(준비 중).
+sign: 31,29 동쪽 ↔ 32번도로. 북쪽 ↔ 42번도로.
 ground:
-TTTTTTTTTTTTTTTTBBBBBBBBTTTTTTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTTTTTTTTBBBBBBB.TTTTTTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTTTTTTTTBBBBBBB.TTTTTTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTTTTTTTT........TTTTTTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTBBBBBBBBBBTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTT.BBBBBBBB.TTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTT.BBBBBBBB.TTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTT.BBBBBBBB.TTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTT.TT.............TTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTT.TT.............TTTTTTTTTTTTTTTTTTTTTT
 TTTTTTTTTT..................TTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTTTT......Suuuuu......TTTTTTTTTTTTTTTTTTTTTT
-TTTTTT............uuu...........TTTTTTTTTTTTTTTTTT
+TTTTTTTTTT..................TTTTTTTTTTTTTTTTTTTTTT
+TTTTTT..........uuuuuu..........TTTTTTTTTTTTTTTTTT
 TTTTTT...........Suuu...........TTTTTTTTTTTTTTTTTT
 TTTT..............uuu.,,........TTTTTTTTTTTTTTTTTT
 TTTT..............uuu...........TTTTTTTTTTTTTTTTTT

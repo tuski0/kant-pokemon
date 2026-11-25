@@ -29,11 +29,15 @@
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   rock: 31,24                   바위깨기로 부수는 작은 바위가 서는 칸. 걸을 수 있는 땅 글자여야 한다. tree 와 같게 충돌 격자는 바꾸지 않고(앱이 동적으로 막고
 //                                  부수면 사라진다) 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
+//   boulder: 31,24                괴력으로 밀어 길을 여는 큰 바위가 서는 칸(지도 좌표). 걸을 수 있는 땅 칸이어야 한다. rock 처럼 충돌 격자에는 반영하지 않는다(앱이 동적으로 막고
+//                                  뱃지 1개+파티의 괴력으로 바라보고 A 를 누르면 한 칸 민다. 앱을 다시 켜면 제자리). 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
+//   waterfall: 33,21-47,26        폭포 칸 직사각형(x0,y0-x1,y1). 칸 글자는 막힌 칸(fallBody·fallFoam)이어야 하고 위·아래 줄은 모두 물이어야 한다.
+//                                  파도타기 중 아래 물에서 위를 보고 A → 폭포오르기(뱃지+기술)로 위 물 칸으로 오르고, 위에서 아래를 보고 A 로 내려간다. 도달 검사는 폭포를 건너지 않는다.
 //   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
 //                                  걸을 수 있는 땅 글자여야 하고 막는 칸으로 취급한다(줍기 전 앱이 그 칸을 막는다). 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
-//   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~3. 없으면 모두 0. 끝은 end.
+//   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~9. 없으면 모두 0. 끝은 end.
 //   end
 //
 // ---- 높이층(갈색 바위산 같은 계단식 단) ----
@@ -112,6 +116,15 @@ export interface LegendaryDef extends Pt {
 export type CutTreeDef = Pt;
 /** 바위깨기로 부수는 작은 바위가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
 export type RockDef = Pt;
+/** 괴력으로 미는 큰 바위가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
+export type BoulderDef = Pt;
+/** 폭포 칸 직사각형(지도 좌표, 양 끝 칸 포함). */
+export interface WaterfallDef {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 /** 고정 위치 줍기 아이템(지도 좌표). 계정당 한 번만 주울 수 있다. */
 export interface PickupDef extends Pt {
   id: string;
@@ -136,6 +149,8 @@ export interface GridMap {
   signs: SignDef[];
   cutTrees: CutTreeDef[];
   rocks: RockDef[];
+  boulders: BoulderDef[];
+  waterfalls: WaterfallDef[];
   pickups: PickupDef[];
   /** 전설 포켓몬이 선 칸(지도 좌표) */
   legendaries: LegendaryDef[];
@@ -199,6 +214,8 @@ export function parseMap(text: string): GridMap {
     signs: [],
     cutTrees: [],
     rocks: [],
+    boulders: [],
+    waterfalls: [],
     pickups: [],
     legendaries: [],
     surf: false,
@@ -269,6 +286,13 @@ export function parseMap(text: string): GridMap {
       }
       case "tree": map.cutTrees.push(pt(val, line)); break;
       case "rock": map.rocks.push(pt(val, line)); break;
+      case "boulder": map.boulders.push(pt(val, line)); break;
+      case "waterfall": {
+        const fm = /^(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(val.trim());
+        if (!fm) throw new MapSyntaxError(`waterfall 형식 오류: ${line}`);
+        map.waterfalls.push({ x0: Number(fm[1]), y0: Number(fm[2]), x1: Number(fm[3]), y1: Number(fm[4]) });
+        break;
+      }
       case "pickup": {
         const pm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+([a-z0-9-]+)\s+(\d+)$/.exec(val);
         if (!pm) throw new MapSyntaxError(`pickup 형식 오류: ${line}`);
@@ -356,14 +380,14 @@ export function compileMap(map: GridMap): Compiled {
     for (let y = 0; y < map.heights.length; y++) {
       const hr = map.heights[y]!;
       if (hr.length !== W) err(`height 줄 ${y}: 길이 ${hr.length} (ground 는 ${W})`);
-      else if (!/^[0-3]+$/.test(hr)) err(`height 줄 ${y}: 0~3 숫자만 쓸 수 있다`);
+      else if (!/^[0-9]+$/.test(hr)) err(`height 줄 ${y}: 0~9 숫자만 쓸 수 있다`);
     }
   }
   if (errors.length > 0) return { scene, errors };
   if (map.heights.length > 0) scene.heights = map.heights.map((r) => r.split("").map(Number));
   // 높이 1 이상인 칸 위의 물체·나무·장식은 바닥이 흙바닥이다(풀색이 비치지 않게)
   const rockUnder = (x: number, y: number) => {
-    if ((scene.heights?.[y]?.[x] ?? 0) > 0) scene.ground[y]![x] = "rockFloor";
+    if ((scene.heights?.[y]?.[x] ?? 0) > 0 && scene.ground[y]![x] !== "rockFloorSnow") scene.ground[y]![x] = "rockFloor";
   };
 
   const isFence = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && legend[map.rows[y]![x]!] === "fence";
@@ -746,6 +770,20 @@ export function validateMap(map: GridMap): string[] {
     propSeen.set(k, label.split(" ")[0]!);
   };
   for (const r of map.rocks) checkProp(`rock (${r.x},${r.y})`, r);
+  for (const b of map.boulders) checkProp(`boulder (${b.x},${b.y})`, b);
+  for (const f of map.waterfalls) {
+    const label = `waterfall (${f.x0},${f.y0})-(${f.x1},${f.y1})`;
+    if (f.x0 > f.x1 || f.y0 > f.y1 || f.x0 < 1 || f.y0 < 1 || f.x1 >= W - 1 || f.y1 >= H - 1) {
+      err(`${label}: 직사각형이 지도 안(가장자리 안쪽)에 있어야 한다`);
+      continue;
+    }
+    for (let y = f.y0; y <= f.y1; y++)
+      for (let x = f.x0; x <= f.x1; x++) if (walkS(x, y)) err(`${label}: 칸 (${x},${y}) 이 막힌 칸이어야 한다 ('${at(x, y)}')`);
+    for (let x = f.x0; x <= f.x1; x++) {
+      if (at(x, f.y0 - 1) !== "~") err(`${label}: 위 줄 (${x},${f.y0 - 1}) 은 물이어야 한다`);
+      if (at(x, f.y1 + 1) !== "~") err(`${label}: 아래 줄 (${x},${f.y1 + 1}) 은 물이어야 한다`);
+    }
+  }
   const pickupIds = new Set<string>();
   for (const q of map.pickups) {
     checkProp(`pickup (${q.x},${q.y})`, q);

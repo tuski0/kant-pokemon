@@ -122,7 +122,7 @@ describe("높이층: 검증(BFS)", () => {
   it("height 크기·숫자 오류", () => {
     expect(errs(small(FLAT, HEIGHTS.slice(1)))).toContain("height 줄 수");
     expect(errs(small(FLAT, ["11", ...HEIGHTS.slice(1)]))).toContain("height 줄 0");
-    expect(errs(small(FLAT, ["9111111111", ...HEIGHTS.slice(1)]))).toContain("0~3");
+    expect(errs(small(FLAT, ["a111111111", ...HEIGHTS.slice(1)]))).toContain("0~9");
   });
   it("높이층 턱: 아래로 내려서는 턱은 통과, 올라가는 턱은 오류", () => {
     // 위(y0~3) 높이 1, 턱 줄(y4)도 높이 1, 아래(y5~) 0
