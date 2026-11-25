@@ -489,4 +489,21 @@ export const migrations: Migration[] = [
         ON CONFLICT(account_id, item) DO NOTHING`);
     },
   },
+  {
+    version: 32,
+    name: "field_pickups_and_rock_smash",
+    up(db) {
+      // 고정 위치 줍기 아이템(알프의 유적 등): 계정마다 한 번만. PRIMARY KEY 가 중복 지급을 막는다(지도 `pickup:` 줄의 식별자).
+      db.exec(`CREATE TABLE IF NOT EXISTS field_pickups (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        pickup_id TEXT NOT NULL,
+        taken_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, pickup_id)
+      )`);
+      // 바위깨기 비전머신을 관장 팔콘 보상에 더했다(2026-11-25). 이미 팔콘을 이긴 계정에는 가방에 1개를 따로 준다(다시 실행해도 늘지 않는다).
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'hm-rock-smash', 1 FROM trainer_defeats WHERE trainer_id = 'jh-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
 ];

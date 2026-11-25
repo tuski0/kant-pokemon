@@ -6,6 +6,8 @@ import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
+import { loadPickups, takenPickups, takePickup } from "./pickups.js";
+import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, fishingTable, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -45,6 +47,8 @@ import {
   TOWNS_PATH,
   FLY_PATH,
   FIELD_MOVE_PATH,
+  PICKUPS_PATH,
+  PICKUP_TAKE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
   type TownSelectRequest,
@@ -868,13 +872,22 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!g) return reply;
     return getWild(db, g.ctx, g.account.id);
   });
+  const rockTickets = new RockTickets();
   app.post(WILD_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown };
+      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown; rock?: unknown };
+      // 바위깨기로 튀어나온 꼬마돌: 방금 바위를 부술 때 서버가 굴려 받은 표가 있어야 한다(표는 전투가 시작된 뒤에 쓴다).
+      if (body.rock === true) {
+        if (!rockTickets.has(g.account.id)) return reply.code(400).send({ error: "no_rock_encounter" });
+        const level = ROCK_ENCOUNTER.min + g.ctx.rng.int(ROCK_ENCOUNTER.max - ROCK_ENCOUNTER.min + 1);
+        const res = startWild(db, g.ctx, g.account.id, 9, false, { id: ROCK_ENCOUNTER.id, level });
+        rockTickets.consume(g.account.id);
+        return res;
+      }
       // 바다 야생은 서버가 아는 파도타기 상태와 위치(물 칸)가 맞을 때만 시작한다.
       const sea = body.sea === true;
       if (sea && !surf.seaEncounterOk(g.account.id)) return reply.code(400).send({ error: "not_surfing" });
@@ -916,6 +929,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
     return caughtLegendaries(db, account.id);
+  });
+  // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
+  const pickupSpots = loadPickups(fieldDir);
+  app.get(PICKUPS_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return takenPickups(db, account.id);
+  });
+  app.post(PICKUP_TAKE_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return takePickup(db, pickupSpots, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id), Date.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
   });
   app.post(LEGENDARY_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
@@ -1101,7 +1132,13 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       const body = (req.body ?? {}) as { move?: unknown; x?: unknown; y?: unknown };
       // 파도타기는 올라탈 물 칸을 서버가 확인하고 상태를 기억한다(나머지 기술은 조건만 확인).
       if (body.move === "surf") return surf.board(db, g.data, g.account.id, { x: body.x, y: body.y });
-      return fieldMove(db, g.data, g.account.id, body.move);
+      const res = fieldMove(db, g.data, g.account.id, body.move);
+      // 바위깨기: 부술 때 약 30% 로 꼬마돌이 튀어나온다(서버가 굴려 표를 주고, 앱이 바로 야생 전투 시작을 요청한다).
+      if (body.move === "rock") {
+        const ctx = wildCtx();
+        return { ...res, encounter: ctx ? rockTickets.roll(g.account.id, ctx.rng) : false };
+      }
+      return res;
     } catch (e) {
       if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
       throw e;

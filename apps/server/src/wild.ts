@@ -345,7 +345,7 @@ export function getWild(db: Database.Database, ctx: WildCtx, accountId: string):
 }
 
 /** sea 가 true 면 파도타기 중 바다 표(SEA_ENCOUNTERS)로 만난다. 파도타기 중인지·물 칸인지는 호출하는 쪽(라우트)이 서버 상태로 확인한다. */
-export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary?: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
   // fixed: 전설 포켓몬처럼 상대가 정해진 전투(출현표를 쓰지 않는다)
   if (!fixed && !fishTable && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
   return db.transaction(() => {
@@ -359,7 +359,7 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
     const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea));
     const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true)]);
-    const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed ? { legendary: fixed.legendary } : {}) } };
+    const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed?.legendary ? { legendary: fixed.legendary } : {}) } };
     lastStart.set(accountId, now);
     save(db, accountId, saved, now);
     return { battle: view(db, accountId, ctx, saved, null), events: [] };

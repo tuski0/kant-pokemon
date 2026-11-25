@@ -678,6 +678,7 @@ export const HM_ITEMS = [
   { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15, sprite: "hm-normal" },
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19, sprite: "hm-flying" },
   { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57, sprite: "hm-water" },
+  { id: "hm-rock-smash", nameKo: "바위깨기", hint: "뱃지가 있으면 길을 막은 작은 바위를 부술 수 있다(가끔 꼬마돌이 튀어나온다)", cat: "tm", moveId: 249, sprite: "hm-normal" },
   { id: "hm-strength", nameKo: "괴력", hint: "뱃지가 있으면 길을 막은 큰 바위를 밀 수 있다(바위는 아직 없다)", cat: "tm", moveId: 70, sprite: "hm-normal" },
 ] as const;
 // ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
@@ -827,9 +828,27 @@ export interface LearnMoveRequest {
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
 
+// ---- 고정 위치 줍기 아이템(알프의 유적 등, 계정당 한 번) ----
+export const PICKUPS_PATH = "/pickups";
+export const PICKUP_TAKE_PATH = "/pickup/take";
+/** 이 계정이 이미 주운 줍기 아이템 id 목록(지도 `pickup:` 줄의 식별자). 주운 것은 앱이 필드에서 그리지 않는다. */
+export interface PickupsResponse {
+  taken: string[];
+}
+export interface PickupTakeRequest {
+  id: string;
+}
+export interface PickupTakeResponse {
+  ok: true;
+  item: string;
+  nameKo: string;
+  qty: number;
+}
+/** 오류 코드: not_found(404), already_taken(409), too_far(400), battle_active·duel_active·trade_active(409). */
+
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
-export type FieldMoveName = "cut" | "surf";
+export type FieldMoveName = "cut" | "surf" | "rock";
 export interface FieldMoveRequest {
   move: FieldMoveName;
 }
@@ -837,6 +856,8 @@ export interface FieldMoveResponse {
   ok: true;
   /** 그 기술을 쓴 포켓몬 이름(파티에서 슬롯 순서상 첫 번째) */
   byNameKo: string;
+  /** 바위깨기만: 바위를 부수자 야생 포켓몬이 튀어나왔다(서버가 굴린 결과). 앱은 곧바로 `wild/start` 에 `rock: true` 를 보내 전투를 시작한다. */
+  encounter?: boolean;
 }
 /** 오류 코드: invalid_move(400), battle_active·duel_active·trade_active(409), no_badge·no_move_pokemon(403). */
 
