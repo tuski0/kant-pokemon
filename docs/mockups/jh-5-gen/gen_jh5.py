@@ -175,7 +175,7 @@ header = f"""# HGSS 은빛산(연두 ⑤ 높은 산 정상) 근사 지도({W}x{H
 # 높이층 1~9 의 지그재그 단이고 계단 '^' 로 한 단씩 오른다. 눈 덮인 단은 바위 그림을 하얗게 칠한 rockFloorSnow(글자 q)다. 동굴 입구 셋은 문만 있다(안은 준비 중). 아래 산허리 계단 위에는 괴력 바위가 길을 막는다.
 id: jh-5
 name: 연두 ⑤ 은빛산
-region: jh
+region: yd
 section: 12
 start: {GATE[0] + 2},87
 legend: T = treeHgss

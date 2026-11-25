@@ -280,7 +280,7 @@ header = f"""# HGSS 알프의 유적 바깥(연두 ③)을 원작 그림(624x832
 # 바위깨기 바위(rock:)와 고정 위치 줍기(pickup:)는 생성기의 ROCKS·PICKUPS 목록. 아직 없는 것: 지붕 위 이끼·금 간 무늬 덧그림, 돌 장식, 퍼즐 방 안쪽, 연구원, 북쪽 연결.
 id: jh-3
 name: 연두 ③ 알프의 유적
-region: jh
+region: yd
 section: 9
 surf: yes
 start: {X(18)},12

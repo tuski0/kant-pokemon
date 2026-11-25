@@ -213,6 +213,8 @@ const FIELD_FILES: Record<string, string> = {
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
 };
+/** 지역별 타운맵 축소 지도 world-mini-<region>.png (광장은 plaza, 나머지는 지도 `region:` 값 = 월드 지역 id) */
+const miniType = (name: string): string | undefined => (/^world-mini-[a-z]{2,8}\.png$/.test(name) ? "image/png" : undefined);
 /** 바닥 그림 조각 world-base-<열>-<줄>.png (옛 앱은 world-base.png 한 장을 찾는다: 새 서버는 더 만들지 않으므로 앱을 같이 올려야 한다) */
 const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}-\d{1,3}\.png$/.test(name) ? "image/png" : undefined);
 /** hero-<트레이너 id>-<walk|run|bike|surf>.png */
@@ -339,7 +341,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
-    const type = FIELD_FILES[name] ?? baseTileType(name) ?? heroFileType(name);
+    const type = FIELD_FILES[name] ?? baseTileType(name) ?? miniType(name) ?? heroFileType(name);
     const file = fieldDir && type ? path.join(fieldDir, name) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);

@@ -146,7 +146,7 @@ header = f"""# HGSS 몰타르산 입구 방(연두 ④ 안쪽)을 원작 그림(
 # 원작 아래쪽 계단 불빛 출구(아래 동굴)와 위쪽 문은 아직 없다(준비 중).
 id: jh-4-cave
 name: 연두 ④ 몰타르산 입구
-region: jh
+region: yd
 section: 11
 surf: yes
 start: {START[0]},{START[1]}

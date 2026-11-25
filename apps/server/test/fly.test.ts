@@ -11,12 +11,14 @@ const world: FlyWorld = {
     { id: "plaza", x: 68, y: 58, w: 40, h: 30 },
     { id: "tc-1", x: 68, y: 88, w: 29, h: 55 },
     { id: "tc-town", x: 67, y: 143, w: 42, h: 28 },
+    { id: "jh-town", x: 10, y: 191, w: 64, h: 72 },
   ],
   doors: [
     { x: 76, y: 67, name: "센터" },
     { x: 98, y: 67, name: "상점" },
     { x: 95, y: 21, name: "산기슭 센터" },
     { x: 97, y: 153, name: "센터" },
+    { x: 59, y: 246, name: "도라지 센터" },
   ],
 };
 const data = { speciesById: new Map([[7, { nameKo: "나는이" }]]) } as unknown as LoadedGameData;
@@ -62,11 +64,13 @@ describe("마을 구간 판정", () => {
     expect(townAt(world, 108, 70)).toBeNull(); // 오른쪽 바깥
     expect(townAt(world, 80, 100)).toBeNull(); // 태초 ① 길
     expect(townAt(world, 90, 150)).toBe("tc-town");
+    expect(townAt(world, 30, 200)).toBe("jh-town");
     expect(townAt(null, 90, 150)).toBeNull();
   });
   it("센터 문 앞 칸은 그 마을 구간의 센터 문 (x, y+1)", () => {
     expect(centerFront(world, "plaza")).toEqual({ x: 76, y: 68 });
     expect(centerFront(world, "tc-town")).toEqual({ x: 97, y: 154 }); // 산기슭 센터는 다른 구간이라 고르지 않는다
+    expect(centerFront(world, "jh-town")).toEqual({ x: 59, y: 247 });
     expect(centerFront({ maps: world.maps, doors: [] }, "plaza")).toBeNull();
   });
 });
@@ -129,6 +133,13 @@ describe("flyTo", () => {
     addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
     expect(code(() => fly("tc-town"))).toBe("403 not_visited");
     expect(pos()).toEqual({ x: null, y: null });
+  });
+  it("도라지시티도 가 본 적 없으면 403 not_visited, 가 봤으면 센터 앞으로 간다", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => fly("jh-town"))).toBe("403 not_visited");
+    visits.record(acc, 30, 200);
+    expect(fly("jh-town")).toEqual({ ok: true, x: 59, y: 247, nameKo: "도라지시티", byNameKo: "나는이" });
   });
   it("광장은 기록 없이 허용하고 센터 앞 좌표와 저장 위치를 돌려준다(기절해도 됨)", () => {
     addBadge();

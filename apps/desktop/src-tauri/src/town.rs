@@ -278,7 +278,7 @@ pub async fn teach_cd(app: AppHandle, creature_id: String, item: String, forget_
         .map_err(|e| e.to_string())?
 }
 
-/// 공중날기: 타운맵에서 고른 마을(`plaza`, `tc-town`)의 센터 앞으로. 조건 확인과 위치 변경은 서버가 한다. 오류 코드는 그대로 전달한다.
+/// 공중날기: 타운맵에서 고른 마을(`plaza`, `tc-town`, `jh-town`)의 센터 앞으로. 조건 확인과 위치 변경은 서버가 한다. 오류 코드는 그대로 전달한다.
 #[tauri::command]
 pub async fn fly_to(app: AppHandle, town: String) -> Result<Value, String> {
     check_town(&town)?;
@@ -338,6 +338,7 @@ mod fly_tests {
     fn town_ids() {
         assert!(check_town("plaza").is_ok());
         assert!(check_town("tc-town").is_ok());
+        assert!(check_town("jh-town").is_ok());
         assert_eq!(check_town("").unwrap_err(), "invalid_town");
         assert_eq!(check_town("../x").unwrap_err(), "invalid_town");
     }

@@ -3,7 +3,7 @@
 # 동쪽 끝(x63, y52~53)은 워프로 31번도로 서쪽 게이트 아래에 닿는다. 체육관·새싹탑·아카데미·집 안은 아직 없다(준비 중).
 id: jh-town
 name: 도라지시티
-region: jh
+region: yd
 section: town
 start: 40,44
 legend: T = treeHgss

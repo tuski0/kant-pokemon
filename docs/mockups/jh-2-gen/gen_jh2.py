@@ -339,7 +339,7 @@ header = f"""# HGSS 32번도로(연두 ②)를 원작 그림에서 칸마다 읽
 # 북쪽 출구는 도라지시티 남쪽 출구에 끊김 없이 이어 걷는다. section 8 = 서버 wild.ts ENCOUNTERS[8]·SEA_ENCOUNTERS[8]·낚시 표.
 id: jh-2
 name: 연두 ② 32번도로
-region: jh
+region: yd
 section: 8
 surf: yes
 start: {X(22)},6

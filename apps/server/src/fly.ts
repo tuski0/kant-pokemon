@@ -19,6 +19,7 @@ export const FLY_MOVE_ID = 19;
 export const FLY_TOWNS: { id: FlyTownId; nameKo: string }[] = [
   { id: "plaza", nameKo: "광장" },
   { id: "tc-town", nameKo: "태초마을" },
+  { id: "jh-town", nameKo: "도라지시티" },
 ];
 export const isFlyTown = (v: unknown): v is FlyTownId => FLY_TOWNS.some((t) => t.id === v);
 
@@ -41,7 +42,7 @@ export function loadFlyWorld(fieldDir: string | null): FlyWorld | null {
   }
 }
 
-/** 칸이 마을 구간(광장·태초마을) 안이면 그 마을 id, 아니면 null. 구간은 world.json 의 직사각형이다. */
+/** 칸이 마을 구간(광장·태초마을·도라지시티) 안이면 그 마을 id, 아니면 null. 구간은 world.json 의 직사각형이다. */
 export function townAt(world: FlyWorld | null, x: number, y: number): FlyTownId | null {
   if (!world) return null;
   for (const t of FLY_TOWNS) {

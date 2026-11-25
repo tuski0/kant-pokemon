@@ -3,7 +3,7 @@
 # section 7 = 서버 wild.ts ENCOUNTERS[7](31번도로 출현표, 2세대 종 포함). 풀숲(,)에서 만난다.
 id: jh-1
 name: 연두 ① 31번도로
-region: jh
+region: yd
 section: 7
 start: 62,14
 legend: T = treeHgss

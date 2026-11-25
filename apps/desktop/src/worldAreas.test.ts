@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaNameAt, bannerFor, landmarks, miniPos, type AreaMap } from "./worldAreas";
+import { areaNameAt, bannerFor, landmarks, landmarksIn, miniPos, miniPosIn, regionAt, type AreaMap, type MiniLayout } from "./worldAreas";
 
 const maps: AreaMap[] = [
   { id: "plaza", name: "광장", section: "none", x: 10, y: 0, w: 10, h: 10 },
@@ -38,5 +38,44 @@ describe("miniPos / landmarks", () => {
     const l = landmarks(maps, 100, 100);
     expect(l.map((x) => x.name)).toEqual(["광장"]);
     expect(l[0]!.left).toBeCloseTo(15, 5);
+  });
+});
+
+describe("지역별 타운맵", () => {
+  const rm: AreaMap[] = [
+    { id: "plaza", name: "광장", region: "plaza", section: "none", x: 10, y: 0, w: 10, h: 10 },
+    { id: "tc-town", name: "태초마을", region: "tc", section: "town", x: 0, y: 20, w: 10, h: 10 },
+    { id: "tc-1", name: "태초 ① 1번도로", region: "tc", section: "1", x: 0, y: 30, w: 10, h: 10 },
+    { id: "jh-town", name: "도라지시티", region: "yd", section: "town", x: 30, y: 20, w: 20, h: 10 },
+  ];
+  it("칸이 속한 지도의 지역 값, 옛 서버 파일이나 지도 밖은 null", () => {
+    expect(regionAt(rm, 12, 3)).toBe("plaza");
+    expect(regionAt(rm, 5, 35)).toBe("tc");
+    expect(regionAt(rm, 40, 25)).toBe("yd");
+    expect(regionAt(rm, 25, 25)).toBeNull();
+    expect(regionAt(maps, 12, 3)).toBeNull();
+  });
+  // 연두: 도시(월드 x30,y20 20x10)가 축소 지도 (0,0) 에, 길(월드 x0,y30 10x10)이 (30,0) 에 놓였다. 축소 지도는 40x10 칸.
+  const layout: MiniLayout = {
+    w: 40,
+    h: 10,
+    maps: [
+      { id: "jh-town", x: 30, y: 20, w: 20, h: 10, dx: 0, dy: 0 },
+      { id: "tc-1", x: 0, y: 30, w: 10, h: 10, dx: 30, dy: 0 },
+    ],
+  };
+  it("월드 칸 → 축소 지도 백분율(지도별 자리 이동 반영), 그 지역 지도 밖이면 null", () => {
+    const near = (p: { left: number; top: number } | null, left: number, top: number) => {
+      expect(p!.left).toBeCloseTo(left);
+      expect(p!.top).toBeCloseTo(top);
+    };
+    near(miniPosIn(30, 20, layout), 1.25, 5);
+    near(miniPosIn(40, 25, layout), 26.25, 55);
+    near(miniPosIn(0, 30, layout), 76.25, 5);
+    expect(miniPosIn(25, 25, layout)).toBeNull();
+  });
+  it("지명은 광장·마을 지도만, 가운데 위치는 축소 지도 기준", () => {
+    expect(landmarksIn(rm, layout)).toEqual([{ name: "도라지시티", left: 25, top: 50 }]);
+    expect(landmarksIn(rm, { w: 10, h: 10, maps: [] })).toEqual([]);
   });
 });

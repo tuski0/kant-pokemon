@@ -864,8 +864,8 @@ export interface FieldMoveResponse {
 
 // ---- 공중날기(타운맵 순간이동) ----
 export const FLY_PATH = "/fly";
-/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을. */
-export type FlyTownId = "plaza" | "tc-town";
+/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을, jh-town = 도라지시티. */
+export type FlyTownId = "plaza" | "tc-town" | "jh-town";
 export interface FlyRequest {
   town: FlyTownId;
 }

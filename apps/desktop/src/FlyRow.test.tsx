@@ -14,8 +14,9 @@ import { FlyRow } from "./FlyRow";
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 const gen1 = REGIONS.find((r) => r.generation === 1)!.id;
 const gen2 = REGIONS.find((r) => r.generation === 2)!.id;
+const gen3 = REGIONS.find((r) => r.generation === 3)!.id;
 
-afterEach(() => { cleanup(); invoke.mockClear(); fail = null; });
+afterEach(() => { cleanup(); invoke.mockClear(); fail = null; result = { ok: true, x: 76, y: 68, nameKo: "광장", byNameKo: "피죤" }; });
 
 describe("FlyRow(타운맵 이동 버튼)", () => {
   it("광장을 고르고 이동을 누르면 fly_to(plaza)를 부르고 결과를 넘긴다", async () => {
@@ -67,8 +68,17 @@ describe("FlyRow(타운맵 이동 버튼)", () => {
     expect(invoke).not.toHaveBeenCalled();
     expect(container.textContent).toContain("건물 안에서는 쓸 수 없다");
   });
-  it("열리지 않은 지역은 버튼이 없다", () => {
-    const a = render(<FlyRow pick={gen2} locked={false} blocked={false} onFlown={vi.fn()} />);
+  it("연두(2세대)는 도라지시티(jh-town)로 간다", async () => {
+    result = { ok: true, x: 59, y: 247, nameKo: "도라지시티", byNameKo: "피죤" };
+    const onFlown = vi.fn();
+    const { getByText } = render(<FlyRow pick={gen2} locked={false} blocked={false} onFlown={onFlown} />);
+    fireEvent.click(getByText(/이동/));
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("fly_to", { town: "jh-town" });
+    expect(onFlown).toHaveBeenCalled();
+  });
+  it("마을이 없는 지역은 버튼이 없다", () => {
+    const a = render(<FlyRow pick={gen3} locked={false} blocked={false} onFlown={vi.fn()} />);
     expect(a.container.textContent).toBe("");
     a.unmount();
     const b = render(<FlyRow pick={gen1} locked={true} blocked={false} onFlown={vi.fn()} />);

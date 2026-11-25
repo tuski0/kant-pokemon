@@ -3,7 +3,7 @@
 # 왼쪽·가운데·오른쪽 동굴 입구는 모두 같은 안쪽 지도(jh-4-cave)로 이어진다. 동쪽 게이트는 ⑤ 은빛산(jh-5)으로 이어진다.
 id: jh-4
 name: 연두 ④ 42번도로
-region: jh
+region: yd
 section: 10
 surf: yes
 start: 11,14

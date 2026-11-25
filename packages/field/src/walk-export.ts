@@ -1,7 +1,7 @@
 // pnpm field:walk — 걷기용 출력물을 data/generated/walk/ 에 만든다(Git 제외 폴더).
 //   world.json         충돌 격자·높이·시작 칸·지도 위치·오브젝트 배치
 //   world-base-<tx>-<ty>.png  오브젝트를 뺀 바닥 그림 조각(칸 24px, 한 조각 = BASE_CHUNK x BASE_CHUNK 칸. 가장자리 조각은 더 작다)
-//   world-mini.png     타운맵용 축소 지도(칸 2px)
+//   world-mini.png     타운맵용 축소 지도(칸 2px). world-mini-<region>.png 는 지도 `region:` 값별로 잘라 낸 지역 지도(광장은 plaza), world.json 의 minis 에 크기·지도별 자리
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
 //   boulder.png        괴력 바위 한 칸(24x24, world.json 의 boulders 칸). rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
@@ -15,7 +15,7 @@ import { blit, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.
 import { layoutAll, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "./gridmap.js";
 import { PALETTE, isFloorObject, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type TownScene } from "./town.js";
-import { MINI_PX, renderMiniMap } from "./minimap.js";
+import { MINI_PX, renderMiniMap, splitRegionMinis } from "./minimap.js";
 import { drawCutTree } from "./tree-cut.js";
 import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
 import { renderTown } from "../scripts/render.js";
@@ -249,7 +249,7 @@ function main(): void {
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
   const info = members.map((m) => {
     const org = layout.origins.get(m.id)!;
-    return { id: m.id, name: m.name, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+    return { id: m.id, name: m.name, region: m.region, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
   // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
   const doors = members.flatMap((m) => {
@@ -285,6 +285,7 @@ function main(): void {
   writePng(join(outDir, "rock-smash.png"), drawSmashRock());
   writePng(join(outDir, "pickup.png"), drawPickup());
   writePng(join(outDir, "boulder.png"), drawBoulder());
+  const regionMinis = splitRegionMinis(baseTiles.mini, info);
   const json = {
     tile: TILE,
     w: scene.w,
@@ -294,6 +295,8 @@ function main(): void {
     heights: scene.heights!.map((r) => r.join("")),
     baseTiles: { size: BASE_CHUNK, cols: baseTiles.cols, rows: baseTiles.rows },
     maps: info,
+    // 지역별 축소 지도(world-mini-<key>.png)의 크기(칸)와 그 안에 놓인 지도들의 자리(월드 칸 → 축소 지도 칸). 광장은 key=plaza.
+    minis: Object.fromEntries(regionMinis.map((r) => [r.key, { w: r.w, h: r.h, maps: r.maps }])),
     doors,
     warps,
     trees,
@@ -307,8 +310,9 @@ function main(): void {
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));
-  // 타운맵용 축소 지도(내 위치는 앱이 점으로 겹쳐 그린다)
+  // 타운맵용 축소 지도(내 위치는 앱이 점으로 겹쳐 그린다). 전체 한 장과 지역마다 한 장.
   writePng(join(outDir, "world-mini.png"), baseTiles.mini);
+  for (const r of regionMinis) writePng(join(outDir, `world-mini-${r.key}.png`), r.img);
 
   // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
   const made: string[] = [];
