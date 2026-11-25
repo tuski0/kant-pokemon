@@ -18,7 +18,7 @@ const STAT_KEYS = ["hp", "atk", "def", "spa", "spd", "spe"] as const;
 /** 같은 계정이 이미 다른 종을 골랐을 때 등 규칙 위반. */
 export class StarterError extends Error {
   constructor(
-    public readonly code: "no_rerolls_left" | "already_chosen" | "not_in_offer",
+    public readonly code: "no_rerolls_left" | "already_chosen" | "not_in_offer" | "no_gift",
     public readonly status: number,
   ) {
     super(code);

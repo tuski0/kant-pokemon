@@ -516,4 +516,21 @@ export const migrations: Migration[] = [
         ON CONFLICT(account_id, item) DO NOTHING`);
     },
   },
+  {
+    version: 34,
+    name: "gen2_starter_gift",
+    up(db) {
+      // 2세대를 열 때(2026-11-26) 이미 스타팅을 고른 계정에 한 번 주는 선물: 2세대 스타팅 3마리 중 1마리.
+      // 이 마이그레이션이 도는 순간 스타팅을 고른 계정만 행이 생긴다(이후 가입자는 처음부터 6마리 중 3마리를 받으므로 선물 없음).
+      // creature_id 가 채워지면 받은 것. PRIMARY KEY 가 중복 지급을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS starter_gifts (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        creature_id TEXT,
+        claimed_at_ms INTEGER
+      )`);
+      db.exec(`INSERT OR IGNORE INTO starter_gifts (account_id) SELECT account_id FROM starter_offers WHERE chosen_creature_id IS NOT NULL`);
+      // 아직 스타팅을 고르지 않은 계정의 후보는 1세대 3마리로 정해져 있다. 지워서 6마리 중 새로 뽑게 한다.
+      db.exec(`DELETE FROM starter_offers WHERE chosen_creature_id IS NULL`);
+    },
+  },
 ];

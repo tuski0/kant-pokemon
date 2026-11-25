@@ -93,8 +93,8 @@ describe("알 후보", () => {
   });
 
   const real = fileURLToPath(new URL("../../../data/generated/gamedata.json", import.meta.url));
-  it.skipIf(!existsSync(real))("실제 데이터의 1세대 후보는 프리져·썬더·파이어·뮤츠·뮤 5종", () => {
-    expect(loadGameData(real).eggCandidates).toEqual([144, 145, 146, 150, 151]);
+  it.skipIf(!existsSync(real))("실제 데이터의 후보(2세대까지)는 1세대 5종(프리져·썬더·파이어·뮤츠·뮤)과 2세대 6종(라이코·앤테이·스이쿤·루기아·칠색조·세레비)", () => {
+    expect(loadGameData(real).eggCandidates).toEqual([144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251]);
   });
 });
 

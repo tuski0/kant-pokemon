@@ -47,6 +47,8 @@ pub fn run() {
             creature::get_starter,
             creature::reroll_starter,
             creature::choose_starter,
+            creature::get_gift,
+            creature::choose_gift,
             creature::get_creatures,
             creature::move_creature,
             creature::set_representative_creature,

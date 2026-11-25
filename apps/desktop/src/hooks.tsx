@@ -138,6 +138,11 @@ export type StatValues = { hp: number; atk: number; def: number; spa: number; sp
 export type StarterState =
   | { status: "choosing"; candidates: Candidate[]; rerollsLeft: number }
   | { status: "done" };
+/** 2세대 열기 선물 상태(서버 GET /gift/starter) */
+export type GiftState =
+  | { status: "none" }
+  | { status: "claimed" }
+  | { status: "available"; candidates: Candidate[] };
 export type CreaturesState = {
   representativeId: string | null;
   creatures: Creature[];

@@ -44,6 +44,9 @@ import {
   type InventoryResponse,
   HEALTH_PATH,
   TOWN_PATH,
+  GIFT_STARTER_PATH,
+  GIFT_STARTER_CHOOSE_PATH,
+  type GiftResponse,
   TOWNS_PATH,
   FLY_PATH,
   FIELD_MOVE_PATH,
@@ -141,6 +144,7 @@ import { authenticate, authenticateToken, login, logout, readBearer, requireRole
 import { deleteAccount } from "./account-delete.js";
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
+import { claimGift, getGift } from "./gift.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
@@ -537,6 +541,26 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       boxTimer.refresh(g.account.id); // 이 순간부터 시간이 흐른다.
       return { creature };
     } catch (e) {
+      return starterErr(e, reply);
+    }
+  });
+
+  // 2세대 열기 선물(이미 스타팅을 고른 계정이 한 번): 상태 조회와 받기
+  app.get(GIFT_STARTER_PATH, async (req, reply): Promise<GiftResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return getGift(db, g.data, g.account.id);
+  });
+
+  app.post(GIFT_STARTER_CHOOSE_PATH, async (req, reply): Promise<StarterChooseResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
+    if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
+    try {
+      return { creature: claimGift(db, g.data, g.account.id, speciesId, rng) };
+    } catch (e) {
+      if (e instanceof PartyError) return reply.code(e.status).send({ error: e.code });
       return starterErr(e, reply);
     }
   });

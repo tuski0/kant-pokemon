@@ -221,9 +221,17 @@ export const STARTER_PATH = "/starter";
 export const STARTER_REROLL_PATH = "/starter/reroll";
 export const STARTER_CHOOSE_PATH = "/starter/choose";
 export const CREATURES_PATH = "/creatures";
+/** 2세대 열기 선물(2026-11-26): 이미 가입해 스타팅을 고른 계정이 2세대 스타팅 3마리 중 1마리를 한 번 받는다. */
+export const GIFT_STARTER_PATH = "/gift/starter";
+export const GIFT_STARTER_CHOOSE_PATH = "/gift/starter/choose";
+/** none = 받을 선물 없음(신규 가입자 등), available = 고를 수 있음, claimed = 이미 받음. */
+export type GiftResponse =
+  | { status: "none" }
+  | { status: "claimed" }
+  | { status: "available"; candidates: Candidate[] };
 /** 스프라이트 경로. 인증 없음. id 는 1~1025 정수. */
 export const spritePath = (speciesId: number) => `/sprites/${speciesId}.png`;
-/** 첫 버전은 스타팅이 3마리 고정이라 리롤이 없다(2026-11-20). 세대를 넓히면 2로 되돌린다. */
+/** 스타팅 리롤은 없다(2026-11-20, 2026-11-23 결정: 2세대를 열어도 6마리 중 서로 다른 3마리를 무작위로 보여 주고 다시 뽑지 않는다). */
 export const MAX_STARTER_REROLLS = 0;
 
 export interface TypeRef {

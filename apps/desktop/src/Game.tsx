@@ -4,6 +4,7 @@ import {
   type CreaturesState,
   type Creature,
   type TownsState,
+  type GiftState,
   CropSprite,
   PartyIcon,
   ItemImage,
@@ -36,6 +37,7 @@ import { SettingsScreen } from "./SettingsScreen";
 import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
 import { BattleScreen, startSession, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
+import { StarterStep } from "./StarterStep";
 import { MovesPanel } from "./MovesPanel";
 import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
@@ -55,7 +57,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings";
+type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings" | "gift";
 
 const icon = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -115,6 +117,40 @@ function useTowns() {
 }
 type TownsApi = ReturnType<typeof useTowns>;
 
+/** 2세대 열기 선물(이미 가입한 계정이 한 번): 받을 선물이 있을 때만 홈에 버튼이 뜬다. 상태는 앱을 켤 때와 선물 화면을 닫을 때 서버에서 다시 읽는다. */
+function useGift() {
+  const [state, setState] = useState<GiftState | null>(null);
+  const load = useCallback(() => {
+    invoke<GiftState>("get_gift").then(setState).catch(() => {});
+  }, []);
+  useEffect(load, [load]);
+  return { state, reload: load };
+}
+type GiftApi = ReturnType<typeof useGift>;
+
+function GiftScreen({ gift, onBack, onClaimed }: { gift: GiftApi; onBack: () => void; onClaimed: () => void }) {
+  useControls();
+  const s = gift.state;
+  if (!s || s.status !== "available")
+    return (
+      <SubScreen title="선물" onBack={onBack}>
+        <p className="tm-row">받을 선물이 없습니다.</p>
+      </SubScreen>
+    );
+  return (
+    <SubScreen title="선물" onBack={onBack}>
+      <StarterStep
+        state={{ status: "choosing", candidates: s.candidates, rerollsLeft: 0 }}
+        gift={{ onBack }}
+        onChange={() => {
+          gift.reload();
+          onClaimed(); // 파티·박스가 바뀌었으니 다시 읽는다
+        }}
+      />
+    </SubScreen>
+  );
+}
+
 function SubScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return (
     <div className="sub">
@@ -139,7 +175,7 @@ function InteriorHint({ name }: { name: string }) {
   );
 }
 
-function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number }) {
+function Home({ g, onGo, chatUnread, giftReady }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number; giftReady: boolean }) {
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
   return (
@@ -172,6 +208,11 @@ function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void;
           <strong>설정</strong>
         </button>
       </div>
+      {giftReady && (
+        <button className="btn gift-btn" onClick={() => onGo("gift")}>
+          선물이 도착했습니다! 2세대 스타팅 받기
+        </button>
+      )}
       <div className="menu">
         {MENU.map((m, i) => (
           <button key={m.key} className="btn menu-btn" onClick={() => onGo(m.key)}>
@@ -831,6 +872,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   const [version, setVersion] = useState(0);
   const ui = useUi();
   const towns = useTowns();
+  const gift = useGift();
   const conn = useConnection();
   const input = useInputSnapshot();
   const active = useActiveTime();
@@ -958,6 +1000,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       return <BoxScreen version={version} onBack={home} />;
     case "towns":
       return <TownMapScreen towns={towns} onBack={home} />;
+    case "gift":
+      return <GiftScreen gift={gift} onBack={home} onClaimed={() => setVersion((v) => v + 1)} />;
     case "creatures":
       return <CreaturesScreen version={version} onBack={home} />;
     case "bag":
@@ -969,6 +1013,6 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     case "settings":
       return <SettingsScreen conn={conn} input={input} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
-      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} />;
+      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} giftReady={gift.state?.status === "available"} />;
   }
 }
