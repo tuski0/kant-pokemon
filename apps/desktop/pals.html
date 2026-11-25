@@ -67,6 +67,61 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* 친구가 열지 않은 상자를 가지고 있으면 그림 오른쪽 아래에 몬스터볼이 뜬다. 누르면 내 입력으로 대신 열어 준다. */
+      #ball {
+        position: absolute;
+        right: 6px;
+        bottom: 28px;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        display: none;
+        transform-origin: 50% 100%;
+        animation: hop 1.4s ease-in-out infinite;
+      }
+      #ball.on {
+        display: block;
+      }
+      #ball:disabled {
+        cursor: default;
+        animation: none;
+      }
+      #ball img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        pointer-events: none;
+        -webkit-user-drag: none;
+        image-rendering: pixelated;
+      }
+      /* 결과·오류를 잠깐 보이는 작은 메모(몬스터볼 위). */
+      #ballnote {
+        position: absolute;
+        right: 4px;
+        bottom: 72px;
+        padding: 0 4px;
+        font-size: 11px;
+        line-height: 16px;
+        color: #20222c;
+        background: #e6eef8;
+        border: 1px solid #20222c;
+        border-radius: 3px;
+        white-space: nowrap;
+        pointer-events: none;
+        display: none;
+      }
+      #ballnote.on {
+        display: block;
+      }
+      @keyframes hop {
+        0%, 55%, 100% { transform: translateY(0) scale(1, 1); }
+        65% { transform: translateY(0) scale(1.08, 0.92); }
+        80% { transform: translateY(-9px) scale(0.96, 1.05); }
+        92% { transform: translateY(0) scale(1.06, 0.94); }
+      }
       @keyframes bob {
         0%, 100% { transform: translateY(0); }
         50% { transform: translateY(-4px); }
@@ -77,6 +132,8 @@
     <div id="pal" data-tauri-drag-region>
       <div id="art"><img alt="" draggable="false" /></div>
       <span></span>
+      <button id="ball" type="button" aria-label="친구 상자 대신 열어 주기"><img alt="" draggable="false" /></button>
+      <div id="ballnote"></div>
     </div>
     <script type="module" src="/src/pals.ts"></script>
   </body>

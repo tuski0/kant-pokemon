@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { advance, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
 import { blockOccupied, blockedCells } from "./fieldBlock";
+import { giftToastLines } from "./boxGift";
 import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
@@ -64,6 +65,7 @@ type Other = { name: string; trainer: string | null; w: OtherWalker };
 type PresenceEvent =
   | { type: "presence"; id: string; name: string; trainer: string | null; x: number; y: number; dir: Dir; mode: MoveMode; ms: number }
   | { type: "presence_leave"; id: string }
+  | { type: "box_gift"; byName: string; reward: { kind: string; creature?: { nameKo: string }; cd?: { nameKo: string } } }
   | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
 type Sheets = Record<MoveMode, HTMLImageElement>;
 
@@ -725,6 +727,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           sfx("levelUp");
           const lines = ev.ups.map((u) => `${u.nameKo} 레벨 ${u.level}로 올랐다!${u.evolve ? " ✦진화할 수 있다" : ""}`);
           window.dispatchEvent(new CustomEvent("kant:toast", { detail: lines }));
+        } else if (ev.type === "box_gift") {
+          // 친구가 내 상자를 대신 열어 줬다: 어느 화면에서든 보이게 토스트로 알린다(받은 포켓몬은 이미 내 목록에 있다).
+          window.dispatchEvent(new CustomEvent("kant:toast", { detail: giftToastLines(ev) }));
         } else if (ev.type === "presence_leave") {
           others.current.delete(ev.id);
         } else {

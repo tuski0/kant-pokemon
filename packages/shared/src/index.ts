@@ -169,6 +169,8 @@ export type WsServerMessage =
   /** 시간 경험치로 레벨이 오른 포켓몬(evolve: 지금 진화할 수 있다) */
   /** 지금 접속 중인 다른 플레이어와 그 대표 포켓몬(내 바탕화면에 같이 띄운다). 나는 빼고 보낸다. */
   | { type: "roster"; players: RosterEntry[] }
+  /** 다른 플레이어가 내 상자를 대신 열어 준 결과(내 보유 목록에 이미 들어 있다). */
+  | { type: "box_gift"; byName: string; reward: BoxReward }
   | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
 
 export interface RosterEntry {
@@ -177,6 +179,8 @@ export interface RosterEntry {
   name: string;
   /** 대표 포켓몬 도감 번호 */
   speciesId: number;
+  /** 이 사람이 열지 않은 상자를 가지고 있다(친구가 대신 열어 줄 수 있다). */
+  hasBox: boolean;
 }
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
@@ -359,6 +363,16 @@ export interface BoxOpenResponse {
   reward: BoxReward;
   inputBalance: number;
   eggs: number;
+}
+/**
+ * 친구의 상자 대신 열어 주기(액션 "box.gift", payload `{ targetId }`, 2026-11-25).
+ * 입력 1,000회는 연 사람이 내고(`inputBalance` = 연 사람의 새 잔액) 보상은 상자 주인이 받는다. 연 사람에게 보상은 없다.
+ * 실패 코드: invalid_target(자기 자신·없는 사람), target_no_box(그 사람에게 상자가 없다), not_enough_input(연 사람 입력 부족).
+ */
+export interface BoxGiftResult {
+  ownerName: string;
+  reward: BoxReward;
+  inputBalance: number;
 }
 export interface InventoryResponse {
   eggs: number;

@@ -56,6 +56,31 @@ async fn do_open(app: AppHandle, input: &Arc<InputState>) -> Result<Value, Strin
     Ok(resp)
 }
 
+/// 친구 창의 몬스터볼 클릭: 그 친구의 상자를 대신 연다(입력 1,000회는 내 입력에서, 보상은 친구가 받는다).
+/// 성공하면 서버 result(`ownerName`·`reward`·`inputBalance`)를 돌려준다. 실패는 서버 오류 코드 또는 "network" / "session_invalid".
+#[tauri::command]
+pub async fn open_box_for_pal(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+    input: tauri::State<'_, Arc<InputState>>,
+) -> Result<Value, String> {
+    let target = crate::pals::pal_id_of_label(window.label()).ok_or_else(|| "invalid_target".to_string())?;
+    let state = Arc::clone(input.inner());
+    let app2 = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || crate::input::gift_box_blocking(&app2, &state, &target))
+        .await
+        .map_err(|e| e.to_string())?;
+    let snap = input.snapshot();
+    crate::input::emit_count(&app, &snap);
+    let resp = result?;
+    // 서버 잔액으로 화면의 입력 횟수를 맞춘다.
+    if let Some(b) = resp.get("inputBalance").and_then(Value::as_u64) {
+        let snap = input.set_server_balance(b);
+        crate::input::emit_count(&app, &snap);
+    }
+    Ok(resp)
+}
+
 /// 알 부화(입력 2,000회). 프런트가 먼저 `sync_input_now` 로 남은 입력을 서버에 맞춘 뒤 부른다.
 /// 같은 `request_id` 를 다시 보내면 서버가 처음 결과를 그대로 돌려주므로 두 번 차감되지 않는다.
 #[tauri::command]

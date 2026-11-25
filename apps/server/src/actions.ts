@@ -1,8 +1,8 @@
 import type Database from "better-sqlite3";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import type { ActionResponse, ActionSeqGapResponse } from "@kant/shared";
+import type { ActionResponse, ActionSeqGapResponse, BoxReward } from "@kant/shared";
 import { applyInputBatch, NEW_PLAYER_GRACE_MS } from "./inputs.js";
-import { BoxOpenError, openBox } from "./box-open.js";
+import { BoxOpenError, openBox, openBoxFor } from "./box-open.js";
 import type { RandomInt } from "./starter.js";
 
 /** 409 로 돌려줄 오류(seq_gap, seq_conflict). */
@@ -22,8 +22,13 @@ interface ActionCtx {
   moves?: LoadedMoveData | null;
   payload: Record<string, unknown>;
 }
+/** 커밋 뒤에 라우트가 처리할 부수 효과: 다른 계정의 상자 타이머 새로 읽기, 친구에게 "상자를 열어 줬다" 알림. */
+export interface ActionAfter {
+  refreshAccounts?: string[];
+  gift?: { to: string; byName: string; reward: BoxReward };
+}
 type HandlerOutcome =
-  | { ok: true; result: unknown; refreshBox?: boolean }
+  | ({ ok: true; result: unknown; refreshBox?: boolean } & ActionAfter)
   | { ok: false; error: string; detail?: Record<string, unknown> };
 
 interface ActionHandler {
@@ -49,6 +54,34 @@ const handlers = new Map<string, ActionHandler>([
       handle: (c) => {
         try {
           return { ok: true, result: openBox(c.db, c.data, c.accountId, `act-${c.seq}`, c.rng, c.nowMs, c.moves ?? undefined), refreshBox: true };
+        } catch (e) {
+          if (e instanceof BoxOpenError)
+            return e.inputBalance === undefined
+              ? { ok: false, error: e.code }
+              : { ok: false, error: e.code, detail: { inputBalance: e.inputBalance } };
+          throw e;
+        }
+      },
+    },
+  ],
+  [
+    // 친구의 상자를 대신 열어 준다(입력은 연 사람이 낸다, 보상은 주인이 받는다).
+    "box.gift",
+    {
+      validate: (p) => typeof p.targetId === "string" && p.targetId.length >= 1 && p.targetId.length <= 64,
+      handle: (c) => {
+        const targetId = c.payload.targetId as string;
+        try {
+          const result = openBoxFor(c.db, c.data, c.accountId, targetId, c.rng, c.nowMs, c.moves ?? undefined);
+          const me = c.db
+            .prepare(`SELECT COALESCE(p.trainer_name, a.login_id) AS name FROM accounts a LEFT JOIN players p ON p.id = a.id WHERE a.id = ?`)
+            .get(c.accountId) as { name: string } | undefined;
+          return {
+            ok: true,
+            result,
+            refreshAccounts: [targetId],
+            gift: { to: targetId, byName: me?.name ?? "?", reward: result.reward },
+          };
         } catch (e) {
           if (e instanceof BoxOpenError)
             return e.inputBalance === undefined
@@ -87,10 +120,10 @@ export function processAction(
   payload: Record<string, unknown>,
   nowMs: number = Date.now(),
   moves?: LoadedMoveData | null,
-): { response: ActionResponse; refreshBox: boolean } {
+): { response: ActionResponse; refreshBox: boolean; after?: ActionAfter } {
   const handler = handlers.get(kind);
   if (!handler) throw new Error(`unknown kind ${kind}`);
-  return db.transaction((): { response: ActionResponse; refreshBox: boolean } => {
+  return db.transaction((): { response: ActionResponse; refreshBox: boolean; after?: ActionAfter } => {
     db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(
       accountId,
       nowMs - NEW_PLAYER_GRACE_MS,
@@ -119,6 +152,7 @@ export function processAction(
       nowMs,
     );
     db.prepare(`UPDATE players SET action_seq = ? WHERE id = ?`).run(seq, accountId);
-    return { response, refreshBox: out.ok && out.refreshBox === true };
+    const after: ActionAfter | undefined = out.ok && (out.refreshAccounts || out.gift) ? { refreshAccounts: out.refreshAccounts, gift: out.gift } : undefined;
+    return { response, refreshBox: out.ok && out.refreshBox === true, after };
   })();
 }

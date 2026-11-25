@@ -93,8 +93,8 @@ pub fn classify_text(text: &str) -> ServerMsg {
             Some(v) if v.get("message").is_some_and(|m| m.is_object()) => ServerMsg::Chat(v),
             _ => ServerMsg::Other,
         },
-        // time_levelup(시간 경험치 레벨업 알림)과 roster(접속 중인 친구의 대표 포켓몬)도 같은 통로로 화면에 넘긴다.
-        Some("presence") | Some("presence_leave") | Some("time_levelup") | Some("roster") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
+        // time_levelup(시간 경험치 레벨업 알림), roster(접속 중인 친구의 대표 포켓몬), box_gift(친구가 내 상자를 대신 열어 줬다)도 같은 통로로 화면에 넘긴다.
+        Some("presence") | Some("presence_leave") | Some("time_levelup") | Some("roster") | Some("box_gift") => value.map_or(ServerMsg::Other, ServerMsg::Presence),
         Some("duel_invite") | Some("duel_cancelled") | Some("duel_start") | Some("duel_phase") | Some("duel_turn") | Some("duel_end") => {
             value.map_or(ServerMsg::Other, ServerMsg::Duel)
         }
@@ -370,6 +370,8 @@ mod tests {
         assert_eq!(classify_text(r#"{"type":"session_replaced"}"#), ServerMsg::Fatal(Fatal::Replaced));
         assert_eq!(classify_text(r#"{"type":"session_invalid"}"#), ServerMsg::Fatal(Fatal::Invalid));
         assert_eq!(classify_text(r#"{"type":"battle_result"}"#), ServerMsg::Other);
+        // 친구가 내 상자를 대신 열어 줬다는 알림은 화면으로 넘긴다
+        assert!(matches!(classify_text(r#"{"type":"box_gift","byName":"a","reward":{"kind":"egg"}}"#), ServerMsg::Presence(_)));
         assert_eq!(classify_text("garbage"), ServerMsg::Other);
     }
 

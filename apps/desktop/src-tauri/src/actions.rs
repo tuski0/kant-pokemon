@@ -14,6 +14,8 @@ use crate::auth::{classify, CallError};
 
 pub const KIND_INPUT_SYNC: &str = "input.sync";
 pub const KIND_BOX_OPEN: &str = "box.open";
+/// 친구의 상자를 대신 열어 준다(입력은 내가 낸다, 보상은 친구가 받는다).
+pub const KIND_BOX_GIFT: &str = "box.gift";
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Action {
