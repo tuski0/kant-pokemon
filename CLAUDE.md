@@ -4,7 +4,7 @@
 
 ## 작업 방식 (2026-11-24 저녁 기준: 터미널 TUI 에서 이어간다)
 
-- **구현은 지금 세션이 직접** 한다. 하위 세션·서브에이전트(`implementer` 포함)는 쓰지 않는다. 모델은 **Sonnet 5.5, effort 중간(medium)** — TUI 에서는 `/model claude-sonnet-5-5` 로 바꾼다(세션이 자기 모델을 못 바꾼다). (이력: 11-19 Opus 리드 + `implementer` 서브에이전트 → 11-24 오전 하위 세션 Sonnet high → 11-24 오후 이 세션 직접.)
+- **(2026-11-26 변경) 큰 작업은 단계마다 하위 세션을 하나씩 나눠 시킨다**(사용자 요청; 여러 세션을 동시에 시키지 않는다, 파일이 안 겹치는 별도 worktree 만 예외). 하위 세션은 `mcp__ccd_session__start_session`(fresh, Sonnet 5.5)으로 시키고 브리핑에 읽을 문서의 절·지킬 규칙(배포·main 병합 금지, 테스트는 파일로)을 넣는다. 세션 운영 상세는 [docs/handoff/2026-11-26-orchestrator-handoff.md](docs/handoff/2026-11-26-orchestrator-handoff.md) 5절. 각 세션 안에서는 그 세션이 직접 구현한다(서브에이전트 `implementer` 는 쓰지 않는다). 모델은 **Sonnet 5.5, effort 중간(medium)**. (이력: 11-19 Opus 리드 + `implementer` → 11-24 하위 세션 Sonnet high → 11-24 오후 이 세션 직접 → 11-26 단계별 하위 세션.)
 - 설계 선택지·지도 시안은 구현 **전에** 사용자에게 묻는다. 사용자가 "의견만", "구현하지 마"라고 하면 코드를 건드리지 않는다.
 - **테스트 규칙(어기면 Mac 이 멈춘다)**: 결과를 `| grep`·`| head` 같은 파이프로 받지 말고 **파일로 받아서 읽는다**(`timeout 300 pnpm test > 파일 2>&1`). 끝나면 `pkill -f vitest; pgrep -fl vitest` 로 남은 워커가 0개인지 확인한다. 같은 테스트를 반복 실행하지 않는다. 사용자가 켜 둔 서버·앱(포트 3001·1420)과 VS Code·Codex 의 node 는 건드리지 않는다.
 - 데스크톱 앱 전용 도구(`start_session`·`wrap_up`·`update_plan` 등)는 TUI 에 없을 수 있다. 있으면 쓰고 없으면 무시한다.
@@ -43,7 +43,7 @@ cd apps/desktop/src-tauri && cargo test --lib   # Rust 단위 테스트
 - 데스크톱 환경 변수: `KANT_SERVER_URL`(서버 주소), `KANT_DISCONNECT_LIMIT_SECS`(연결 끊김 종료 제한, 기본 30).
 
 ## 진행 상황 (2026-11-25 기준)
-**새 세션은 먼저 [docs/handoff/2026-11-25-session-handoff.md](docs/handoff/2026-11-25-session-handoff.md) 를 읽는다**(작업 폴더·브랜치 두 곳, 배포·미배포 상태, 이번 세션에서 한 일, 다음에 할 일 순서, 함정). 이전 인계 [2026-11-24-evening-tui](docs/handoff/2026-11-24-evening-tui.md)(7절 = 연두 ② 구현 메모)와 [lead-handoff](docs/handoff/2026-11-24-lead-handoff.md) 는 일부가 이미 끝났다.
+**새 세션은 먼저 [docs/handoff/2026-11-26-orchestrator-handoff.md](docs/handoff/2026-11-26-orchestrator-handoff.md) 를 읽는다**(브랜치 현황·남은 일·세션 운영 규칙, 가장 최신). 그 다음 필요하면 [2026-11-25-session-handoff.md](docs/handoff/2026-11-25-session-handoff.md)(6절 이후 세부 진행). (작업 폴더·브랜치 두 곳, 배포·미배포 상태, 이번 세션에서 한 일, 다음에 할 일 순서, 함정). 이전 인계 [2026-11-24-evening-tui](docs/handoff/2026-11-24-evening-tui.md)(7절 = 연두 ② 구현 메모)와 [lead-handoff](docs/handoff/2026-11-24-lead-handoff.md) 는 일부가 이미 끝났다.
 
 게임 규칙의 기준은 요구사항 문서다. **1~5세대만**(지금 수록은 1세대 `MAX_GENERATION = 1`), 원작 레벨·경험치(최대 99), **필드를 걷는 게임**, 플레이어끼리 수동 대전·교환·채팅. 자동 대전·10분 매칭은 없다.
 
