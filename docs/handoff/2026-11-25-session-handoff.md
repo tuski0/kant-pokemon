@@ -12,11 +12,10 @@
 - 오래된 worktree 4개(`chat-notify`·`pokedex`·`pal-shake`·`dex-backfill`)는 main 에 들어갔다. 사용자 확인 후 정리 가능.
 
 ## 1. 배포 상태
-- **서버·앱 모두 main `11f0503`(PR #22) = 앱 v0.8.2**(2026-11-25, DB 스키마 31, release 실행 45522657440). 이전: v0.8.1 = main `82acc97`(release 45357906108), v0.8.0 = `5ec79d9`.
-- **2026-11-25 결정: 아래 "미배포"는 2세대 구현이 끝날 때 한꺼번에 배포한다**(그때 앱 버전을 올리고 서버·앱을 같이 올린다. `/deploy` 스킬).
-- **미배포**:
-  1. **친구 상자 대신 열어 주기**(`feat/tc-region-maps` `5c0af7a`, 연두 브랜치에도 합쳐 둠). 앱(Rust·화면)과 서버가 모두 바뀌었다.
-  2. **연두 지역 전부**: ①31번도로·도라지시티·도라지 도장·②32번도로(`jh-2`) 등(연두 브랜치).
+- **서버·앱 모두 main `2721c85`(PR #23) = 앱 v0.9.0**(2026-11-25, DB 스키마 31, release 실행 45549668554). 이전: v0.8.2 = main `11f0503`(release 45522657440), v0.8.1 = `82acc97`, v0.8.0 = `5ec79d9`.
+- **v0.9.0 에 들어간 것**: 친구 상자 대신 열어 주기, 야생·트레이너·관장 경험치 원작 1배, 기술머신 CD·비전머신 그림과 한국어 기술 설명, `ItemImage` 가 다음 물건 그림까지 지우던 버그 수정.
+- **2026-11-25 결정: 2세대(연두) 오픈은 앱 1.0.0 으로 올리며 한꺼번에 배포한다.**
+- **미배포(연두 브랜치 `claude/johto-town-c79887` 에만)**: 연두 ①~③ 지역 전부(31번도로·도라지시티·도라지 도장·32번도로·알프의 유적 바깥), 알프 연구소 실내, 바닥 그림 조각 나누기(옛 앱 호환 때문에 1.0.0 과 함께), 괴력 그림. 연두 브랜치는 `git merge origin/main` 으로 main 을 받아 온다.
 - 배포 절차 기억: `git archive` → scp → 서버에서 `backup.sh` → `tar -xzf`·`update.sh`(몇 분). 앱은 GitHub Actions `release`(`gh workflow run release --ref main`) → 성공하면 `gh run download` → scp → 서버 `node deploy/publish-update.mjs <버전> "<설명>" <win폴더> <mac폴더>`. 접속 `ssh -i ~/Downloads/kant_pokemon.pem ubuntu@kant-pokemon.duckdns.org`. 서버 비밀 파일(`/etc/kant/server.env`)은 읽지 않는다.
 
 ## 2. 이번 세션(2026-11-24 저녁 ~ 11-25)에서 한 일
