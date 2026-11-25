@@ -18,8 +18,8 @@ building: cavePassage 46,14
 building: cavePassage 75,10
 warp: 7,8 -> jh-3 17,8 down
 warp: 8,8 -> jh-3 18,8 down
-warp: 97,11 -> jh-5 26,87 up
-warp: 97,12 -> jh-5 27,87 up
+warp: 97,11 -> jh-5 5,36 up
+warp: 97,12 -> jh-5 6,36 up
 warp: 19,10 -> jh-4-cave 29,32 down
 warp: 47,14 -> jh-4-cave 51,32 down
 warp: 76,10 -> jh-4-cave 76,30 down

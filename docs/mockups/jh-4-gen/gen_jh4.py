@@ -205,7 +205,7 @@ warp_lines = [
     f"warp: {WEST_GATE[0] + 2},{WEST_GATE[1]} -> jh-3 17,8 down",
     f"warp: {WEST_GATE[0] + 3},{WEST_GATE[1]} -> jh-3 18,8 down",
 ]
-warp_lines += [f"warp: {EAST_GATE[0] + 7},{EAST_GATE[1] + 2} -> jh-5 26,87 up", f"warp: {EAST_GATE[0] + 7},{EAST_GATE[1] + 3} -> jh-5 27,87 up"]
+warp_lines += [f"warp: {EAST_GATE[0] + 7},{EAST_GATE[1] + 2} -> jh-5 5,36 up", f"warp: {EAST_GATE[0] + 7},{EAST_GATE[1] + 3} -> jh-5 6,36 up"]
 CAVE_DOOR = {"w": (29, 31), "m": (51, 31), "e": (76, 29)}       # gen_jh4_cave.py 의 DOORS 와 같다
 for (cx, cy, tag) in caves:
     building_lines.append(f"building: cavePassage {cx},{cy}")

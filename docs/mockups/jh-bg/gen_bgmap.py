@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""원작 지도 그림을 바닥으로 쓰는 지도(`bg:`) 생성기. 분류 격자(걷기 . / 막힘 B / 물 ~ / 풀숲 , / 계단 ^ / 입구 D)와 설정(JSON)에서 packages/field/maps/<id>.map 을 쓴다.
+사용: python3 docs/mockups/jh-bg/gen_bgmap.py docs/mockups/jh-bg/<map>.json
+분류 격자는 `pnpm --filter @kant/field exec tsx scripts/bg-tool.ts classify|patch ...` 로 만든다(docs/mockups/jh-bg/README.md).
+"""
+import json, os, sys
+
+cfg_path = sys.argv[1]
+cfg = json.load(open(cfg_path, encoding="utf-8"))
+root = os.path.abspath(os.path.join(os.path.dirname(cfg_path), "..", "..", ".."))
+cls = [l.rstrip("\n") for l in open(os.path.join(os.path.dirname(cfg_path), cfg["class"]), encoding="utf-8") if l.strip()]
+H, W = len(cls), len(cls[0])
+assert all(len(r) == W for r in cls), "분류 격자 줄 길이가 다르다"
+assert (W, H) == (cfg["cols"], cfg["rows"]), f"격자 {W}x{H} 가 설정 {cfg['cols']}x{cfg['rows']} 와 다르다"
+
+warp_cells = {(w["at"][0], w["at"][1]) for w in cfg.get("warps", [])}
+out = []
+for y in range(H):
+    row = []
+    for x in range(W):
+        c = cls[y][x]
+        ch = {".": ".", "^": ".", "D": ".", "B": "B", "~": "N", ",": ","}[c]
+        edge = x in (0, W - 1) or y in (0, H - 1)
+        if edge and (x, y) not in warp_cells and ch != "N":
+            ch = "B"
+        if (x, y) in warp_cells:
+            ch = "."
+        row.append(ch)
+    out.append("".join(row))
+
+lines = []
+lines.append(f"# {cfg['comment']}")
+lines.append(f"id: {cfg['id']}")
+lines.append(f"name: {cfg['name']}")
+lines.append(f"region: {cfg.get('region', 'yd')}")
+lines.append(f"section: {cfg['section']}")
+if cfg.get("surf"):
+    lines.append("surf: yes")
+lines.append(f"start: {cfg['start'][0]},{cfg['start'][1]}")
+lines.append(f"bg: {cfg['bg']} {cfg['ox']},{cfg['oy']}")
+lines.append("legend: . = grassHgss")
+lines.append("legend: B = ruinGroundBlock")
+lines.append("legend: N = sea")
+for w in cfg.get("warps", []):
+    lines.append(f"warp: {w['at'][0]},{w['at'][1]} -> {w['to']}")
+lines += cfg.get("extra", [])
+lines.append("ground:")
+lines += out
+lines.append("end")
+path = os.path.join(root, "packages", "field", "maps", cfg["id"] + ".map")
+open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+print("wrote", path, f"{W}x{H}")

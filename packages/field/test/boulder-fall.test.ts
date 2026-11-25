@@ -27,15 +27,18 @@ describe("폭포(waterfall:)", () => {
   });
 });
 
+/** 가로 한 줄 길 방(양쪽 끝 exit). 괴력 바위·눈 바위 지시어를 시험한다. */
+const room = (extra: string) =>
+  parseMap(`id: r\nname: 방\nregion: tc\nsection: 1\nstart: 0,1\nlegend: q = rockFloorSnow\n${extra}exit: 0,1-0,1 -> pending 왼쪽\nexit: 6,1-6,1 -> pending 오른쪽\nground:\nfffffff\n.......\nfffffff\nend\n`);
+
 describe("괴력 바위(boulder:)", () => {
-  const silver = parseMap(text("jh-5"));
-  it("은빛산에 괴력 바위 6개가 있고 검증을 통과한다", () => {
-    expect(silver.boulders).toHaveLength(6);
-    expect(validateMap(silver)).toEqual([]);
+  it("지도 줄을 읽고 걸을 수 있는 칸이면 검증을 통과한다", () => {
+    const m = room("boulder: 3,1\nboulder: 4,1\n");
+    expect(m.boulders).toEqual([{ x: 3, y: 1 }, { x: 4, y: 1 }]);
+    expect(validateMap(m)).toEqual([]);
   });
   it("걸을 수 없는 칸에 놓으면 오류", () => {
-    const bad = parseMap(text("jh-5").replace("boulder: 44,65", "boulder: 0,0"));
-    expect(validateMap(bad).join()).toContain("boulder (0,0)");
+    expect(validateMap(room("boulder: 3,0\n")).join()).toContain("boulder (3,0)");
   });
   it("그림은 24x24 이고 투명 배경이 있다", () => {
     const img = drawBoulder();
@@ -46,9 +49,9 @@ describe("괴력 바위(boulder:)", () => {
 });
 
 describe("눈 바위(rockFloorSnow)", () => {
-  it("높이가 있어도 흙바닥으로 바뀌지 않아 은빛산 위 산허리 바닥이 눈 글자로 남는다", () => {
-    const silver = parseMap(text("jh-5"));
-    expect(silver.legend["q"]).toBe("rockFloorSnow");
-    expect(silver.rows.some((r) => r.includes("q"))).toBe(true);
+  it("legend 로 쓸 수 있다(높이가 있어도 흙바닥으로 바뀌지 않는 글자)", () => {
+    const m = room("");
+    expect(m.legend["q"]).toBe("rockFloorSnow");
+    expect(validateMap(m)).toEqual([]);
   });
 });
