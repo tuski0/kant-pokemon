@@ -13,7 +13,7 @@ import { interiorKindOfDoor, type LegendariesResponse, type PickupsResponse, typ
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
-import { areaNameAt, bannerFor } from "./worldAreas";
+import { areaNameAt, bannerFor, cellDebugText } from "./worldAreas";
 import { warpAt, warpFrame, type WarpCell } from "./warp";
 import { setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
@@ -236,6 +236,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const warping = useRef(false);
   const fadeRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(visible);
+  /** F2: 충돌 칸(빨강)·물(파랑)·턱·계단(노랑)과 내 칸 좌표를 겹쳐 보인다. 막히는 곳을 알려 줄 때 쓴다(저장·전송 없음). */
+  const debugCol = useRef(false);
   visibleRef.current = visible;
 
   // 다른 플레이어의 걷기 그림. 처음 보는 주인공 그림은 받는 동안 그리지 않는다.
@@ -421,6 +423,26 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       for (const o of r.rows[b]!) drawObject(o);
     }
     while (next < actors.length) actors[next++]!.paint();
+
+    if (debugCol.current) {
+      const x0 = Math.max(0, Math.floor(camX / T)), x1 = Math.min(r.world.w - 1, Math.floor((camX + cw) / T));
+      const y0 = Math.max(0, Math.floor(camY / T)), y1 = Math.min(r.world.h - 1, Math.floor((camY + ch) / T));
+      for (let cy = y0; cy <= y1; cy++)
+        for (let cx = x0; cx <= x1; cx++) {
+          const c = r.world.collision[cy]?.[cx];
+          if (!c || c === "." || c === "g") continue;
+          ctx.fillStyle = c === "#" ? "rgba(255,0,0,0.38)" : c === "~" ? "rgba(0,90,255,0.30)" : "rgba(255,200,0,0.40)";
+          ctx.fillRect(cx * T - camX, cy * T - camY, T, T);
+        }
+      ctx.strokeStyle = "#00e060";
+      ctx.lineWidth = 2;
+      for (const t of [...treesNow(r), ...rocksNow(r), ...pickupsNow(r)]) ctx.strokeRect(t.x * T - camX + 1, t.y * T - camY + 1, T - 2, T - 2);
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillRect(4, 4, 330, 18);
+      ctx.fillStyle = "#fff";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(cellDebugText(r.world.maps ?? [], st.x, st.y, r.heights[st.y]?.[st.x] ?? 0), 8, 17);
+    }
 
     // 말풍선(전체 채팅): 캐릭터 머리 위. 위쪽 이름표와 겹치지 않게 조금 더 위에 둔다.
     const drawBubble = (text: string, cx: number, headY: number) => {
@@ -1148,6 +1170,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const active = () => visibleRef.current && fieldKeysEnabled() && !!res.current && !blocksField(getDuel()) && !tradeBlocks();
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (e.key === "F2" && !e.repeat && visibleRef.current) {
+        debugCol.current = !debugCol.current;
+        e.preventDefault();
+        kick();
+        return;
+      }
       if (!active()) {
         // 걷기 키가 꺼지는 순간 눌려 있던 키를 잊는다
         keys.current = { held: [], run: false, bike: keys.current.bike };

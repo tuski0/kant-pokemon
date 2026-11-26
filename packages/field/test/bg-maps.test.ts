@@ -34,6 +34,15 @@ describe("원작 그림 바닥(bg:) 지도", () => {
       }
     }
   });
+  it("42번도로: 열매나무 풀밭 입구에 풀베기 나무가 있고 베면 풀밭으로 들어간다", () => {
+    const m = bgMaps.find((b) => b.id === "jh-4")!;
+    expect(m.cutTrees).toContainEqual({ x: 41, y: 17 });
+    const walk = (x: number, y: number) => m.rows[y]![x] === "." || m.rows[y]![x] === ",";
+    // 나무 칸과 그 위(길)·아래(풀밭)가 모두 걸을 수 있는 칸이어야 베고 지나간다
+    expect(walk(41, 16)).toBe(true);
+    expect(walk(41, 17)).toBe(true);
+    expect(walk(41, 18)).toBe(true);
+  });
   for (const m of bgMaps) {
     it(`${m.id}: 그림 파일이 있고 칸 수만큼 들어 있다`, () => {
       const img = readPng(join(assets, m.bg!.file));
