@@ -1,5 +1,5 @@
 /** 도식 타운맵(원작 포켓기어 지도 스타일) 데이터 형식. 원본은 `<지역>.src.json`, 그림과 장소 목록은 `pnpm townmap` 이 `<지역>.gen.ts` 로 만든다. */
-export type TownNodeKind = "city" | "route" | "place" | "cave" | "mountain" | "plaza";
+export type TownNodeKind = "city" | "route" | "place" | "cave" | "mountain" | "plaza" | "forest" | "island";
 
 export interface TownNode {
   id: string;

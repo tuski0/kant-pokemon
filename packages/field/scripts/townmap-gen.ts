@@ -15,9 +15,9 @@ type WaterShape =
   | { kind: "rect"; x: number; y: number; w: number; h: number };
 type Src = {
   region: string; w: number; h: number;
-  water: WaterShape[]; hills: [number, number, number, number][]; lakes: { cx: number; cy: number; rx: number; ry: number }[];
-  waves: [number, number][]; trees: [number, number][]; autumn: [number, number][];
-  roads: [number, number][][]; dots: [number, number][];
+  water: WaterShape[]; hills: [number, number, number, number][]; lakes?: { cx: number; cy: number; rx: number; ry: number }[];
+  waves?: [number, number][]; trees: [number, number][]; autumn: [number, number][];
+  roads: [number, number][][]; seaRoads?: [number, number][][]; dots: [number, number][];
   decor: { kind: string; x: number; y: number; w: number; h: number }[];
   nodes: Node[];
 };
@@ -53,7 +53,7 @@ export function renderTownMap(src: Src): PNG {
       if (s.kind === "ellipse") return ((x - s.cx) / s.rx) ** 2 + ((y - s.cy) / s.ry) ** 2 < 1;
       if (s.kind === "slope") return x > s.x0 && y > s.y0 + (x - s.x0) * s.k;
       return x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
-    }) || src.lakes.some((l) => ((x - l.cx) / l.rx) ** 2 + ((y - l.cy) / l.ry) ** 2 < 1);
+    }) || (src.lakes ?? []).some((l) => ((x - l.cx) / l.rx) ** 2 + ((y - l.cy) / l.ry) ** 2 < 1);
   const hillD = (x: number, y: number) => {
     const qx = Math.floor(x / 2) * 2, qy = Math.floor(y / 2) * 2; // 2칸 단위 계단
     let d = 9;
@@ -74,7 +74,7 @@ export function renderTownMap(src: Src): PNG {
   for (let y = 1; y < H - 1; y++)
     for (let x = 1; x < W - 1; x++)
       if (!isWater(x, y) && (isWater(x - 1, y) || isWater(x + 1, y) || isWater(x, y - 1) || isWater(x, y + 1))) px(x, y, C.sand);
-  for (const [x, y] of src.waves) { rect(x, y, 4, 1, C.water3); rect(x + 1, y + 1, 2, 1, C.water3); }
+  for (const [x, y] of src.waves ?? []) { rect(x, y, 4, 1, C.water3); rect(x + 1, y + 1, 2, 1, C.water3); }
 
   // ---- 그리기 도구 ----
   const box = (x: number, y: number, w: number, h: number, fill: RGB) => {
@@ -111,10 +111,25 @@ export function renderTownMap(src: Src): PNG {
   };
   for (const [r, c] of [[2, C.line], [1, C.white]] as const) for (const pts of src.roads) for (let i = 0; i + 1 < pts.length; i++) seg(pts[i]!, pts[i + 1]!, r, c);
 
+  // 바다 길: 흰 점선(5칸 점, 8칸 간격)
+  for (const pts of src.seaRoads ?? []) {
+    let carry = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, ay] = pts[i]!, [bx, by] = pts[i + 1]!;
+      const len = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+      for (let s = 0; s <= len; s++) {
+        if ((carry + s) % 8 !== 0) continue;
+        const x = ax + Math.sign(bx - ax) * s, y = ay + Math.sign(by - ay) * s;
+        rect(x - 2, y - 2, 5, 5, C.line); rect(x - 1, y - 1, 3, 3, C.white);
+      }
+      carry += len;
+    }
+  }
+
   // ---- 장식 ----
   for (const [x, y] of src.trees) tree(x, y);
   for (const [x, y] of src.autumn) tree(x, y, C.autumn, C.autumnL);
-  for (const d of src.decor) if (d.kind === "city") city(d.x, d.y, d.w, d.h);
+  for (const d of src.decor) { if (d.kind === "city") city(d.x, d.y, d.w, d.h); else if (d.kind === "place") box(d.x, d.y, d.w, d.h, C.place); }
   for (const [x, y] of src.dots) dot(x, y);
 
   // ---- 장소 ----
@@ -124,6 +139,20 @@ export function renderTownMap(src: Src): PNG {
     else if (n.kind === "plaza") { box(n.x, n.y, n.w, n.h, C.yellow); rect(n.x + 4, n.y + 4, n.w - 8, n.h - 8, C.yellowL); }
     else if (n.kind === "cave") dome(n.x + Math.floor(n.w / 2), n.y + n.h - 1, n.w, dim ? C.dimD : C.brownD);
     else if (n.kind === "mountain") { mountain(n.x + 12, n.y + 16, C.gray, C.grayD); mountain(n.x + 22, n.y + 38, C.grayD, C.grayDD); }
+    else if (n.kind === "forest") {
+      box(n.x, n.y, n.w, n.h, [70, 160, 100]);
+      for (let i = 0; i < 3; i++) tree(n.x + 5 + i * 7, n.y + 3, [40, 120, 70], [70, 160, 90]);
+      for (let i = 0; i < 2; i++) tree(n.x + 8 + i * 8, n.y + 9, [40, 120, 70], [70, 160, 90]);
+    }
+    else if (n.kind === "island") {
+      const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+      for (let y = n.y; y < n.y + n.h; y++) for (let x = n.x; x < n.x + n.w; x++) {
+        const d = ((x + 0.5 - cx) / (n.w / 2)) ** 2 + ((y + 0.5 - cy) / (n.h / 2)) ** 2;
+        if (d < 0.7) px(x, y, C.green); else if (d < 0.88) px(x, y, C.sand); else if (d < 1) px(x, y, C.water2);
+      }
+      dome(Math.round(cx) - 7, Math.round(cy) + 2, 8, C.brownD);
+      dome(Math.round(cx) + 7, Math.round(cy) + 4, 8, C.brownD);
+    }
     else if (n.kind === "place") {
       box(n.x, n.y, n.w, n.h, dim ? C.dim : C.place);
       if (dim) rect(n.x + 3, n.y + 3, 4, 6, C.dimD);

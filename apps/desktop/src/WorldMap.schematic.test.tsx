@@ -43,8 +43,8 @@ describe("도식 타운맵 화면(연두)", () => {
     fireEvent.click(rects[0]!);
     expect(onNode).toHaveBeenCalledWith("town");
   });
-  it("도식 지도가 없는 지역(태초)은 예전 축소 지도로 보인다", () => {
-    const { container } = render(<WorldMapView focus={focus({ pick: "tc", node: null })} />);
+  it("도식 지도가 없는 지역은 예전 축소 지도로 보인다", () => {
+    const { container } = render(<WorldMapView focus={focus({ pick: "mr", node: null })} />);
     expect(container.querySelector(".wm-sch")).toBeNull();
   });
 });

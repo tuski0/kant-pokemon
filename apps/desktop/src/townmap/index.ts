@@ -1,10 +1,12 @@
 import type { TownMapData, TownNode } from "./types";
+import { PLAZA_TOWNMAP } from "./plaza.gen";
+import { TC_TOWNMAP } from "./tc.gen";
 import { YD_TOWNMAP } from "./yd.gen";
 
 export type { TownMapData, TownNode } from "./types";
 
 /** 지역별 도식 타운맵. 데이터가 없는 지역은 null(예전 축소 지도로 보인다). */
-const MAPS: Record<string, TownMapData> = { yd: YD_TOWNMAP };
+const MAPS: Record<string, TownMapData> = { plaza: PLAZA_TOWNMAP, tc: TC_TOWNMAP, yd: YD_TOWNMAP };
 export const townMapOf = (region: string): TownMapData | null => MAPS[region] ?? null;
 
 export type Dir = "up" | "down" | "left" | "right";

@@ -55,8 +55,56 @@ describe("도식 타운맵(연두)", () => {
     expect(defaultNode(yd, null)).toBe("town");
     expect(defaultNode(yd, "없는곳")).toBe("town");
   });
-  it("태초·광장은 아직 도식 지도가 없다(예전 축소 지도로 보인다)", () => {
-    expect(townMapOf("tc")).toBeNull();
-    expect(townMapOf("plaza")).toBeNull();
+  it("데이터가 없는 지역은 도식 지도가 없다(예전 축소 지도로 보인다)", () => {
+    expect(townMapOf("mr")).toBeNull();
+    expect(townMapOf("dy")).toBeNull();
+  });
+});
+
+describe.each(["plaza", "tc", "yd"])("도식 타운맵 공통 검사: %s", (region) => {
+  const data = townMapOf(region)!;
+  it("지역·크기·그림이 맞고 장소가 화면 안에 있다", () => {
+    expect(data.region).toBe(region);
+    expect(data.png.startsWith("data:image/png;base64,")).toBe(true);
+    for (const n of data.nodes) {
+      expect(n.x).toBeGreaterThanOrEqual(0);
+      expect(n.x + n.w).toBeLessThanOrEqual(data.w);
+      expect(n.y + n.h).toBeLessThanOrEqual(data.h);
+    }
+  });
+  it("공중날기 마을이 정확히 하나 있다", () => {
+    expect(data.nodes.filter((n) => n.fly)).toHaveLength(1);
+  });
+  it("방향키로 모든 장소에 갈 수 있다", () => {
+    const seen = new Set<string>([data.nodes[0]!.id]);
+    const queue = [data.nodes[0]!.id];
+    while (queue.length) {
+      const id = queue.shift()!;
+      for (const d of DIRS) {
+        const next = moveNode(data.nodes, id, d);
+        if (!seen.has(next)) { seen.add(next); queue.push(next); }
+      }
+    }
+    expect(seen.size).toBe(data.nodes.length);
+  });
+  it("같은 지도 id 가 두 장소에 겹쳐 있지 않다", () => {
+    const all = data.nodes.flatMap((n) => n.maps);
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe("태초·광장 도식 지도의 장소 찾기", () => {
+  it("태초: 지도 id 로 장소를 찾는다", () => {
+    const tc = townMapOf("tc")!;
+    expect(nodeForArea(tc, "tc-town")?.id).toBe("town");
+    expect(nodeForArea(tc, "tc-2-link-v")?.id).toBe("forest");
+    expect(nodeForArea(tc, "tc-cave-1")?.id).toBe("cave");
+    expect(nodeForArea(tc, "tc-5-cave-b4")?.id).toBe("island");
+    expect(moveNode(tc.nodes, "town", "up")).toBe("r1");
+  });
+  it("광장: 광장 지도는 광장 장소, 공중날기 마을도 광장", () => {
+    const pl = townMapOf("plaza")!;
+    expect(nodeForArea(pl, "plaza")?.id).toBe("plaza");
+    expect(pl.nodes.find((n) => n.fly)?.name).toBe("광장");
   });
 });
