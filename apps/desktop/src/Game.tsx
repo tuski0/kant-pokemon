@@ -48,7 +48,8 @@ import { HmTeach, ownedHms } from "./HmTeach";
 import { FlyRow } from "./FlyRow";
 import { type FlyDetail, flyTownName } from "./flyTown";
 import { useFieldLoc } from "./fieldLoc";
-import { regionAt } from "./worldAreas";
+import { areaMapAt, regionAt } from "./worldAreas";
+import { defaultNode, moveNode, nodeForArea, townMapOf } from "./townmap";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -265,18 +266,32 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
   // 서버가 마을 목록에 주지 않은 지역(열린 세대 밖)은 아직 열리지 않았다(업데이트로 연다).
   const locked = !!towns.data && region !== null && !towns.data.towns.some((t) => t.generation === region.generation);
   const pos = curRegion ? townCell(curRegion.id) : null;
+  // 도식 타운맵(원작 스타일)이 있는 지역: 방향키는 장소 사이로 커서를 옮기고, 지역은 Tab·버튼으로 바꾼다.
+  const schem = !locked ? townMapOf(pick) : null;
+  const hereNodeId = schem && loc && locKey === pick ? (nodeForArea(schem, areaMapAt(loc.maps, loc.x, loc.y)?.id)?.id ?? null) : null;
+  const [nodeSel, setNodeSel] = useState<Record<string, string>>({});
+  const selNode = schem ? (nodeSel[pick] ?? defaultNode(schem, hereNodeId)) : null;
+  const onNode = useCallback((id: string) => setNodeSel((s) => ({ ...s, [pick]: id })), [pick]);
   useEffect(() => {
-    setWorldFocus({ position: pos, pick, onPick: setPick, nameOf, locked });
-  }, [pos?.x, pos?.y, pick, nameOf, locked, setWorldFocus]);
+    setWorldFocus({ position: pos, pick, onPick: setPick, nameOf, locked, node: selNode, onNode });
+  }, [pos?.x, pos?.y, pick, nameOf, locked, selNode, onNode, setWorldFocus]);
   useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
 
-  const keys = useRef({ onBack });
-  keys.current = { onBack };
+  const keys = useRef<{ onBack: () => void; dir: (d: "up" | "down" | "left" | "right") => void; cycle: (back: boolean) => void }>({ onBack, dir: () => {}, cycle: () => {} });
+  keys.current = {
+    onBack,
+    dir: (d) => {
+      if (schem && selNode) onNode(moveNode(schem.nodes, selNode, d));
+      else setPick((p) => stepPick(p, d));
+    },
+    cycle: (back) => setPick((p) => PICKS[(PICKS.indexOf(p) + (back ? PICKS.length - 1 : 1)) % PICKS.length]!),
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       const dir = dirOf(e);
-      if (dir) setPick((p) => stepPick(p, dir));
+      if (dir) keys.current.dir(dir);
+      else if (e.key === "Tab") keys.current.cycle(e.shiftKey);
       else if (isB(e)) keys.current.onBack();
       else return;
       e.preventDefault();
@@ -301,9 +316,14 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
         ))}
       </div>
       <div className="tm-card">
-        <p className="tm-title">{nameOf(pick)}{here === pick && <span className="tm-here">지금 여기</span>}</p>
+        {(() => {
+          const sn = schem?.nodes.find((n) => n.id === selNode);
+          return <p className="tm-title">{sn?.name ?? nameOf(pick)}{(sn ? hereNodeId === sn.id : here === pick) && <span className="tm-here">지금 여기</span>}</p>;
+        })()}
         {locked ? (
           <p className="tm-row">아직 열리지 않았습니다. 업데이트로 열릴 예정입니다.</p>
+        ) : schem && selNode ? (
+          <p className="tm-row">{schem.nodes.find((n) => n.id === selNode)?.desc}</p>
         ) : (
           <>
             <p className="tm-row">{mood}</p>
@@ -313,7 +333,7 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
         )}
         <FlyRow
           pick={pick}
-          locked={locked}
+          locked={locked || (!!schem && !schem.nodes.find((n) => n.id === selNode)?.fly)}
           blocked={!!place || !!interior}
           onFlown={(r) => {
             // 필드가 어두워졌다 밝아지며 센터 앞으로 옮기고, 타운맵을 닫아 필드로 돌아간다.
@@ -322,7 +342,7 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
           }}
         />
       </div>
-      <p className="hint">{dirLabel()}·클릭으로 지역 고르기 · {bLabel()} 돌아가기</p>
+      <p className="hint">{schem ? <>{dirLabel()}로 장소 이동 · Tab·클릭으로 지역 고르기 · {bLabel()} 돌아가기</> : <>{dirLabel()}·클릭으로 지역 고르기 · {bLabel()} 돌아가기</>}</p>
       {towns.error && (
         <p className="warn">{towns.error} <button className="btn" onClick={towns.reload}>다시 시도</button></p>
       )}
