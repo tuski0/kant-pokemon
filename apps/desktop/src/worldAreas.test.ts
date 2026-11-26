@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaNameAt, bannerFor, landmarks, landmarksIn, miniPos, miniPosIn, regionAt, type AreaMap, type MiniLayout } from "./worldAreas";
+import { areaNameAt, bannerFor, cellDebugText, landmarks, landmarksIn, miniPos, miniPosIn, regionAt, type AreaMap, type MiniLayout } from "./worldAreas";
 
 const maps: AreaMap[] = [
   { id: "plaza", name: "광장", section: "none", x: 10, y: 0, w: 10, h: 10 },
@@ -77,5 +77,15 @@ describe("지역별 타운맵", () => {
   it("지명은 광장·마을 지도만, 가운데 위치는 축소 지도 기준", () => {
     expect(landmarksIn(rm, layout)).toEqual([{ name: "도라지시티", left: 25, top: 50 }]);
     expect(landmarksIn(rm, { w: 10, h: 10, maps: [] })).toEqual([]);
+  });
+});
+
+describe("cellDebugText(충돌 표시 머리줄)", () => {
+  const dbgMaps: AreaMap[] = [{ id: "jh-2", section: "8", x: 10, y: 20, w: 34, h: 125 }];
+  it("지도 id 와 지도 안 좌표·월드 좌표·높이를 적는다", () => {
+    expect(cellDebugText(dbgMaps, 15, 30, 1)).toBe("jh-2 (5,10) · 월드 (15,30) · 높이 1");
+  });
+  it("지도 밖이면 그렇게 적는다", () => {
+    expect(cellDebugText(dbgMaps, 0, 0, 0)).toBe("지도 밖 · 월드 (0,0) · 높이 0");
   });
 });

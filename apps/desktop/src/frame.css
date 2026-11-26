@@ -182,6 +182,8 @@ body {
 .wm-mini-box img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 .wm-mini-label { position: absolute; transform: translate(-50%, -50%); font-size: 10px; line-height: 1; color: #fff; white-space: nowrap; text-shadow: -1px 0 #26324a, 1px 0 #26324a, 0 -1px #26324a, 0 1px #26324a; pointer-events: none; }
 .wm-mini-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #ffe800; border: 1px solid #26324a; border-radius: 50%; animation: wm-blink 0.8s steps(1) infinite; pointer-events: none; }
+.wm-sch { background: #5aaaf0; }
+.wm-sch-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wm-mini-empty { flex: 1 1 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; }
 @keyframes wm-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
 

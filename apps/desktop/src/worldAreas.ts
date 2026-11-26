@@ -62,3 +62,10 @@ export function landmarksIn(maps: AreaMap[], r: MiniLayout): { name: string; lef
   }
   return out;
 }
+
+/** 충돌 표시(F2) 머리줄 글자: 지도 id 와 그 지도 안의 칸 좌표, 월드 좌표, 높이. 문제 위치를 알려 줄 때 쓴다. */
+export function cellDebugText(maps: AreaMap[], x: number, y: number, height: number): string {
+  const m = areaMapAt(maps, x, y);
+  const local = m ? `${m.id} (${x - m.x},${y - m.y})` : "지도 밖";
+  return `${local} · 월드 (${x},${y}) · 높이 ${height}`;
+}

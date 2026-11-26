@@ -3,7 +3,8 @@ import { type Pick, type WorldMap, MAP_H, MAP_W, REGIONS, buildWorldMap, cellLit
 import { useUi } from "./ui";
 import { useServerUrl } from "./hooks";
 import { useFieldLoc } from "./fieldLoc";
-import { areaNameAt, landmarks, landmarksIn, miniPos, miniPosIn, regionAt } from "./worldAreas";
+import { areaMapAt, areaNameAt, landmarks, landmarksIn, miniPos, miniPosIn, regionAt } from "./worldAreas";
+import { type TownMapData, nodeCenter, nodeForArea, townMapOf } from "./townmap";
 
 export const CELL = 6;
 
@@ -19,6 +20,10 @@ export type WorldFocus = {
   nameOf?: (pick: Pick) => string;
   /** 고른 지역이 아직 열리지 않았으면 true(축소 지도를 보여 주지 않는다). */
   locked?: boolean;
+  /** 도식 타운맵(원작 포켓기어 지도 스타일)에서 커서가 놓인 장소 id. 도식 지도가 없는 지역이면 null. */
+  node?: string | null;
+  /** 도식 지도의 장소를 눌렀을 때. */
+  onNode?: (id: string) => void;
 };
 
 /** 차분한 지형색. 길·마을·광장 칸은 바탕 땅 색으로 두고 선과 네모를 위에 그린다. */
@@ -71,6 +76,44 @@ function FieldMini({ pick, locked }: { pick: Pick | null; locked: boolean }) {
   );
 }
 
+
+/** 원작 포켓기어 지도 스타일의 도식 지도: 도트 그림 위에 선택 커서(깜박임)와 내 위치(머리 아이콘)를 겹친다. 이름은 글자로 적지 않고 위 띠에 보인다. */
+function TownSchematic({ data, selected, onSelect }: { data: TownMapData; selected: string | null; onSelect?: (id: string) => void }) {
+  const loc = useFieldLoc();
+  const here = loc ? nodeForArea(data, areaMapAt(loc.maps, loc.x, loc.y)?.id) : null;
+  const sel = data.nodes.find((n) => n.id === selected) ?? null;
+  const hc = here ? nodeCenter(here) : null;
+  return (
+    <div className="wm-mini">
+      <div className="wm-mini-box wm-sch" style={{ aspectRatio: `${data.w} / ${data.h}` }}>
+        <img src={data.png} alt="도식 지도" draggable={false} />
+        <svg className="wm-sch-svg" viewBox={`0 0 ${data.w} ${data.h}`} shapeRendering="crispEdges" role="img" aria-label="타운맵">
+          {data.nodes.map((n) => (
+            <rect key={n.id} x={n.x - 2} y={n.y - 2} width={n.w + 4} height={n.h + 4} fill="transparent" style={{ cursor: "pointer" }} onClick={() => onSelect?.(n.id)} />
+          ))}
+          {sel && (
+            <g className="wm-here" pointerEvents="none">
+              <rect x={sel.x - 4} y={sel.y - 4} width={sel.w + 8} height={sel.h + 8} fill="none" stroke="#ffffff" strokeWidth="1" />
+              <rect x={sel.x - 3} y={sel.y - 3} width={sel.w + 6} height={sel.h + 6} fill="none" stroke="#ec4040" strokeWidth="2" />
+            </g>
+          )}
+          {hc && (
+            <g className="wm-here" transform={`translate(${Math.round(hc.x) - 5} ${Math.round(hc.y) - 5})`} pointerEvents="none">
+              <rect width="11" height="11" fill="#ffffff" />
+              <rect x="1" y="1" width="9" height="9" fill="#484850" />
+              <rect x="2" y="2" width="7" height="7" fill="#f8c8a0" />
+              <rect x="2" y="2" width="7" height="3" fill="#dc3c3c" />
+              <rect x="1" y="4" width="9" height="1" fill="#303030" />
+              <rect x="3" y="6" width="1" height="1" fill="#303030" />
+              <rect x="7" y="6" width="1" height="1" fill="#303030" />
+            </g>
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 /** 위 화면: 기본은 필드 축소 지도와 깜빡이는 내 위치. 밴드의 버튼으로 지역 지도(얇은 길, 마을 네모, 고른 지역만 밝게)로 바꾼다. */
 export function WorldMapView({ focus }: { focus: WorldFocus }) {
   const [view, setView] = useState<"field" | "region">("field");
@@ -80,6 +123,29 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
   // 내가 보고 있는 지역 지도 안에 있을 때만 "지금 여기"를 적는다(옛 서버 파일은 지역을 몰라 항상 적는다).
   const here = !focus.pick || !loc?.minis || mineRegion === focus.pick;
   const title = !here && focus.pick && focus.nameOf ? focus.nameOf(focus.pick) : null;
+  const schem = focus.pick && !focus.locked ? townMapOf(focus.pick) : null;
+  if (view === "field" && schem) {
+    const node = schem.nodes.find((n) => n.id === focus.node) ?? null;
+    const hereNode = loc ? nodeForArea(schem, areaMapAt(loc.maps, loc.x, loc.y)?.id) : null;
+    return (
+      <div className="worldmap">
+        <div className="wm-band">
+          <span>타운맵</span>
+          <span className="wm-now">
+            {node?.name ?? ""}
+            {node && hereNode?.id === node.id && (
+              <>
+                {" "}
+                <i className="wm-dot" /> 지금 여기
+              </>
+            )}
+            <button className="wm-toggle" onClick={() => setView("region")}>지역</button>
+          </span>
+        </div>
+        <TownSchematic data={schem} selected={focus.node ?? null} onSelect={focus.onNode} />
+      </div>
+    );
+  }
   if (view === "field")
     return (
       <div className="worldmap">
