@@ -19,7 +19,7 @@
     "data:fetch": "pnpm --filter @kant/gamedata run fetch",
     "field:preview": "pnpm --filter @kant/field run preview",
     "field:maps": "pnpm --filter @kant/field run maps",
-    "field:walk": "pnpm --filter @kant/field exec tsx src/walk-export.ts"
+    "field:walk": "pnpm --filter @kant/field exec node --expose-gc --import tsx src/walk-export.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

@@ -393,7 +393,7 @@ export const migrations: Migration[] = [
     version: 24,
     name: "visited_towns",
     up(db) {
-      // 가 본 마을(공중날기 도착지). town_id: plaza(광장)·tc-town(태초마을). 광장은 기록이 없어도 쓸 수 있다.
+      // 가 본 마을(공중날기 도착지). town_id: plaza(광장)·tc-town(태초마을)·jh-town(도라지시티). 광장은 기록이 없어도 쓸 수 있다.
       db.exec(`CREATE TABLE IF NOT EXISTS visited_towns (
         account_id TEXT NOT NULL REFERENCES accounts(id),
         town_id TEXT NOT NULL,
@@ -487,6 +487,50 @@ export const migrations: Migration[] = [
       db.exec(`INSERT INTO player_bag (account_id, item, qty)
         SELECT account_id, 'tm-157', 1 FROM trainer_defeats WHERE trainer_id = 'tc-gym-leader'
         ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
+  {
+    version: 32,
+    name: "field_pickups_and_rock_smash",
+    up(db) {
+      // 고정 위치 줍기 아이템(알프의 유적 등): 계정마다 한 번만. PRIMARY KEY 가 중복 지급을 막는다(지도 `pickup:` 줄의 식별자).
+      db.exec(`CREATE TABLE IF NOT EXISTS field_pickups (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        pickup_id TEXT NOT NULL,
+        taken_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, pickup_id)
+      )`);
+      // 바위깨기 비전머신을 관장 팔콘 보상에 더했다(2026-11-25). 이미 팔콘을 이긴 계정에는 가방에 1개를 따로 준다(다시 실행해도 늘지 않는다).
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'hm-rock-smash', 1 FROM trainer_defeats WHERE trainer_id = 'jh-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
+  {
+    version: 33,
+    name: "waterfall_hm_for_falcon_winners",
+    up(db) {
+      // 폭포오르기 비전머신을 관장 팔콘 보상에 더했다(2026-11-26). 이미 팔콘을 이긴 계정에는 가방에 1개를 따로 준다(다시 실행해도 늘지 않는다).
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'hm-waterfall', 1 FROM trainer_defeats WHERE trainer_id = 'jh-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
+  {
+    version: 34,
+    name: "gen2_starter_gift",
+    up(db) {
+      // 2세대를 열 때(2026-11-26) 이미 스타팅을 고른 계정에 한 번 주는 선물: 2세대 스타팅 3마리 중 1마리.
+      // 이 마이그레이션이 도는 순간 스타팅을 고른 계정만 행이 생긴다(이후 가입자는 처음부터 6마리 중 3마리를 받으므로 선물 없음).
+      // creature_id 가 채워지면 받은 것. PRIMARY KEY 가 중복 지급을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS starter_gifts (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        creature_id TEXT,
+        claimed_at_ms INTEGER
+      )`);
+      db.exec(`INSERT OR IGNORE INTO starter_gifts (account_id) SELECT account_id FROM starter_offers WHERE chosen_creature_id IS NOT NULL`);
+      // 아직 스타팅을 고르지 않은 계정의 후보는 1세대 3마리로 정해져 있다. 지워서 6마리 중 새로 뽑게 한다.
+      db.exec(`DELETE FROM starter_offers WHERE chosen_creature_id IS NULL`);
     },
   },
 ];

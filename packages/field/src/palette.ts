@@ -46,7 +46,7 @@ export interface GroundDef {
   source?: Rect;
   colorShift?: [number, number, number];
   /** 바닥 위에 코드로 덧그리는 그림(render.ts 의 drawOverlay). 사다리 */
-  overlay?: "ladder";
+  overlay?: "ladder" | "fall" | "fallFoam";
   collision: Collision;
 }
 
@@ -77,10 +77,16 @@ export interface ComposeDef {
   mask?: Rect[];
   /** 합성 원본에서만 지울 색 범위. */
   transparentRange?: { min: [number, number, number]; max: [number, number, number] };
+  /** 합성 원본과 덧붙이는 조각(overlays)에서 이 정확한 색을 투명으로 지운다(시트의 배경 색깔 막대 등). */
+  transparentColors?: [number, number, number][];
+  /** true 면 src 의 가로·세로 크기만 쓰고 바닥 그림은 비워 둔다(overlays 로만 그린다). */
+  blank?: boolean;
+  /** true 면 합성 원본(src, 지우기·투명 처리 뒤)을 시계 방향으로 90도 돌린 뒤 키운다(overlays 는 돌린 그림 위에 얹는다). */
+  rotate90?: boolean;
   /** 겹쳐 저장된 그림의 일부에 다른 원본 조각의 투명 모양을 적용한다. */
   alphaMask?: { sheet: SheetId; src: Rect; x: number; y: number };
   /** 덧붙일 조각: 다른 시트의 사각형(px)을 scale 배로 키워 합성 그림의 (x,y)(키운 크기 기준 px)에 얹는다 */
-  overlays?: { sheet: SheetId; src: Rect; x: number; y: number }[];
+  overlays?: { sheet: SheetId; src: Rect; x: number; y: number; scale?: number }[];
 }
 
 /**
@@ -130,6 +136,8 @@ export interface LedgeDef {
 export interface RockFloorDef {
   type: "rockFloor";
   collision: Collision;
+  /** true 면 같은 그림을 눈 덮인 색으로 하얗게 칠해 그린다(바닥·벽면·테두리). 높이가 있어도 이 글자는 흙바닥으로 바뀌지 않는다. */
+  snow?: boolean;
 }
 
 /** 계단 칸(그림은 render.ts 의 drawStair). 높이층 사이를 오르내린다. */
@@ -139,6 +147,75 @@ export interface StairDef {
 }
 
 export type PaletteEntry = GroundDef | AutotileDef | DecalDef | ObjectDef | StretchDef | RockFloorDef | StairDef | LedgeDef;
+
+/** 건물 시트의 배경 막대 색(마젠타·노랑·분홍). */
+const RUIN_BG: [number, number, number][] = [[255, 0, 255], [255, 245, 104], [240, 91, 161]];
+
+/**
+ * 알프의 유적 방 건물(HGSS 건물 시트). base: door(보라 문)·plain(문 없음)·dome(돔 입구)·open(기둥 입구, 양옆 날개 없음).
+ * bushes: 지붕 위 이끼 덩어리(x929 y666 30x23px)를 얹을 왼쪽 위 좌표(그림 몸통 왼쪽 위 기준 1배 px).
+ * 막힘 영역은 5x5(맨 위 한 줄은 지붕만 덮고 막지 않음), 문은 아래 가운데(2,5: 그림 왼쪽 위 기준). 입구 아래 끝을 막힘 영역 아래 끝(192px)에 맞춘다.
+ */
+function ruinHouse(base: "door" | "plain" | "dome" | "open", bushes: [number, number][] = []): ObjectDef {
+  const bg: [number, number, number][] = [[255, 0, 255], [255, 245, 104], [240, 91, 161]];
+  const flap = (y: number, h: number, oy: number) => ({ sheet: "buildings" as SheetId, src: { x: 992, y, w: 6, h }, x: 172, y: oy });
+  const bush = ([x, y]: [number, number]) => ({ sheet: "buildings" as SheetId, src: { x: 929, y: 666, w: 30, h: 23 }, x: x * 2, y: y * 2 });
+  const spec = {
+    door: { src: { x: 890, y: 11, w: 99, h: 106 }, dy: -9, fl: flap(11, 70, 0), door: true },
+    plain: { src: { x: 890, y: 139, w: 99, h: 106 }, dy: -9, fl: flap(139, 70, 0), door: false },
+    dome: { src: { x: 890, y: 270, w: 99, h: 103 }, dy: -1, fl: flap(276, 61, 12), door: true },
+    open: { src: { x: 890, y: 411, w: 86, h: 105 }, dy: -9, fl: flap(139, 70, 0), door: true },
+  }[base];
+  return {
+    type: "object", kind: spec.door ? "cave" : "house",
+    region: { sheet: "buildings", col: 27, row: 0, cols: 4, rows: 4 },
+    compose: { src: spec.src, scale: 2, dx: -12, dy: spec.dy, transparentColors: bg, overlays: [spec.fl, ...bushes.map(bush)] },
+    footprint: { x: 0, y: 1, w: 5, h: 5 },
+    ...(spec.door ? { door: { x: 2, y: 5 } } : {}),
+  };
+}
+
+/**
+ * 둥근 갈색 산(HGSS 원작의 언덕): NatureRMXP 의 언덕 그림(x737~798 y10~62, 62x53px, 위가 좁은 사다리꼴에 어두운 옆면·아래 톱니 그늘)을
+ * 조각으로 잘라 가운데 조각(가로 14px·세로 15px)을 끼워 늘리고 k 배로 키운다. 원작처럼 2중이면 바깥 언덕 안에 한 단 작은 언덕이 앉는다.
+ * 막힘 영역은 w x h 칸 전체(그림을 가로 가운데·아래 맞춤). cave 면 아래에 동굴 아치(x1328~1375 y144~191)를 2배로 얹고 문은 (doorCol, h-1).
+ */
+type MoundSpec = { k: number; nx: number; ny: number };
+const MOUND = { x: 737, y: 10, w: 62, h: 53, L: 20, MX: 14, MY: 15, TOP: 20 };
+const moundSize = ({ k, nx, ny }: MoundSpec) => ({ W: (MOUND.w + MOUND.MX * nx) * k, H: (MOUND.h + MOUND.MY * ny) * k });
+function moundOverlays(spec: MoundSpec, ox: number, oy: number): { sheet: SheetId; src: Rect; x: number; y: number; scale: number }[] {
+  const { x: X0, y: Y0, w, h, L, MX, MY, TOP } = MOUND;
+  const cols = [{ sx: X0, sw: L }, ...Array.from({ length: spec.nx }, () => ({ sx: X0 + L, sw: MX })), { sx: X0 + L, sw: w - L }];
+  const rows = [{ sy: Y0, sh: TOP }, ...Array.from({ length: spec.ny }, () => ({ sy: Y0 + TOP + 5, sh: MY })), { sy: Y0 + TOP, sh: h - TOP }];
+  const out: { sheet: SheetId; src: Rect; x: number; y: number; scale: number }[] = [];
+  let y = 0;
+  for (const r of rows) {
+    let x = 0;
+    for (const c of cols) {
+      out.push({ sheet: "nature", src: { x: c.sx, y: r.sy, w: c.sw, h: r.sh }, x: ox + x * spec.k, y: oy + y * spec.k, scale: spec.k });
+      x += c.sw;
+    }
+    y += r.sh;
+  }
+  return out;
+}
+function roundMountain(w: number, h: number, outer: MoundSpec, cave?: { doorCol: number; archCx: number }, inner?: MoundSpec & { dy: number }): ObjectDef {
+  const { W, H } = moundSize(outer);
+  const bg: [number, number, number][] = [[240, 91, 161], [255, 245, 104]];
+  const overlays = moundOverlays(outer, 0, 0);
+  if (inner) {
+    const si = moundSize(inner);
+    overlays.push(...moundOverlays(inner, Math.round((W - si.W) / 2), inner.dy));
+  }
+  if (cave) overlays.push({ sheet: "nature", src: { x: 1328, y: 144, w: 48, h: 48 }, x: Math.round(cave.archCx - 48), y: H - 92, scale: 2 });
+  return {
+    type: "object", kind: "cave",
+    region: { sheet: "nature", col: 23, row: 0, cols: w, rows: h },
+    compose: { src: { x: 0, y: 0, w: Math.ceil(W / outer.k), h: Math.ceil(H / outer.k) }, blank: true, scale: outer.k, dx: Math.round((w * 32 - W) / 2), dy: h * 32 - H, transparentColors: bg, overlays },
+    footprint: { x: 0, y: 0, w, h },
+    ...(cave ? { door: { x: cave.doorCol, y: h - 1 } } : {}),
+  };
+}
 
 const o = (col: number, row: number): { sheet: SheetId; col: number; row: number } => ({ sheet: "outside", col, row });
 const reg = (col: number, row: number, cols: number, rows: number): Region => ({ sheet: "outside", col, row, cols, rows });
@@ -157,6 +234,9 @@ export const PALETTE = {
   caveWallTop: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 784, y: 250, w: 32, h: 22 }, colorShift: [-110, -76, -48], collision: "block" },
   caveWallFoot: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 752, y: 284, w: 32, h: 20 }, colorShift: [-112, -80, -52], collision: "block" },
   // 쌍둥이섬(⑤) 안: HGSS 회색 바위산 그림(NatureRMXP x880~1007, 갈색보다 144px 오른쪽)을 푸른빛 도는 회색으로 어둡게 쓴다(2026-11-23).
+  // 몰타르산 입구 방의 폭포(코드로 그린 물줄기). 막힌 칸이고 지도 waterfall 줄이 오르내리는 길을 정한다.
+  fallBody: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "fall", collision: "block" },
+  fallFoam: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], overlay: "fallFoam", collision: "block" },
   seaCaveFloor: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 896, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
   seaCaveFloorB: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-58, -34, -12], collision: "walk" },
   // 쌍둥이섬 사다리(코드로 그림). 걸어 들어가면 워프가 있는 칸(Ladder) / 아직 아래층이 없어 막아 둔 칸(LadderSealed)
@@ -171,6 +251,9 @@ export const PALETTE = {
   seaCaveDust: { type: "ground", tile: { sheet: "nature", col: 23, row: 0 }, source: { x: 960, y: 16, w: 32, h: 32 }, colorShift: [-30, -12, 10], collision: "grass" },
   forestEdge: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [-72, -56, -56], collision: "block" },
   sand: { type: "ground", tile: o(1, 7), collision: "walk" },
+  // 알프의 유적 바닥(원작 유적 마당의 잔잔한 황토색 한 칸). ruinGroundBlock 은 같은 그림인데 막힌 칸(건물 지붕 아래·위쪽 가장자리).
+  ruinGround: { type: "ground", tile: { sheet: "nature", col: 37, row: 3 }, collision: "walk" },
+  ruinGroundBlock: { type: "ground", tile: { sheet: "nature", col: 37, row: 3 }, collision: "block" },
   beachHgss: { type: "ground", tile: { sheet: "nature", col: 1, row: 8 }, source: { x: 32, y: 272, w: 32, h: 32 }, collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
@@ -204,6 +287,21 @@ export const PALETTE = {
     region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
     footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
+  },
+  // 31번도로 서쪽 게이트(도라지시티 쪽). 같은 건물 그림이지만 가운데를 지나지 않고 아래 가운데 문으로 드나든다.
+  routeGateDoor: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 4, w: 7, h: 4 }, door: { x: 3, y: 7 },
+  },
+  // 알프의 유적 동쪽 게이트: 앞모습 게이트 그림을 시계 방향으로 90도 돌려 계단이 서쪽(왼쪽)에 오고 통로가 동서로 뚫린다.
+  // 막힘 영역 8x7, 통로는 위에서 둘째·셋째 줄(y2~3)을 가로질러 서쪽 계단(x0)에서 동쪽 끝(x7)까지.
+  ruinGateSide: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 8, rotate90: true },
+    footprint: { x: 0, y: 0, w: 8, h: 7 }, passage: { x: 0, y: 2, w: 8, h: 2 },
   },
   forestSteps: {
     type: "object", kind: "prop", region: { sheet: "urban", col: 10, row: 3, cols: 4, rows: 1 },
@@ -390,6 +488,77 @@ export const PALETTE = {
       overlays: [{ sheet: "doorPallet", src: { x: 14, y: 13, w: 20, h: 17 }, x: 87, y: 128 }],
     },
   },
+  // ---- 연두 도라지시티(HGSS 건물 시트 BuildingsRMXP, 1배 그림을 2배로) ----
+  // 보라 지붕 집(원작 도라지시티 주민 집). 원본 x749 y707 68x80.
+  houseViolet: {
+    type: "object", kind: "house",
+    region: { sheet: "buildings", col: 23, row: 22, cols: 5, rows: 5 },
+    compose: { src: { x: 749, y: 707, w: 68, h: 80 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 2, w: 4, h: 3 }, door: { x: 1, y: 4 },
+  },
+  // 새싹탑. 원본 x740 y1026 106x190.
+  sproutTower: {
+    type: "object", kind: "house",
+    region: { sheet: "buildings", col: 23, row: 32, cols: 7, rows: 12 },
+    compose: { src: { x: 740, y: 1026, w: 106, h: 190 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 6, w: 7, h: 6 }, door: { x: 3, y: 11 },
+  },
+  // 보라 지붕 아카데미(원작 도라지시티 건물). 원본 x750 y817 114x95.
+  academyViolet: {
+    type: "object", kind: "house",
+    region: { sheet: "buildings", col: 23, row: 25, cols: 8, rows: 6 },
+    compose: { src: { x: 750, y: 817, w: 114, h: 95 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 2, w: 7, h: 4 }, door: { x: 3, y: 5 },
+  },
+  // ---- 연두 ③ 알프의 유적(HGSS 건물 시트 BuildingsRMXP 의 유적 방, 1배 그림을 2배로) ----
+  // 시트 배경은 마젠타·노랑·분홍 색 막대라 transparentColors 로 지운다. 지붕·벽 몸통은 폭 86px(5칸+양옆 걸침)이고, 오른쪽 옆 가장자리 조각(폭 6px)은 몸통 오른쪽 끝에 이어 붙인다.
+  // 막힘 영역은 5x5(맨 위 한 줄은 지붕만 덮고 막지 않음), 문은 아래 가운데(2,5: 그림 왼쪽 위 기준). 입구 아래 끝을 막힘 영역 아래 끝(192px)에 맞춘다.
+  ruinDoor: ruinHouse("door"),
+  ruinDome: ruinHouse("dome"),
+  ruinPlainA: ruinHouse("plain", [[9, 7], [52, 34]]),
+  ruinPlainB: ruinHouse("plain", [[11, 11]]),
+  ruinPlainC: ruinHouse("plain", [[11, 23]]),
+  ruinOpenA: ruinHouse("open", [[54, 34]]),
+  ruinOpenB: ruinHouse("open", [[6, 8], [54, 35]]),
+  ruinOpenC: ruinHouse("open", [[52, 40]]),
+  ruinOpenD: ruinHouse("open", [[54, 45]]),
+  ruinMoss: {
+    type: "object", kind: "cave",
+    region: { sheet: "buildings", col: 27, row: 16, cols: 4, rows: 4 },
+    compose: {
+      src: { x: 891, y: 552, w: 114, h: 93 }, scale: 2, dx: -9, dy: 20,
+      transparentColors: RUIN_BG,
+    },
+    footprint: { x: 0, y: 1, w: 6, h: 5 }, door: { x: 3, y: 5 },
+  },
+  // 알프의 유적 연구소(파란 지붕). 몸통 x880~943 y707~777, 오른쪽 가장자리 조각 x960~963.
+  ruinLab: {
+    type: "object", kind: "lab",
+    region: { sheet: "buildings", col: 27, row: 20, cols: 4, rows: 4 },
+    compose: {
+      src: { x: 880, y: 707, w: 64, h: 72 }, scale: 2, dx: -4, dy: 2,
+      transparentColors: RUIN_BG,
+      overlays: [{ sheet: "buildings", src: { x: 960, y: 707, w: 4, h: 60 }, x: 128, y: 0 }],
+    },
+    footprint: { x: 0, y: 0, w: 4, h: 4 }, door: { x: 2, y: 3 },
+  },
+  // 알프의 유적 청록 지붕 게이트(문으로 드나듦). 32번도로 쪽 게이트가 같은 그림이다. 지붕이 지도 위로 잘려도 된다.
+  ruinGateDoor: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: -8, dy: -128 },
+    footprint: { x: 0, y: 0, w: 6, h: 4 }, door: { x: 3, y: 3 },
+  },
+  // 연두 ③ 알프의 유적 갈색 산(둥근 언덕을 3배로 키우고 조각을 끼워 원작 크기로): 6x6 동굴 입구 있음 / 8x9 입구 없음.
+  ruinMountainCave: roundMountain(6, 6, { k: 3, nx: 0, ny: 1 }, { doorCol: 3, archCx: 100 }, { k: 2, nx: 1, ny: 1, dy: 18 }),
+  ruinMountainBig: roundMountain(8, 9, { k: 3, nx: 2, ny: 3 }),
+  // 비행 체육관(HGSS 건물 시트의 FLYING 돔). 원본 x163 y954 113x98.
+  gymFlying: {
+    type: "object", kind: "gym",
+    region: { sheet: "buildings", col: 5, row: 29, cols: 8, rows: 7 },
+    compose: { src: { x: 163, y: 954, w: 113, h: 98 }, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 1, w: 7, h: 5 }, door: { x: 3, y: 5 },
+  },
   caveEntrance: {
     type: "object",
     kind: "cave",
@@ -413,6 +582,7 @@ export const PALETTE = {
 
   // ---- 갈색 바위산: 바닥과 계단(벽·테두리는 높이층에서 자동으로 그린다) ----
   rockFloor: { type: "rockFloor", collision: "walk" },
+  rockFloorSnow: { type: "rockFloor", collision: "walk", snow: true },
   stair: { type: "stair", collision: "stair" },
 
   // ---- 턱: 가로 3조각(줄 31 열 3~5), 세로 3조각(열 4 줄 20~22, 가운데는 반복) ----

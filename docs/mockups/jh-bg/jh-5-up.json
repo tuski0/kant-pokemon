@@ -1,0 +1,36 @@
+{
+  "id": "jh-5-up",
+  "name": "연두 ⑤ 은빛산 위 산허리",
+  "section": "12",
+  "comment": "HGSS 은빛산 위 산허리(Mt. Silver Upper Mountainside) 원작 그림(896x883px, 격자 시작 0,1px → 56x55칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-5-up-class.txt. 계단(사다리 돌계단)·눈 풀숲·동굴 입구 여섯(하나만 연결)이 원작 그대로다.",
+  "bg": "maps/hgss/jh-5-up-clean.png",
+  "ox": 0,
+  "oy": 1,
+  "cols": 56,
+  "rows": 55,
+  "class": "jh-5-up-class.txt",
+  "start": [
+    14,
+    29
+  ],
+  "warps": [
+    {
+      "at": [
+        14,
+        28
+      ],
+      "to": "jh-5 12,8 down"
+    },
+    {
+      "at": [
+        32,
+        41
+      ],
+      "to": "jh-5-top 20,28 up"
+    }
+  ],
+  "extra": [
+    "pickup: 10,28 silver-up-1 revive 1",
+    "pickup: 31,30 silver-up-2 max-potion 1"
+  ]
+}

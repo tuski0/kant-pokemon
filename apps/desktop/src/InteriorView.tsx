@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { INTERIORS, interiorCollision, npcInFront, opposite, signInFront, type GymTrainersResponse, type InteriorNpc, type WildResponse } from "@kant/shared";
+import { INTERIORS, interiorCollision, isGymKind, npcInFront, opposite, signInFront, type GymTrainersResponse, type InteriorNpc, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -43,6 +43,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const walk = useRef<WalkState | null>(null);
   const held = useRef<Dir[]>([]);
   const npcFacing = useRef<Record<string, Dir>>({});
+  const bgImg = useRef<HTMLImageElement | null>(null);
   const sheets = useRef<{ hero: HTMLImageElement | null; npc: Record<string, HTMLImageElement> }>({ hero: null, npc: {} });
   const raf = useRef(0);
   const last = useRef(0);
@@ -56,7 +57,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const exclaim = useRef<string | null>(null);
   const timers = useRef<number[]>([]);
   const refreshDefeated = () => {
-    if (live.current.interior?.kind !== "gym") return;
+    if (!live.current.interior || !isGymKind(live.current.interior.kind)) return;
     invoke<GymTrainersResponse>("trainers_get")
       .then((r) => {
         defeated.current = r.defeated;
@@ -80,6 +81,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
     defeated.current = null;
     refreshDefeated();
     let dead = false;
+    bgImg.current = null;
+    if (def.bg) loadImage(def.bg.src).then((img) => { if (!dead) { bgImg.current = img; kick(); } }).catch(() => {});
     Promise.all([loadImage(`${url}/field/hero-${trainer}-walk.png`), ...def.npcs.map((n) => loadImage(`${url}/field/npc-${n.sheet}.png`))])
       .then(([hero, ...npcs]) => {
         if (dead) return;
@@ -119,12 +122,17 @@ export function InteriorView({ visible }: { visible: boolean }) {
     ctx.fillStyle = "#1d2230";
     ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
-    drawInterior(ctx, d);
+    if (d.bg) {
+      // 원작 화면을 배경으로 쓴다(그림이 올 때까지는 빈 바닥색).
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, d.w * T, d.h * T);
+      if (bgImg.current) ctx.drawImage(bgImg.current, d.bg.x, d.bg.y, d.bg.w, d.bg.h, 0, 0, d.w * T, d.h * T);
+    } else drawInterior(ctx, d);
     const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number) => {
       ctx.drawImage(sheet, col * HERO, row * HERO, HERO, HERO, (x + 0.5) * T - HERO / 2, (y + 1) * T - FEET, HERO, HERO);
     };
     const actors: { y: number; paint: () => void }[] = d.npcs.flatMap((n) => {
-      const sh = sheets.current.npc[n.sheet];
+      const sh = n.hidden ? undefined : sheets.current.npc[n.sheet];
       const p = npcPos.current[n.sheet] ?? n;
       return sh ? [{ y: p.y, paint: () => sprite(sh, 0, DIR_ROW[npcFacing.current[n.sheet] ?? n.facing], p.x, p.y) }] : [];
     });
@@ -163,7 +171,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       walk.current = n;
       draw();
       // 체육관: 멈춰 선 자리가 이기지 않은 트레이너의 시야 안이면 싸움이 시작된다
-      if (!n.move && d.kind === "gym" && phase.current === "idle" && defeated.current && !live.current.place) {
+      if (!n.move && isGymKind(d.kind) && phase.current === "idle" && defeated.current && !live.current.place) {
         const s = sightedBy(d, defeated.current, n.x, n.y);
         if (s) {
           encounter(s.npc, approachPath(s), faceToward(s));

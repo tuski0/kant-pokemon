@@ -221,9 +221,17 @@ export const STARTER_PATH = "/starter";
 export const STARTER_REROLL_PATH = "/starter/reroll";
 export const STARTER_CHOOSE_PATH = "/starter/choose";
 export const CREATURES_PATH = "/creatures";
+/** 2세대 열기 선물(2026-11-26): 이미 가입해 스타팅을 고른 계정이 2세대 스타팅 3마리 중 1마리를 한 번 받는다. */
+export const GIFT_STARTER_PATH = "/gift/starter";
+export const GIFT_STARTER_CHOOSE_PATH = "/gift/starter/choose";
+/** none = 받을 선물 없음(신규 가입자 등), available = 고를 수 있음, claimed = 이미 받음. */
+export type GiftResponse =
+  | { status: "none" }
+  | { status: "claimed" }
+  | { status: "available"; candidates: Candidate[] };
 /** 스프라이트 경로. 인증 없음. id 는 1~1025 정수. */
 export const spritePath = (speciesId: number) => `/sprites/${speciesId}.png`;
-/** 첫 버전은 스타팅이 3마리 고정이라 리롤이 없다(2026-11-20). 세대를 넓히면 2로 되돌린다. */
+/** 스타팅 리롤은 없다(2026-11-20, 2026-11-23 결정: 2세대를 열어도 6마리 중 서로 다른 3마리를 무작위로 보여 주고 다시 뽑지 않는다). */
 export const MAX_STARTER_REROLLS = 0;
 
 export interface TypeRef {
@@ -678,6 +686,9 @@ export const HM_ITEMS = [
   { id: "hm-cut", nameKo: "풀베기", hint: "뱃지가 있으면 길을 막은 작은 나무를 벨 수 있다", cat: "tm", moveId: 15, sprite: "hm-normal" },
   { id: "hm-fly", nameKo: "공중날기", hint: "뱃지가 있으면 가 본 마을로 날아갈 수 있다", cat: "tm", moveId: 19, sprite: "hm-flying" },
   { id: "hm-surf", nameKo: "파도타기", hint: "뱃지가 있으면 물가에서 물 위로 올라타 바다를 건널 수 있다", cat: "tm", moveId: 57, sprite: "hm-water" },
+  { id: "hm-rock-smash", nameKo: "바위깨기", hint: "뱃지가 있으면 길을 막은 작은 바위를 부술 수 있다(가끔 꼬마돌이 튀어나온다)", cat: "tm", moveId: 249, sprite: "hm-normal" },
+  { id: "hm-strength", nameKo: "괴력", hint: "뱃지가 있으면 길을 막은 큰 바위를 한 칸 밀 수 있다", cat: "tm", moveId: 70, sprite: "hm-normal" },
+  { id: "hm-waterfall", nameKo: "폭포오르기", hint: "뱃지가 있으면 파도타기 중 폭포를 오르내릴 수 있다", cat: "tm", moveId: 127, sprite: "hm-water" },
 ] as const;
 // ---- 기술머신 CD (1회용, 기술 하나 = 아이템 하나, 가방 키 `tm-<기술번호>`) ----
 export const CD_ITEM_PREFIX = "tm-";
@@ -826,9 +837,27 @@ export interface LearnMoveRequest {
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
 
+// ---- 고정 위치 줍기 아이템(알프의 유적 등, 계정당 한 번) ----
+export const PICKUPS_PATH = "/pickups";
+export const PICKUP_TAKE_PATH = "/pickup/take";
+/** 이 계정이 이미 주운 줍기 아이템 id 목록(지도 `pickup:` 줄의 식별자). 주운 것은 앱이 필드에서 그리지 않는다. */
+export interface PickupsResponse {
+  taken: string[];
+}
+export interface PickupTakeRequest {
+  id: string;
+}
+export interface PickupTakeResponse {
+  ok: true;
+  item: string;
+  nameKo: string;
+  qty: number;
+}
+/** 오류 코드: not_found(404), already_taken(409), too_far(400), battle_active·duel_active·trade_active(409). */
+
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
-export type FieldMoveName = "cut" | "surf";
+export type FieldMoveName = "cut" | "surf" | "rock" | "strength" | "waterfall";
 export interface FieldMoveRequest {
   move: FieldMoveName;
 }
@@ -836,13 +865,15 @@ export interface FieldMoveResponse {
   ok: true;
   /** 그 기술을 쓴 포켓몬 이름(파티에서 슬롯 순서상 첫 번째) */
   byNameKo: string;
+  /** 바위깨기만: 바위를 부수자 야생 포켓몬이 튀어나왔다(서버가 굴린 결과). 앱은 곧바로 `wild/start` 에 `rock: true` 를 보내 전투를 시작한다. */
+  encounter?: boolean;
 }
 /** 오류 코드: invalid_move(400), battle_active·duel_active·trade_active(409), no_badge·no_move_pokemon(403). */
 
 // ---- 공중날기(타운맵 순간이동) ----
 export const FLY_PATH = "/fly";
-/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을. */
-export type FlyTownId = "plaza" | "tc-town";
+/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을, jh-town = 도라지시티. */
+export type FlyTownId = "plaza" | "tc-town" | "jh-town";
 export interface FlyRequest {
   town: FlyTownId;
 }

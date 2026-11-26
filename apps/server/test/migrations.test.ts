@@ -9,13 +9,13 @@ const columns = (db: ReturnType<typeof openDb>, t: string) =>
   new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((r) => r.name));
 
 describe("migrations", () => {
-  it("새 DB: 1~31 가 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
+  it("새 DB: 1~34 가 모두 적용되고 두 번째 실행에서는 아무것도 다시 실행되지 않는다", () => {
     const db = openDb(":memory:");
-    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
-    expect(schemaVersion(db)).toBe(31);
+    expect(runMigrations(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
+    expect(schemaVersion(db)).toBe(34);
     expect(runMigrations(db)).toEqual([]);
     const names = db.prepare(`SELECT name FROM schema_migrations ORDER BY version`).all() as { name: string }[];
-    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db", "trainer", "trainer_name", "player_items", "battle_state", "bag_items", "player_position", "creature_trade_origin", "reset_field_positions", "forgotten_moves", "badges_and_trainer_defeats", "visited_towns", "grant_hm_surf_to_leader_winners", "legendary_caught", "pokedex", "data_fixes", "shiny", "egg_hatches", "grant_rock_cd_to_leader_winners"]);
+    expect(names.slice(9).map((r) => r.name)).toEqual(["party_and_pc_boxes", "chat", "actions", "repair_mac_branch_db", "trainer", "trainer_name", "player_items", "battle_state", "bag_items", "player_position", "creature_trade_origin", "reset_field_positions", "forgotten_moves", "badges_and_trainer_defeats", "visited_towns", "grant_hm_surf_to_leader_winners", "legendary_caught", "pokedex", "data_fixes", "shiny", "egg_hatches", "grant_rock_cd_to_leader_winners", "field_pickups_and_rock_smash", "waterfall_hm_for_falcon_winners", "gen2_starter_gift"]);
     expect(tables(db).has("visited_towns")).toBe(true);
     expect(tables(db).has("badges")).toBe(true);
     expect(tables(db).has("trainer_defeats")).toBe(true);
@@ -56,8 +56,8 @@ describe("migrations", () => {
     );
     for (let i = 1; i <= 8; i++) ins.run(`c${i}`, i);
 
-    expect(runMigrations(db)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
-    expect(schemaVersion(db)).toBe(31);
+    expect(runMigrations(db)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
+    expect(schemaVersion(db)).toBe(34);
     expect(tables(db).has("chat_global")).toBe(true);
     expect(tables(db).has("chat_dm")).toBe(true);
     expect(tables(db).has("chat_reads")).toBe(true);
@@ -90,7 +90,7 @@ describe("migrations", () => {
     runMigrations(db, migrations.filter((m) => m.version <= 14));
     db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES ('a1', 'u1', 'x', 'player', 1)`).run();
     db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms, trainer) VALUES ('a1', 5, 0, 'red')`).run();
-    expect(runMigrations(db)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
+    expect(runMigrations(db)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
     expect(columns(db, "players").has("trainer_name")).toBe(true);
     expect(db.prepare(`SELECT input_balance, trainer, trainer_name FROM players WHERE id = 'a1'`).get()).toEqual({ input_balance: 5, trainer: "red", trainer_name: null });
     // 같은 키는 UNIQUE 로 막히고 NULL 은 여럿 허용.
@@ -108,7 +108,7 @@ describe("migrations", () => {
     acc.run("won", "won");
     acc.run("lost", "lost");
     db.prepare(`INSERT INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES ('won', 'tc-gym-leader', 1), ('lost', 'tc-gym-2', 1)`).run();
-    expect(runMigrations(db)).toEqual([25, 26, 27, 28, 29, 30, 31]);
+    expect(runMigrations(db)).toEqual([25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
     const bag = (id: string) => db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = 'hm-surf'`).get(id) as { qty: number } | undefined;
     expect(bag("won")?.qty).toBe(1);
     expect(bag("lost")).toBeUndefined();
@@ -124,7 +124,7 @@ describe("migrations", () => {
     acc.run("had", "had");
     db.prepare(`INSERT INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES ('won', 'tc-gym-leader', 1), ('had', 'tc-gym-leader', 1), ('lost', 'tc-gym-2', 1)`).run();
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES ('had', 'tm-157', 3)`).run();
-    expect(runMigrations(db)).toEqual([31]);
+    expect(runMigrations(db)).toEqual([31, 32, 33, 34]);
     const bag = (id: string) => db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = 'tm-157'`).get(id) as { qty: number } | undefined;
     expect(bag("won")?.qty).toBe(1);
     expect(bag("had")?.qty).toBe(3);
@@ -132,5 +132,28 @@ describe("migrations", () => {
     expect(runMigrations(db)).toEqual([]);
     migrations.find((m) => m.version === 31)!.up(db); // 억지로 다시 실행해도 늘지 않는다
     expect(bag("won")?.qty).toBe(1);
+  });
+});
+
+describe("migration 32 (줍기 표·바위깨기 비전머신)", () => {
+  it("field_pickups 표가 생기고, 팔콘을 이긴 계정에만 바위깨기 비전머신을 한 번 준다", () => {
+    const db = openDb(":memory:");
+    runMigrations(db, migrations.filter((m) => m.version <= 31));
+    const acc = db.prepare(`INSERT INTO accounts (id, login_id, password_hash, role, created_at_ms) VALUES (?, ?, 'x', 'player', 1)`);
+    acc.run("won", "won");
+    acc.run("lost", "lost");
+    db.prepare(`INSERT INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES ('won', 'jh-gym-leader', 1), ('lost', 'tc-gym-leader', 1)`).run();
+    expect(runMigrations(db)).toEqual([32, 33, 34]);
+    expect(tables(db).has("field_pickups")).toBe(true);
+    const bag = (id: string) => db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = 'hm-rock-smash'`).get(id) as { qty: number } | undefined;
+    expect(bag("won")?.qty).toBe(1);
+    expect(bag("lost")).toBeUndefined();
+    migrations.find((m) => m.version === 32)!.up(db); // 억지로 다시 실행해도 늘지 않는다
+    expect(bag("won")?.qty).toBe(1);
+    const fall = (id: string) => db.prepare(`SELECT qty FROM player_bag WHERE account_id = ? AND item = 'hm-waterfall'`).get(id) as { qty: number } | undefined;
+    expect(fall("won")?.qty).toBe(1); // 33: 이미 팔콘을 이긴 계정에 폭포오르기 비전머신
+    expect(fall("lost")).toBeUndefined();
+    migrations.find((m) => m.version === 33)!.up(db);
+    expect(fall("won")?.qty).toBe(1);
   });
 });

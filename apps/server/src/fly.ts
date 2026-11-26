@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
-import type { FlyResponse, FlyTownId } from "@kant/shared";
+import { REGIONS, type FlyResponse, type FlyTownId } from "@kant/shared";
 import type { LoadedGameData } from "@kant/gamedata";
 
 export class FlyError extends Error {
@@ -19,10 +19,11 @@ export const FLY_MOVE_ID = 19;
 export const FLY_TOWNS: { id: FlyTownId; nameKo: string }[] = [
   { id: "plaza", nameKo: "광장" },
   { id: "tc-town", nameKo: "태초마을" },
+  { id: "jh-town", nameKo: "도라지시티" },
 ];
 export const isFlyTown = (v: unknown): v is FlyTownId => FLY_TOWNS.some((t) => t.id === v);
 
-type Rect = { id: string; x: number; y: number; w: number; h: number };
+type Rect = { id: string; region?: string; x: number; y: number; w: number; h: number };
 export interface FlyWorld {
   maps: Rect[];
   doors: { x: number; y: number; name: string }[];
@@ -41,7 +42,7 @@ export function loadFlyWorld(fieldDir: string | null): FlyWorld | null {
   }
 }
 
-/** 칸이 마을 구간(광장·태초마을) 안이면 그 마을 id, 아니면 null. 구간은 world.json 의 직사각형이다. */
+/** 칸이 마을 구간(광장·태초마을·도라지시티) 안이면 그 마을 id, 아니면 null. 구간은 world.json 의 직사각형이다. */
 export function townAt(world: FlyWorld | null, x: number, y: number): FlyTownId | null {
   if (!world) return null;
   for (const t of FLY_TOWNS) {
@@ -49,6 +50,17 @@ export function townAt(world: FlyWorld | null, x: number, y: number): FlyTownId 
     if (m && x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h) return t.id;
   }
   return null;
+}
+
+/** 칸이 든 지도의 `region:` 값(world.json maps[].region. 옛 파일이거나 지도 밖이면 null). */
+export function regionAt(world: FlyWorld | null, x: number, y: number): string | null {
+  const m = world?.maps.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  return m?.region ?? null;
+}
+
+/** 월드 지역 id → 세대(광장·모르는 지역은 null). 상자 보상은 지금 있는 지역의 세대 후보에서 뽑는다. */
+export function generationOfRegion(region: string | null): number | null {
+  return REGIONS.find((r) => r.id === region)?.generation ?? null;
 }
 
 /** 마을의 센터 문 앞 칸(문 칸의 아래). 그 마을 구간 안의 "센터" 문을 쓴다. */
@@ -62,6 +74,8 @@ export function centerFront(world: FlyWorld | null, town: FlyTownId): { x: numbe
 /** 가 본 마을 기록. 칸 보고마다 DB 를 건드리지 않게 메모리 집합으로 먼저 거른다(처음일 때만 INSERT). */
 export class VisitTracker {
   private seen = new Map<string, Set<string>>();
+  /** 계정별로 마지막으로 저장한 상자용 마을 세대(칸 보고마다 DB 를 건드리지 않게) */
+  private town = new Map<string, number>();
 
   constructor(
     private db: Database.Database,
@@ -78,8 +92,20 @@ export class VisitTracker {
     return s;
   }
 
-  /** 필드 칸 보고. 마을 안이고 처음이면 기록한다. */
+  /**
+   * 상자 보상을 뽑을 마을(세대)은 트레이너가 지금 있는 지역으로 정한다(요구사항 "마을은 위 화면 필드에서 트레이너가 있는 곳으로 정해진다").
+   * 광장·지도 밖·옛 월드 파일은 바꾸지 않는다(마지막 지역 유지). 세대가 바뀔 때만 저장한다.
+   */
+  private syncTown(accountId: string, x: number, y: number): void {
+    const gen = generationOfRegion(regionAt(this.world, x, y));
+    if (gen === null || this.town.get(accountId) === gen) return;
+    const r = this.db.prepare(`UPDATE players SET selected_town = ? WHERE id = ? AND selected_town <> ?`).run(gen, accountId, gen);
+    if (r.changes > 0 || this.db.prepare(`SELECT 1 FROM players WHERE id = ? AND selected_town = ?`).get(accountId, gen)) this.town.set(accountId, gen);
+  }
+
+  /** 필드 칸 보고. 지금 있는 지역의 세대를 상자용 마을로 저장하고, 마을 안이고 처음이면 가 본 마을로 기록한다. */
   record(accountId: string, x: number, y: number): void {
+    this.syncTown(accountId, x, y);
     const town = townAt(this.world, x, y);
     if (!town) return;
     const s = this.load(accountId);
@@ -95,6 +121,7 @@ export class VisitTracker {
   /** 계정을 지울 때 메모리 기록도 버린다. */
   forget(accountId: string): void {
     this.seen.delete(accountId);
+    this.town.delete(accountId);
   }
 }
 

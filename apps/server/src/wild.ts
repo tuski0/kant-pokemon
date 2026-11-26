@@ -84,6 +84,80 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 120, weight: 10, min: 35, max: 40 }, // 별가사리
     { id: 79, weight: 10, min: 35, max: 36 }, // 야돈
   ],
+  // 7 = 연두 ① 31번도로(지도 section "7", 2026-11-24). 입구 수준 Lv.3~7. 2세대 종이 섞여 나온다(2026-11-26 MAX_GENERATION=2 로 열려
+  // 이 종들도 도감 번호 범위 안이다). 원작 HGSS 31번도로 출현 종 위주.
+  7: [
+    { id: 161, weight: 20, min: 3, max: 6 }, // 꼬리선
+    { id: 163, weight: 14, min: 3, max: 6 }, // 부우부
+    { id: 187, weight: 14, min: 4, max: 7 }, // 통통코
+    { id: 165, weight: 10, min: 3, max: 6 }, // 레디바
+    { id: 167, weight: 10, min: 3, max: 6 }, // 페이검
+    { id: 16, weight: 10, min: 3, max: 6 }, // 구구
+    { id: 19, weight: 8, min: 3, max: 5 }, // 꼬렛
+    { id: 10, weight: 5, min: 3, max: 5 }, // 캐터피
+    { id: 13, weight: 5, min: 3, max: 5 }, // 뿔충이
+    { id: 69, weight: 4, min: 4, max: 7 }, // ★모다피
+  ],
+  // 8 = 연두 ② 32번도로(지도 section "8", 2026-11-25). 원작 HGSS 32번도로 풀숲 종 그대로, 레벨만 Lv.8~14(원작은 Lv.4~6).
+  // 원작에서 밤에만 나오는 우파는 이 게임에 낮밤이 없어 드문 출현으로 둔다.
+  8: [
+    { id: 69, weight: 24, min: 9, max: 14 }, // 모다피
+    { id: 19, weight: 22, min: 8, max: 12 }, // 꼬렛
+    { id: 179, weight: 16, min: 9, max: 14 }, // 메리프
+    { id: 23, weight: 14, min: 8, max: 12 }, // 아보
+    { id: 187, weight: 10, min: 9, max: 13 }, // 통통코
+    { id: 41, weight: 7, min: 8, max: 12 }, // 주뱃
+    { id: 194, weight: 4, min: 9, max: 13 }, // ★우파
+  ],
+  // 9 = 연두 ③ 알프의 유적 바깥(지도 section "9", 2026-11-25). 원작 HGSS 풀숲은 네이티 Lv.18·20·22·24(90%)·스메그르 Lv.20·22(10%) 뿐이라
+  // ② Lv.8~14 와 이어지게 레벨을 4 낮추고(Lv.14~20), 앞 구간처럼 8~10종·드문 출현으로 다양화했다. 바위깨기 바위의 꼬마돌도 풀숲에 섞는다.
+  9: [
+    { id: 177, weight: 28, min: 14, max: 20 }, // 네이티(원작 주력)
+    { id: 187, weight: 12, min: 13, max: 17 }, // 통통코
+    { id: 179, weight: 11, min: 13, max: 17 }, // 메리프
+    { id: 23, weight: 10, min: 12, max: 16 }, // 아보
+    { id: 74, weight: 10, min: 12, max: 16 }, // 꼬마돌
+    { id: 41, weight: 9, min: 13, max: 17 }, // 주뱃
+    { id: 194, weight: 8, min: 12, max: 16 }, // 우파
+    { id: 235, weight: 7, min: 16, max: 18 }, // ★스메그르(원작 10%)
+    { id: 79, weight: 4, min: 14, max: 18 }, // ★야돈
+  ],
+  // 10 = 연두 ④ 42번도로(지도 section "10", 2026-11-26). 원작 HGSS 42번도로 풀숲 종(깨비참 Lv.14·16, 망키 Lv.15, 메리프 Lv.13·15, 보송송 Lv.15·17, 주뱃 Lv.14·16)을
+  // ③ Lv.12~20 에 이어 Lv.16~22 로 올리고, 산길 포켓몬(꼬마돌·알통몬·꼬지모)을 드문 출현으로 더했다. 원작 밤에만 나오는 주뱃은 이 게임에 낮밤이 없어 같은 표에 섞는다.
+  10: [
+    { id: 21, weight: 24, min: 16, max: 22 }, // 깨비참
+    { id: 56, weight: 14, min: 16, max: 21 }, // 망키
+    { id: 179, weight: 20, min: 16, max: 22 }, // 메리프
+    { id: 180, weight: 10, min: 18, max: 23 }, // 보송송
+    { id: 41, weight: 14, min: 16, max: 21 }, // 주뱃
+    { id: 74, weight: 8, min: 16, max: 20 }, // 꼬마돌
+    { id: 66, weight: 6, min: 16, max: 20 }, // ★알통몬
+    { id: 185, weight: 4, min: 17, max: 21 }, // ★꼬지모
+  ],
+  // 11 = 연두 ④ 몰타르산 입구 방(지도 section "11"). 원작 몰타르산 야생(주뱃·꼬마돌·알통몬·꼬렛 등)을 Lv.18~28 로 두고, 폭포 위(오르기로만 닿는 곳)와 같은 표를 쓴다.
+  11: [
+    { id: 41, weight: 26, min: 18, max: 24 }, // 주뱃
+    { id: 74, weight: 20, min: 18, max: 24 }, // 꼬마돌
+    { id: 66, weight: 14, min: 18, max: 25 }, // 알통몬
+    { id: 19, weight: 12, min: 18, max: 22 }, // 꼬렛
+    { id: 183, weight: 10, min: 18, max: 24 }, // 마릴
+    { id: 42, weight: 8, min: 22, max: 26 }, // 골뱃
+    { id: 20, weight: 6, min: 20, max: 25 }, // 레트라
+    { id: 67, weight: 4, min: 25, max: 28 }, // ★근육몬
+  ],
+  // 12 = 연두 ⑤ 은빛산(지도 section "12", 아래 산허리 풀숲과 위 산허리 눈 풀숲 모두). 원작 HGSS 은빛산 겉 풀숲 종(포니타·날쌩마·두두·두트리오·덩쿠리·포푸니·링곰·코코리, Lv.41~44)을
+  // 이 지역 "안쪽 Lv.35~" 범위에 맞춰 Lv.34~44 로 두었다. 포푸니·링곰·코코리 같은 강한 종은 드문 출현이다.
+  12: [
+    { id: 77, weight: 22, min: 34, max: 40 }, // 포니타
+    { id: 84, weight: 14, min: 34, max: 40 }, // 두두
+    { id: 114, weight: 18, min: 34, max: 40 }, // 덩쿠리
+    { id: 78, weight: 10, min: 40, max: 44 }, // 날쌩마
+    { id: 85, weight: 5, min: 40, max: 44 }, // 두트리오
+    { id: 215, weight: 8, min: 36, max: 42 }, // ★포푸니
+    { id: 217, weight: 10, min: 36, max: 42 }, // 링곰
+    { id: 232, weight: 8, min: 36, max: 42 }, // 코코리
+    { id: 66, weight: 5, min: 34, max: 40 }, // 알통몬
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
@@ -125,6 +199,38 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 90, weight: 10, min: 35, max: 40 }, // 셀러
     { id: 99, weight: 10, min: 35, max: 44 }, // 킹크랩
     { id: 119, weight: 5, min: 35, max: 42 }, // ★왕콘치
+  ],
+  // 8 = 연두 ② 32번도로 바다(파도타기). 원작 HGSS 32번도로 파도타기 종(왕눈해 60%·누오 30%·독파리 10%), 레벨 Lv.12~24.
+  8: [
+    { id: 72, weight: 60, min: 12, max: 20 }, // 왕눈해
+    { id: 195, weight: 30, min: 15, max: 22 }, // 누오
+    { id: 73, weight: 10, min: 18, max: 24 }, // 독파리
+  ],
+  // 9 = 연두 ③ 알프의 유적 연못(파도타기). 원작 HGSS 우파 Lv.10~20(60%)·누오 Lv.10~25(40%)를 주력으로 두고 연못 종을 더했다(진화 레벨 20 을 넘는 쪽은 누오).
+  9: [
+    { id: 194, weight: 30, min: 12, max: 20 }, // 우파
+    { id: 195, weight: 20, min: 18, max: 25 }, // 누오
+    { id: 54, weight: 12, min: 14, max: 20 }, // 고라파덕
+    { id: 60, weight: 10, min: 12, max: 18 }, // 발챙이
+    { id: 61, weight: 8, min: 18, max: 24 }, // 슈륙챙이
+    { id: 118, weight: 8, min: 14, max: 20 }, // 콘치
+    { id: 72, weight: 7, min: 14, max: 20 }, // ★왕눈해
+    { id: 116, weight: 5, min: 15, max: 20 }, // ★쏘드라
+  ],
+  // 10 = 연두 ④ 42번도로 호수(파도타기). 원작 HGSS 42번도로 파도타기 종(콘치 90%·왕콘치 10%), 레벨 Lv.15~25(원작 Lv.10~25).
+  10: [
+    { id: 118, weight: 60, min: 15, max: 22 }, // 콘치
+    { id: 119, weight: 14, min: 20, max: 25 }, // 왕콘치
+    { id: 183, weight: 14, min: 16, max: 22 }, // 마릴
+    { id: 60, weight: 12, min: 15, max: 20 }, // 발챙이
+  ],
+  // 11 = 연두 ④ 몰타르산 폭포 아래·위 물(파도타기). 폭포 위 물도 같은 표.
+  11: [
+    { id: 118, weight: 40, min: 18, max: 25 }, // 콘치
+    { id: 183, weight: 22, min: 18, max: 24 }, // 마릴
+    { id: 119, weight: 14, min: 22, max: 28 }, // 왕콘치
+    { id: 60, weight: 14, min: 18, max: 24 }, // 발챙이
+    { id: 54, weight: 10, min: 20, max: 26 }, // 고라파덕
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -290,7 +396,7 @@ export function getWild(db: Database.Database, ctx: WildCtx, accountId: string):
 }
 
 /** sea 가 true 면 파도타기 중 바다 표(SEA_ENCOUNTERS)로 만난다. 파도타기 중인지·물 칸인지는 호출하는 쪽(라우트)이 서버 상태로 확인한다. */
-export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary?: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
   // fixed: 전설 포켓몬처럼 상대가 정해진 전투(출현표를 쓰지 않는다)
   if (!fixed && !fishTable && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
   return db.transaction(() => {
@@ -304,7 +410,7 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
     const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea));
     const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true)]);
-    const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed ? { legendary: fixed.legendary } : {}) } };
+    const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed?.legendary ? { legendary: fixed.legendary } : {}) } };
     lastStart.set(accountId, now);
     save(db, accountId, saved, now);
     return { battle: view(db, accountId, ctx, saved, null), events: [] };
@@ -374,6 +480,28 @@ export const FISHING_ENCOUNTERS: Record<string, { id: number; weight: number; mi
     { id: 130, weight: 3, min: 25, max: 30 }, // ★갸라도스
   ],
 };
+FISHING_ENCOUNTERS[8] = [
+  // 연두 ② 32번도로: 원작 낚시 종 그대로(잉어킹이 대부분, 왕눈해, 드문 침바루), 레벨 Lv.8~20
+  { id: 129, weight: 55, min: 8, max: 14 }, // 잉어킹
+  { id: 72, weight: 37, min: 12, max: 18 }, // 왕눈해
+  { id: 211, weight: 8, min: 16, max: 20 }, // ★침바루
+];
+FISHING_ENCOUNTERS[9] = [
+  // 연두 ③ 알프의 유적 연못: 원작은 낚싯대별 발챙이·잉어킹. 이 게임은 낚싯대 구분이 없어 한 표로 합치고 연못 종을 더했다, Lv.10~20
+  { id: 129, weight: 38, min: 10, max: 18 }, // 잉어킹
+  { id: 60, weight: 24, min: 10, max: 16 }, // 발챙이
+  { id: 194, weight: 14, min: 12, max: 18 }, // 우파
+  { id: 118, weight: 10, min: 12, max: 18 }, // 콘치
+  { id: 72, weight: 7, min: 14, max: 20 }, // ★왕눈해
+  { id: 54, weight: 7, min: 14, max: 20 }, // ★고라파덕
+];
+FISHING_ENCOUNTERS[10] = [
+  // 연두 ④ 42번도로: 원작 낚시 종(콘치·잉어킹·왕콘치), Lv.10~25
+  { id: 129, weight: 40, min: 10, max: 18 }, // 잉어킹
+  { id: 118, weight: 45, min: 14, max: 22 }, // 콘치
+  { id: 119, weight: 15, min: 20, max: 25 }, // ★왕콘치
+];
+FISHING_ENCOUNTERS[11] = FISHING_ENCOUNTERS[10]!;
 FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
 
 /** 이 구간 이름의 낚시 표(없으면 null: 그 구간에는 낚시로 나오는 포켓몬이 없다). */

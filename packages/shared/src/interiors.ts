@@ -6,14 +6,18 @@
 //   (체육관, 글자 뜻이 다르다) W 벽  P 자갈 정원(막힘)  g 돌바닥  s 모래 길  D 계단  F 난간(막힘)
 //   Q 석상(막힘, 바라보고 z/Enter 하면 짧은 안내)  m 매트
 
-export type InteriorKind = "center" | "shop" | "gym";
+//   (도라지 도장 gymViolet) W 벽(위 유리창)  V 허공(막힘)  w 나무 길  L 관장 자리(초록 방석)  p 기둥(막힘)  m 매트
+//   (알프 연구소 alphLab) T 컴퓨터 책상  K 서류함  B 책장  F 화석 진열대(2x2)  r 보라 카펫(걸음)  h 의자  o 주황 의자  P 화분  m 매트
+export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab";
+/** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
+export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
 export type InteriorDir = "up" | "down" | "left" | "right";
 
 export interface InteriorNpc {
   x: number;
   y: number;
   /** /field/npc-<sheet>.png */
-  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide";
+  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster";
   facing: InteriorDir;
   /** 말을 걸면 여는 화면. null 이면 line 대사만 보인다. */
   opens: "center" | "shop" | null;
@@ -28,6 +32,8 @@ export interface InteriorNpc {
   sight?: boolean;
   /** 이긴 뒤 말을 걸면 나오는 대사 */
   afterLine?: string;
+  /** true 면 그림(sheet)을 그리지 않는다(배경 그림에 이미 그려진 사람). 말 걸기·막힘은 그대로다. */
+  hidden?: boolean;
 }
 
 /** 바라보고 A 를 누르면 짧은 안내가 나오는 막힌 칸(석상). */
@@ -46,6 +52,8 @@ export interface InteriorDef {
   spawn: { x: number; y: number };
   npcs: InteriorNpc[];
   signs?: InteriorSign[];
+  /** 있으면 코드로 칠하는 대신 이 그림(칸 w x h 를 덮는 잘라낸 영역, 원작 화면)을 배경으로 쓴다. src 는 앱 public 기준 경로. */
+  bg?: { src: string; x: number; y: number; w: number; h: number };
 }
 
 export const INTERIORS: Record<InteriorKind, InteriorDef> = {
@@ -125,12 +133,81 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 9, y: 20, text: "태초 체육관 / 관장: 웅" },
     ],
   },
+  alphLab: {
+    kind: "alphLab",
+    w: 11,
+    h: 10,
+    rows: [
+      "###########",
+      "###########",
+      "TTTT..KBBBB",
+      "..o........",
+      "...rhFFrrFF",
+      "...rhFFrrFF",
+      "...rrFFrrFF",
+      "...rrrrrrrr",
+      "P.........P",
+      "P..mm.....P",
+    ],
+    spawn: { x: 3, y: 8 },
+    // 원작 연구소 화면(HGSS)을 배경으로 쓴다. 연구원 셋은 그림 안에 이미 있어서 hidden 으로 말 걸기 칸만 둔다.
+    bg: { src: "/interiors/alph-lab-hgss.png", x: 3, y: 1, w: 176, h: 160 },
+    npcs: [
+      { x: 0, y: 3, sheet: "guide", facing: "down", opens: null, hidden: true, nameKo: "수석 연구원", line: "여기는 알프 연구소다. 유적 벽의 무늬가 전부 같은 모양의 문자처럼 보여서, 그 뜻을 몇 해째 조사하고 있지." },
+      { x: 7, y: 3, sheet: "nurse", facing: "down", opens: null, hidden: true, nameKo: "연구원", line: "유적 안쪽 방마다 슬라이드 퍼즐이 있어. 그걸 풀면 땅 밑에서 이상한 소리가 난다고 보고가 올라왔어." },
+      { x: 8, y: 5, sheet: "clerk", facing: "left", opens: null, hidden: true, nameKo: "전시 담당", line: "이 진열대는 유적에서 나온 화석이다. 투구와 암나이트, 프테라까지 전부 아주 오래전 포켓몬의 것이지." },
+    ],
+  },
+  gymViolet: {
+    kind: "gymViolet",
+    w: 20,
+    h: 28,
+    rows: [
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WVVVVVVVVVVVVVVVVVVW",
+      "WVpVVVVVVVVVVVVVVpVW",
+      "WVVVVVVVVVVVVVVVVVVW",
+      "WVVVVVVVLLLLVVVVVVVW",
+      "WVpVVVVVLLLLVVVVVpVW",
+      "WVVVVVVVLLLLVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVVVVwwwwwwVVpVW",
+      "WVVVVVVVVwwwwwwVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVwwwwwwVVVVVpVW",
+      "WVVVVVwwwwwwVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVVVVwwVVVVVVpVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVpVVVVVVwwVVVVVVpVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WVVVVVVVVwwVVVVVVVVW",
+      "WWWWWWWWWwwWWWWWWWWW",
+      "WWWWWWWWWmmWWWWWWWWW"
+    ],
+    spawn: { x: 9, y: 25 },
+    npcs: [
+      { x: 9, y: 7, sheet: "falkner", facing: "down", opens: null, nameKo: "관장 팔콘", line: "나는 도라지 도장 관장 팔콘. 새 포켓몬의 우아한 비행을 보여 주마! 덤벼라!", trainerId: "jh-gym-leader", requires: "jh-gym-2", afterLine: "제퍼배지는 이미 줬다. 하늘은 아직 넓다. 더 높이 날아 봐라." },
+      { x: 6, y: 16, sheet: "youngster", facing: "right", opens: null, nameKo: "새잡이 소년", line: "팔콘 님께 가려면 나부터 이겨야 한다!", trainerId: "jh-gym-1", sight: true, afterLine: "졌다... 팔콘 님은 더 높이 난다." },
+      { x: 13, y: 12, sheet: "trainer", facing: "left", opens: null, nameKo: "새잡이 청년", line: "하늘을 나는 포켓몬의 속도를 따라올 수 있을까!", trainerId: "jh-gym-2", requires: "jh-gym-1", sight: true, afterLine: "졌다... 팔콘 님은 더 높이 난다." },
+    ],
+    signs: [],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
 export function interiorKindOfDoor(name: string): InteriorKind | null {
+  if (name.includes("알프 연구소")) return "alphLab";
   if (name.includes("센터")) return "center";
   if (name.includes("상점")) return "shop";
+  if (name.includes("도라지 도장")) return "gymViolet";
   if (name.includes("체육관")) return "gym";
   return null;
 }
@@ -140,7 +217,7 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => ((def.kind === "gym" ? "gsDm" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
 }

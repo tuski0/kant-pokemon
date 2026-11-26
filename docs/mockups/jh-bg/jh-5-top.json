@@ -1,0 +1,89 @@
+{
+  "id": "jh-5-top",
+  "name": "연두 ⑤ 은빛산 정상",
+  "section": "12",
+  "comment": "HGSS 은빛산 정상(Mt. Silver Summit) 원작 그림(640x480px, 격자 시작 0,0px → 40x30칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-5-top-class.txt. 꼭대기에 서 있던 레드는 그림에서 지웠다(build_jh-5-top.sh).",
+  "bg": "maps/hgss/jh-5-top-clean.png",
+  "ox": 0,
+  "oy": 0,
+  "cols": 40,
+  "rows": 30,
+  "class": "jh-5-top-class.txt",
+  "start": [
+    20,
+    28
+  ],
+  "warps": [
+    {
+      "at": [
+        14,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        15,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        16,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        17,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        18,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        19,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        20,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        21,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        22,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    },
+    {
+      "at": [
+        23,
+        29
+      ],
+      "to": "jh-5-up 32,42 down"
+    }
+  ],
+  "extra": []
+}

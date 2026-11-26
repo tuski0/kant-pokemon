@@ -168,6 +168,20 @@ describe("move", () => {
     expect(r.boxes[0]!.slots[0]).toBeNull();
   });
 
+  it("box swap across boxes touches only the two creatures involved", async () => {
+    const c = await setup();
+    const ids = give(c, 12); // 파티 0~5, 박스 1 슬롯 0~5 = ids[6..11]
+    await move(c, ids[11]!, { kind: "box", box: 2, slot: 3 });
+    const before = await list(c);
+    const r = (await move(c, ids[6]!, { kind: "box", box: 2, slot: 3 })).json() as CreaturesResponse;
+    expect(r.boxes[1]!.slots[3]).toBe(ids[6]);
+    expect(r.boxes[0]!.slots[0]).toBe(ids[11]);
+    // 다른 포켓몬은 위치가 그대로
+    expect(r.party).toEqual(before.party);
+    for (let s = 1; s < 5; s++) expect(r.boxes[0]!.slots[s]).toBe(before.boxes[0]!.slots[s]);
+    expect(r.boxes[0]!.slots.filter(Boolean)).toHaveLength(5);
+  });
+
   it("rejects bad requests with 400/404/409", async () => {
     const c = await setup();
     const [a] = give(c, 1);

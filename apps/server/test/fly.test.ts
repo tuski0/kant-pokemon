@@ -3,20 +3,22 @@ import type { LoadedGameData } from "@kant/gamedata";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { Presence } from "../src/presence.js";
-import { FLY_MOVE_ID, FlyError, VisitTracker, centerFront, flyTo, townAt, type FlyWorld } from "../src/fly.js";
+import { FLY_MOVE_ID, FlyError, VisitTracker, centerFront, flyTo, generationOfRegion, regionAt, townAt, type FlyWorld } from "../src/fly.js";
 import type { WsRegistry } from "../src/ws-registry.js";
 
 const world: FlyWorld = {
   maps: [
-    { id: "plaza", x: 68, y: 58, w: 40, h: 30 },
-    { id: "tc-1", x: 68, y: 88, w: 29, h: 55 },
-    { id: "tc-town", x: 67, y: 143, w: 42, h: 28 },
+    { id: "plaza", region: "plaza", x: 68, y: 58, w: 40, h: 30 },
+    { id: "tc-1", region: "tc", x: 68, y: 88, w: 29, h: 55 },
+    { id: "tc-town", region: "tc", x: 67, y: 143, w: 42, h: 28 },
+    { id: "jh-town", region: "yd", x: 10, y: 191, w: 64, h: 72 },
   ],
   doors: [
     { x: 76, y: 67, name: "센터" },
     { x: 98, y: 67, name: "상점" },
     { x: 95, y: 21, name: "산기슭 센터" },
     { x: 97, y: 153, name: "센터" },
+    { x: 59, y: 246, name: "도라지 센터" },
   ],
 };
 const data = { speciesById: new Map([[7, { nameKo: "나는이" }]]) } as unknown as LoadedGameData;
@@ -62,11 +64,13 @@ describe("마을 구간 판정", () => {
     expect(townAt(world, 108, 70)).toBeNull(); // 오른쪽 바깥
     expect(townAt(world, 80, 100)).toBeNull(); // 태초 ① 길
     expect(townAt(world, 90, 150)).toBe("tc-town");
+    expect(townAt(world, 30, 200)).toBe("jh-town");
     expect(townAt(null, 90, 150)).toBeNull();
   });
   it("센터 문 앞 칸은 그 마을 구간의 센터 문 (x, y+1)", () => {
     expect(centerFront(world, "plaza")).toEqual({ x: 76, y: 68 });
     expect(centerFront(world, "tc-town")).toEqual({ x: 97, y: 154 }); // 산기슭 센터는 다른 구간이라 고르지 않는다
+    expect(centerFront(world, "jh-town")).toEqual({ x: 59, y: 247 });
     expect(centerFront({ maps: world.maps, doors: [] }, "plaza")).toBeNull();
   });
 });
@@ -94,6 +98,41 @@ describe("가 본 마을 기록", () => {
   it("이미 기록된 마을은 새 트래커도 DB 에서 읽어 인식한다", () => {
     db.prepare(`INSERT INTO visited_towns (account_id, town_id, first_at_ms) VALUES (?, 'tc-town', 1)`).run(acc);
     expect(new VisitTracker(db, world).has(acc, "tc-town")).toBe(true);
+  });
+});
+
+describe("상자 마을(세대)은 지금 있는 지역으로 정해진다", () => {
+  const town = () => (db.prepare(`SELECT selected_town AS s FROM players WHERE id = ?`).get(acc) as { s: number }).s;
+  it("지역 id → 세대, 광장·모르는 지역은 null", () => {
+    expect(generationOfRegion("tc")).toBe(1);
+    expect(generationOfRegion("yd")).toBe(2);
+    expect(generationOfRegion("plaza")).toBeNull();
+    expect(generationOfRegion(null)).toBeNull();
+    expect(regionAt(world, 30, 200)).toBe("yd");
+    expect(regionAt(world, 80, 70)).toBe("plaza");
+    expect(regionAt({ maps: [{ id: "x", x: 0, y: 0, w: 5, h: 5 }], doors: [] }, 1, 1)).toBeNull(); // 옛 월드 파일(지역 없음)
+  });
+  it("연두 지도에 들어서면 2, 태초로 돌아오면 1, 광장·길 밖은 그대로", () => {
+    expect(town()).toBe(1);
+    visits.record(acc, 80, 70); // 광장
+    expect(town()).toBe(1);
+    visits.record(acc, 30, 200); // 도라지시티(연두)
+    expect(town()).toBe(2);
+    visits.record(acc, 80, 70); // 광장: 그대로
+    expect(town()).toBe(2);
+    visits.record(acc, 5, 5); // 지도 밖: 그대로
+    expect(town()).toBe(2);
+    visits.record(acc, 80, 100); // 태초 ①
+    expect(town()).toBe(1);
+  });
+  it("같은 세대를 계속 보고해도 DB 를 다시 쓰지 않고, 새 트래커는 DB 값을 보고 다시 맞춘다", () => {
+    visits.record(acc, 30, 200);
+    db.prepare(`UPDATE players SET selected_town = 1 WHERE id = ?`).run(acc); // 외부 변경(PUT /town 등)
+    visits.record(acc, 31, 200); // 같은 세대라 캐시가 막는다
+    expect(town()).toBe(1);
+    visits.forget(acc);
+    visits.record(acc, 31, 200);
+    expect(town()).toBe(2);
   });
 });
 
@@ -129,6 +168,13 @@ describe("flyTo", () => {
     addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
     expect(code(() => fly("tc-town"))).toBe("403 not_visited");
     expect(pos()).toEqual({ x: null, y: null });
+  });
+  it("도라지시티도 가 본 적 없으면 403 not_visited, 가 봤으면 센터 앞으로 간다", () => {
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => fly("jh-town"))).toBe("403 not_visited");
+    visits.record(acc, 30, 200);
+    expect(fly("jh-town")).toEqual({ ok: true, x: 59, y: 247, nameKo: "도라지시티", byNameKo: "나는이" });
   });
   it("광장은 기록 없이 허용하고 센터 앞 좌표와 저장 위치를 돌려준다(기절해도 됨)", () => {
     addBadge();

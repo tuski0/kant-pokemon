@@ -151,6 +151,10 @@ describe("트레이너 전투 시작", () => {
     expect(teamFor(TRAINER_DEFS[2]!, 0, 28)).toEqual([[74, 26], [95, 28]]);
     expect(teamFor(TRAINER_DEFS[2]!, 0, 29)).toEqual([[74, 27], [95, 29], [75, 29]]);
     expect(teamFor(TRAINER_DEFS[2]!, 0, 99)).toEqual([[74, 97], [95, 99], [75, 99]]);
+    // 팔콘(연두 관장): 구구+피죤 표, 15레벨 이상 차이면 피죤투가 합류
+    const falkner = TRAINER_DEFS.find((t) => t.id === "jh-gym-leader")!;
+    expect(teamFor(falkner, 0, 23)).toEqual([[16, 21], [17, 23]]);
+    expect(teamFor(falkner, 0, 24)).toEqual([[16, 22], [17, 24], [18, 24]]);
     // 표에 이미 3마리 이상이면 더하지 않는다
     expect(teamFor(TRAINER_DEFS[2]!, 2, 60)).toHaveLength(3);
     // 일반 트레이너는 −2, 마릿수 변화 없음
@@ -222,6 +226,27 @@ describe("승리 보상", () => {
     expect(bag("hm-surf")).toBe(1);
     expect(bag("tm-157")).toBe(1); // 바위 기술머신 CD(스톤샤워)
     expect(getTrainers(db, acc)).toEqual({ badges: ["boulder"], defeated: ["tc-gym-1", "tc-gym-2", "tc-gym-leader"] });
+  });
+
+  it("도라지 도장(연두): 새잡이 소년 → 새잡이 청년 → 팔콘 순서, 승리하면 제퍼배지·입력 +3000·괴력·진흙뿌리기 CD", () => {
+    addCreature(60, 0);
+    addCreature(60, 1);
+    addCreature(60, 2); // 팔콘도 도전자 최고 레벨까지 올라 피죤투가 합류해 3마리가 되므로 도전자도 3마리로 맞선다
+    const e2 = err(() => startTrainer(db, ctx, acc, "jh-gym-2"));
+    expect([e2?.status, e2?.code, e2?.extra]).toEqual([409, "order_required", { needs: "jh-gym-1" }]);
+    expect(err(() => startTrainer(db, ctx, acc, "jh-gym-leader"))?.extra).toEqual({ needs: "jh-gym-2" });
+    beat("jh-gym-1", "jh-gym-2");
+    startTrainer(db, ctx, acc, "jh-gym-leader");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "zephyr", input: 3000, items: [{ item: "hm-strength", qty: 1 }, { item: "hm-rock-smash", qty: 1 }, { item: "hm-waterfall", qty: 1 }, { item: "tm-189", qty: 1 }] });
+    expect(balance()).toBe(before + 3000);
+    expect(bag("hm-strength")).toBe(1);
+    expect(bag("hm-rock-smash")).toBe(1);
+    expect(bag("hm-waterfall")).toBe(1);
+    expect(bag("tm-189")).toBe(1);
+    expect(getTrainers(db, acc).badges).toEqual(["zephyr"]);
   });
 
   it("이미 이긴 관장은 다시 시작할 수 없고(409), 보상은 한 번만", () => {

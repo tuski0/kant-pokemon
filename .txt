@@ -1,0 +1,11 @@
+
+ RUN  v3.2.7 /Users/sbc/Desktop/DEV/KANT_POKEMON/.claude/worktrees/johto-town-c79887/apps/desktop
+
+ ✓ src/interiorArt.test.ts (3 tests) 1818ms
+   ✓ 실내 그림 > gym: 칸 크기만큼 그리고 빈 곳이 없다  1444ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  15:52:12
+   Duration  2.49s (transform 63ms, setup 0ms, collect 73ms, tests 1.82s, environment 0ms, prepare 57ms)
+

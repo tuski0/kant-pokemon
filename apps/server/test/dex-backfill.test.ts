@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LoadedGameData } from "@kant/gamedata";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { backfillDexPrevos, markCaught, markSeen } from "../src/dex.js";
+import { backfillDexPrevos, backfillDexPrevosGen2, markCaught, markSeen } from "../src/dex.js";
 
 // 1 → 2 → 3 (3단 진화), 4 는 진화 전이 없음
 const sp = (id: number, from: number | null) => ({ id, evolvesFromId: from });
@@ -77,5 +77,24 @@ describe("도감 진화 전 보정", () => {
     expect(backfillDexPrevos(db, null)).toBe(false);
     expect(db.prepare(`SELECT COUNT(*) c FROM data_fixes`).get()).toEqual({ c: 0 });
     expect(backfillDexPrevos(db, data, 5000)).toBe(true);
+  });
+});
+
+describe("도감 진화 전 보정 — 2세대 열기", () => {
+  // 1(2세대 아기) → 2(1세대, 피카츄류) → 3(1세대), 5(1세대 베이스)
+  const g = (id: number, generation: number, from: number | null) => ({ id, generation, evolvesFromId: from });
+  const data2 = { speciesById: new Map([g(1, 2, null), g(2, 1, 1), g(3, 1, 2), g(5, 1, null)].map((s) => [s.id, s])) } as unknown as LoadedGameData;
+  it("가진 포켓몬의 진화 전 중 2세대 종만 잡음으로 채우고, 한 번만 돈다", () => {
+    own("a1", 3); // 3 ← 2(1세대) ← 1(2세대)
+    expect(backfillDexPrevosGen2(db, data2, 5000)).toBe(true);
+    expect(rows("a1")).toEqual([{ species_id: 1, seen_at_ms: 5000, caught_at_ms: 5000 }]);
+    own("a1", 5);
+    expect(backfillDexPrevosGen2(db, data2, 9000)).toBe(false);
+  });
+  it("1세대 보정과 따로 표시된다(둘 다 돌 수 있다)", () => {
+    own("a1", 3);
+    expect(backfillDexPrevos(db, data2, 5000)).toBe(true);
+    expect(backfillDexPrevosGen2(db, data2, 6000)).toBe(true);
+    expect(db.prepare(`SELECT COUNT(*) c FROM data_fixes`).get()).toEqual({ c: 2 });
   });
 });

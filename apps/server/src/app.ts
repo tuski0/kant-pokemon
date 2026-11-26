@@ -6,6 +6,8 @@ import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
+import { loadPickups, takenPickups, takePickup } from "./pickups.js";
+import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, fishingTable, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
@@ -42,9 +44,14 @@ import {
   type InventoryResponse,
   HEALTH_PATH,
   TOWN_PATH,
+  GIFT_STARTER_PATH,
+  GIFT_STARTER_CHOOSE_PATH,
+  type GiftResponse,
   TOWNS_PATH,
   FLY_PATH,
   FIELD_MOVE_PATH,
+  PICKUPS_PATH,
+  PICKUP_TAKE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
   type TownSelectRequest,
@@ -137,6 +144,7 @@ import { authenticate, authenticateToken, login, logout, readBearer, requireRole
 import { deleteAccount } from "./account-delete.js";
 import { createInvite, issueResetCode, listAccounts, listInvites, resetPassword, signup } from "./invites.js";
 import { applyInputBatch, getBalance } from "./inputs.js";
+import { claimGift, getGift } from "./gift.js";
 import { chooseStarter, cryptoRandomInt, getStarter, listCreatures, rerollStarter, StarterError, type RandomInt } from "./starter.js";
 import { checkAttemptLimit, recordAttemptFailure } from "./auth-attempts.js";
 import { WsRegistry } from "./ws-registry.js";
@@ -205,16 +213,19 @@ const CHAT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const ROSTER_SOON_MS = 300;
 const FIELD_FILES: Record<string, string> = {
   "world.json": "application/json",
-  "world-base.png": "image/png",
   "world-objects.png": "image/png",
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
 };
+/** 지역별 타운맵 축소 지도 world-mini-<region>.png (광장은 plaza, 나머지는 지도 `region:` 값 = 월드 지역 id) */
+const miniType = (name: string): string | undefined => (/^world-mini-[a-z]{2,8}\.png$/.test(name) ? "image/png" : undefined);
+/** 바닥 그림 조각 world-base-<열>-<줄>.png (옛 앱은 world-base.png 한 장을 찾는다: 새 서버는 더 만들지 않으므로 앱을 같이 올려야 한다) */
+const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}-\d{1,3}\.png$/.test(name) ? "image/png" : undefined);
 /** hero-<트레이너 id>-<walk|run|bike|surf>.png */
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk|leader|trainer2?|guide)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster)\.png$/.test(name) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
@@ -334,7 +345,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
-    const type = FIELD_FILES[name] ?? heroFileType(name);
+    const type = FIELD_FILES[name] ?? baseTileType(name) ?? miniType(name) ?? heroFileType(name);
     const file = fieldDir && type ? path.join(fieldDir, name) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
@@ -530,6 +541,26 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       boxTimer.refresh(g.account.id); // 이 순간부터 시간이 흐른다.
       return { creature };
     } catch (e) {
+      return starterErr(e, reply);
+    }
+  });
+
+  // 2세대 열기 선물(이미 스타팅을 고른 계정이 한 번): 상태 조회와 받기
+  app.get(GIFT_STARTER_PATH, async (req, reply): Promise<GiftResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    return getGift(db, g.data, g.account.id);
+  });
+
+  app.post(GIFT_STARTER_CHOOSE_PATH, async (req, reply): Promise<StarterChooseResponse | FastifyReply> => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    const speciesId = ((req.body ?? {}) as Partial<StarterChooseRequest>).speciesId;
+    if (typeof speciesId !== "number" || !Number.isInteger(speciesId)) return reply.code(400).send({ error: "invalid_request" });
+    try {
+      return { creature: claimGift(db, g.data, g.account.id, speciesId, rng) };
+    } catch (e) {
+      if (e instanceof PartyError) return reply.code(e.status).send({ error: e.code });
       return starterErr(e, reply);
     }
   });
@@ -867,13 +898,22 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!g) return reply;
     return getWild(db, g.ctx, g.account.id);
   });
+  const rockTickets = new RockTickets();
   app.post(WILD_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown };
+      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown; rock?: unknown };
+      // 바위깨기로 튀어나온 꼬마돌: 방금 바위를 부술 때 서버가 굴려 받은 표가 있어야 한다(표는 전투가 시작된 뒤에 쓴다).
+      if (body.rock === true) {
+        if (!rockTickets.has(g.account.id)) return reply.code(400).send({ error: "no_rock_encounter" });
+        const level = ROCK_ENCOUNTER.min + g.ctx.rng.int(ROCK_ENCOUNTER.max - ROCK_ENCOUNTER.min + 1);
+        const res = startWild(db, g.ctx, g.account.id, 9, false, { id: ROCK_ENCOUNTER.id, level });
+        rockTickets.consume(g.account.id);
+        return res;
+      }
       // 바다 야생은 서버가 아는 파도타기 상태와 위치(물 칸)가 맞을 때만 시작한다.
       const sea = body.sea === true;
       if (sea && !surf.seaEncounterOk(g.account.id)) return reply.code(400).send({ error: "not_surfing" });
@@ -915,6 +955,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
     return caughtLegendaries(db, account.id);
+  });
+  // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
+  const pickupSpots = loadPickups(fieldDir);
+  app.get(PICKUPS_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return takenPickups(db, account.id);
+  });
+  app.post(PICKUP_TAKE_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return takePickup(db, pickupSpots, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id), Date.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
   });
   app.post(LEGENDARY_START_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
@@ -1100,7 +1158,13 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       const body = (req.body ?? {}) as { move?: unknown; x?: unknown; y?: unknown };
       // 파도타기는 올라탈 물 칸을 서버가 확인하고 상태를 기억한다(나머지 기술은 조건만 확인).
       if (body.move === "surf") return surf.board(db, g.data, g.account.id, { x: body.x, y: body.y });
-      return fieldMove(db, g.data, g.account.id, body.move);
+      const res = fieldMove(db, g.data, g.account.id, body.move);
+      // 바위깨기: 부술 때 약 30% 로 꼬마돌이 튀어나온다(서버가 굴려 표를 주고, 앱이 바로 야생 전투 시작을 요청한다).
+      if (body.move === "rock") {
+        const ctx = wildCtx();
+        return { ...res, encounter: ctx ? rockTickets.roll(g.account.id, ctx.rng) : false };
+      }
+      return res;
     } catch (e) {
       if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
       throw e;

@@ -57,6 +57,8 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_request: "그 자리로는 옮길 수 없습니다",
   network: "서버에 연결할 수 없습니다",
   not_ready: "아직 진화할 수 없습니다",
+  trade_active: "교환 중에는 옮길 수 없습니다",
+  duel_active: "대전 중에는 옮길 수 없습니다",
 };
 
 export function partyErrorText(code: unknown): string {

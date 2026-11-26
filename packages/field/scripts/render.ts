@@ -15,6 +15,15 @@ function sheet(id: SheetId): Img {
   return s;
 }
 
+const DATA_ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../data/assets");
+const bgCache = new Map<string, Img>();
+/** data/assets/ 아래 원작 지도 그림(bg). 한 번만 읽는다. */
+export function bgImage(file: string): Img {
+  let img = bgCache.get(file);
+  if (!img) bgCache.set(file, (img = readPng(join(DATA_ASSET_ROOT, file))));
+  return img;
+}
+
 /** 투명색 처리와 연못 가장자리 색 보정(TILE_FIXES). */
 function fixSheet(id: SheetId, img: Img): Img {
   const k = TILE_FIXES.colorKey;
@@ -51,7 +60,7 @@ function drawTile(dst: Img, sheetId: SheetId, col: number, row: number, cx: numb
 
 /** 격자 밖 원본도 바닥으로 쓰고, 필요할 때 원작 화면의 색을 적용한다. */
 /** 바닥 위에 코드로 그리는 덧그림: 사다리(갈색 기둥 둘과 가로대, 칸 32px). */
-function drawOverlay(dst: Img, kind: "ladder", cx: number, cy: number): void {
+function drawOverlay(dst: Img, kind: "ladder" | "fall" | "fallFoam", cx: number, cy: number): void {
   const put = (x: number, y: number, w: number, h: number, rgb: [number, number, number]) => {
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
@@ -65,7 +74,22 @@ function drawOverlay(dst: Img, kind: "ladder", cx: number, cy: number): void {
         dst.data[o + 3] = 255;
       }
   };
-  if (kind !== "ladder") return;
+  if (kind === "fall" || kind === "fallFoam") {
+    // 폭포 한 칸(32px). 위아래로 이어 붙여도 끊기지 않게 세로 줄은 칸 안 같은 자리에서 그린다.
+    put(0, 0, 32, 32, [48, 140, 232]);
+    for (let y = 0; y < 32; y += 8) put(0, y + 5, 32, 3, [36, 118, 214]); // 물결 띠(짙음)
+    for (const x of [3, 10, 17, 24, 29]) {
+      put(x, 0, 2, 32, [86, 176, 246]);
+      put(x, 6, 2, 8, [190, 226, 252]);
+      put(x, 20, 2, 7, [190, 226, 252]);
+    }
+    if (kind === "fallFoam") {
+      put(0, 0, 32, 32, [226, 242, 255]);
+      for (let x = 0; x < 32; x += 6) put(x, 3 + ((x / 6) % 2) * 5, 3, 9, [150, 206, 248]);
+      put(0, 22, 32, 10, [200, 232, 252]);
+    }
+    return;
+  }
   put(8, 0, 4, 32, [96, 62, 34]); // 왼쪽 기둥
   put(20, 0, 4, 32, [96, 62, 34]); // 오른쪽 기둥
   put(8, 0, 1, 32, [140, 98, 58]); // 기둥 밝은 쪽
@@ -94,10 +118,13 @@ function drawGroundBase(dst: Img, def: GroundDef, cx: number, cy: number): void 
 
 type Rect16 = { x: number; y: number; w: number; h: number };
 
+/** 눈 덮인 바위(rockFloorSnow): 갈색 바위 그림을 이 색과 섞어 하얗게 만든다. */
+const SNOW_TINT = [238, 244, 250] as const;
+
 /** nature 시트 사각형 복사(좌우 반전 선택). */
-function blitRock(dst: Img, r: Rect16, dx: number, dy: number, flip: boolean | "y" | "xy" = false, h = r.h, w = r.w, shade = 1): void {
+function blitRock(dst: Img, r: Rect16, dx: number, dy: number, flip: boolean | "y" | "xy" = false, h = r.h, w = r.w, shade = 1, snow = false): void {
   const src = sheet("nature");
-  if (!flip && shade === 1) {
+  if (!flip && shade === 1 && !snow) {
     blit(dst, src, r.x, r.y, w, h, dx, dy);
     return;
   }
@@ -109,6 +136,7 @@ function blitRock(dst: Img, r: Rect16, dx: number, dy: number, flip: boolean | "
       const si = ((r.y + (fy ? h - 1 - y : y)) * src.w + r.x + (fx ? w - 1 - x : x)) * 4;
       const di = (y * w + x) * 4;
       for (let k = 0; k < 4; k++) tmp.data[di + k] = src.data[si + k]!;
+      if (snow && tmp.data[di + 3]! > 0) for (let k = 0; k < 3; k++) tmp.data[di + k] = Math.round(tmp.data[di + k]! * 0.3 + SNOW_TINT[k]! * 0.7);
       if (shade !== 1) for (let k = 0; k < 3; k++) tmp.data[di + k] = Math.round(tmp.data[di + k]! * shade);
     }
   blit(dst, tmp, 0, 0, w, h, dx, dy);
@@ -122,11 +150,11 @@ function cellHash(x: number, y: number): number {
 }
 
 /** 갈색 흙바닥 한 칸. 조각 둘(ROCK.floors)과 좌우·상하 반전을 칸마다 섞어 이어 붙인 자국을 줄인다. 무늬가 다른 조각은 드물게 쓴다. */
-function drawRockFloor(dst: Img, cx: number, cy: number): void {
+function drawRockFloor(dst: Img, cx: number, cy: number, snow = false): void {
   const k = cellHash(cx, cy);
   const [main, alt] = ROCK.floors;
   const pick = k < 8 ? [main, false] : k < 11 ? [main, true] : k < 13 ? [main, "y"] : k < 15 ? [alt, false] : [alt, "xy"];
-  blitRock(dst, pick[0] as Rect16, cx * T, cy * T, pick[1] as boolean | "y" | "xy");
+  blitRock(dst, pick[0] as Rect16, cx * T, cy * T, pick[1] as boolean | "y" | "xy", undefined, undefined, 1, snow);
 }
 
 /** 계단 한 칸: 흙바닥 위에 public-gen4 의 갈색 바위 계단 조각(ROCK.stairTile)을 얹는다. */
@@ -136,31 +164,31 @@ function drawStair(dst: Img, cx: number, cy: number): void {
 }
 
 /** 벽면 한 칸(윗줄 top 또는 발치 foot). 줄무늬 22 + 22 + 발치 20 = 64px 를 두 칸에 나눠 그린다. 벽 끝(옆 칸이 같은 벽이 아님)에는 테두리·발치 끝을 덧그린다. */
-function drawWallCell(dst: Img, kind: WallKind, x: number, y: number, westEnd: boolean, eastEnd: boolean): void {
+function drawWallCell(dst: Img, kind: WallKind, x: number, y: number, westEnd: boolean, eastEnd: boolean, snow = false): void {
   const px = x * T;
   const py = y * T;
   const st = ROCK.strata[x % 2]!;
   const sh = kind === "top" ? ROCK.wallShadeTop : ROCK.wallShadeFoot;
   if (kind === "top") {
-    blitRock(dst, st, px, py, false, st.h, st.w, sh);
-    blitRock(dst, st, px, py + 22, false, 10, st.w, sh);
+    blitRock(dst, st, px, py, false, st.h, st.w, sh, snow);
+    blitRock(dst, st, px, py + 22, false, 10, st.w, sh, snow);
     if (westEnd) {
-      blitRock(dst, ROCK.rimLeft, px, py);
-      blitRock(dst, ROCK.rimLeft, px, py + 16);
+      blitRock(dst, ROCK.rimLeft, px, py, false, undefined, undefined, 1, snow);
+      blitRock(dst, ROCK.rimLeft, px, py + 16, false, undefined, undefined, 1, snow);
     }
     if (eastEnd) {
-      blitRock(dst, ROCK.rimRight, px + 16, py);
-      blitRock(dst, ROCK.rimRight, px + 16, py + 16);
+      blitRock(dst, ROCK.rimRight, px + 16, py, false, undefined, undefined, 1, snow);
+      blitRock(dst, ROCK.rimRight, px + 16, py + 16, false, undefined, undefined, 1, snow);
     }
     return;
   }
-  blitRock(dst, { ...st, y: st.y + 10 }, px, py, false, 12, st.w, sh);
+  blitRock(dst, { ...st, y: st.y + 10 }, px, py, false, 12, st.w, sh, snow);
   const fi = ROCK.footInterior[x % 3]!;
-  const half = (sx: number, dx: number) => blitRock(dst, { x: sx, y: ROCK.footY, w: 16, h: ROCK.footH }, px + dx, py + 12, false, ROCK.footH, 16, ROCK.footShade);
+  const half = (sx: number, dx: number) => blitRock(dst, { x: sx, y: ROCK.footY, w: 16, h: ROCK.footH }, px + dx, py + 12, false, ROCK.footH, 16, ROCK.footShade, snow);
   half(westEnd ? ROCK.footCapLeft.x : fi, 0);
   half(eastEnd ? ROCK.footCapRight.x : fi + 16, 16);
-  if (westEnd) blitRock(dst, ROCK.rimLeft, px, py, false, 12);
-  if (eastEnd) blitRock(dst, ROCK.rimRight, px + 16, py, false, 12);
+  if (westEnd) blitRock(dst, ROCK.rimLeft, px, py, false, 12, undefined, 1, snow);
+  if (eastEnd) blitRock(dst, ROCK.rimRight, px + 16, py, false, 12, undefined, 1, snow);
 }
 
 /** 높이층: 벽면·계단·테두리를 그린다(바닥 위, 연못·물체 아래). */
@@ -170,7 +198,7 @@ function drawRock(dst: Img, scene: TownScene): void {
     for (let x = 0; x < scene.w; x++) {
       const kind = walls[y]![x];
       if (kind) {
-        drawWallCell(dst, kind, x, y, walls[y]![x - 1] !== kind, walls[y]![x + 1] !== kind);
+        drawWallCell(dst, kind, x, y, walls[y]![x - 1] !== kind, walls[y]![x + 1] !== kind, scene.ground[y]![x] === "rockFloorSnow");
         continue;
       }
       if (PALETTE[scene.ground[y]![x]!].type === "stair") {
@@ -179,18 +207,19 @@ function drawRock(dst: Img, scene: TownScene): void {
       }
       const h = heightAt(scene, x, y);
       if (h === 0) continue;
+      const snow = scene.ground[y]![x] === "rockFloorSnow";
       const lower = (dx: number, dy: number) => x + dx >= 0 && y + dy >= 0 && x + dx < scene.w && y + dy < scene.h && heightAt(scene, x + dx, y + dy) < h;
       const n = lower(0, -1);
       const wl = lower(-1, 0);
       const e = lower(1, 0);
       const px = x * T;
       const py = y * T;
-      if (n) blitRock(dst, wl ? ROCK.rimTopLeft : ROCK.rimTop[x % 2]!, px, py);
-      else if (wl) blitRock(dst, ROCK.rimLeft, px, py);
-      if (n) blitRock(dst, e ? ROCK.rimTopRight : ROCK.rimTop[(x + 1) % 2]!, px + 16, py);
-      else if (e) blitRock(dst, ROCK.rimRight, px + 16, py);
-      if (wl) blitRock(dst, ROCK.rimLeft, px, py + 16);
-      if (e) blitRock(dst, ROCK.rimRight, px + 16, py + 16);
+      if (n) blitRock(dst, wl ? ROCK.rimTopLeft : ROCK.rimTop[x % 2]!, px, py, false, undefined, undefined, 1, snow);
+      else if (wl) blitRock(dst, ROCK.rimLeft, px, py, false, undefined, undefined, 1, snow);
+      if (n) blitRock(dst, e ? ROCK.rimTopRight : ROCK.rimTop[(x + 1) % 2]!, px + 16, py, false, undefined, undefined, 1, snow);
+      else if (e) blitRock(dst, ROCK.rimRight, px + 16, py, false, undefined, undefined, 1, snow);
+      if (wl) blitRock(dst, ROCK.rimLeft, px, py + 16, false, undefined, undefined, 1, snow);
+      if (e) blitRock(dst, ROCK.rimRight, px + 16, py + 16, false, undefined, undefined, 1, snow);
     }
 }
 
@@ -242,10 +271,17 @@ function drawSea(dst: Img, q: number[], cx: number, cy: number, ocean = false): 
 }
 
 /** compose 가 있는 물체(연구소): 원본 사각형을 잘라 키우고 조각을 덧붙여 그린다. */
+function keyOutColors(img: Img, colors: [number, number, number][] | undefined): void {
+  if (!colors?.length) return;
+  for (let i = 0; i < img.data.length; i += 4)
+    for (const k of colors) if (img.data[i] === k[0] && img.data[i + 1] === k[1] && img.data[i + 2] === k[2]) img.data[i + 3] = 0;
+}
+
 function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
   const c = d.compose!;
   const tmp = makeImg(c.src.w, c.src.h);
-  blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  if (!c.blank) blit(tmp, sheet(d.region.sheet), c.src.x, c.src.y, c.src.w, c.src.h, 0, 0);
+  keyOutColors(tmp, c.transparentColors);
   if (c.alphaMask) {
     const mask = sheet(c.alphaMask.sheet);
     const { src, x, y } = c.alphaMask;
@@ -268,11 +304,22 @@ function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
         const ly = y - c.src.y;
         if (lx >= 0 && ly >= 0 && lx < c.src.w && ly < c.src.h) tmp.data[(ly * c.src.w + lx) * 4 + 3] = 0;
       }
-  const big = scaleNearest(tmp, c.src.w * c.scale, c.src.h * c.scale);
+  let base = tmp;
+  if (c.rotate90) {
+    base = makeImg(tmp.h, tmp.w);
+    for (let y = 0; y < tmp.h; y++) for (let x = 0; x < tmp.w; x++) {
+      const si = (y * tmp.w + x) * 4;
+      const di = (x * base.w + (tmp.h - 1 - y)) * 4;
+      for (let k = 0; k < 4; k++) base.data[di + k] = tmp.data[si + k]!;
+    }
+  }
+  const big = scaleNearest(base, base.w * c.scale, base.h * c.scale);
   for (const o of c.overlays ?? []) {
     const piece = makeImg(o.src.w, o.src.h);
     blit(piece, sheet(o.sheet), o.src.x, o.src.y, o.src.w, o.src.h, 0, 0);
-    const pb = scaleNearest(piece, o.src.w * c.scale, o.src.h * c.scale);
+    keyOutColors(piece, c.transparentColors);
+    const os = o.scale ?? c.scale;
+    const pb = scaleNearest(piece, o.src.w * os, o.src.h * os);
     blit(big, pb, 0, 0, pb.w, pb.h, o.x, o.y);
   }
   blit(dst, big, 0, 0, big.w, big.h, rx * T + c.dx, ry * T + c.dy);
@@ -310,7 +357,7 @@ export function renderTown(scene: TownScene): Img {
     for (let x = 0; x < scene.w; x++) {
       const g = PALETTE[scene.ground[y]![x]!];
       if (g.type === "ground") drawGround(out, g as GroundDef, x, y);
-      else if (g.type === "rockFloor" || g.type === "stair") drawRockFloor(out, x, y);
+      else if (g.type === "rockFloor" || g.type === "stair") drawRockFloor(out, x, y, g.type === "rockFloor" && (g as { snow?: boolean }).snow === true);
     }
   // 2) 오토타일(길, 풀숲)
   for (let y = 0; y < scene.h; y++)
@@ -369,6 +416,32 @@ export function renderTown(scene: TownScene): Img {
         for (let k = 0; k < 4; k++) tmp.data[di + k] = src.data[si + k]!;
       }
     blit(out, tmp, 0, 0, T, T, l.x * T, l.y * T);
+  }
+  // 4-3) 원작 지도 그림(bg): 칸마다 정수 2배로 그려 위 그림들을 덮는다(오브젝트는 이 위에 그린다)
+  for (const b of scene.bgs ?? []) {
+    const src = bgImage(b.file);
+    if (b.sx + b.w * 16 > src.w + 8 || b.sy + b.h * 16 > src.h + 8) throw new Error(`bg ${b.file}: 그림(${src.w}x${src.h})보다 영역이 크다`);
+    const px0 = b.x * T;
+    const py0 = b.y * T;
+    for (let y = 0; y < b.h * T; y++) {
+      const dy = py0 + y;
+      if (dy < 0 || dy >= out.h) continue;
+      const sy = b.sy + (y >> 1);
+      if (sy < 0 || sy >= src.h) continue;
+      for (let x = 0; x < b.w * T; x++) {
+        const dx = px0 + x;
+        if (dx < 0 || dx >= out.w) continue;
+        const sx = b.sx + (x >> 1);
+        if (sx < 0 || sx >= src.w) continue;
+        const si = (sy * src.w + sx) * 4;
+        if (src.data[si + 3] === 0) continue;
+        const di = (dy * out.w + dx) * 4;
+        out.data[di] = src.data[si]!;
+        out.data[di + 1] = src.data[si + 1]!;
+        out.data[di + 2] = src.data[si + 2]!;
+        out.data[di + 3] = 255;
+      }
+    }
   }
   // 5) 오브젝트: 발밑(footprint 아래쪽)이 아래일수록 나중에 그린다
   const bottom = (p: { id: keyof typeof PALETTE; y: number }) => {

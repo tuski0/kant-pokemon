@@ -1,9 +1,10 @@
 // pnpm field:walk — 걷기용 출력물을 data/generated/walk/ 에 만든다(Git 제외 폴더).
 //   world.json         충돌 격자·높이·시작 칸·지도 위치·오브젝트 배치
-//   world-base.png     오브젝트를 뺀 바닥 그림(칸 24px)
-//   world-mini.png     타운맵용 축소 지도(칸 2px)
+//   world-base-<tx>-<ty>.png  오브젝트를 뺀 바닥 그림 조각(칸 24px, 한 조각 = BASE_CHUNK x BASE_CHUNK 칸. 가장자리 조각은 더 작다)
+//   world-mini.png     타운맵용 축소 지도(칸 2px). world-mini-<region>.png 는 지도 `region:` 값별로 잘라 낸 지역 지도(광장은 plaza), world.json 의 minis 에 크기·지도별 자리
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
+//   boulder.png        괴력 바위 한 칸(24x24, world.json 의 boulders 칸). rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 //   npc-<id>.png               실내 NPC 시트(같은 형식)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
@@ -14,8 +15,9 @@ import { blit, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.
 import { layoutAll, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "./gridmap.js";
 import { PALETTE, isFloorObject, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type TownScene } from "./town.js";
-import { renderMiniMap } from "./minimap.js";
+import { MINI_PX, renderMiniMap, splitRegionMinis } from "./minimap.js";
 import { drawCutTree } from "./tree-cut.js";
+import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
 import { renderTown } from "../scripts/render.js";
 import { withSurfMount } from "./surf-sheet.js";
 
@@ -78,6 +80,7 @@ function padScene(scene: TownScene, covered: boolean[][], margin: number): { sce
     objects: scene.objects.map((o) => ({ ...o, x: o.x + margin, y: o.y + margin })),
     ledges: (scene.ledges ?? []).map((l) => ({ ...l, x: l.x + margin, y: l.y + margin })),
     heights: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => scene.heights?.[y - margin]?.[x - margin] ?? 0)),
+    bgs: (scene.bgs ?? []).map((b) => ({ ...b, x: b.x + margin, y: b.y + margin })),
   };
   const cov = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => covered[y - margin]?.[x - margin] ?? false));
   const col0 = buildCollision(out);
@@ -151,6 +154,51 @@ function extractSprite(id: PaletteId): { img: Img; ox: number; oy: number } {
   return { img, ox: (tx0 - OX) * TILE, oy: (ty0 - OY) * TILE };
 }
 
+/** 바닥 그림 조각의 한 변(칸). 2와 3의 배수여야 조각 경계에서 줄무늬·발치 무늬가 어긋나지 않는다. */
+export const BASE_CHUNK = 72;
+/** 조각을 그릴 때 둘레에 더 그리는 칸(오토타일·벽면·테두리가 이웃 칸을 보고 그려지기 때문). */
+const BASE_MARGIN = 6;
+
+/** 장면의 [x0,x1) x [y0,y1) 칸만 떼어 낸 장면(오브젝트 제외). */
+function sliceScene(scene: TownScene, x0: number, y0: number, x1: number, y1: number): TownScene {
+  const inside = (x: number, y: number) => x >= x0 - 1 && x < x1 + 1 && y >= y0 - 1 && y < y1 + 1;
+  return {
+    w: x1 - x0,
+    h: y1 - y0,
+    ground: scene.ground.slice(y0, y1).map((r) => r.slice(x0, x1)),
+    auto: scene.auto.slice(y0, y1).map((r) => r.slice(x0, x1)),
+    decals: scene.decals.filter((d) => inside(d.x, d.y)).map((d) => ({ ...d, x: d.x - x0, y: d.y - y0 })),
+    stretches: scene.stretches.filter((s) => s.x < x1 && s.x + s.w > x0 && s.y < y1 && s.y + s.h > y0).map((s) => ({ ...s, x: s.x - x0, y: s.y - y0 })),
+    objects: [],
+    ledges: (scene.ledges ?? []).filter((l) => inside(l.x, l.y)).map((l) => ({ ...l, x: l.x - x0, y: l.y - y0 })),
+    heights: scene.heights?.slice(y0, y1).map((r) => r.slice(x0, x1)),
+    bgs: (scene.bgs ?? []).filter((b) => b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0).map((b) => ({ ...b, x: b.x - x0, y: b.y - y0 })),
+  };
+}
+
+/** 바닥 그림을 BASE_CHUNK 칸 조각으로 나눠 저장하고, 타운맵용 축소 지도도 조각별로 이어 붙여 만든다. */
+function writeBaseTiles(scene: TownScene, collision: string[]): { cols: number; rows: number; mini: Img } {
+  const cols = Math.ceil(scene.w / BASE_CHUNK);
+  const rows = Math.ceil(scene.h / BASE_CHUNK);
+  const mini = makeImg(scene.w * MINI_PX, scene.h * MINI_PX);
+  for (let ty = 0; ty < rows; ty++)
+    for (let tx = 0; tx < cols; tx++) {
+      const x0 = tx * BASE_CHUNK, y0 = ty * BASE_CHUNK;
+      const x1 = Math.min(scene.w, x0 + BASE_CHUNK), y1 = Math.min(scene.h, y0 + BASE_CHUNK);
+      const ex0 = Math.max(0, x0 - BASE_MARGIN), ey0 = Math.max(0, y0 - BASE_MARGIN);
+      const ex1 = Math.min(scene.w, x1 + BASE_MARGIN), ey1 = Math.min(scene.h, y1 + BASE_MARGIN);
+      const big = to24(renderTown(sliceScene(scene, ex0, ey0, ex1, ey1)));
+      const tile = makeImg((x1 - x0) * TILE, (y1 - y0) * TILE);
+      blit(tile, big, (x0 - ex0) * TILE, (y0 - ey0) * TILE, tile.w, tile.h, 0, 0);
+      writePng(join(outDir, `world-base-${tx}-${ty}.png`), tile);
+      const m = renderMiniMap(tile, collision.slice(y0, y1).map((r) => r.slice(x0, x1)), TILE);
+      blit(mini, m, 0, 0, m.w, m.h, x0 * MINI_PX, y0 * MINI_PX);
+      // 조각마다 큰 그림 버퍼를 쓰므로 가능하면(node --expose-gc) 바로 치워 메모리가 쌓이지 않게 한다.
+      (globalThis as { gc?: () => void }).gc?.();
+    }
+  return { cols, rows, mini };
+}
+
 function main(): void {
   const maps = loadMaps();
   const errors = [...validateWorld(maps)];
@@ -166,9 +214,9 @@ function main(): void {
   // 충돌: 지도가 없는 칸은 막힘
   const collision = buildCollision(scene).map((row, y) => row.split("").map((c, x) => (covered[y]![x] ? c : "#")).join(""));
 
-  // 바닥 그림(오브젝트 제외)
-  const base = to24(renderTown({ ...scene, objects: [] }));
-  writePng(join(outDir, "world-base.png"), base);
+  // 바닥 그림(오브젝트 제외): 한 장으로 그리면 서버·앱 메모리를 수백 MB 쓰므로 조각마다 따로 그려 저장한다.
+  mkdirSync(outDir, { recursive: true });
+  const baseTiles = writeBaseTiles(scene, collision);
 
   // 오브젝트 그림 모음
   const ids = [...new Set(scene.objects.map((o) => o.id))].sort();
@@ -203,7 +251,7 @@ function main(): void {
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
   const info = members.map((m) => {
     const org = layout.origins.get(m.id)!;
-    return { id: m.id, name: m.name, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+    return { id: m.id, name: m.name, region: m.region, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
   // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
   const doors = members.flatMap((m) => {
@@ -221,9 +269,25 @@ function main(): void {
   );
   // 풀베기 나무: 월드 칸 좌표. 충돌 격자에는 넣지 않는다(앱이 동적으로 막고, 베면 사라진다).
   const trees = members.flatMap((m) => m.cutTrees.map((t) => wx(m.id, t)));
+  // 바위깨기 바위·줍기 아이템: 월드 칸 좌표. 바위는 trees 처럼 충돌 격자에 넣지 않고 앱이 동적으로 막는다(부수면 사라진다). 줍기는 서버가 계정별로 한 번만 준다.
+  const rocks = members.flatMap((m) => m.rocks.map((r) => wx(m.id, r)));
+  // 괴력으로 미는 큰 바위(월드 칸 좌표, 충돌 격자에 넣지 않고 앱이 동적으로 막는다)와 폭포 직사각형(월드 칸 좌표, 칸 자체는 충돌 격자에서 막혀 있다).
+  const boulders = members.flatMap((m) => m.boulders.map((b) => wx(m.id, b)));
+  const waterfalls = members.flatMap((m) =>
+    m.waterfalls.map((f) => {
+      const a = wx(m.id, { x: f.x0, y: f.y0 });
+      const b = wx(m.id, { x: f.x1, y: f.y1 });
+      return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    }),
+  );
+  const pickups = members.flatMap((m) => m.pickups.map((q) => ({ id: q.id, item: q.item, qty: q.qty, ...wx(m.id, q) })));
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 앱이 그림을 그리고 막고, 서버가 전투 시작을 확인한다 */
   const legendaries = members.flatMap((m) => m.legendaries.map((l) => ({ id: l.id, species: l.species, level: l.level, ...wx(m.id, l) })));
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
+  writePng(join(outDir, "rock-smash.png"), drawSmashRock());
+  writePng(join(outDir, "pickup.png"), drawPickup());
+  writePng(join(outDir, "boulder.png"), drawBoulder());
+  const regionMinis = splitRegionMinis(baseTiles.mini, info);
   const json = {
     tile: TILE,
     w: scene.w,
@@ -231,18 +295,26 @@ function main(): void {
     start,
     collision,
     heights: scene.heights!.map((r) => r.join("")),
+    baseTiles: { size: BASE_CHUNK, cols: baseTiles.cols, rows: baseTiles.rows },
     maps: info,
+    // 지역별 축소 지도(world-mini-<key>.png)의 크기(칸)와 그 안에 놓인 지도들의 자리(월드 칸 → 축소 지도 칸). 광장은 key=plaza.
+    minis: Object.fromEntries(regionMinis.map((r) => [r.key, { w: r.w, h: r.h, maps: r.maps }])),
     doors,
     warps,
     trees,
+    rocks,
+    boulders,
+    waterfalls,
+    pickups,
     legendaries,
     sprites,
     objects,
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));
-  // 타운맵용 축소 지도(내 위치는 앱이 점으로 겹쳐 그린다)
-  writePng(join(outDir, "world-mini.png"), renderMiniMap(base, collision, TILE));
+  // 타운맵용 축소 지도(내 위치는 앱이 점으로 겹쳐 그린다). 전체 한 장과 지역마다 한 장.
+  writePng(join(outDir, "world-mini.png"), baseTiles.mini);
+  for (const r of regionMinis) writePng(join(outDir, `world-mini-${r.key}.png`), r.img);
 
   // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
   const made: string[] = [];
@@ -269,6 +341,8 @@ function main(): void {
     { id: "trainer", src: gen4("NPC_015_Camper") },
     { id: "trainer2", src: gen4("NPC_046_Hiker") },
     { id: "guide", src: gen4("NPC_073_Elder") },
+    { id: "falkner", src: gen4("NPC_155_Gym_Leader_Falkner") },
+    { id: "youngster", src: gen4("NPC_023_Youngster") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);

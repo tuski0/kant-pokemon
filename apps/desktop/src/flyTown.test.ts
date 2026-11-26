@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { PICKS, REGIONS } from "@kant/shared";
-import { flyArriveText, flyErrorText, flyTownOf } from "./flyTown";
+import { flyArriveText, flyErrorText, flyTownName, flyTownOf } from "./flyTown";
 
 describe("공중날기 지역 ↔ 서버 마을 id", () => {
-  it("광장 = plaza, 1세대 지역 = tc-town, 그 밖은 아직 열리지 않아 null", () => {
+  it("광장 = plaza, 태초 = tc-town, 연두 = jh-town, 마을이 없는 지역은 null", () => {
     expect(flyTownOf("plaza")).toBe("plaza");
-    const gen1 = REGIONS.find((r) => r.generation === 1)!;
-    expect(flyTownOf(gen1.id)).toBe("tc-town");
-    for (const p of PICKS) if (p !== "plaza" && p !== gen1.id) expect(flyTownOf(p)).toBeNull();
+    expect(flyTownOf("tc")).toBe("tc-town");
+    expect(flyTownOf("yd")).toBe("jh-town");
+    for (const p of PICKS) if (!["plaza", "tc", "yd"].includes(p)) expect(flyTownOf(p)).toBeNull();
+    expect(REGIONS.map((r) => r.id)).toContain("yd");
+  });
+  it("지역 이름 = 그 지역 공중날기 마을 이름", () => {
+    expect(flyTownName("tc")).toBe("태초마을");
+    expect(flyTownName("yd")).toBe("도라지시티");
+    expect(flyTownName("plaza")).toBeNull();
+    expect(flyTownName("mk")).toBeNull();
   });
   it("실패 코드마다 안내 문구", () => {
     expect(flyErrorText("no_badge")).toBe("뱃지가 없어 쓸 수 없다. 체육관 관장을 이기자.");

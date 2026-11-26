@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { InputSnapshot, ConnectionSnapshot } from "./hooks";
 import { BadgeRow } from "./BadgeRow";
+import { ChangelogScreen } from "./ChangelogScreen";
 import { GameMenu, type MenuRow } from "./GameMenu";
 import { controlName, getControls, setControls, useControls, bLabel } from "./keymap";
 import { quitApp } from "./quitApp";
@@ -34,6 +35,13 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
     const next = !notify;
     setNotify(next);
     invoke("set_chat_notify", { enabled: next }).catch(() => {});
+  };
+  // 업데이트 내역은 설정 안의 하위 화면이다. B 로 돌아오면 커서가 그 줄에 남는다.
+  const [showLog, setShowLogRaw] = useState(false);
+  const logSeen = useRef(false);
+  const setShowLog = (v: boolean) => {
+    if (v) logSeen.current = true;
+    setShowLogRaw(v);
   };
   const [syncing, setSyncing] = useState(false);
   const syncNow = () => {
@@ -71,13 +79,15 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
     { kind: "choice", id: "notify", label: "채팅 알림", value: notify ? "켜기" : "끄기", step: toggleNotify },
     { kind: "choice", id: "float", label: "플로팅 크기", value: `${float.percent}%`, step: float.step },
     { kind: "action", id: "update", label: upd.label, note: upd.note, run: upd.run, disabled: upd.disabled },
+    { kind: "action", id: "changelog", label: "업데이트 내역", run: () => setShowLog(true) },
     { kind: "action", id: "sync", label: syncing ? "동기화 중..." : "입력 동기화", note: input?.lastStatus, run: syncNow, disabled: syncing || !input },
     { kind: "action", id: "logout", label: "로그아웃", note: loginId, run: onLogout, disabled: loggingOut },
     { kind: "action", id: "quit", label: "게임 종료", run: quitApp },
   ];
   const server = !conn ? "확인 중..." : conn.state === "connected" ? "연결됨" : `연결 확인 중 (${conn.secondsLeft ?? 0}초 안에 복구되지 않으면 종료)`;
+  if (showLog) return <ChangelogScreen onBack={() => setShowLog(false)} />;
   return (
-    <GameMenu title="설정" headNote={`${bLabel()} 돌아가기`} onHeadClick={onBack} rows={rows} onBack={onBack}>
+    <GameMenu title="설정" headNote={`${bLabel()} 돌아가기`} onHeadClick={onBack} rows={rows} onBack={onBack} initial={logSeen.current ? rows.findIndex((r) => r.id === "changelog") : 0}>
       <p className="gw-info">
         <BadgeRow /> · 서버 {server}
         {input && (

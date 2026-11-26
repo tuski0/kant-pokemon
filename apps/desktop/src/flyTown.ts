@@ -1,12 +1,22 @@
-import { type Pick, getRegion } from "@kant/shared";
+import { type FlyTownId, type Pick, type RegionId } from "@kant/shared";
 
-/** 서버 공중날기 도착지 id(월드 지도 구간 id 와 같다). 광장 = plaza, 1세대 지역 = tc-town. */
-export type FlyTownId = "plaza" | "tc-town";
+export type { FlyTownId };
 
-/** 타운맵에서 고른 지역 → 서버 마을 id. 아직 열리지 않은 지역(1세대 밖)은 null(버튼 없음). */
+/** 지역마다 공중날기로 가는 마을(서버 FLY_TOWNS 와 같다). 열리지 않은 지역은 없다. */
+const REGION_FLY_TOWN: Partial<Record<RegionId, { id: FlyTownId; nameKo: string }>> = {
+  tc: { id: "tc-town", nameKo: "태초마을" },
+  yd: { id: "jh-town", nameKo: "도라지시티" },
+};
+
+/** 타운맵에서 고른 지역 → 서버 마을 id. 아직 마을이 없는 지역은 null(버튼 없음). */
 export function flyTownOf(pick: Pick): FlyTownId | null {
   if (pick === "plaza") return "plaza";
-  return getRegion(pick).generation === 1 ? "tc-town" : null;
+  return REGION_FLY_TOWN[pick]?.id ?? null;
+}
+
+/** 타운맵에 적는 지역 이름: 그 지역의 공중날기 마을 이름(광장은 null — 호출하는 쪽이 정한다). */
+export function flyTownName(pick: Pick): string | null {
+  return pick === "plaza" ? null : (REGION_FLY_TOWN[pick]?.nameKo ?? null);
 }
 
 export const FLY_HERE_TEXT = "이미 여기에 있다.";

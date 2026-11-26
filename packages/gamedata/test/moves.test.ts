@@ -72,11 +72,11 @@ describe("buildMoveData", () => {
         "1,1,15,4,0,1,\n1,3,15,4,0,1,\n2,14,15,4,0,1,\n3,15,15,4,0,1,\n16,1,19,4,0,1,\n16,1,15,3,0,1,\n152,1,19,4,0,1,\n7,1,57,4,0,1,\n8,15,57,4,0,1,\n",
     };
     const h = buildMoveData(withHm, 151);
-    expect(h.hmLearners).toEqual({ "15": [1, 2], "19": [16], "57": [7] }); // 57 파도타기: 8번은 버전 그룹 15(6세대)라 빠진다
+    expect(h.hmLearners).toEqual({ "15": [1, 2], "19": [16], "57": [7], "70": [] }); // 57 파도타기: 8번은 버전 그룹 15(6세대)라 빠진다
     expect(h.moves.find((m) => m.id === 15)).toMatchObject({ nameKo: "풀베기", power: 50, accuracy: 95, pp: 30 });
     expect(h.moves.find((m) => m.id === 19)).toMatchObject({ nameKo: "공중날기", power: 90 });
     expect(h.learnsets["16"]).toBeUndefined(); // 비전머신 기술은 레벨업 목록에 들어가지 않는다
-    expect(d.hmLearners).toEqual({ "15": [], "19": [], "57": [] });
+    expect(d.hmLearners).toEqual({ "15": [], "19": [], "57": [], "70": [] });
   });
   it("타입 상성표는 배율로", () => {
     expect(d.typeChart["1"]).toEqual({ "1": 1, "2": 2 });

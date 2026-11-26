@@ -7,7 +7,7 @@ import { buildCollision } from "../src/town.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
 const load = (id: string): GridMap => parseMap(readFileSync(join(mapsDir, `${id}.map`), "utf8"));
-const ids = ["plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-5", "tc-5-cave-1w", "tc-5-cave-1e", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1"];
+const ids = ["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-cave", "jh-5", "jh-5-up", "jh-5-top", "jh-town", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-5", "tc-5-cave-1w", "tc-5-cave-1e", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1"];
 const maps = ids.map(load);
 
 describe("태초 지역 ②·③ 지도", () => {
@@ -18,8 +18,8 @@ describe("태초 지역 ②·③ 지도", () => {
     expect(validateWorld(maps)).toEqual([]);
   });
   it("게이트 입구는 2칸 폭이고 두 칸 모두 걸어 지나간다", () => {
-    const gates = maps.flatMap((m) => m.buildings.filter((b) => b.id.startsWith("routeGate")).map((b) => ({ m, b })));
-    expect(gates.length).toBe(4);
+    const gates = maps.flatMap((m) => m.buildings.filter((b) => b.id.startsWith("routeGate") && b.id !== "routeGateDoor").map((b) => ({ m, b })));
+    expect(gates.length).toBe(7);
     for (const { m, b } of gates) {
       const col = buildCollision(mapToScene(m));
       const [x0, x1] = [b.x + 2, b.x + 3];

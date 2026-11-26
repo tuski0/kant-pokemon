@@ -3,7 +3,7 @@ import { type Pick, type WorldMap, MAP_H, MAP_W, REGIONS, buildWorldMap, cellLit
 import { useUi } from "./ui";
 import { useServerUrl } from "./hooks";
 import { useFieldLoc } from "./fieldLoc";
-import { areaNameAt, landmarks, miniPos } from "./worldAreas";
+import { areaNameAt, landmarks, landmarksIn, miniPos, miniPosIn, regionAt } from "./worldAreas";
 
 export const CELL = 6;
 
@@ -17,6 +17,8 @@ export type WorldFocus = {
   onPick?: (pick: Pick) => void;
   /** 고르기 이름(마우스를 올렸을 때 머리띠에 보인다). */
   nameOf?: (pick: Pick) => string;
+  /** 고른 지역이 아직 열리지 않았으면 true(축소 지도를 보여 주지 않는다). */
+  locked?: boolean;
 };
 
 /** 차분한 지형색. 길·마을·광장 칸은 바탕 땅 색으로 두고 선과 네모를 위에 그린다. */
@@ -42,20 +44,28 @@ export function mapRects(map: WorldMap, px = CELL): Rect[] {
   return out;
 }
 
-/** 필드(걷는 세계)의 축소 지도와 내 위치 점. 월드 크기는 필드가 알려 준 값을 쓴다. */
-function FieldMini() {
+/**
+ * 필드(걷는 세계)의 축소 지도. 고른 곳(광장 또는 지역) 한 장만 보이고, 내 위치 점은 내가 그 지역 안에 있을 때만 겹쳐 그린다.
+ * 서버 파일에 지역별 지도(minis)가 없으면(옛 서버) 월드 전체 한 장을 그린다.
+ */
+function FieldMini({ pick, locked }: { pick: Pick | null; locked: boolean }) {
   const url = useServerUrl();
   const loc = useFieldLoc();
   if (!loc) return <div className="wm-mini-empty">필드 지도를 불러오는 중…</div>;
-  const dot = miniPos(loc.x, loc.y, loc.w, loc.h);
+  const layout = pick && loc.minis ? loc.minis[pick] : undefined;
+  if (pick && loc.minis && (locked || !layout)) return <div className="wm-mini-empty">아직 열리지 않았습니다.</div>;
+  // 옛 서버(지역 지도 없음)면 전체 한 장을 그린다.
+  const src = layout && pick ? `${url}/field/world-mini-${pick}.png` : `${url}/field/world-mini.png`;
+  const dot = layout ? miniPosIn(loc.x, loc.y, layout) : miniPos(loc.x, loc.y, loc.w, loc.h);
+  const labels = layout ? landmarksIn(loc.maps, layout) : landmarks(loc.maps, loc.w, loc.h);
   return (
     <div className="wm-mini">
-      <div className="wm-mini-box" style={{ aspectRatio: `${loc.w} / ${loc.h}` }}>
-        <img src={`${url}/field/world-mini.png`} alt="필드 지도" draggable={false} />
-        {landmarks(loc.maps, loc.w, loc.h).map((l) => (
+      <div className="wm-mini-box" style={{ aspectRatio: `${layout?.w ?? loc.w} / ${layout?.h ?? loc.h}` }}>
+        <img src={src} alt="필드 지도" draggable={false} />
+        {labels.map((l) => (
           <span key={l.name} className="wm-mini-label" style={{ left: `${l.left}%`, top: `${l.top}%` }}>{l.name}</span>
         ))}
-        <i className="wm-mini-dot" style={{ left: `${dot.left}%`, top: `${dot.top}%` }} />
+        {dot && <i className="wm-mini-dot" style={{ left: `${dot.left}%`, top: `${dot.top}%` }} />}
       </div>
     </div>
   );
@@ -66,17 +76,25 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
   const [view, setView] = useState<"field" | "region">("field");
   const loc = useFieldLoc();
   const area = loc ? areaNameAt(loc.maps, loc.x, loc.y) : null;
+  const mineRegion = loc ? regionAt(loc.maps, loc.x, loc.y) : null;
+  // 내가 보고 있는 지역 지도 안에 있을 때만 "지금 여기"를 적는다(옛 서버 파일은 지역을 몰라 항상 적는다).
+  const here = !focus.pick || !loc?.minis || mineRegion === focus.pick;
+  const title = !here && focus.pick && focus.nameOf ? focus.nameOf(focus.pick) : null;
   if (view === "field")
     return (
       <div className="worldmap">
         <div className="wm-band">
           <span>타운맵</span>
           <span className="wm-now">
-            <i className="wm-dot" /> 지금 여기{area ? ` · ${area}` : ""}
+            {title ?? (
+              <>
+                <i className="wm-dot" /> 지금 여기{area ? ` · ${area}` : ""}
+              </>
+            )}
             <button className="wm-toggle" onClick={() => setView("region")}>지역</button>
           </span>
         </div>
-        <FieldMini />
+        <FieldMini pick={focus.pick} locked={!!focus.locked} />
       </div>
     );
   return <RegionMapView focus={focus} onField={() => setView("field")} />;

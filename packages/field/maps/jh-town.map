@@ -1,0 +1,107 @@
+# HGSS 도라지시티를 본뜬 연두 마을(64x72칸, 원작 크기). 위쪽 새싹탑, 호수와 가운데 다리, 호수 아래 체육관(비행)·상점·아카데미, 큰길 가로선,
+# 동쪽 아래 센터, 서쪽·남쪽 보라 지붕 집. 원작에 없는 변경: 호수 가운데 섬을 다리 한가운데 포장 띠로 줄였고, 서쪽 게이트 건물은 두지 않고 울타리로 막았다.
+# 동쪽 끝(x63, y52~53)은 워프로 31번도로 서쪽 게이트 아래에 닿는다. 체육관·새싹탑·아카데미·집 안은 아직 없다(준비 중).
+id: jh-town
+name: 도라지시티
+region: yd
+section: town
+start: 40,44
+legend: T = treeHgss
+legend: . = grassHgss
+legend: b = bridgeBoardsV
+building: sproutTower 36,7
+building: houseViolet 10,36
+building: shop 20,37
+building: gymFlying 28,37
+building: academyViolet 45,38
+building: center 48,51
+building: houseViolet 36,58
+door: 39,12 -> jh-town-tower 새싹탑(준비 중)
+door: 11,38 -> jh-town-house-1 주민 집
+door: 21,42 -> jh-town-shop 도라지 상점
+door: 31,41 -> jh-town-gym 도라지 도장
+door: 48,41 -> jh-town-academy 도라지 아카데미(준비 중)
+door: 49,55 -> jh-town-center 도라지 센터
+door: 37,60 -> jh-town-house-2 주민 집
+warp: 63,52 -> jh-1 3,16 down
+warp: 63,53 -> jh-1 2,16 down
+connect: down 43-46 -> jh-2 -19
+sign: 7,29 서쪽 게이트는 아직 닫혀 있다.
+sign: 37,14 ↑ 새싹탑. 아직 들어갈 수 없다.
+sign: 33,42 도라지 도장. 관장: 팔콘.
+sign: 41,68 ↓ 32번도로. 남쪽으로 이어진다.
+sign: 60,50 도라지시티. 옛 탑과 호수가 있는 마을. → 동쪽은 31번도로.
+ground:
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT............TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT....####....TTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT...............S####..............TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT................####..............TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTT................TT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTT...S............TT..~~~~~~~~~~~~~~####~~~~~~~~~~~~..TTTTTTTT
+TTTT..f#############TT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTT..f#############TT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTT..f#############TT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTT..f#############TT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTT............####TT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTT............####TT..~~~~~~~~~~~~~~bbbb~~~~~~~~~~~~..TTTTTTTT
+TTTTTTTT........####..................####....................TT
+TTTTTTTT........####..................####....................TT
+TTTTTTTT........####..................####....................TT
+TTTTTTTT..##########..................####....................TT
+TTTTTTTT..##########..................####....................TT
+TTTTTTTT..##########..................####....................TT
+TTTTTTTT..##########.............S....####....................TT
+TTTTTTTT..########################################............TT
+TTTTTTTT..########################################............TT
+TTTTTTTT..########################################............TT
+TTTTTTTT..########################################............TT
+TTTTTTTT..................................####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####..............S.TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####............####TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####............######
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####............######
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####............####TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####............####TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####################TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####################TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####################TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####################TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT...#########................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT...#########................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........####................TT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT..####..TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT..####..TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.S####..TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT..####..TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT........TTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTfff....fTTTTTTTTTTTTTTTT
+end

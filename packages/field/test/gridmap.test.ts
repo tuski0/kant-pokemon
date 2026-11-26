@@ -215,7 +215,7 @@ describe("연결", () => {
 describe("실제 지도 3장", () => {
   const colOf = (id: string) => buildCollision(mapToScene(byId(id)));
   it("광장·입구 풀숲·태초마을이 있다", () => {
-    expect(real.map((m) => m.id).sort()).toEqual(["plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-4-link-a", "tc-4-link-b", "tc-4-link-h", "tc-5", "tc-5-cave-1e", "tc-5-cave-1w", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1", "tc-town"]);
+    expect(real.map((m) => m.id).sort()).toEqual(["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-cave", "jh-5", "jh-5-top", "jh-5-up", "jh-town", "plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-4-link-a", "tc-4-link-b", "tc-4-link-h", "tc-5", "tc-5-cave-1e", "tc-5-cave-1w", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1", "tc-town"]);
   });
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);
@@ -234,7 +234,7 @@ describe("실제 지도 3장", () => {
   it("막힌 공사 중 면에는 출구도 연결도 없다(울타리+표지판)", () => {
     expect(byId("plaza").exits).toEqual([]);
     expect(byId("tc-town").exits).toEqual([]);
-    expect(byId("plaza").signs.filter((s) => s.text.includes("공사 중")).length).toBe(4);
+    expect(byId("plaza").signs.filter((s) => s.text.includes("공사 중")).length).toBe(3);
   });
   it("연결 면은 그대로 걸어 이어진다(경계 칸 대응)", () => {
     const down = byId("plaza").connects[0]!;

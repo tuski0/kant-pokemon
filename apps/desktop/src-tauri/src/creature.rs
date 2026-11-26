@@ -120,6 +120,20 @@ pub async fn reroll_starter(app: AppHandle) -> Result<Value, String> {
     call(app, "POST", "/starter/reroll", Some(serde_json::json!({}))).await
 }
 
+/// 2세대 열기 선물 상태(받을 선물이 있는지, 후보 3마리).
+#[tauri::command]
+pub async fn get_gift(app: AppHandle) -> Result<Value, String> {
+    call(app, "GET", "/gift/starter", None).await
+}
+
+/// 선물로 2세대 스타팅 한 마리를 받는다(대표는 바꾸지 않는다).
+#[tauri::command]
+pub async fn choose_gift(app: AppHandle, species_id: u64) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || request(&app, "POST", "/gift/starter/choose", Some(serde_json::json!({ "speciesId": species_id }))))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn choose_starter(app: AppHandle, species_id: u64) -> Result<Value, String> {
     let resp = tauri::async_runtime::spawn_blocking({

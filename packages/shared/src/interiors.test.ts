@@ -39,7 +39,17 @@ describe("실내 지도", () => {
     expect(interiorKindOfDoor("센터")).toBe("center");
     expect(interiorKindOfDoor("상점")).toBe("shop");
     expect(interiorKindOfDoor("체육관(바위)")).toBe("gym");
-    expect(interiorKindOfDoor("연구소")).toBeNull();
+    expect(interiorKindOfDoor("연구소")).toBeNull(); // 태초마을 연구소는 아직 실내가 없다
+    expect(interiorKindOfDoor("알프 연구소")).toBe("alphLab");
+  });
+  it("알프 연구소: 원작 화면 배경을 쓰고, 그림 속 연구원 칸에 말을 걸 수 있다", () => {
+    const def = INTERIORS.alphLab;
+    expect(def.bg?.src).toBe("/interiors/alph-lab-hgss.png");
+    expect(def.npcs.every((n) => n.hidden)).toBe(true);
+    // 수석 연구원(0,3)은 아래 칸(0,4)에서 위를, 연구원(7,3)은 (7,4)에서 위를 보고 말을 건다
+    expect(npcInFront(def, 0, 4, "up")?.nameKo).toBe("수석 연구원");
+    expect(npcInFront(def, 7, 4, "up")?.nameKo).toBe("연구원");
+    expect(npcInFront(def, 8, 6, "up")?.nameKo).toBe("전시 담당");
   });
   it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {
     const def = INTERIORS.gym;

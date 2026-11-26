@@ -21,7 +21,9 @@ const view = (o: Partial<TradeView> = {}): TradeView => ({
 });
 const creatures = {
   representativeId: "c0",
-  party: ["c0", "c1", "c2"],
+  party: ["c0"],
+  // 교환은 박스 포켓몬끼리: c1·c2 가 박스 1번에 있다(c0 은 파티 대표)
+  boxes: [{ box: 1, slots: ["c1", "c2", ...Array<null>(28).fill(null)] }],
   creatures: ["c0", "c1", "c2"].map((id, i) => ({ id, speciesId: i + 1, nameKo: ["알파", "베타", "감마"][i], level: 10 + i, types: [], nature: { id: 1, nameKo: "n" }, ability: { id: 1, nameKo: "a", hidden: false }, hp: 30, stats: { hp: 30 } })),
 };
 
@@ -82,34 +84,42 @@ describe("교환 수락 창", () => {
 describe("포켓몬 고르기·확인", () => {
   const start = () => act(() => handleTradeEvent({ type: "trade_start", view: view() }));
 
-  it("대표는 못 고르고 이유가 보이며, 다른 포켓몬 A → trade_offer", async () => {
+  it("박스 포켓몬만 목록에 뜨고(대표·파티는 안 나온다), A → trade_offer", async () => {
     const { container } = mount();
     start();
     await flush();
     const panels = container.querySelectorAll("button.panel");
-    expect((panels[0] as HTMLButtonElement).disabled).toBe(true);
-    expect((panels[1] as HTMLButtonElement).disabled).toBe(false);
-    key("ArrowLeft"); // 커서를 대표 칸으로
-    expect(container.textContent).toContain("대표 포켓몬은 내놓을 수 없다");
-    key("KeyZ");
-    expect(invoke).not.toHaveBeenCalledWith("trade_offer", expect.anything());
-    key("ArrowRight"); // 2번 칸
+    expect(panels).toHaveLength(6);
+    expect(container.textContent).toContain("베타");
+    expect(container.textContent).toContain("감마");
+    expect(container.textContent).not.toContain("알파"); // c0 은 파티 대표
+    expect((panels[0] as HTMLButtonElement).disabled).toBe(false);
     invoke.mockImplementation((cmd) => Promise.resolve(cmd === "trade_offer" ? { view: view({ myOfferId: "c1", myMon: mon("베타") }), end: null } : creatures));
-    key("KeyZ");
+    key("KeyZ"); // 첫 칸 = 박스 첫 포켓몬(베타)
     await flush();
     expect(invoke).toHaveBeenCalledWith("trade_offer", { tradeId: "t1", creatureId: "c1" });
     expect(getTrade().trade?.myOfferId).toBe("c1");
   });
 
-  it("파티에 대표 1마리뿐이면 아무것도 못 낸다", async () => {
-    invoke.mockImplementation((cmd) => Promise.resolve(cmd === "get_creatures" ? { ...creatures, party: ["c0"] } : "x"));
+  it("박스가 비어 있으면 안내가 뜨고 아무것도 못 낸다", async () => {
+    invoke.mockImplementation((cmd) => Promise.resolve(cmd === "get_creatures" ? { ...creatures, boxes: [{ box: 1, slots: Array<null>(30).fill(null) }] } : "x"));
     const { container } = mount();
     start();
     await flush();
-    key("ArrowLeft");
     key("KeyZ");
     expect(invoke).not.toHaveBeenCalledWith("trade_offer", expect.anything());
-    expect(container.textContent).toContain("한 마리뿐");
+    expect(container.textContent).toContain("박스에 포켓몬이 없다");
+  });
+
+  it("교환 취소 버튼 → trade_cancel", async () => {
+    const { container, getByText } = mount();
+    start();
+    await flush();
+    expect(container.textContent).toContain("교환 취소");
+    invoke.mockImplementation((cmd) => Promise.resolve(cmd === "trade_cancel" ? { view: null, end: { tradeId: "t1", result: "cancelled", reason: "cancelled" } } : creatures));
+    fireEvent.click(getByText("교환 취소"));
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("trade_cancel", { tradeId: "t1" });
   });
 
   it("양쪽이 고르면 서로의 정보와 확인 문장, 예 → trade_confirm, 완료 문장", async () => {

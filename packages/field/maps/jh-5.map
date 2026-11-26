@@ -1,0 +1,60 @@
+# HGSS 은빛산 아래 산허리(Mt. Silver Lower Mountainside) 원작 그림(416x630px, 격자 시작 8,5px → 25x39칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-5-class.txt(색 분류+덧씀). 길을 막던 나무 셋과 바위·아이템볼은 그림에서 지웠다(build_jh-5.sh).
+id: jh-5
+name: 연두 ⑤ 은빛산 아래 산허리
+region: yd
+section: 12
+start: 5,36
+bg: maps/hgss/jh-5-lower-clean.png 8,5
+legend: . = grassHgss
+legend: B = ruinGroundBlock
+legend: N = sea
+warp: 4,38 -> jh-4 93,11 left
+warp: 5,38 -> jh-4 93,11 left
+warp: 6,38 -> jh-4 93,11 left
+warp: 12,9 -> jh-5-up 14,29 down
+rock: 18,2
+rock: 5,23
+rock: 2,29
+pickup: 9,27 silver-lower-1 max-potion 1
+pickup: 21,32 silver-lower-2 ultra-ball 1
+ground:
+BBBBBBBBBBBBBBBBBBBBBBBBB
+B,,...BBBBBBB,,BB..BB..BB
+B.B.B.BBB..BB..BB..BB.BBB
+B....,BBB,,BB.BBB..BBBBBB
+B.,,,,BBB,,BBBBBBBBBBBBBB
+B.B,,,BBB,,....BBBBBB,.BB
+B..,,,BBB,,..,,BB,,BBBBBB
+B..,,,BBBB,..,,BB,.BBBBBB
+B.B,,,BBB.,..,,....BBBBBB
+B,,,..BBB,,B.B,....BB..BB
+B,,,,.BBB,.B.B,..,.BB,,BB
+B,,,,BBBB,BBBBBBB,,BB,.BB
+B,,,B.BBB,,BBBBBB,,BB,,BB
+B,BBB.BBB,,BB..BB,,BB,,BB
+B,..BBB.B,,BB,,BB,.BB,,BB
+B.,,BBBBB,,..,,BB...B,,BB
+B...,,BBB,,..,,BBBB..,,BB
+B....,BBB,,..,,BBBB..,,BB
+BBB.B.BBBB,BB,,BBBBBB,BBB
+BBB...BBB,,BB,,BBBBBB,BBB
+B.,...BBB,,BB,,BB,,BB,,BB
+B.B...BBB,,BB,,BB,,BB,,BB
+B.B...BBB,,BB,,BB,,..,,BB
+B.....BBB,,BB,,BB,,..B,BB
+B..BB.BBB,,BB,,BB.,....BB
+B,,BBBBBB,,BB,,BBBBBBBBBB
+B,,,,.BBB,,BB,,BBBBBBBBBB
+B,,,..BBB,,BB,,BB,,BB..BB
+B.....BBB,,BB.,BB,,BB,,BB
+B.....BBB,,BB...B..BB..BB
+B..B.BBBB,,BB.....,BB,.BB
+B.....BBB,,BBBB..B,BB,BBB
+B.....BBB,,BBBB..B,BB.,BB
+B......BB,,BBBBBB,,BB,.BB
+B.......B,,BBBBBB.,....BB
+B..........BBBBBBBB....BB
+B..........BBBBBBBB..BBBB
+B..........BBBBBBBBBBBBBB
+BBBB...BBBBBBBBBBBBBBBBBB
+end

@@ -51,9 +51,14 @@ const addCreature = (acc: string, slot: number | null, speciesId = 1, level = 20
     `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot)
      VALUES (?, ?, ?, ?, ?, 1, 1, 0, 31, 31, 31, 31, 31, 31, 'starter', 0, ?)`,
   ).run(id, acc, speciesId, level, FAKE_EXPERIENCE["medium-fast"][level - 1], slot);
+  if (slot === null) {
+    // 박스 1번에 차례로 넣는다(교환은 박스 포켓몬끼리).
+    const k = (db.prepare(`SELECT COUNT(*) AS n FROM creatures WHERE account_id = ? AND box_no IS NOT NULL`).get(acc) as { n: number }).n;
+    db.prepare(`UPDATE creatures SET box_no = 1, box_slot = ? WHERE id = ?`).run(k, id);
+  }
   return id;
 };
-type Row = { account_id: string; party_slot: number | null; traded: number; original_trainer_name: string | null };
+type Row = { account_id: string; party_slot: number | null; box_no: number | null; box_slot: number | null; traded: number; original_trainer_name: string | null };
 const row = (id: string) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row;
 const msgs = (to: string, type: string) => sent.filter(([t, m]) => t === to && m.type === type).map(([, m]) => m);
 const err = (f: () => unknown) => {
@@ -89,11 +94,11 @@ beforeEach(async () => {
   });
   mgr = new TradeManager(db, data, reg, presence, () => now, { duelBusy: (id) => duels.busy(id) });
   a0 = addCreature(A, 0, 1);
-  a1 = addCreature(A, 1, 2);
-  a2 = addCreature(A, 2, 3);
+  a1 = addCreature(A, null, 2); // 박스 1번 0칸
+  a2 = addCreature(A, null, 3); // 박스 1번 1칸
   b0 = addCreature(B, 0, 4);
-  b1 = addCreature(B, 1, 5);
-  b2 = addCreature(B, 2, 6);
+  b1 = addCreature(B, null, 5);
+  b2 = addCreature(B, null, 6);
 });
 
 describe("교환 신청", () => {
@@ -114,11 +119,13 @@ describe("교환 신청", () => {
     expect(err(() => mgr.invite(A, B))).toBe("invite_pending");
   });
 
-  it("야생 전투 중이거나 내놓을 포켓몬이 없으면 신청할 수 없다", () => {
+  it("야생 전투 중이거나 박스에 내놓을 포켓몬이 없으면 신청할 수 없다", () => {
     db.prepare(`INSERT INTO wild_battles (account_id, state_json, meta_json, created_at_ms) VALUES (?, '{}', '{}', 0)`).run(B);
     expect(err(() => mgr.invite(A, B))).toBe("in_wild_battle");
     db.prepare(`DELETE FROM wild_battles`).run();
-    db.prepare(`UPDATE creatures SET party_slot = NULL WHERE id IN (?, ?)`).run(a1, a2); // 파티에 대표 1마리뿐
+    // 박스 포켓몬을 모두 파티로 올리면 내놓을 것이 없다
+    db.prepare(`UPDATE creatures SET party_slot = 1, box_no = NULL, box_slot = NULL WHERE id = ?`).run(a1);
+    db.prepare(`UPDATE creatures SET party_slot = 2, box_no = NULL, box_slot = NULL WHERE id = ?`).run(a2);
     expect(err(() => mgr.invite(A, B))).toBe("no_tradable");
   });
 
@@ -140,15 +147,14 @@ describe("교환 신청", () => {
 });
 
 describe("선택 규칙", () => {
-  it("대표(파티 1번)·남의 포켓몬·파티 밖 포켓몬은 내놓을 수 없다", () => {
+  it("파티(대표 포함)·남의 포켓몬은 내놓을 수 없고 박스 포켓몬만 된다", () => {
     const v = begin();
     const t = v.tradeId;
-    const bx = addCreature(A, null, 7);
-    db.prepare(`UPDATE creatures SET box_no = 1, box_slot = 0 WHERE id = ?`).run(bx);
-    expect(err(() => mgr.offer(A, { tradeId: t, creatureId: a0 }))).toBe("representative_locked");
+    const px = addCreature(A, 3, 7); // 파티 3번 칸
+    expect(err(() => mgr.offer(A, { tradeId: t, creatureId: a0 }))).toBe("not_in_box");
+    expect(err(() => mgr.offer(A, { tradeId: t, creatureId: px }))).toBe("not_in_box");
     expect(err(() => mgr.offer(A, { tradeId: t, creatureId: b1 }))).toBe("creature_not_found");
     expect(err(() => mgr.offer(A, { tradeId: t, creatureId: "nope" }))).toBe("creature_not_found");
-    expect(err(() => mgr.offer(A, { tradeId: t, creatureId: bx }))).toBe("not_in_party");
     expect(err(() => mgr.offer(A, { tradeId: "x", creatureId: a1 }))).toBe("no_trade");
     expect(err(() => mgr.offer(A, { tradeId: t }))).toBe("invalid_request");
     expect(mgr.offer(A, { tradeId: t, creatureId: a1 }).view).toMatchObject({ myOfferId: a1, phase: "choose", foeChosen: false, foeMon: null });
@@ -174,24 +180,27 @@ describe("선택 규칙", () => {
 });
 
 describe("커밋", () => {
-  it("둘 다 확인해야 맞바뀐다: 같은 칸, 소유자, 원래 주인 기록", () => {
+  it("둘 다 확인해야 맞바뀐다: 서로 내놓은 박스 칸, 소유자, 원래 주인 기록", () => {
     const t = begin().tradeId;
-    mgr.offer(A, { tradeId: t, creatureId: a2 }); // A 의 2번 칸
-    mgr.offer(B, { tradeId: t, creatureId: b1 }); // B 의 1번 칸
+    mgr.offer(A, { tradeId: t, creatureId: a2 }); // A 의 박스 1번 1칸
+    mgr.offer(B, { tradeId: t, creatureId: b1 }); // B 의 박스 1번 0칸
     const first = mgr.confirm(A, { tradeId: t });
     expect(first.end).toBeNull();
-    expect(row(a2)).toMatchObject({ account_id: A, party_slot: 2, traded: 0 });
+    expect(row(a2)).toMatchObject({ account_id: A, box_no: 1, box_slot: 1, traded: 0 });
     const done = mgr.confirm(B, { tradeId: t });
     expect(done.end).toMatchObject({ result: "done", gave: { id: b1, nameKo: "종5" }, got: { id: a2, nameKo: "종3" } });
-    expect(row(a2)).toMatchObject({ account_id: B, party_slot: 1, traded: 1, original_trainer_name: "alice" });
-    expect(row(b1)).toMatchObject({ account_id: A, party_slot: 2, traded: 1, original_trainer_name: "bob" });
-    // 나머지는 그대로
+    // 받은 포켓몬은 상대가 내놓은 자리(상대 박스의 그 칸)로 들어간다
+    expect(row(a2)).toMatchObject({ account_id: B, party_slot: null, box_no: 1, box_slot: 0, traded: 1, original_trainer_name: "alice" });
+    expect(row(b1)).toMatchObject({ account_id: A, party_slot: null, box_no: 1, box_slot: 1, traded: 1, original_trainer_name: "bob" });
+    // 나머지는 그대로(파티·대표 포함)
     expect(row(a0)).toMatchObject({ account_id: A, party_slot: 0, traded: 0, original_trainer_name: null });
-    expect(row(a1)).toMatchObject({ account_id: A, party_slot: 1 });
-    expect(row(b2)).toMatchObject({ account_id: B, party_slot: 2 });
-    // 양쪽 파티 화면
-    expect(listCreatures(db, data, A).party).toEqual([a0, a1, b1]);
-    expect(listCreatures(db, data, B).party).toEqual([b0, a2, b2]);
+    expect(row(a1)).toMatchObject({ account_id: A, box_no: 1, box_slot: 0 });
+    expect(row(b2)).toMatchObject({ account_id: B, box_no: 1, box_slot: 1 });
+    // 양쪽 파티는 그대로, 박스 칸만 맞바뀐다
+    expect(listCreatures(db, data, A).party).toEqual([a0]);
+    expect(listCreatures(db, data, B).party).toEqual([b0]);
+    expect(listCreatures(db, data, A).boxes?.[0]?.slots.slice(0, 2)).toEqual([a1, b1]);
+    expect(listCreatures(db, data, B).boxes?.[0]?.slots.slice(0, 2)).toEqual([a2, b2]);
     expect(listCreatures(db, data, A).creatures.find((c) => c.id === b1)).toMatchObject({ traded: true, originalTrainerName: "bob" });
     expect(listCreatures(db, data, A).creatures.find((c) => c.id === a1)!.traded).toBeUndefined();
     expect(msgs(A, "trade_end")).toMatchObject([{ end: { result: "done", got: { id: b1 } } }]);
@@ -214,8 +223,8 @@ describe("커밋", () => {
     expect(again.end).toEqual(d1.end);
     expect(again2.end).toMatchObject({ result: "done", got: { id: b1 } });
     expect(mgr.offer(A, { tradeId: t, creatureId: a2 }).end).toMatchObject({ result: "done" });
-    expect(row(a1)).toMatchObject({ account_id: B, party_slot: 1 });
-    expect(row(b1)).toMatchObject({ account_id: A, party_slot: 1 });
+    expect(row(a1)).toMatchObject({ account_id: B, box_no: 1, box_slot: 0 });
+    expect(row(b1)).toMatchObject({ account_id: A, box_no: 1, box_slot: 0 });
     // 같은 두 마리를 다시 교환하면 어버이는 처음 주인 그대로
     const t2 = begin().tradeId;
     mgr.offer(A, { tradeId: t2, creatureId: b1 });
@@ -234,8 +243,8 @@ describe("커밋", () => {
     const c = mgr.cancel(B, { tradeId: t });
     expect(c.end).toMatchObject({ result: "cancelled", reason: "declined" });
     expect(msgs(A, "trade_end")).toMatchObject([{ end: { result: "cancelled", reason: "declined" } }]);
-    expect(row(a1)).toMatchObject({ account_id: A, party_slot: 1, traded: 0 });
-    expect(row(b1)).toMatchObject({ account_id: B, party_slot: 1, traded: 0 });
+    expect(row(a1)).toMatchObject({ account_id: A, box_no: 1, box_slot: 0, traded: 0 });
+    expect(row(b1)).toMatchObject({ account_id: B, box_no: 1, box_slot: 0, traded: 0 });
     expect(err(() => mgr.confirm(B, { tradeId: t }))).toBeNull(); // 끝난 교환: 재전송은 결과를 돌려준다
     expect(mgr.confirm(B, { tradeId: t }).end).toMatchObject({ result: "cancelled" });
     expect(row(a1).account_id).toBe(A);
@@ -249,19 +258,19 @@ describe("커밋", () => {
     mgr.confirm(A, { tradeId: t });
     const r = mgr.confirm(B, { tradeId: t });
     expect(r.end).toMatchObject({ result: "cancelled", reason: "failed" });
-    expect(row(a1)).toMatchObject({ account_id: A, party_slot: 1, traded: 0, original_trainer_name: null });
-    expect(row(b1)).toMatchObject({ account_id: B, party_slot: 1, traded: 0, original_trainer_name: null });
+    expect(row(a1)).toMatchObject({ account_id: A, box_no: 1, box_slot: 0, traded: 0, original_trainer_name: null });
+    expect(row(b1)).toMatchObject({ account_id: B, box_no: 1, box_slot: 0, traded: 0, original_trainer_name: null });
     expect(mgr.active(A)).toBe(false);
   });
 
-  it("커밋 직전 검증: 내놓은 포켓몬이 대표가 됐거나 파티를 떠났으면 취소된다", () => {
+  it("커밋 직전 검증: 내놓은 포켓몬이 박스를 떠났으면(파티로 올라갔으면) 취소된다", () => {
     const t = begin().tradeId;
     mgr.offer(A, { tradeId: t, creatureId: a1 });
     mgr.offer(B, { tradeId: t, creatureId: b1 });
     mgr.confirm(A, { tradeId: t });
-    db.prepare(`UPDATE creatures SET party_slot = NULL WHERE id = ?`).run(b1); // 막은 API 를 우회한 경우를 흉내
+    db.prepare(`UPDATE creatures SET party_slot = 3, box_no = NULL, box_slot = NULL WHERE id = ?`).run(b1); // 막은 API 를 우회한 경우를 흉내
     expect(mgr.confirm(B, { tradeId: t }).end).toMatchObject({ result: "cancelled", reason: "failed" });
-    expect(row(a1)).toMatchObject({ account_id: A, party_slot: 1, traded: 0 });
+    expect(row(a1)).toMatchObject({ account_id: A, box_no: 1, box_slot: 0, traded: 0 });
   });
 });
 
@@ -367,9 +376,9 @@ describe("HTTP·WebSocket 통합: 교환 중 막히는 요청", () => {
     A = ids.alice!;
     B = ids.bob!;
     const x0 = addCreature(A, 0, 1);
-    const x1 = addCreature(A, 1, 2);
+    const x1 = addCreature(A, null, 2);
     const y0 = addCreature(B, 0, 3);
-    const y1 = addCreature(B, 1, 4);
+    const y1 = addCreature(B, null, 4);
     const call = (nm: string, method: "GET" | "POST" | "PUT", url: string, payload?: object) =>
       app.inject({ method, url, headers: { authorization: `Bearer ${tokens[nm]}` }, payload });
     const pos2 = async (nm: string, x: number, y: number) => {
@@ -395,7 +404,7 @@ describe("HTTP·WebSocket 통합: 교환 중 막히는 요청", () => {
     expect((await call("alice", "POST", `/creatures/${x1}/moves/learn`, { moveId: 1, forgetSlot: 0 })).json()).toEqual(locked);
     expect((await call("alice", "PUT", "/creatures/move", { creatureId: x1, to: { kind: "box", box: 1, slot: 0 } })).json()).toEqual(locked);
     expect((await call("alice", "PUT", "/creatures/representative", { creatureId: x1 })).json()).toEqual(locked);
-    expect((await call("alice", "POST", "/trade/offer", { tradeId, creatureId: x0 })).json()).toEqual({ error: "representative_locked" });
+    expect((await call("alice", "POST", "/trade/offer", { tradeId, creatureId: x0 })).json()).toEqual({ error: "not_in_box" });
     await call("alice", "POST", "/trade/offer", { tradeId, creatureId: x1 });
     await call("bob", "POST", "/trade/offer", { tradeId, creatureId: y1 });
     expect(await waitFor("bob", "trade_update")).toMatchObject({ view: { foeChosen: true } });
@@ -403,8 +412,8 @@ describe("HTTP·WebSocket 통합: 교환 중 막히는 요청", () => {
     const fin = (await call("bob", "POST", "/trade/confirm", { tradeId })).json() as { end: { result: string } };
     expect(fin.end.result).toBe("done");
     expect(await waitFor("alice", "trade_end")).toMatchObject({ end: { result: "done", got: { id: y1 } } });
-    expect(row(x1)).toMatchObject({ account_id: B, party_slot: 1 });
-    expect(row(y1)).toMatchObject({ account_id: A, party_slot: 1 });
+    expect(row(x1)).toMatchObject({ account_id: B, box_no: 1, box_slot: 0 });
+    expect(row(y1)).toMatchObject({ account_id: A, box_no: 1, box_slot: 0 });
     expect(((await call("alice", "GET", "/trade")).json() as { trade: unknown; lastEnd: { result: string } }).lastEnd.result).toBe("done");
     // 끝난 뒤에는 막히지 않는다
     expect((await call("alice", "POST", "/center/heal")).statusCode).not.toBe(409);

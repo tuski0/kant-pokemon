@@ -4,7 +4,7 @@ import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata
 import type { WildResponse } from "@kant/shared";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
+import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, fishingTable, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 60 }, (_, i) => ({
@@ -69,7 +69,7 @@ describe("야생 전투 시작", () => {
   it("파티가 없으면 400, 모르는 구간은 400", () => {
     expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("no_party");
     cid = addCreature(50, 0);
-    expect(err(() => startWild(db, ctx, acc, 9))?.code).toBe("invalid_section");
+    expect(err(() => startWild(db, ctx, acc, 99))?.code).toBe("invalid_section");
   });
 
   it("시작하면 파티와 상대가 보이고, 같은 구간 표의 종·레벨이 나온다", () => {
@@ -281,7 +281,9 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(SEA_ENCOUNTERS[5]!.map((e) => e.id)).not.toEqual(ENCOUNTERS[5]!.map((e) => e.id));
   });
   it("모든 표가 8종 이상이고 종이 겹치지 않으며 1세대·레벨 범위가 맞다(출현표 다양화)", () => {
-    for (const t of [...Object.values(ENCOUNTERS), ...Object.values(SEA_ENCOUNTERS)]) {
+    // 연두(2세대 종이 나오는 구간 7~12)는 아래 따로 본다
+    const JH = ["7", "8", "9", "10", "11", "12"];
+    for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => !JH.includes(k)).map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => !JH.includes(k)).map(([, v]) => v)]) {
       expect(t.length).toBeGreaterThanOrEqual(8);
       expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
       expect(within(t, 1, 100)).toBe(true);
@@ -289,9 +291,66 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(within(ENCOUNTERS[1]!, 3, 6)).toBe(true);
     expect(within(ENCOUNTERS[2]!, 8, 14)).toBe(true);
   });
+  it("연두 ④ 42번도로(10)·몰타르산 입구 방(11)·⑤ 은빛산(12): 8종 이상, 종 겹침 없음, 251번 이하, 레벨 범위, 바다·낚시 표", () => {
+    const ranges: Record<string, [number, number]> = { "10": [16, 23], "11": [18, 28], "12": [34, 44] };
+    for (const k of ["10", "11", "12"]) {
+      const t = ENCOUNTERS[Number(k)]!;
+      expect(t.length, k).toBeGreaterThanOrEqual(8);
+      expect(new Set(t.map((e) => e.id)).size, k).toBe(t.length);
+      expect(t.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= ranges[k]![0] && e.max <= ranges[k]![1] && e.min <= e.max), k).toBe(true);
+    }
+    for (const k of [10, 11]) {
+      expect(SEA_ENCOUNTERS[k]!.length).toBeGreaterThanOrEqual(4);
+      expect(fishingTable(String(k))!.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(SEA_ENCOUNTERS[12]).toBeUndefined();
+  });
   it("쌍둥이섬 동굴(구간 6)은 땅 표와 물 표가 모두 있고 Lv.35~45", () => {
     expect(within(ENCOUNTERS[6]!, 35, 45)).toBe(true);
     expect(within(SEA_ENCOUNTERS[6]!, 35, 45)).toBe(true);
+  });
+  it("연두 ① 31번도로(구간 7)는 입구 수준 Lv.3~7이고 2세대 종이 섞여 나온다(251번 이하)", () => {
+    const t = ENCOUNTERS[7]!;
+    expect(t.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
+    expect(t.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= 3 && e.max <= 7 && e.min <= e.max)).toBe(true);
+    expect(t.filter((e) => e.id > 151).length).toBeGreaterThanOrEqual(3);
+    expect(SEA_ENCOUNTERS[7]).toBeUndefined();
+  });
+  it("연두 ② 32번도로(구간 8)는 원작 HGSS 종 그대로: 풀숲 Lv.8~14, 바다 왕눈해·누오·독파리, 낚시 잉어킹·왕눈해·침바루", () => {
+    const g = ENCOUNTERS[8]!;
+    expect(new Set(g.map((e) => e.id)).size).toBe(g.length);
+    expect(g.map((e) => e.id).sort((a, b) => a - b)).toEqual([19, 23, 41, 69, 179, 187, 194]);
+    expect(g.every((e) => e.weight > 0 && e.min >= 8 && e.max <= 14 && e.min <= e.max)).toBe(true);
+    const sea = SEA_ENCOUNTERS[8]!;
+    expect(sea.map((e) => e.id).sort((a, b) => a - b)).toEqual([72, 73, 195]);
+    expect(sea.every((e) => e.weight > 0 && e.min <= e.max)).toBe(true);
+    const fish = fishingTable("8")!;
+    expect(fish.map((e) => e.id).sort((a, b) => a - b)).toEqual([72, 129, 211]);
+    expect(fish).not.toBe(sea); // 낚시는 파도타기 표가 아니라 따로 둔 원작 낚시 표
+  });
+  it("연두 ③ 알프의 유적(구간 9)은 원작 네이티·스메그르·우파·누오를 주력으로 8~10종으로 다양화했고 ②(Lv.8~14)와 이어지는 Lv.12~25다", () => {
+    const g = ENCOUNTERS[9]!;
+    expect(g.length).toBeGreaterThanOrEqual(8);
+    expect(g.length).toBeLessThanOrEqual(10);
+    expect(new Set(g.map((e) => e.id)).size).toBe(g.length);
+    expect(g.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= 12 && e.max <= 20 && e.min <= e.max)).toBe(true);
+    const total = g.reduce((a, e) => a + e.weight, 0);
+    const natu = g.find((e) => e.id === 177)!;
+    expect(natu.weight / total).toBeGreaterThan(0.25); // 원작 풀숲 주력
+    expect(g.find((e) => e.id === 235)).toBeDefined();
+    const sea = SEA_ENCOUNTERS[9]!;
+    expect(sea.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(sea.map((e) => e.id)).size).toBe(sea.length);
+    expect(sea.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= 12 && e.max <= 25 && e.min <= e.max)).toBe(true);
+    const wooper = sea.find((e) => e.id === 194)!;
+    const quag = sea.find((e) => e.id === 195)!;
+    expect(wooper.weight).toBeGreaterThan(quag.weight);
+    expect(quag.weight).toBeGreaterThan(sea.find((e) => e.id === 54)!.weight);
+    const fish = fishingTable("9")!;
+    expect(fish).not.toBe(sea);
+    expect(fish.map((e) => e.id)).toEqual(expect.arrayContaining([60, 129]));
+    expect(fish.every((e) => e.weight > 0 && e.min >= 10 && e.max <= 20 && e.min <= e.max)).toBe(true);
   });
   it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
     addCreature(50, 0);

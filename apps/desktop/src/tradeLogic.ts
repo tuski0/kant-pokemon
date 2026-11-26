@@ -38,7 +38,7 @@ export function tradeErrorText(code: string): string {
     case "in_wild_battle":
       return "야생 포켓몬과 싸우는 중이라 교환할 수 없다.";
     case "no_tradable":
-      return "내놓을 수 있는 포켓몬이 없다. 대표가 아닌 포켓몬을 파티에 넣어 두자.";
+      return "내놓을 수 있는 포켓몬이 없다. 교환은 박스에 있는 포켓몬끼리 한다. 포켓몬을 박스에 맡겨 두자.";
     case "target_offline":
       return "상대가 접속해 있지 않다.";
     case "target_not_found":
@@ -51,10 +51,8 @@ export function tradeErrorText(code: string): string {
       return "상대가 지금은 교환할 수 없는 상태다.";
     case "no_trade":
       return "진행 중인 교환이 없다.";
-    case "representative_locked":
-      return "대표 포켓몬은 내놓을 수 없다.";
-    case "not_in_party":
-      return "파티에 있는 포켓몬만 내놓을 수 있다.";
+    case "not_in_box":
+      return "박스에 있는 포켓몬만 내놓을 수 있다.";
     case "creature_not_found":
       return "그 포켓몬을 찾을 수 없다.";
     case "not_chosen":
@@ -108,11 +106,31 @@ export function endText(end: TradeEnd, partner: string): string {
   }
 }
 
-/** 파티 칸 하나를 내놓을 수 있는지(서버도 같은 규칙으로 검증한다). 대표(파티 1번)와, 파티에 1마리뿐이면 그 1마리는 못 낸다. */
-export function offerRule(index: number, partyLength: number): { ok: boolean; reason: string | null } {
-  if (partyLength < 2) return { ok: false, reason: "파티에 한 마리뿐이라 내놓을 수 없다" };
-  if (index === 0) return { ok: false, reason: "대표 포켓몬은 내놓을 수 없다" };
-  return { ok: true, reason: null };
+/** 고르는 화면 한 쪽에 보이는 포켓몬 수(2x3 칸). 박스 포켓몬은 여러 쪽으로 나눠 보인다. */
+export const TRADE_PAGE = 6;
+
+/**
+ * 박스 포켓몬 목록(전체 total 마리)에서 방향키로 고른 칸을 옮긴다. 한 쪽(2x3) 안에서는 칸을 옮기고,
+ * 쪽의 끝에서 아래·오른쪽이면 다음 쪽 첫 칸, 위·왼쪽이면 앞 쪽 마지막 칸으로 넘어간다. 갈 곳이 없으면 그대로.
+ */
+export function moveBoxSel(sel: number, ak: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight", total: number): number {
+  const page = Math.floor(sel / TRADE_PAGE);
+  const local = sel % TRADE_PAGE;
+  const col = local % 2;
+  const row = Math.floor(local / 2);
+  let nCol = col;
+  let nRow = row;
+  if (ak === "ArrowLeft") nCol = col - 1;
+  else if (ak === "ArrowRight") nCol = col + 1;
+  else if (ak === "ArrowUp") nRow = row - 1;
+  else nRow = row + 1;
+  if (nCol >= 0 && nCol <= 1 && nRow >= 0 && nRow <= 2) {
+    const idx = page * TRADE_PAGE + nRow * 2 + nCol;
+    return idx < total ? idx : sel;
+  }
+  if ((ak === "ArrowDown" || ak === "ArrowRight") && (page + 1) * TRADE_PAGE < total) return (page + 1) * TRADE_PAGE;
+  if ((ak === "ArrowUp" || ak === "ArrowLeft") && page > 0) return page * TRADE_PAGE - 1;
+  return sel;
 }
 
 /** 확인 창 문장 */

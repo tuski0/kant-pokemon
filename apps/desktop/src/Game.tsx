@@ -4,6 +4,7 @@ import {
   type CreaturesState,
   type Creature,
   type TownsState,
+  type GiftState,
   CropSprite,
   PartyIcon,
   ItemImage,
@@ -36,6 +37,7 @@ import { SettingsScreen } from "./SettingsScreen";
 import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
 import { BattleScreen, startSession, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
+import { StarterStep } from "./StarterStep";
 import { MovesPanel } from "./MovesPanel";
 import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
@@ -44,7 +46,9 @@ import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
 import { FlyRow } from "./FlyRow";
-import type { FlyDetail } from "./flyTown";
+import { type FlyDetail, flyTownName } from "./flyTown";
+import { useFieldLoc } from "./fieldLoc";
+import { regionAt } from "./worldAreas";
 import "./game.css";
 
 const BOX_COST = 1000;
@@ -53,7 +57,7 @@ const TOWN_ERROR_TEXT: Record<string, string> = {
   network: "서버에 연결할 수 없습니다",
 };
 
-type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings";
+type Screen = "home" | "creatures" | "bag" | "dex" | "box" | "towns" | "chat" | "settings" | "gift";
 
 const icon = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -113,6 +117,40 @@ function useTowns() {
 }
 type TownsApi = ReturnType<typeof useTowns>;
 
+/** 2세대 열기 선물(이미 가입한 계정이 한 번): 받을 선물이 있을 때만 홈에 버튼이 뜬다. 상태는 앱을 켤 때와 선물 화면을 닫을 때 서버에서 다시 읽는다. */
+function useGift() {
+  const [state, setState] = useState<GiftState | null>(null);
+  const load = useCallback(() => {
+    invoke<GiftState>("get_gift").then(setState).catch(() => {});
+  }, []);
+  useEffect(load, [load]);
+  return { state, reload: load };
+}
+type GiftApi = ReturnType<typeof useGift>;
+
+function GiftScreen({ gift, onBack, onClaimed }: { gift: GiftApi; onBack: () => void; onClaimed: () => void }) {
+  useControls();
+  const s = gift.state;
+  if (!s || s.status !== "available")
+    return (
+      <SubScreen title="선물" onBack={onBack}>
+        <p className="tm-row">받을 선물이 없습니다.</p>
+      </SubScreen>
+    );
+  return (
+    <SubScreen title="선물" onBack={onBack}>
+      <StarterStep
+        state={{ status: "choosing", candidates: s.candidates, rerollsLeft: 0 }}
+        gift={{ onBack }}
+        onChange={() => {
+          gift.reload();
+          onClaimed(); // 파티·박스가 바뀌었으니 다시 읽는다
+        }}
+      />
+    </SubScreen>
+  );
+}
+
 function SubScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return (
     <div className="sub">
@@ -137,7 +175,7 @@ function InteriorHint({ name }: { name: string }) {
   );
 }
 
-function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number }) {
+function Home({ g, onGo, chatUnread, giftReady }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number; giftReady: boolean }) {
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
   return (
@@ -170,6 +208,11 @@ function Home({ g, onGo, chatUnread }: { g: GameData; onGo: (s: Screen) => void;
           <strong>설정</strong>
         </button>
       </div>
+      {giftReady && (
+        <button className="btn gift-btn" onClick={() => onGo("gift")}>
+          선물이 도착했습니다! 2세대 스타팅 받기
+        </button>
+      )}
       <div className="menu">
         {MENU.map((m, i) => (
           <button key={m.key} className="btn menu-btn" onClick={() => onGo(m.key)}>
@@ -189,26 +232,42 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
   useControls();
   const { setWorldFocus, place, interior } = useUi();
   const [pick, setPick] = useState<Pick>("plaza");
+  const loc = useFieldLoc();
+  // 지금 있는 곳: 필드가 알려 준 칸이 든 지도의 지역(광장은 plaza). 필드를 아직 못 불러왔거나 옛 서버면 서버의 현재 마을로 대신한다.
   const curGen = towns.cur?.generation;
-  const curRegion = curGen === undefined ? undefined : regionByGeneration(curGen);
+  const genRegion = curGen === undefined ? undefined : regionByGeneration(curGen);
+  const locKey = loc ? regionAt(loc.maps, loc.x, loc.y) : null;
+  const herePick: Pick | undefined = locKey && PICKS.includes(locKey as Pick) ? (locKey as Pick) : genRegion?.id;
+  const curRegion = herePick && herePick !== "plaza" ? getRegion(herePick) : undefined;
   const placed = useRef(false);
-  // 현재 마을이 정해지면 트레이너가 있는 지역을 고른다(처음 한 번).
+  // 있는 곳이 정해지면 그 지역(또는 광장)의 지도를 먼저 보인다(처음 한 번).
   useEffect(() => {
-    if (!placed.current && curRegion) {
+    if (!placed.current && herePick) {
       placed.current = true;
-      setPick(curRegion.id);
+      setPick(herePick);
     }
-  }, [curRegion]);
+  }, [herePick]);
   const townNameOf = useCallback(
     (gen: number) => towns.data?.towns.find((t) => t.generation === gen)?.nameKo || "???",
     [towns.data],
   );
-  const nameOf = useCallback((p: Pick) => (p === "plaza" ? PLAZA.name : townNameOf(getRegion(p).generation)), [townNameOf]);
+  // 지역 이름: 열린 지역은 그 지역에서 공중날기로 가는 마을 이름(도라지시티 등), 아직 안 열렸으면 ???.
+  const nameOf = useCallback(
+    (p: Pick) => {
+      if (p === "plaza") return PLAZA.name;
+      const base = townNameOf(getRegion(p).generation);
+      return base === "???" ? base : (flyTownName(p) ?? base);
+    },
+    [townNameOf],
+  );
 
+  const region = pick === "plaza" ? null : getRegion(pick);
+  // 서버가 마을 목록에 주지 않은 지역(열린 세대 밖)은 아직 열리지 않았다(업데이트로 연다).
+  const locked = !!towns.data && region !== null && !towns.data.towns.some((t) => t.generation === region.generation);
   const pos = curRegion ? townCell(curRegion.id) : null;
   useEffect(() => {
-    setWorldFocus({ position: pos, pick, onPick: setPick, nameOf });
-  }, [pos?.x, pos?.y, pick, nameOf, setWorldFocus]);
+    setWorldFocus({ position: pos, pick, onPick: setPick, nameOf, locked });
+  }, [pos?.x, pos?.y, pick, nameOf, locked, setWorldFocus]);
   useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
 
   const keys = useRef({ onBack });
@@ -226,14 +285,11 @@ function TownMapScreen({ towns, onBack }: { towns: TownsApi; onBack: () => void 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const region = pick === "plaza" ? null : getRegion(pick);
   const mood = region ? region.mood : PLAZA.mood;
   const facilities = region
     ? `체육관(${region.gymType} 타입) · 포켓몬센터 · 상점`
     : `포켓몬센터 · 상점 · 챔피언로드(뱃지 ${PLAZA.championRoadBadges}개)`;
-  const here = curRegion?.id;
-  // 첫 버전은 1세대만이라 서버가 마을 목록에 주지 않은 지역은 아직 열리지 않았다(업데이트로 연다).
-  const locked = !!towns.data && region !== null && !towns.data.towns.some((t) => t.generation === region.generation);
+  const here = herePick;
   return (
     <SubScreen title="타운맵" onBack={onBack}>
       <div className="tm-picks" role="group" aria-label="지역 고르기" style={{ gridTemplateColumns: `repeat(${PICK_COLS}, 1fr)` }}>
@@ -816,6 +872,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   const [version, setVersion] = useState(0);
   const ui = useUi();
   const towns = useTowns();
+  const gift = useGift();
   const conn = useConnection();
   const input = useInputSnapshot();
   const active = useActiveTime();
@@ -943,6 +1000,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       return <BoxScreen version={version} onBack={home} />;
     case "towns":
       return <TownMapScreen towns={towns} onBack={home} />;
+    case "gift":
+      return <GiftScreen gift={gift} onBack={home} onClaimed={() => setVersion((v) => v + 1)} />;
     case "creatures":
       return <CreaturesScreen version={version} onBack={home} />;
     case "bag":
@@ -954,6 +1013,6 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     case "settings":
       return <SettingsScreen conn={conn} input={input} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
-      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} />;
+      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} giftReady={gift.state?.status === "available"} />;
   }
 }

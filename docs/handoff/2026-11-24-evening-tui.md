@@ -28,7 +28,7 @@
 - 문제: 시간 경험치로 키운 파티(6마리 같은 레벨)가 관장을 그냥 이겼다. 관장은 레벨이 "도전자 최고 −2" 라 낮았고 2마리뿐이었다.
 - 결정(요구사항 "도전자 레벨 맞춤"에 반영): **관장은 도전자 최고 레벨까지(±0)**, 일반 트레이너는 −2 그대로. **관장은 도전자가 표 최고 레벨보다 15 이상 높고 표가 3마리 미만이면 같은 진화 계열 한 마리를 더**(최대 3마리). 너무 어렵지 않게 하려는 완화안(+2 안은 접음).
 - 코드: `apps/server/src/trainers.ts` 의 `LEADER_LEVEL_OFFSET`(0)·`TRAINER_LEVEL_OFFSET`(−2)·`LEADER_EXTRA_GAP`(15)·`LEADER_MAX_TEAM`(3), `TrainerDef.extra`(관장 전용 추가 종, 웅은 75 알통몬). 테스트는 `apps/server/test/gym-trainer.test.ts`(도전자 3마리로 맞서게 고침).
-- **남은 일**: 이 변경을 연두 브랜치에도 반영하고 팔콘에 `extra: 18`(피죤투)를 넣는다(`claude/johto-town-c79887` 에서 `feat/tc-region-maps` 를 합친 뒤). 앱 변경 없이 서버만 갱신하면 적용된다.
+- **연두 브랜치 반영 완료**(2026-11-24 밤, `claude/johto-town-c79887`): `feat/tc-region-maps` 를 합치고 팔콘에 `extra: 18`(피죤투)을 넣었다. 테스트 추가·수정(`gym-trainer.test.ts`): 팔콘은 도전자 최고 레벨이 24 이상일 때 피죤투가 합류, 도라지 도장 승리 테스트는 도전자를 3마리로 맞춤. `pnpm typecheck && pnpm test` 통과. 앱 변경 없이 서버만 갱신하면 적용된다.
 
 ## 4. 열린 결정
 1. **연두 지역을 앱에 보이게 할지**: 연두 브랜치를 main 에 합치면 31번도로·도라지시티가 2세대 도감(#251)·선물 이전에 열린다. 사용자 결정: **2세대(`MAX_GENERATION` 1→2)는 연두 ②~⑤까지 다 만든 뒤** 연다. 그때까지 광장 서쪽 길을 막아 둘지, 연두를 브랜치에서만 개발할지 정해야 한다(추천: 연두를 완성할 때까지 브랜치에서만).
@@ -37,7 +37,7 @@
 
 ## 5. 다음 순서 (추천)
 1. 이 문서·관장 난이도 커밋을 푸시한다(3절).
-2. 연두 브랜치에 `feat/tc-region-maps` 를 합치고 팔콘 `extra: 18` 을 반영한다.
+2. ~~연두 브랜치에 `feat/tc-region-maps` 를 합치고 팔콘 `extra: 18` 을 반영한다.~~ (끝남)
 3. 사용자가 0.8.0 을 앱에서 써 본 피드백(새 기능 전부, Mac 알림)을 반영한다.
 4. 연두 ② 구간부터 **원작 HGSS 그림 + 시안**을 보여 주고 승인받아 만든다(지도 → 야생 표 → 필요하면 센터·상점·체육관). 원작 그림은 Bulbapedia(`archives.bulbagarden.net/media/upload/...`)를 브라우저로 열어 눈으로 비교한다(내려받지 않는다).
 5. 연두 ②~⑤ 완성 후: 바닥 그림 조각 나누기, 타운맵 지역별 분리·마을 점프, `MAX_GENERATION` 1→2(도감 #251, 신규 가입자 스타팅 6마리 중 3마리, 기존 가입자 2세대 스타팅 선물), `FLY_TOWNS` 에 도라지시티. 그 뒤 서버 갱신 + 앱 새 버전.
@@ -48,3 +48,11 @@
 - Windows 에서 서버로 코드를 보낼 때는 `git -c core.autocrlf=false -c core.eol=lf archive ...`(Mac 은 필요 없음).
 - Mac zsh 에서는 ssh 키 옵션을 변수에 넣지 말고 `ssh -i ~/Downloads/kant_pokemon.pem ...` 을 직접 쓴다. `/etc/kant/server.env` 같은 비밀 파일은 읽지 않는다.
 - Mac 설치 앱은 임시 서명(ad-hoc)이다. 업데이트마다 서명 값이 바뀌므로 알림·입력 모니터링 권한이 풀릴 수 있다.
+
+## 7. 연두 ② 32번도로 구현 (2026-11-25, 브랜치 `claude/johto-town-c79887`)
+- **지도**: `packages/field/maps/jh-2.map`(34×125칸). 원작 그림 `archives.bulbagarden.net/media/upload/8/86/Johto_Route_32_HGSS.png`(490×2000px)를 Claude in Chrome 으로 열어 칸(16px, 가로 오프셋 6px, 30×125)마다 색으로 분류한 격자를 만들고, 그 격자에서 `.map` 을 생성했다. 그림은 저장하지 않았다.
+- **생성 도구(커밋됨. 단 `docs/mockups/` 는 `.git/info/exclude` 로 무시되는 폴더라 새 파일은 `git add -f`)**: `docs/mockups/jh-2-gen/gen_jh2.py`(변환), `r32-classes.txt`(분류 격자). `python3 docs/mockups/jh-2-gen/gen_jh2.py packages/field/maps/jh-2.map` 로 같은 지도를 다시 만든다. 원작 읽은 메모: `docs/mockups/jh-2-route32-notes.md`.
+- **연결**: 도라지시티 남쪽 울타리 x40~42·x47 은 남기고 x43~46 을 열어 `connect: down 43-46 -> jh-2 -19`. 월드에서는 도라지시티 바로 아래(y263)에 붙는다. 월드가 308×450칸(7392×10800px)이 되었으니 연두 ③ 이후를 만들기 전에 바닥 그림 조각 나누기를 먼저 한다.
+- **서버**: `wild.ts` 에 section 8 표(풀숲·바다·낚시). 마이그레이션 없음.
+- **원작과 다른 곳**: 필드 트레이너·부두 낚시꾼·NPC 선물·마그넷 레일·바위깨기 제외, 유적 건물(서쪽)·유니온동굴(남쪽)은 문만(준비 중), 갈색 언덕·절벽은 높이층 근사, 나무는 2×2 막힘 칸이라 ±1칸, 돌계단은 절벽 띠를 뚫은 3칸 통로(그림 없음), 물속 바위는 `oceanRock` 일부만.
+- **다음**: 사용자가 앱에서 걸어 보고 원작과 다른 곳을 알려 주면 `r32-classes.txt`·`gen_jh2.py` 를 고쳐 다시 만든다. 유니온동굴·고대 유적(③)·센터 안은 다음 구간.
