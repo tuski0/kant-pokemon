@@ -93,24 +93,24 @@ export function BattleTop({ session }: { session: BattleSession }) {
         <BattleFxLayer fx={session.disp.effect} url={url} />
         <div className="bt-slot bt-slot-enemy">
           <div className="bt-platform" />
-          <BtSprite
+          {url && <BtSprite
             key={`e${foe.speciesId}${foe.shiny ? "s" : ""}-${disp.fx.ek}`}
             className={`bt-spr ${disp.fx.enemy}`}
             sources={[`${url}${spriteRoot(foe.shiny)}/animated/${foe.speciesId}.gif`, `${url}${spriteRoot(foe.shiny)}/${foe.speciesId}.png`]}
             scales={[2, 1.5]}
             maxH={82}
-          />
+          />}
         </div>
         <div className="bt-slot bt-slot-me">
           <div className="bt-platform bt-platform-me" />
-          <BtSprite
+          {url && <BtSprite
             key={`p${me.speciesId}${me.shiny ? "s" : ""}-${disp.fx.mk}`}
             className={`bt-spr ${disp.fx.me}`}
             sources={[`${url}${spriteRoot(me.shiny)}/animated/back/${me.speciesId}.gif`, `${url}${spriteRoot(me.shiny)}/back/${me.speciesId}.png`, `${url}${spriteRoot(me.shiny)}/${me.speciesId}.png`]}
             scales={[3, 2, 1.5]}
             maxH={108}
             flipFrom={2}
-          />
+          />}
         </div>
         <div className="bt-box bt-box-me">
           <div className="bt-name">
