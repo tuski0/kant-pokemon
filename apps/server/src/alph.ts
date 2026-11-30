@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { ALPH_PUZZLES, ALPH_PUZZLE_FORMS, isAlphPuzzleId, type AlphPuzzleId, type AlphPuzzlesResponse, type UnownForm } from "@kant/shared";
+import { ALPH_PUZZLES, ALPH_PUZZLE_FORMS, UNOWN_SPECIES_ID, isAlphPuzzleId, type AlphPuzzleId, type AlphPuzzlesResponse, type UnownForm } from "@kant/shared";
 
 export class AlphError extends Error {
   constructor(public status: number, public code: string) {
@@ -23,4 +23,12 @@ export function solvePuzzle(db: Database.Database, accountId: string, puzzle: un
 /** 지하 홀에 나올 수 있는 안농 글자(푼 퍼즐들의 글자를 합친 것). 하나도 안 풀었으면 빈 목록. */
 export function unlockedUnownForms(solved: readonly AlphPuzzleId[]): UnownForm[] {
   return solved.flatMap((p) => ALPH_PUZZLE_FORMS[p]);
+}
+
+/** 지하 홀 야생 안농(원작 HGSS: Lv.5 고정, 100%). 글자는 푼 퍼즐들의 글자 중 하나. */
+export const ALPH_HALL_LEVEL = 5;
+export function pickHallUnown(db: Database.Database, accountId: string, rand: (n: number) => number): { id: number; level: number; form: UnownForm } {
+  const forms = unlockedUnownForms(solvedPuzzles(db, accountId).solved);
+  if (forms.length === 0) throw new AlphError(400, "no_puzzle_solved");
+  return { id: UNOWN_SPECIES_ID, level: ALPH_HALL_LEVEL, form: forms[rand(forms.length)]! };
 }

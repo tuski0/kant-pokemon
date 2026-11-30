@@ -35,6 +35,9 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** 센터·상점 실내를 걷는 위 화면. 마주 보고 A 키로 NPC 에게 말을 걸고, 아래 매트를 밟으면 밖으로 나간다. */
+/** 알프 지하 홀에서 한 걸음마다 야생 안농을 만날 확률(필드 풀숲은 10%) */
+const HALL_ENCOUNTER_RATE = 0.08;
+
 export function InteriorView({ visible }: { visible: boolean }) {
   const url = useServerUrl();
   const { interior, setInterior, setPlace, setScene, place, trainer, battle, setBattle } = useUi();
@@ -178,6 +181,11 @@ export function InteriorView({ visible }: { visible: boolean }) {
           return;
         }
       }
+      // 알프 지하 홀: 한 걸음마다 일정 확률로 야생 안농(퍼즐을 푼 글자 중 하나, 서버가 고른다)
+      if (st.move && !n.move && d.kind === "alphHall" && phase.current === "idle" && !live.current.place && d.rows[n.y]?.[n.x] !== "m" && Math.random() < HALL_ENCOUNTER_RATE) {
+        startHallWild();
+        return;
+      }
       // 매트에 올라서면 밖으로
       if (!n.move && d.rows[n.y]?.[n.x] === "m") {
         held.current = [];
@@ -225,6 +233,24 @@ export function InteriorView({ visible }: { visible: boolean }) {
         const npc = d?.npcs.find((n) => n.trainerId === trainerId);
         const hint = msg.includes("order_required") && d && npc ? orderHint(d, npc, defeated.current ?? []) : null;
         sayThen(hint ?? trainerStartError(msg.replace(/^Error: /, "")), () => setScene(null));
+      });
+  };
+
+  const startHallWild = () => {
+    phase.current = "battle";
+    starting.current = true;
+    held.current = [];
+    invoke<WildResponse>("wild_start", { section: 9, alph: true })
+      .then((res) => {
+        starting.current = false;
+        if (!res.battle) throw new Error("no_battle");
+        setBattle(startSession(res.battle));
+      })
+      .catch(() => {
+        // 너무 이른 재시작(too_soon)·쓰러진 파티 등은 조용히 넘긴다(걸음은 계속된다).
+        starting.current = false;
+        phase.current = "idle";
+        kick();
       });
   };
 

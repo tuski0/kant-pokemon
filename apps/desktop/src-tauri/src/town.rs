@@ -57,10 +57,13 @@ pub async fn wild_get(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>, rock: Option<bool>) -> Result<Value, String> {
+pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>, rock: Option<bool>, alph: Option<bool>) -> Result<Value, String> {
     // sea: 파도타기 중 바다에서 만나는 야생(서버가 파도타기 상태와 물 칸 위치를 확인한다).
     // rock: 바위깨기로 튀어나온 꼬마돌(서버가 방금 부술 때 굴려 준 표를 확인한다).
-    let body = if rock == Some(true) {
+    // alph: 알프의 유적 지하 홀의 안농(서버가 푼 퍼즐을 확인하고 글자를 고른다).
+    let body = if alph == Some(true) {
+        serde_json::json!({ "section": section, "alph": true })
+    } else if rock == Some(true) {
         serde_json::json!({ "section": section, "rock": true })
     } else if sea == Some(true) {
         serde_json::json!({ "section": section, "sea": true })

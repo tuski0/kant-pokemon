@@ -7,7 +7,7 @@ import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadPickups, takenPickups, takePickup } from "./pickups.js";
-import { AlphError, solvePuzzle, solvedPuzzles } from "./alph.js";
+import { AlphError, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
@@ -924,7 +924,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown; rock?: unknown };
+      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown; rock?: unknown; alph?: unknown };
+      // 알프의 유적 지하 홀: 퍼즐을 푼 계정만, 푼 퍼즐의 글자 중 하나인 안농 Lv.5(출현표는 알프 유적 9 번으로 기록)
+      if (body.alph === true) {
+        let unown;
+        try {
+          unown = pickHallUnown(db, g.account.id, (n) => g.ctx.rng.int(n));
+        } catch (e) {
+          if (e instanceof AlphError) return reply.code(e.status).send({ error: e.code });
+          throw e;
+        }
+        return startWild(db, g.ctx, g.account.id, 9, false, unown);
+      }
       // 바위깨기로 튀어나온 꼬마돌: 방금 바위를 부술 때 서버가 굴려 받은 표가 있어야 한다(표는 전투가 시작된 뒤에 쓴다).
       if (body.rock === true) {
         if (!rockTickets.has(g.account.id)) return reply.code(400).send({ error: "no_rock_encounter" });
