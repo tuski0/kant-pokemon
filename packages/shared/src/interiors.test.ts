@@ -60,6 +60,8 @@ describe("실내 지도", () => {
     expect(col[7]![5]).toBe(".");
     expect(signInFront(def, 5, 3, "up")?.text).toContain("문자");
     expect(signInFront(def, 5, 7, "up")?.text).toContain("돌판");
+    expect(signInFront(def, 5, 7, "up")?.opens).toBe("alphPuzzle");
+    expect(signInFront(def, 5, 3, "up")?.opens).toBeUndefined();
     for (const s of def.signs ?? []) expect(col[s.y]![s.x]).toBe("#");
   });
   it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {

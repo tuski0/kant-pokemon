@@ -309,7 +309,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
             e.preventDefault();
             held.current = [];
             sfx("select");
-            say(sign.text);
+            if (sign.opens) setPlace({ kind: sign.opens, name: it.name });
+            else say(sign.text);
           }
         }
       }

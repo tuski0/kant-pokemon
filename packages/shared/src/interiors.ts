@@ -42,6 +42,8 @@ export interface InteriorSign {
   x: number;
   y: number;
   text: string;
+  /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판) */
+  opens?: "alphPuzzle";
 }
 
 export interface InteriorDef {
@@ -186,7 +188,7 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     npcs: [],
     signs: [
       { x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다." },
-      { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다." },
+      { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다.", opens: "alphPuzzle" },
     ],
   },
   gymViolet: {

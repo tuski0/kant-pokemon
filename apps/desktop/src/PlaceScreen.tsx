@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ShopScreen } from "./ShopScreen";
+import { AlphPuzzleScreen } from "./AlphPuzzleScreen";
 import { sfx } from "./sound";
 import { aLabel, arrowOf, isA, isB, useControls } from "./keymap";
 import { type Place, useUi } from "./ui";
@@ -101,5 +102,6 @@ function LockedScreen({ name, onClose }: { name: string; onClose: () => void }) 
 export function PlaceScreen({ place, balance, onClose }: { place: Place; balance: number | null; onClose: () => void }) {
   if (place.kind === "center") return <CenterScreen onClose={onClose} healed={place.healed} />;
   if (place.kind === "shop") return <ShopScreen balance={balance} onBack={onClose} />;
+  if (place.kind === "alphPuzzle") return <AlphPuzzleScreen onClose={onClose} />;
   return <LockedScreen name={place.name} onClose={onClose} />;
 }
