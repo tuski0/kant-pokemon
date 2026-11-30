@@ -51,6 +51,17 @@ describe("실내 지도", () => {
     expect(npcInFront(def, 7, 4, "up")?.nameKo).toBe("연구원");
     expect(npcInFront(def, 8, 6, "up")?.nameKo).toBe("전시 담당");
   });
+  it("알프 퍼즐 방: 원작 화면(11x15칸) 배경, 벽 글씨와 퍼즐 돌판을 바라보고 읽는다", () => {
+    const def = INTERIORS.alphPuzzle;
+    expect(interiorKindOfDoor("알프 퍼즐 방")).toBe("alphPuzzle");
+    expect(def.bg).toEqual({ src: "/interiors/alph-puzzle-hgss.png", x: 0, y: 0, w: def.w * 16, h: def.h * 16 });
+    const col = interiorCollision(def);
+    expect(col[3]![5]).toBe(".");
+    expect(col[7]![5]).toBe(".");
+    expect(signInFront(def, 5, 3, "up")?.text).toContain("문자");
+    expect(signInFront(def, 5, 7, "up")?.text).toContain("돌판");
+    for (const s of def.signs ?? []) expect(col[s.y]![s.x]).toBe("#");
+  });
   it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {
     const def = INTERIORS.gym;
     // 통로 끝을 막고 선 NPC·석상 뒤 구석 칸도 그 칸을 통해 이어지는지 본다(걷기 자체는 막힘)

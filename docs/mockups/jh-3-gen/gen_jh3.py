@@ -112,7 +112,7 @@ BUILDINGS = [
     ("ruinDome", 10, 23, 5, 5, (2, 4), "안쪽 방(준비 중)", "jh-3-room-6"),
     ("ruinPlainB", 3, 30, 5, 5, None, None, None),
     ("ruinOpenC", 10, 30, 5, 5, (2, 4), "안쪽 방(준비 중)", "jh-3-room-7"),
-    ("ruinDoor", 21, 30, 5, 5, (2, 4), "안쪽 방(준비 중)", "jh-3-room-8"),
+    ("ruinDoor", 21, 30, 5, 5, (2, 4), "알프 퍼즐 방", "jh-3-puzzle-kabuto"),
     ("ruinLab", 27, 20, 4, 4, (2, 3), "알프 연구소", "jh-3-lab"),
     ("ruinOpenD", 26, 42, 5, 5, (2, 4), "안쪽 방(준비 중)", "jh-3-room-9"),
     ("ruinPlainC", 21, 45, 5, 5, None, None, None),

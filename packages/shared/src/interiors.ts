@@ -8,7 +8,8 @@
 
 //   (도라지 도장 gymViolet) W 벽(위 유리창)  V 허공(막힘)  w 나무 길  L 관장 자리(초록 방석)  p 기둥(막힘)  m 매트
 //   (알프 연구소 alphLab) T 컴퓨터 책상  K 서류함  B 책장  F 화석 진열대(2x2)  r 보라 카펫(걸음)  h 의자  o 주황 의자  P 화분  m 매트
-export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab";
+//   (알프 퍼즐 방 alphPuzzle) S 벽 글씨 판(막힘, 안내)  A 석단(막힘)  P 퍼즐 돌판(막힘, 바라보고 A)  R 잔돌(막힘)  m 매트
+export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab" | "alphPuzzle";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
 export type InteriorDir = "up" | "down" | "left" | "right";
@@ -158,6 +159,36 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 8, y: 5, sheet: "clerk", facing: "left", opens: null, hidden: true, nameKo: "전시 담당", line: "이 진열대는 유적에서 나온 화석이다. 투구와 암나이트, 프테라까지 전부 아주 오래전 포켓몬의 것이지." },
     ],
   },
+  // 알프의 유적 투구 퍼즐 방(원작 HGSS 퍼즐 방 화면 176x240px = 11x15칸 그대로, 2026-11-30). 돌판 퍼즐은 다음 작업에서 연다.
+  alphPuzzle: {
+    kind: "alphPuzzle",
+    w: 11,
+    h: 15,
+    rows: [
+      "###########",
+      "#####S#####",
+      "#####S#####",
+      "#.........#",
+      "#..AAAAA..#",
+      "#..AAAAA.R#",
+      "#..AAPAAR.#",
+      "#.........#",
+      "#.........#",
+      "#.........#",
+      "#..R......#",
+      "#.......R.#",
+      "#.........#",
+      "#####.#####",
+      "#####m#####",
+    ],
+    spawn: { x: 5, y: 13 },
+    bg: { src: "/interiors/alph-puzzle-hgss.png", x: 0, y: 0, w: 176, h: 240 },
+    npcs: [],
+    signs: [
+      { x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다." },
+      { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다." },
+    ],
+  },
   gymViolet: {
     kind: "gymViolet",
     w: 20,
@@ -205,6 +236,7 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
 export function interiorKindOfDoor(name: string): InteriorKind | null {
   if (name.includes("알프 연구소")) return "alphLab";
+  if (name.includes("알프 퍼즐 방")) return "alphPuzzle";
   if (name.includes("센터")) return "center";
   if (name.includes("상점")) return "shop";
   if (name.includes("도라지 도장")) return "gymViolet";

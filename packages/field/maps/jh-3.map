@@ -39,7 +39,7 @@ door: 24,17 -> jh-3-room-4 안쪽 방(준비 중)
 door: 19,23 -> jh-3-room-5 안쪽 방(준비 중)
 door: 13,27 -> jh-3-room-6 안쪽 방(준비 중)
 door: 13,34 -> jh-3-room-7 안쪽 방(준비 중)
-door: 24,34 -> jh-3-room-8 안쪽 방(준비 중)
+door: 24,34 -> jh-3-puzzle-kabuto 알프 퍼즐 방
 door: 30,23 -> jh-3-lab 알프 연구소
 door: 29,46 -> jh-3-room-9 안쪽 방(준비 중)
 door: 24,42 -> jh-3-room-10 안쪽 방(준비 중)
