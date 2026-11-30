@@ -64,6 +64,22 @@ describe("실내 지도", () => {
     expect(signInFront(def, 5, 3, "up")?.opens).toBeUndefined();
     for (const s of def.signs ?? []) expect(col[s.y]![s.x]).toBe("#");
   });
+  it("알프 지하 홀: 원작 화면(29x37칸) 배경, 걸을 수 있는 칸이 모두 이어지고 사다리 아래 칸으로 나간다", () => {
+    const def = INTERIORS.alphHall;
+    expect(def.bg).toEqual({ src: "/interiors/alph-hall-hgss.png", x: 0, y: 0, w: def.w * 16, h: def.h * 16 });
+    const col = interiorCollision(def);
+    const seen = new Set<string>();
+    const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+    while (q.length) {
+      const [x, y] = q.pop()!;
+      if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+      seen.add(`${x},${y}`);
+      q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    col.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ".") expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
+    expect(def.rows[18]![17]).toBe("m"); // 가운데 단 사다리 아래
+    expect(def.rows.join("").split("Q").length - 1).toBe(2 * (7 * 4 + 2)); // 석상 30개(각 2칸)
+  });
   it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {
     const def = INTERIORS.gym;
     // 통로 끝을 막고 선 NPC·석상 뒤 구석 칸도 그 칸을 통해 이어지는지 본다(걷기 자체는 막힘)

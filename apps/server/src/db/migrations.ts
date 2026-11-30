@@ -541,4 +541,17 @@ export const migrations: Migration[] = [
       db.exec(`ALTER TABLE creatures ADD COLUMN form TEXT`);
     },
   },
+  {
+    version: 36,
+    name: "alph_puzzles",
+    up(db) {
+      // 알프의 유적 슬라이드 퍼즐을 푼 기록(2026-11-30). PRIMARY KEY 가 같은 퍼즐을 두 번 기록하지 않게 한다.
+      db.exec(`CREATE TABLE IF NOT EXISTS alph_puzzles (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        puzzle_id TEXT NOT NULL,
+        solved_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, puzzle_id)
+      )`);
+    },
+  },
 ];

@@ -108,6 +108,8 @@ pub fn run() {
             town::legendary_start,
             town::pickups_get,
             town::pickup_take,
+            town::alph_puzzles_get,
+            town::alph_puzzle_solve,
             town::wild_action,
             town::trainers_get,
             town::trainer_start,

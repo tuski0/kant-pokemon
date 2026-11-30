@@ -106,6 +106,21 @@ pub async fn pickup_take(app: AppHandle, id: String) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/pickup/take", Some(serde_json::json!({ "id": id }))).await
 }
 
+/// 알프의 유적 퍼즐: 푼 목록.
+#[tauri::command]
+pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/alph/puzzles", None).await
+}
+
+/// 알프의 유적 퍼즐을 풀었다고 서버에 기록한다(`puzzle` 예: kabuto). 다시 보내도 한 번만 기록된다.
+#[tauri::command]
+pub async fn alph_puzzle_solve(app: AppHandle, puzzle: String) -> Result<Value, String> {
+    if !valid_pickup_id(&puzzle) {
+        return Err("invalid_puzzle".to_string());
+    }
+    crate::creature::call(app, "POST", "/alph/puzzle/solve", Some(serde_json::json!({ "puzzle": puzzle }))).await
+}
+
 fn valid_pickup_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 48 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }

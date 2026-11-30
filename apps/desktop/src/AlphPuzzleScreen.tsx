@@ -1,6 +1,8 @@
 // 알프의 유적 슬라이드 퍼즐 화면(아래 화면). 규칙은 alphPuzzle.ts.
 // 그림: 원작 퍼즐 그림 대신 투구(140) 5세대 그림을 돌판에 새긴 것처럼 갈색 돋을새김으로 칠해 4x4 로 자른다(2026-11-30 사용자 결정).
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { AlphPuzzlesResponse } from "@kant/shared";
 import { SIZE, cancelHeld, homeOf, isCorner, isSolved, moveCursor, newPuzzle, pressA, type PuzzleState } from "./alphPuzzle";
 import { useServerUrl } from "./hooks";
 import { aLabel, bLabel, dirOf, isA, isB, useControls } from "./keymap";
@@ -66,7 +68,7 @@ function makeArt(img: HTMLImageElement | null): HTMLCanvasElement {
   return c;
 }
 
-export function AlphPuzzleScreen({ onClose }: { onClose: () => void }) {
+export function AlphPuzzleScreen({ onClose, onSolved }: { onClose: () => void; onSolved: () => void }) {
   useControls();
   const url = useServerUrl();
   const { setScene } = useUi();
@@ -77,6 +79,8 @@ export function AlphPuzzleScreen({ onClose }: { onClose: () => void }) {
   const [artReady, setArtReady] = useState(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const solvedRef = useRef(onSolved);
+  solvedRef.current = onSolved;
 
   useEffect(() => {
     if (!url) return;
@@ -103,7 +107,7 @@ export function AlphPuzzleScreen({ onClose }: { onClose: () => void }) {
       text: done
         ? "그림이 맞춰졌다! 돌판에 투구의 모습이 떠올랐다..."
         : `흩어진 조각을 가운데 4x4 칸에 맞춰 그림을 완성하자. 방향키로 움직이고 ${aLabel()} 로 집기·놓기, ${bLabel()} 로 되돌리기·그만두기.`,
-      onAdvance: done ? () => closeRef.current() : undefined,
+      onAdvance: done ? () => solvedRef.current() : undefined,
     });
   }, [done, setScene]);
   useEffect(() => () => setScene(null), [setScene]);
@@ -192,4 +196,65 @@ export function AlphPuzzleScreen({ onClose }: { onClose: () => void }) {
       {done && <p className="onboard-hint">{aLabel()} 로 닫기</p>}
     </section>
   );
+}
+
+const HALL_NAME = "알프의 유적 지하";
+
+/**
+ * 퍼즐 방 돌판(아래 화면). 이미 푼 계정은 퍼즐 없이 구멍으로 내려가고, 처음이면 퍼즐을 푼 뒤 서버에 기록하고 내려간다.
+ * 내려가면 들어온 문 기록은 그대로 두고 실내만 지하 홀로 바꾼다(홀의 사다리로 나오면 그 문 앞).
+ */
+export function AlphPuzzlePlace({ onClose }: { onClose: () => void }) {
+  useControls();
+  const { interior, setInterior, setScene, setPlace } = useUi();
+  const [phase, setPhase] = useState<"loading" | "puzzle" | "falling" | "error">("loading");
+  const live = useRef({ interior });
+  live.current = { interior };
+
+  const goDown = () => {
+    const it = live.current.interior;
+    setScene(null);
+    setPlace(null);
+    if (it) setInterior({ ...it, kind: "alphHall", name: HALL_NAME });
+  };
+  const goDownRef = useRef(goDown);
+  goDownRef.current = goDown;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    let dead = false;
+    invoke<AlphPuzzlesResponse>("alph_puzzles_get")
+      .then((r) => {
+        if (dead) return;
+        if (r.solved.includes("kabuto")) {
+          setPhase("falling");
+          setScene({ art: null, artKey: "alph-hole", anim: "fade", text: "돌판의 그림은 이미 맞춰져 있다. 그 아래로 열린 구멍에 뛰어내렸다!", onAdvance: () => goDownRef.current() });
+        } else setPhase("puzzle");
+      })
+      .catch(() => {
+        if (dead) return;
+        setPhase("error");
+        setScene({ art: null, artKey: "alph-err", anim: "fade", text: "서버에 연결할 수 없습니다. 잠시 뒤 다시 해 보세요.", onAdvance: () => closeRef.current() });
+      });
+    return () => {
+      dead = true;
+    };
+  }, [setScene]);
+
+  const solved = () => {
+    setPhase("falling");
+    invoke<AlphPuzzlesResponse>("alph_puzzle_solve", { puzzle: "kabuto" })
+      .then(() => {
+        sfx("hit");
+        setScene({ art: null, artKey: "alph-fall", anim: "fade", text: "그때 바닥이 크게 흔들리더니 무너져 내렸다! 아래로 떨어졌다...", onAdvance: () => goDownRef.current() });
+      })
+      .catch(() => {
+        setPhase("error");
+        setScene({ art: null, artKey: "alph-err", anim: "fade", text: "서버에 기록하지 못했습니다. 잠시 뒤 다시 맞춰 보세요.", onAdvance: () => closeRef.current() });
+      });
+  };
+
+  if (phase === "puzzle") return <AlphPuzzleScreen onClose={onClose} onSolved={solved} />;
+  return <p className="onboard-hint">{phase === "loading" ? "..." : `${aLabel()} 로 계속`}</p>;
 }

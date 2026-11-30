@@ -7,6 +7,7 @@ import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadPickups, takenPickups, takePickup } from "./pickups.js";
+import { AlphError, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
@@ -51,6 +52,8 @@ import {
   FLY_PATH,
   FIELD_MOVE_PATH,
   PICKUPS_PATH,
+  ALPH_PUZZLES_PATH,
+  ALPH_PUZZLE_SOLVE_PATH,
   PICKUP_TAKE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
@@ -974,6 +977,22 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
   // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
   const pickupSpots = loadPickups(fieldDir);
+  // 알프의 유적 퍼즐: 푼 목록 / 풀었음 기록(퍼즐은 앱에서 푼다. 다시 보내도 한 번만 기록)
+  app.get(ALPH_PUZZLES_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return solvedPuzzles(db, account.id);
+  });
+  app.post(ALPH_PUZZLE_SOLVE_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    try {
+      return solvePuzzle(db, account.id, ((req.body ?? {}) as { puzzle?: unknown }).puzzle, Date.now());
+    } catch (e) {
+      if (e instanceof AlphError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
   app.get(PICKUPS_PATH, async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
