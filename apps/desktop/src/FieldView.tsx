@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { advance, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderPos, sheetMode, type Dir, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
+import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
 import { blockOccupied, blockedCells } from "./fieldBlock";
 import { giftToastLines } from "./boxGift";
@@ -55,6 +55,8 @@ type WorldJson = {
   waterfalls?: FallRect[];
   /** 고정 위치 줍기 아이템(월드 칸 좌표, 계정당 한 번). 옛 서버 파일에는 없다 */
   pickups?: PickupCell[];
+  /** 다리(월드 칸 좌표, 위·아래 두 층). 옛 서버 파일에는 없다 */
+  bridges?: BridgeDef[];
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
   legendaries?: { id: string; species: number; level: number; x: number; y: number }[];
 };
@@ -76,6 +78,10 @@ type Resources = {
   /** 괴력 바위 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
   boulderImg: HTMLImageElement | null;
   pickupImg: HTMLImageElement | null;
+  /** 다리 위층 그림(48x24: 가로 다리 칸 + 세로 다리 칸). 없는 옛 서버면 null(다리 가운데는 그림 없이 걷기만 된다) */
+  deckImg: HTMLImageElement | null;
+  /** 다리 가운데 칸(위층) 목록: 월드 칸 좌표와 다리 방향 */
+  deckCells: { x: number; y: number; axis: "h" | "v" }[];
   /** 발밑 줄(b)별 오브젝트(바닥 장식 제외) */
   rows: Placement[][];
   /** 걸을 수 있는 바닥 장식(계단 등). 캐릭터보다 먼저 그린다. */
@@ -164,8 +170,10 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const rockImg = await loadImage(`${url}/field/rock-smash.png`).catch(() => null);
   const pickupImg = await loadImage(`${url}/field/pickup.png`).catch(() => null);
   const boulderImg = await loadImage(`${url}/field/boulder.png`).catch(() => null);
+  const deckImg = world.bridges && world.bridges.length > 0 ? await loadImage(`${url}/field/bridge-deck.png`).catch(() => null) : null;
+  const deckCells = (world.bridges ?? []).flatMap((b) => bridgeCells(b).filter((c) => c.kind === "deck").map((c) => ({ x: c.x, y: c.y, axis: b.axis })));
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, rockImg, pickupImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, rows, floor };
+  return { world, rockImg, pickupImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, deckImg, deckCells, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -301,7 +309,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
 
     const nowMs = performance.now();
     const rowOf = (y: number) => Math.round(y);
-    type Actor = { row: number; paint: () => void };
+    // above: 다리 위층에 선 사람(다리 그림보다 나중에 그린다). 아래층·땅에 선 사람은 다리 그림 밑에 깔린다.
+    type Actor = { row: number; paint: () => void; above?: boolean };
     const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number, hop: number) => {
       const fx = (x + 0.5) * T - HERO_CELL / 2 - camX;
       const fy = (y + 1) * T - HERO_FEET - hop * T - camY;
@@ -314,8 +323,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       ctx.drawImage(sheet, col * HERO_CELL, row * HERO_CELL, HERO_CELL, HERO_CELL, fx, fy, HERO_CELL, HERO_CELL);
       return { fx, fy };
     };
+    const bridges = r.world.bridges;
     const actors: Actor[] = [
       {
+        above: renderLayer(st) === 1,
         row: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y,
         paint: () => {
           const cell = heroCell(st);
@@ -338,7 +349,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       if (!sheets) continue;
       const rr = otherRender(o.w, nowMs);
       if (rr.x * T - camX < -HERO_CELL || rr.x * T - camX > cw + HERO_CELL || rr.y * T - camY < -HERO_CELL || rr.y * T - camY > ch + HERO_CELL) continue;
+      // 다른 플레이어의 층은 마지막 이동 방향으로 추정한다(걸음 절반 전에는 출발 칸, 뒤에는 도착 칸 기준).
+      const early = o.w.ms > 0 && nowMs - o.w.t0 < o.w.ms / 2;
+      const above = bridges ? bridgeLayerOf(bridges, early ? o.w.fromX : o.w.toX, early ? o.w.fromY : o.w.toY, o.w.dir) === 1 : false;
       actors.push({
+        above,
         row: rowOf(rr.y),
         paint: () => {
           const { fx, fy } = sprite(sheets[o.w.mode], rr.col, rr.row, rr.x, rr.y, 0);
@@ -404,6 +419,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     }
     actors.sort((p, q) => p.row - q.row);
+    const lower = actors.filter((a) => !a.above);
+    const upper = actors.filter((a) => a.above);
     let next = 0;
     const top = Math.max(0, Math.floor(camY / T) - 2);
     const bottom = Math.min(r.rows.length - 1, Math.ceil((camY + ch) / T) + 8);
@@ -419,10 +436,21 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     };
     for (const o of r.floor) drawObject(o);
     for (let b = top; b <= bottom; b++) {
-      while (next < actors.length && b > actors[next]!.row) actors[next++]!.paint();
+      while (next < lower.length && b > lower[next]!.row) lower[next++]!.paint();
       for (const o of r.rows[b]!) drawObject(o);
     }
-    while (next < actors.length) actors[next++]!.paint();
+    while (next < lower.length) lower[next++]!.paint();
+    // 다리 위층: 땅·아래층 플레이어 위에 덮고, 그 위에 위층 플레이어를 그린다.
+    if (r.deckImg) {
+      const di = r.deckImg;
+      for (const c of r.deckCells) {
+        const dx = c.x * T - camX;
+        const dy = c.y * T - camY;
+        if (dx + T < 0 || dx > cw || dy + T < 0 || dy > ch) continue;
+        ctx.drawImage(di, c.axis === "h" ? 0 : T, 0, T, T, dx, dy, T, T);
+      }
+    }
+    for (const a of upper) a.paint();
 
     if (debugCol.current) {
       const x0 = Math.max(0, Math.floor(camX / T)), x1 = Math.min(r.world.w - 1, Math.floor((camX + cw) / T));
@@ -597,7 +625,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
       const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r)]), mine);
-      walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current }, inp, dt);
+      walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current, bridges: r.world.bridges }, inp, dt);
       const n = walk.current;
       announce(n, inp);
       // 풀숲 칸에 막 도착했으면 일정 확률로 야생 포켓몬을 만난다(서버가 상대와 레벨을 정한다).

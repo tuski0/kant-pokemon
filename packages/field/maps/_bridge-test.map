@@ -1,0 +1,24 @@
+# 다리(위·아래 두 층) 시험 지도. 월드에는 안 들어가고 test/bridge.test.ts 와 미리보기에만 쓴다.
+# 앱에서 걸어 보려면 KANT_BRIDGE_TEST=1 pnpm field:walk (태초마을 (12,12) 에 임시 워프가 생긴다. 그냥 pnpm field:walk 하면 없어진다).
+# - 가로 다리: 물(~) 위 (4,3)~(7,3). 끝 칸 (4,3)·(7,3), 가운데 칸 (5,3)·(6,3) 밑이 물.
+# - 세로 다리: 오른쪽 (10,2)~(10,8). 가운데 칸 (10,3)~(10,7). 가로 길(=)이 (10,5) 밑을 지나간다.
+id: _bridge-test
+name: 다리 시험
+region: test
+section: test
+start: 2,5
+bridge: h 4,3-7,3
+bridge: v 10,2-10,8
+ground:
+fffffffffffff
+f....~~.....f
+f....~~.....f
+f....~~.....f
+f....~~.....f
+f....~~.====f
+f....~~.....f
+f....~~.....f
+f....~~.....f
+f....~~.....f
+fffffffffffff
+end

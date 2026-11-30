@@ -38,6 +38,11 @@
 //   bg: maps/hgss/X.png 5,8       (선택) 원작 지도 그림을 바닥 그림으로 그대로 쓴다. 경로는 data/assets/ 기준 PNG, 5,8 은 그 그림에서 이 지도 (0,0) 칸의 왼쪽 위 픽셀(16px 칸).
 //                                  그림은 칸마다 정수 2배로 그려 타일 그림 위를 덮는다(그 아래 글자 격자는 충돌·높이만 정하고 보이지 않는다). 그림 안에 칸 수만큼 들어 있어야 한다(테스트가 확인).
 //                                  이 지도에는 표지판 S 와 sign 줄을 쓰지 않는다(그림에 원작 표지판이 이미 있다).
+//   bridge: h 3,5-9,5             다리(위·아래 두 층). h = 가로(왼쪽->오른쪽 한 줄), v = 세로. 양 끝 칸은 땅에 닿는 널빤지 칸(바닥이 자동으로 널빤지가 된다),
+//                                  끝 칸 사이(가운데 칸, 1칸 이상)가 다리 위층이다. 가운데 칸 바닥 글자는 그 밑 땅(길·풀·물 '~')이다.
+//                                  - 다리 방향으로 끝 칸에서 들어서면 위층: 다리 방향으로만 걷고(옆은 난간으로 막힘) 플레이어보다 다리가 위에 그려진다.
+//                                  - 옆(다리와 직각)에서 가운데 칸으로 들어서면 아래층: 다리 밑을 지나 반대쪽으로만 나간다(걸을 수 없는 칸이면 못 지난다). 다리가 플레이어를 가린다.
+//                                  끝 칸 바깥 칸은 걸을 수 있어야 하고, 가운데 칸 밑은 막힌 칸('#')이면 안 된다. 높이층을 쓰면 다리 칸은 모두 같은 높이여야 한다. 여러 줄 가능.
 //   ground:                       이 다음 줄부터 end 까지가 격자(한 글자 = 한 칸, 16px 원본 기준)
 //   end
 //   height:                       (선택) 높이층 격자. ground 와 같은 크기의 숫자 0~9. 없으면 모두 0. 끝은 end.
@@ -134,6 +139,16 @@ export interface PickupDef extends Pt {
   item: string;
   qty: number;
 }
+/** 다리 한 개: 가로(h)는 y1==y2, 세로(v)는 x1==x2. x1<=x2, y1<=y2 로 맞춰 둔다. 양 끝 칸은 땅에 닿는 칸(end), 그 사이가 위층(deck). */
+export interface BridgeDef {
+  axis: "h" | "v";
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+/** 플레이어가 선 층: 0 = 땅(다리 아래 포함), 1 = 다리 위 */
+export type Layer = 0 | 1;
 export interface GridMap {
   id: string;
   name: string;
@@ -157,6 +172,8 @@ export interface GridMap {
   pickups: PickupDef[];
   /** 전설 포켓몬이 선 칸(지도 좌표) */
   legendaries: LegendaryDef[];
+  /** 다리(지도 좌표). 없으면 빈 배열 */
+  bridges: BridgeDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
   surf: boolean;
   /** 원작 지도 그림을 바닥으로 쓰는 지도(`bg:` 줄). 없으면 null */
@@ -223,6 +240,7 @@ export function parseMap(text: string): GridMap {
     waterfalls: [],
     pickups: [],
     legendaries: [],
+    bridges: [],
     surf: false,
     bg: null,
   };
@@ -309,6 +327,14 @@ export function parseMap(text: string): GridMap {
         const lm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+(\d+)\s+(\d+)$/.exec(val);
         if (!lm) throw new MapSyntaxError(`legendary 형식 오류: ${line}`);
         map.legendaries.push({ ...pt(lm[1]!, line), id: lm[2]!, species: Number(lm[3]), level: Number(lm[4]) });
+        break;
+      }
+      case "bridge": {
+        const bm = /^([hv])\s+(-?\d+,-?\d+)-(-?\d+,-?\d+)$/.exec(val);
+        if (!bm) throw new MapSyntaxError(`bridge 형식 오류: ${line}`);
+        const a = pt(bm[2]!, line);
+        const b = pt(bm[3]!, line);
+        map.bridges.push({ axis: bm[1] as "h" | "v", x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) });
         break;
       }
       case "surf": map.surf = val.trim() === "yes"; break;
@@ -453,6 +479,14 @@ export function compileMap(map: GridMap): Compiled {
       }
     }
   if (unknown.size > 0) err(`범례에 없는 글자: ${[...unknown].map((c) => `'${c}'`).join(" ")}`);
+
+  // 다리 끝 칸: 땅에 닿는 널빤지 칸(바닥을 널빤지로 바꾸고 오토타일은 걷어 낸다). 가운데 칸 그림은 앱이 위층으로 따로 그린다.
+  for (const b of map.bridges)
+    for (const c of bridgeCells(b)) {
+      if (c.kind !== "end" || c.x < 0 || c.y < 0 || c.x >= W || c.y >= H) continue;
+      scene.ground[c.y]![c.x] = b.axis === "h" ? "bridgeBoardsH" : "bridgeBoardsV";
+      scene.auto[c.y]![c.x] = null;
+    }
 
   // 나무: 2x2 덩어리 하나 = 한 그루(행 우선으로 왼쪽 위부터 묶는다)
   const used = new Set<string>();
@@ -686,6 +720,70 @@ export function stepOnGrid(col: string[], x: number, y: number, dir: Dir, height
   return { x: nx, y: ny };
 }
 
+/** 다리 칸 목록: 양 끝 칸(end)과 가운데 칸(deck, 위층). */
+export function bridgeCells(b: BridgeDef): (Pt & { kind: "end" | "deck" })[] {
+  const out: (Pt & { kind: "end" | "deck" })[] = [];
+  for (let y = b.y1; y <= b.y2; y++)
+    for (let x = b.x1; x <= b.x2; x++) out.push({ x, y, kind: (x === b.x1 && y === b.y1) || (x === b.x2 && y === b.y2) ? "end" : "deck" });
+  return out;
+}
+
+export interface BridgeCellInfo {
+  bridge: BridgeDef;
+  kind: "end" | "deck";
+}
+/** (x,y)가 다리 칸이면 어느 다리의 끝/가운데 칸인지, 아니면 null. */
+export function bridgeCellAt(bridges: readonly BridgeDef[] | undefined, x: number, y: number): BridgeCellInfo | null {
+  if (!bridges) return null;
+  for (const b of bridges) {
+    if (x < b.x1 || x > b.x2 || y < b.y1 || y > b.y2) continue;
+    return { bridge: b, kind: (x === b.x1 && y === b.y1) || (x === b.x2 && y === b.y2) ? "end" : "deck" };
+  }
+  return null;
+}
+const alongAxis = (b: BridgeDef, v: Pt) => (b.axis === "h" ? v.y === 0 : v.x === 0);
+
+/**
+ * 다리를 아는 걷기 규칙: (x,y)에서 layer 층에 선 채로 dir 로 한 걸음 가면 어디에 어느 층으로 서는가. 못 가면 null.
+ * bridges 가 비었으면 stepOnGrid 와 같다(층은 늘 0).
+ *   - 위층(layer 1, 가운데 칸): 다리 방향으로만 간다. 옆은 난간으로 막힌다. 끝 칸으로 나가면 땅(층 0)이다.
+ *   - 아래층(layer 0, 가운데 칸 밑): 다리와 직각으로만 지나간다(밑 땅이 걸을 수 있을 때만, 평소 규칙 그대로).
+ *   - 끝 칸에서 다리 방향으로 가운데 칸에 들어서면 위층, 옆에서 가운데 칸에 들어서면 아래층.
+ *   - 다른 플레이어가 서 있는 칸은 충돌 지도에서 '#' 이 되므로, 가운데 칸에서도 '#' 이면 못 들어선다.
+ */
+export function stepOnBridge(col: string[], x: number, y: number, layer: Layer, dir: Dir, heights?: number[][], surf = false, bridges?: readonly BridgeDef[]): (Pt & { layer: Layer }) | null {
+  const base = () => {
+    const to = stepOnGrid(col, x, y, dir, heights, surf);
+    return to ? { ...to, layer: 0 as Layer } : null;
+  };
+  if (!bridges || bridges.length === 0) return base();
+  const v = DIR_VEC[dir];
+  const nx = x + v.x;
+  const ny = y + v.y;
+  const here = bridgeCellAt(bridges, x, y);
+  const there = bridgeCellAt(bridges, nx, ny);
+  const c = col[ny]?.[nx];
+  if (here?.kind === "deck") {
+    if (layer === 1) {
+      if (!alongAxis(here.bridge, v) || c === undefined) return null;
+      if (there?.kind === "deck") return c === "#" ? null : { x: nx, y: ny, layer: 1 };
+      return there?.kind === "end" && WALKABLE.has(c) ? { x: nx, y: ny, layer: 0 } : null;
+    }
+    return alongAxis(here.bridge, v) ? null : base();
+  }
+  if (there?.kind === "deck") {
+    if (alongAxis(there.bridge, v)) return here?.kind === "end" && here.bridge === there.bridge && c !== undefined && c !== "#" ? { x: nx, y: ny, layer: 1 } : null;
+    return base();
+  }
+  return base();
+}
+
+/** 다른 플레이어가 지금 어느 층에 있는가를 마지막 이동 방향으로 추정한다: 가운데 칸에서 다리 방향으로 걸어 들어왔으면 위층. */
+export function bridgeLayerOf(bridges: readonly BridgeDef[] | undefined, x: number, y: number, dir: Dir): Layer {
+  const c = bridgeCellAt(bridges, x, y);
+  return c?.kind === "deck" && alongAxis(c.bridge, DIR_VEC[dir]) ? 1 : 0;
+}
+
 export function validateMap(map: GridMap): string[] {
   const { scene, errors } = compileMap(map);
   const err = (m: string) => errors.push(`[${map.id || "?"}] ${m}`);
@@ -804,6 +902,35 @@ export function validateMap(map: GridMap): string[] {
     pickupIds.add(q.id);
     if (!Number.isInteger(q.qty) || q.qty < 1 || q.qty > 99) err(`pickup ${q.id}: 개수는 1~99 여야 한다`);
   }
+  // 다리: 가로·세로 한 줄(가운데 칸 1칸 이상), 지도 안, 서로 겹치지 않고, 끝 칸 바깥은 걸을 수 있고, 가운데 칸 밑은 막힌 칸이 아니고, 높이가 같다
+  const bridgeSeen = new Set<string>();
+  for (const b of map.bridges) {
+    const label = `bridge ${b.axis} (${b.x1},${b.y1})-(${b.x2},${b.y2})`;
+    const line = b.axis === "h" ? b.y1 === b.y2 && b.x2 - b.x1 >= 2 : b.x1 === b.x2 && b.y2 - b.y1 >= 2;
+    if (!line) {
+      err(`${label}: ${b.axis === "h" ? "가로" : "세로"} 한 줄이고 3칸 이상이어야 한다`);
+      continue;
+    }
+    if (b.x1 < 0 || b.y1 < 0 || b.x2 >= W || b.y2 >= H) {
+      err(`${label}: 칸이 지도 밖이다`);
+      continue;
+    }
+    const heightsHere = new Set<number>();
+    for (const c of bridgeCells(b)) {
+      const k = cellOf(c.x, c.y);
+      if (bridgeSeen.has(k)) err(`${label}: 칸 (${c.x},${c.y}) 이 다른 다리와 겹친다`);
+      bridgeSeen.add(k);
+      heightsHere.add(heightAt(scene, c.x, c.y));
+      if (c.kind === "deck" && at(c.x, c.y) === "#") err(`${label}: 가운데 칸 (${c.x},${c.y}) 밑이 막힌 칸이다`);
+    }
+    if (heightsHere.size > 1) err(`${label}: 다리 칸은 모두 높이가 같아야 한다`);
+    const before = b.axis === "h" ? { x: b.x1 - 1, y: b.y1 } : { x: b.x1, y: b.y1 - 1 };
+    const after = b.axis === "h" ? { x: b.x2 + 1, y: b.y2 } : { x: b.x2, y: b.y2 + 1 };
+    for (const o of [before, after]) {
+      if (o.x < 0 || o.y < 0 || o.x >= W || o.y >= H) continue; // 지도 가장자리 밖은 연결이 맡는다
+      if (!walk(o.x, o.y)) err(`${label}: 끝 칸 바깥 칸 (${o.x},${o.y}) 을 걸을 수 없다 ('${at(o.x, o.y)}')`);
+    }
+  }
 
   // 연결(끊김 없는 이어짐)
   const connCells: Pt[] = [];
@@ -866,15 +993,17 @@ export function validateMap(map: GridMap): string[] {
   // 도달 가능성(BFS, 턱은 한 방향으로만 통과): 시작 칸과 각 연결 입구에서 모든 출구·문·연결 칸에 갈 수 있어야 한다
   const reach = (from: Pt): Set<string> => {
     const seen = new Set<string>([cellOf(from.x, from.y)]);
-    const queue: Pt[] = [from];
+    const seenState = new Set<string>([`${from.x},${from.y},0`]);
+    const queue: (Pt & { layer: Layer })[] = [{ ...from, layer: 0 }];
     while (queue.length > 0) {
       const c = queue.shift()!;
       for (const d of ["right", "left", "down", "up"] as const) {
-        const n = stepOnGrid(col, c.x, c.y, d, scene.heights, map.surf);
+        const n = stepOnBridge(col, c.x, c.y, c.layer, d, scene.heights, map.surf, map.bridges);
         if (!n) continue;
-        const k = cellOf(n.x, n.y);
-        if (seen.has(k)) continue;
-        seen.add(k);
+        const ks = `${n.x},${n.y},${n.layer}`;
+        if (seenState.has(ks)) continue;
+        seenState.add(ks);
+        seen.add(cellOf(n.x, n.y));
         queue.push(n);
       }
     }
