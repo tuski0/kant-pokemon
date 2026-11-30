@@ -13,7 +13,7 @@ it("GET /health reports ok with DB reachable", async () => {
   expect(res.statusCode).toBe(200);
   const body = res.json() as HealthResponse;
   expect(body.status).toBe("ok");
-  expect(body.db).toEqual({ ok: true, schemaVersion: 34 });
+  expect(body.db).toEqual({ ok: true, schemaVersion: 35 });
 });
 
 it("runMigrations is idempotent", () => {

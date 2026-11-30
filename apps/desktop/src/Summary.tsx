@@ -20,7 +20,7 @@ const STAT_ROWS: { key: keyof StatValues; label: string }[] = [
 function InfoPage({ c, url }: { c: Creature; url: string }) {
   return (
     <div className="sum-info">
-      <div className="sum-art"><CropSprite url={url} speciesId={c.speciesId} size={192} box={148} shiny={c.shiny} /></div>
+      <div className="sum-art"><CropSprite url={url} speciesId={c.speciesId} size={192} box={148} shiny={c.shiny} form={c.form} /></div>
       <dl className="sum-list">
         <dt>이름</dt><dd>{c.nameKo}<ShinyMark shiny={c.shiny} /> <span className="sum-lv">Lv.{c.level}</span></dd>
         <dt>타입</dt><dd>{c.types.map((t) => t.nameKo).join(" / ") || "-"}</dd>

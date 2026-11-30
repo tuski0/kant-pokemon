@@ -298,6 +298,7 @@ export function playerMon(ctx: WildCtx, row: Row, creature: ReturnType<typeof to
     hp: Math.min(stats.hp, row.cur_hp ?? stats.hp),
     status: (row.status as Mon["status"]) ?? null,
     shiny: creature.shiny === true,
+    ...(creature.form ? { form: creature.form } : {}),
   });
 }
 
@@ -360,6 +361,7 @@ export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView 
     maxHp: m.stats.hp,
     status: m.status,
     ...(m.shiny ? { shiny: true } : {}),
+    ...(m.form ? { form: m.form } : {}),
     ...(creatureId ? { creatureId } : {}),
     // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
     moves: m.moves.map((mv) => {
@@ -647,7 +649,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       const r = throwBall(catchValue(target.stats.hp, target.hp, rate, BALL_MULTIPLIER[item]!, target.status), ctx.rng);
       events.push({ type: "ball", item } satisfies BattleEvent, { type: "shake", times: r.shakes } satisfies BattleEvent);
       if (r.caught) {
-        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level, target.shiny === true);
+        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level, target.shiny === true, target.form ?? null);
         const placed = db.prepare(`SELECT party_slot FROM creatures WHERE id = ?`).get(id) as { party_slot: number | null };
         events.push({ type: "caught", speciesId: target.speciesId, nameKo: target.nameKo, toBox: placed.party_slot === null } satisfies BattleEvent);
         // 전설 포켓몬을 잡았으면 기록한다(같은 트랜잭션, 다시 나타나지 않는다)

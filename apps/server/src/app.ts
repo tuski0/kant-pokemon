@@ -134,6 +134,7 @@ import {
   type TrainerNameCheckResponse,
   TRAINERS,
   isTrainerId,
+  isValidForm,
   type TrainerId,
   type TrainerOption,
   type TrainerResponse,
@@ -166,6 +167,27 @@ import {
   sendDm,
   sendGlobal,
 } from "./chat.js";
+
+
+/** 포켓몬 그림 파일 이름 "<번호>.<ext>" 또는 모양 붙은 "<번호>-<모양>.<ext>"(안농 글자)를 읽는다. 맞지 않으면 null.
+ *  files 는 먼저 찾아볼 이름 순서: 모양 그림, 없으면 같은 종의 기본 그림(옛 데이터 폴더에도 그림이 나오게). */
+function spriteFileNames(file: string, ext: "png" | "gif", maxId = 1025): string[] | null {
+  const m = /^(\d{1,4})(?:-([a-z]{1,12}))?\.(png|gif)$/.exec(file);
+  if (!m || m[3] !== ext) return null;
+  const id = Number(m[1]);
+  if (id < 1 || id > maxId) return null;
+  if (m[2] === undefined) return [`${id}.${ext}`];
+  if (!isValidForm(id, m[2])) return null;
+  return [`${id}-${m[2]}.${ext}`, `${id}.${ext}`];
+}
+const firstExisting = (dir: string | null, sub: string[], names: string[] | null): string | null => {
+  if (!dir || !names) return null;
+  for (const n of names) {
+    const p = path.join(dir, ...sub, n);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+};
 
 export interface BuildAppOptions {
   /** WebSocket 연결 후 auth 메시지를 기다리는 시간(테스트에서 줄인다). */
@@ -368,9 +390,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/icons/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = iconsDir && id >= 1 && id <= 1025 ? path.join(iconsDir, `${id}.png`) : null;
+    const file = firstExisting(iconsDir, [], spriteFileNames((req.params as { file: string }).file, "png"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -413,9 +433,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
 
   app.get("/sprites/animated/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", `${id}.gif`) : null;
+    const file = firstExisting(spritesDir, ["animated"], spriteFileNames((req.params as { file: string }).file, "gif"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -424,9 +442,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/animated/back/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", "back", `${id}.gif`) : null;
+    const file = firstExisting(spritesDir, ["animated", "back"], spriteFileNames((req.params as { file: string }).file, "gif"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -435,9 +451,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/back/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "back", `${id}.png`) : null;
+    const file = firstExisting(spritesDir, ["back"], spriteFileNames((req.params as { file: string }).file, "png"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -464,15 +478,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // 이로치 그림: /sprites/shiny/<기본 그림 경로>. 이로치 파일이 없으면 같은 종의 기본 그림을 대신 보낸다.
   app.get("/sprites/shiny/*", async (req, reply) => {
     const rel = (req.params as { "*": string })["*"];
-    const m = /^((?:animated\/)?(?:back\/)?)(\d{1,4})\.(png|gif)$/.exec(rel);
-    const id = m ? Number(m[2]) : 0;
-    const ext = m?.[3];
+    const m = /^((?:animated\/)?(?:back\/)?)([^/]+)$/.exec(rel);
     const sub = m?.[1] ?? "";
     // gif 는 animated/ 아래에만, png 는 animated/ 밖에만 있다.
-    const okKind = m && ((ext === "gif" && sub.startsWith("animated/")) || (ext === "png" && !sub.startsWith("animated/")));
-    const tail = `${sub}${id}.${ext}`;
-    const candidates = spritesDir && okKind && id >= 1 && id <= 1025 ? [path.join(spritesDir, "shiny", tail), path.join(spritesDir, tail)] : [];
-    const file = candidates.find((f) => fs.existsSync(f));
+    const ext = sub.startsWith("animated/") ? "gif" : "png";
+    const names = m ? spriteFileNames(m[2]!, ext) : null;
+    // 이로치 모양 그림 -> 일반 모양 그림 -> 이로치 기본 그림 -> 일반 기본 그림 순서로 찾는다(글자 모양이 색보다 중요하다).
+    const subDirs = sub.split("/").filter(Boolean);
+    let file: string | null = null;
+    for (const n of names ?? []) {
+      file = firstExisting(spritesDir, ["shiny", ...subDirs], [n]) ?? firstExisting(spritesDir, subDirs, [n]);
+      if (file) break;
+    }
     if (!file) {
       reply.code(404);
       return { error: "not_found" };
@@ -484,9 +501,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, `${id}.png`) : null;
+    const file = firstExisting(spritesDir, [], spriteFileNames((req.params as { file: string }).file, "png"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };

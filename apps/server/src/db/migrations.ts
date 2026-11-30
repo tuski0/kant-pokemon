@@ -533,4 +533,12 @@ export const migrations: Migration[] = [
       db.exec(`DELETE FROM starter_offers WHERE chosen_creature_id IS NULL`);
     },
   },
+  {
+    version: 35,
+    name: "creature_form",
+    up(db) {
+      // 모양(안농 글자 a~z·exclamation·question). NULL 이면 기본 모양. 그림만 바꾼다(2026-11-30, 알프 유적 퍼즐 방).
+      db.exec(`ALTER TABLE creatures ADD COLUMN form TEXT`);
+    },
+  },
 ];

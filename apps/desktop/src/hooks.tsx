@@ -1,3 +1,4 @@
+import { spriteKey } from "@kant/shared";
 import { spriteRoot } from "./shiny";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -133,6 +134,8 @@ export type Creature = {
   originalTrainerName?: string | null;
   /** 이로치(1/100, 서버가 추첨) */
   shiny?: boolean;
+  /** 모양(안농 글자 a~z·exclamation·question). 없으면 기본 모양 */
+  form?: string;
 };
 export type StatValues = { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
 export type StarterState =
@@ -184,12 +187,12 @@ export function useServerUrl(): string {
 }
 
 /** 투명 여백을 잘라 크게 보이는 그림: box 크기 칸 가운데에 size 로 확대한 그림을 놓는다. */
-export function CropSprite({ url, speciesId, size, box, shiny }: { url: string; speciesId: number; size: number; box: number; shiny?: boolean }) {
+export function CropSprite({ url, speciesId, size, box, shiny, form }: { url: string; speciesId: number; size: number; box: number; shiny?: boolean; form?: string }) {
   if (!url) return <div style={{ width: box, height: box }} />;
   return (
     <div className={shiny ? "shiny-spark" : undefined} style={{ width: box, height: box, overflow: "hidden", position: "relative" }}>
       <img
-        src={`${url}${spriteRoot(shiny)}/${speciesId}.png`}
+        src={`${url}${spriteRoot(shiny)}/${spriteKey(speciesId, form)}.png`}
         width={size}
         height={size}
         alt=""
@@ -200,16 +203,16 @@ export function CropSprite({ url, speciesId, size, box, shiny }: { url: string; 
 }
 
 /** 파티 패널용 작은 메뉴 아이콘(40×30). 정수 배율, 잘라 내지 않고 가운데. 없으면 정면 그림으로 대신한다. */
-export function PartyIcon({ url, speciesId, box }: { url: string; speciesId: number; box: number }) {
+export function PartyIcon({ url, speciesId, box, form }: { url: string; speciesId: number; box: number; form?: string }) {
   const [missing, setMissing] = useState(false);
-  useEffect(() => setMissing(false), [speciesId]);
+  useEffect(() => setMissing(false), [speciesId, form]);
   if (!url) return <div style={{ width: box, height: box }} />;
-  if (missing) return <CropSprite url={url} speciesId={speciesId} size={96} box={box} />;
+  if (missing) return <CropSprite url={url} speciesId={speciesId} size={96} box={box} form={form} />;
   return (
     <div style={{ width: box, height: box, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <img
         className="p-icon"
-        src={`${url}/sprites/icons/${speciesId}.png`}
+        src={`${url}/sprites/icons/${spriteKey(speciesId, form)}.png`}
         width={40}
         height={30}
         alt=""
@@ -220,11 +223,11 @@ export function PartyIcon({ url, speciesId, box }: { url: string; speciesId: num
   );
 }
 
-export function Sprite({ url, speciesId, size, shiny }: { url: string; speciesId: number; size: number; shiny?: boolean }) {
+export function Sprite({ url, speciesId, size, shiny, form }: { url: string; speciesId: number; size: number; shiny?: boolean; form?: string }) {
   if (!url) return <div style={{ width: size, height: size }} />;
   const img = (
     <img
-      src={`${url}${spriteRoot(shiny)}/${speciesId}.png`}
+      src={`${url}${spriteRoot(shiny)}/${spriteKey(speciesId, form)}.png`}
       width={size}
       height={size}
       alt=""

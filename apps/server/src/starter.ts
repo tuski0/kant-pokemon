@@ -2,7 +2,7 @@ import { markCaught } from "./dex.js";
 import { randomInt, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedGameData, SpeciesData } from "@kant/gamedata";
-import { MAX_STARTER_REROLLS, STARTER_LEVEL, STARTER_POKE_BALLS, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
+import { isValidForm, MAX_STARTER_REROLLS, STARTER_LEVEL, STARTER_POKE_BALLS, type Candidate, type CreaturesResponse, type Creature, type StarterResponse, type StatValues } from "@kant/shared";
 import { NEW_PLAYER_GRACE_MS } from "./inputs.js";
 import { calcStats } from "./stats.js";
 import { expForLevel, expToNext } from "./experience.js";
@@ -149,6 +149,7 @@ export function toCreature(data: LoadedGameData, r: CreatureRow): Creature {
     status: (r as { status?: string | null }).status ?? null,
     acquiredVia: r.acquired_via,
     ...((r as { shiny?: number }).shiny === 1 ? { shiny: true } : {}),
+    ...((r as { form?: string | null }).form ? { form: (r as { form?: string | null }).form! } : {}),
     ...((r as { traded?: number }).traded === 1
       ? { traded: true, originalTrainerName: (r as { original_trainer_name?: string | null }).original_trainer_name ?? null }
       : {}),
@@ -206,6 +207,8 @@ export function insertCreature(
   level: number,
   /** 지정하지 않으면 1/100 로 추첨한다(포획은 야생 개체의 값을 그대로 넘긴다). */
   shinyOverride?: boolean,
+  /** 모양(안농 글자). 이 종에 맞지 않는 값은 저장하지 않는다. */
+  form?: string | null,
 ): string {
   const sp = data.speciesById.get(speciesId)!;
   const nature = data.natures[rng(data.natures.length)]!;
@@ -215,9 +218,9 @@ export function insertCreature(
   const id = randomUUID();
   db.prepare(
     `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden,
-       iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, shiny)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, accountId, speciesId, level, expForLevel(data, sp, level), nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs, shiny ? 1 : 0);
+       iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, shiny, form)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, accountId, speciesId, level, expForLevel(data, sp, level), nature.id, ability.id, ability.hidden ? 1 : 0, ...ivs, via, nowMs, shiny ? 1 : 0, form && isValidForm(speciesId, form) ? form : null);
   placeNewCreature(db, accountId, id); // 획득과 위치 배정은 같은 트랜잭션
   markCaught(db, accountId, speciesId, nowMs, shiny); // 도감 기록도 같은 트랜잭션(스타팅·상자·포획 모두 여기를 지난다)
   return id;

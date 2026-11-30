@@ -274,6 +274,8 @@ export interface Creature {
   acquiredVia: "starter" | "box" | "wild" | "egg";
   /** 이로치(1/100, 획득 순간 서버가 추첨). 모습만 다르다. */
   shiny?: boolean;
+  /** 모양(안농 글자 a~z·exclamation·question). 없으면 기본 모양. 그림만 다르다. */
+  form?: string;
   /** 교환으로 받았으면 true(없으면 직접 얻은 것) */
   traded?: boolean;
   /** 교환으로 받은 포켓몬의 원래 주인(어버이) 트레이너 이름 */
@@ -405,6 +407,7 @@ export * from "./chat.js";
 export * from "./duel.js";
 export * from "./trade.js";
 export * from "./obedience.js";
+export * from "./forms.js";
 
 // ---- 액션 시퀀스 큐 (입력을 쓰는 요청을 계정별 순서 번호로 한 번씩만 처리) ----
 export const ACTIONS_PATH = "/actions";
@@ -768,6 +771,8 @@ export interface WildMonView {
   creatureId?: string;
   /** 이로치 개체 */
   shiny?: boolean;
+  /** 모양(안농 글자). 없으면 기본 모양 */
+  form?: string;
   moves?: WildMoveView[];
 }
 export interface WildBattleView {
