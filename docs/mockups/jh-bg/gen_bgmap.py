@@ -15,16 +15,19 @@ assert all(len(r) == W for r in cls), "분류 격자 줄 길이가 다르다"
 assert (W, H) == (cfg["cols"], cfg["rows"]), f"격자 {W}x{H} 가 설정 {cfg['cols']}x{cfg['rows']} 와 다르다"
 
 warp_cells = {(w["at"][0], w["at"][1]) for w in cfg.get("warps", [])}
+plain_cells = {tuple(c) for c in cfg.get("plain", [])}  # encounter 지도에서 야생 없는 맨땅으로 둘 칸(건물 문 칸 등)
 out = []
 for y in range(H):
     row = []
     for x in range(W):
         c = cls[y][x]
-        ch = {".": ".", "^": ".", "D": ".", "B": "B", "~": "N", ",": ","}[c]
+        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", ",": ","}[c]
         edge = x in (0, W - 1) or y in (0, H - 1)
         if edge and (x, y) not in warp_cells and ch != "N":
             ch = "B"
-        if (x, y) in warp_cells:
+        if ch == "." and cfg.get("encounter"):
+            ch = ","  # 동굴 바닥은 어디서나 야생 포켓몬이 나온다(원작 동굴 방식)
+        if (x, y) in warp_cells or (x, y) in plain_cells:
             ch = "."
         row.append(ch)
     out.append("".join(row))

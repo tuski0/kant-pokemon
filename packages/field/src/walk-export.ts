@@ -231,7 +231,8 @@ function main(): void {
   const baseTiles = writeBaseTiles(scene, collision);
 
   // 오브젝트 그림 모음
-  const ids = [...new Set(scene.objects.map((o) => o.id))].sort();
+  const shown = scene.objects.filter((o) => !(PALETTE[o.id] as ObjectDef).invisible); // 그림 없는 문(closedExit)은 그리지 않는다
+  const ids = [...new Set(shown.map((o) => o.id))].sort();
   const parts = ids.map((id) => ({ id, ...extractSprite(id) }));
   const scaled = parts.map((p) => ({ ...p, img: to24(p.img) }));
   const atlasW = Math.max(...scaled.map((p) => p.img.w));
@@ -251,7 +252,7 @@ function main(): void {
     const d = PALETTE[o.id] as ObjectDef;
     return o.y + d.footprint.y + d.footprint.h;
   };
-  const objects = [...scene.objects].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
+  const objects = [...shown].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
     const d = PALETTE[o.id] as ObjectDef;
     // 지붕 아래까지 통로를 연장한 범위: 이 안의 플레이어를 가리지 않도록 화면에서 게이트만 반투명하게 그린다.
     const passage = d.passage && { x: d.passage.x, y: 0, w: d.passage.w, h: d.passage.y + d.passage.h };

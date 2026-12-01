@@ -1,0 +1,67 @@
+{
+  "id": "jh-union-b1f",
+  "name": "연두 ② 유니온동굴 지하 1층",
+  "section": "13",
+  "surf": true,
+  "encounter": true,
+  "comment": "HGSS 유니온동굴 B1F(Union Cave B1F) 원작 그림(576x832px) 위쪽 큰 덩어리(36x40칸, 격자 시작 0,0px). 아래 가로 띠는 jh-union-b1f-s 가 같은 그림 아래쪽을 쓴다. 걷는 칸은 docs/mockups/jh-bg/union-b1f-class.txt. 왼쪽 위 계단 = 1층 왼쪽 위 계단, 왼쪽 가운데 계단·오른쪽 아래 계단 = 알프의 유적 갈색 산 동굴 둘. 바위깨기 바위 하나.",
+  "bg": "maps/hgss/jh-union-b1f-clean.png",
+  "ox": 0,
+  "oy": 0,
+  "cols": 36,
+  "rows": 40,
+  "class": "union-b1f-class.txt",
+  "start": [
+    4,
+    4
+  ],
+  "warps": [
+    {
+      "at": [
+        3,
+        4
+      ],
+      "to": "jh-union-1f 4,7 down"
+    },
+    {
+      "at": [
+        3,
+        11
+      ],
+      "to": "jh-3 8,28 down"
+    },
+    {
+      "at": [
+        3,
+        12
+      ],
+      "to": "jh-3 8,28 down"
+    },
+    {
+      "at": [
+        32,
+        34
+      ],
+      "to": "jh-3 8,44 down"
+    },
+    {
+      "at": [
+        32,
+        35
+      ],
+      "to": "jh-3 8,44 down"
+    },
+    {
+      "at": [
+        32,
+        36
+      ],
+      "to": "jh-3 8,44 down"
+    }
+  ],
+  "extra": [
+    "rock: 8,12",
+    "pickup: 29,26 union-b1f-revive revive 1",
+    "pickup: 13,35 union-b1f-super-potion super-potion 1"
+  ]
+}

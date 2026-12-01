@@ -108,6 +108,8 @@ export interface ObjectDef {
   skip?: Rect[];
   /** 막히는 칸(footprint)이 풀숲·물이면 지정. 기본 block. */
   collision?: Collision;
+  /** true 면 그림이 없는 문(충돌과 문 칸만 있다). 걷기 내보내기(walk-export)가 스프라이트와 오브젝트 목록에서 뺀다. */
+  invisible?: boolean;
 }
 
 /** 3x3 덩어리를 가로·세로로 늘려 쓰는 모양(연못 등). 가운데 줄·열을 반복한다. */
@@ -313,6 +315,13 @@ export const PALETTE = {
     type: "object", kind: "gate",
     region: { sheet: "nature", col: 41, row: 4, cols: 2, rows: 2 },
     footprint: { x: 0, y: 0, w: 2, h: 2 }, passage: { x: 1, y: 0, w: 1, h: 2 },
+  },
+  // 그림이 따로 없는 한 칸짜리 문: 원작 그림(bg:)에 이미 그려진 아직 닫아 둔 출구 위에 놓는다. 밟으면 "준비 중" 안내만 한다(2026-12-01 유니온동굴 남쪽 출구).
+  closedExit: {
+    type: "object", kind: "cave",
+    region: { sheet: "nature", col: 41, row: 4, cols: 1, rows: 1 },
+    compose: { src: { x: 0, y: 0, w: 16, h: 16 }, blank: true, scale: 2, dx: 0, dy: 0 },
+    footprint: { x: 0, y: 0, w: 1, h: 1 }, door: { x: 0, y: 0 }, invisible: true,
   },
   // 바다에 솟은 HGSS 회색 바위(두 칸).
   oceanRock: {

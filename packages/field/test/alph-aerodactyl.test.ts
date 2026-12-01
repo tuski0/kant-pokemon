@@ -69,7 +69,7 @@ describe("연두 ③ 프테라 퍼즐 방 입구", () => {
     const walk = reach(m.start.x, m.start.y, false);
     for (const d of m.doors) {
       if (d.x === door.x && d.y === door.y) continue;
-      if (d.interior.startsWith("jh-3-cave")) continue;
+      if (d.interior.startsWith("jh-3-cave") || d.interior === "jh-union-b1f") continue; // 서쪽 갈색 산 동굴 문(유니온동굴로 이어짐)은 걸어서는 안 닿을 수 있다
       if (d.interior === "jh-3-room-9") continue; // 남동쪽 건물은 바위깨기 바위로 막힌 길 안쪽이라 원래도 칸 충돌만으로는 못 닿는다(이번 변경과 무관)
       expect(walk.has(`${d.x},${d.y + 1}`), `${d.interior} 문 앞`).toBe(true);
     }

@@ -47,6 +47,7 @@ describe("도식 타운맵(연두)", () => {
     expect(nodeForArea(yd, "jh-2")?.id).toBe("r32");
     expect(nodeForArea(yd, "jh-2-link")?.id).toBe("r32");
     expect(nodeForArea(yd, "jh-5-top")?.id).toBe("silver");
+    for (const id of ["jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f"]) expect(nodeForArea(yd, id)?.id, id).toBe("union"); // 유니온동굴(2026-12-01 열림)
     expect(nodeForArea(yd, "plaza")).toBeNull();
     expect(nodeForArea(yd, null)).toBeNull();
   });

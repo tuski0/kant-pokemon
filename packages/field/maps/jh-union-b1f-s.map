@@ -1,0 +1,27 @@
+# HGSS 유니온동굴 B1F 원작 그림(576x832px)의 아래 가로 띠(36x10칸, 격자 시작 0,672px = 그림의 42번째 줄부터). 위 큰 덩어리와 이어져 있지 않고 1층 왼쪽 아래 계단과 지하 2층으로만 이어진다. 걷는 칸은 docs/mockups/jh-bg/union-b1f-s-class.txt.
+id: jh-union-b1f-s
+name: 연두 ② 유니온동굴 지하 1층 물길
+region: yd
+section: 13
+surf: yes
+start: 4,5
+bg: maps/hgss/jh-union-b1f-clean.png 0,672
+legend: . = grassHgss
+legend: B = ruinGroundBlock
+legend: N = sea
+warp: 3,5 -> jh-union-1f 8,56 left
+warp: 3,6 -> jh-union-1f 8,57 left
+warp: 30,4 -> jh-union-b2f 4,4 right
+warp: 30,5 -> jh-union-b2f 4,4 right
+ground:
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBB,BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBB,,NNNNNNNNNNNNNNNNNN,,,,,,.BBBBB
+BBB.,,NNNNNNNNNNNNNNNNNN,,,,,,.BBBBB
+BBB.,,,,,,NNNNNNNNNNBBBBBBBBBBBBBBBB
+BBBB,,,,,,NNNNNNNNNNBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+end

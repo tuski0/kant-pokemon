@@ -36,7 +36,7 @@
     {"id": "mortar", "name": "몰타르산 입구", "kind": "cave", "x": 101, "y": 22, "w": 22, "h": 13, "maps": ["jh-4-cave"], "desc": "큰 폭포가 있는 동굴 입구 방."},
     {"id": "silver", "name": "은빛산", "kind": "mountain", "x": 200, "y": 24, "w": 34, "h": 46, "maps": ["jh-5", "jh-5-up", "jh-5-top"], "desc": "눈 덮인 높은 산. 정상이 연두지역의 끝이다."},
     {"id": "plaza", "name": "광장", "kind": "plaza", "x": 206, "y": 100, "w": 22, "h": 16, "maps": [], "desc": "31번도로의 동쪽 끝, 광장으로 이어진다."},
-    {"id": "union", "name": "유니온동굴", "kind": "cave", "x": 106, "y": 149, "w": 12, "h": 8, "maps": [], "closed": true, "desc": "아직 들어갈 수 없다(준비 중)."},
+    {"id": "union", "name": "유니온동굴", "kind": "cave", "x": 106, "y": 149, "w": 12, "h": 8, "maps": ["jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f"], "desc": "32번도로 남쪽 끝의 긴 동굴. 물 건너 아래층도 있다."},
     {"id": "sprout", "name": "새싹탑", "kind": "place", "x": 70, "y": 60, "w": 10, "h": 12, "maps": [], "closed": true, "desc": "아직 들어갈 수 없다(준비 중)."}
   ],
   "decor": [

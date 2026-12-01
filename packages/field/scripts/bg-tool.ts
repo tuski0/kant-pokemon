@@ -159,6 +159,33 @@ function tint(out: Img, tx: number, ty: number, S: number, c: readonly number[],
     }
 }
 
+
+/** 유니온동굴 그림의 칸 분류: 물 ~, 바닥 ., 평평한 베이지 단 ., 청록 덤불 p, 막힘 B. */
+function unionCell(img: Img, ox: number, oy: number, tx: number, ty: number): string {
+  let floor = 0, water = 0, plant = 0, black = 0, n = 0, lum = 0;
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) {
+      const X = ox + tx * 16 + x, Y = oy + ty * 16 + y;
+      if (X < 0 || Y < 0 || X >= img.w || Y >= img.h) continue;
+      const i = (Y * img.w + X) * 4;
+      const r = img.data[i]!, g = img.data[i + 1]!, b = img.data[i + 2]!;
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      n++; lum += l;
+      if (l < 10) black++;
+      else if (b > r + 60) water++;
+      else if (g >= r + 6 && b >= r + 6 && l > 40 && l < 130) floor++;
+      else if (g > r + 18 && l < 90) plant++;
+    }
+  n = Math.max(1, n);
+  const f = cellFeat(img, ox, oy, tx, ty);
+  if (black / n > 0.5) return "B";
+  if (water / n > 0.5) return "~";
+  if (plant / n > 0.06) return "p"; // 청록 덤불은 걸을 수 있는 장식이다(지나가는 길을 막는 곳이 있다). 알아볼 수 있게 p 로 두고 patch/gen 에서 평지로 취급
+  if (floor / n > 0.5) return ".";
+  if (lum / n > 112 && f.tex < 4.2) return "."; // 베이지 단
+  return "B";
+}
+
 if (cmd === "grid") {
   findGrid(readPng(args[0]!));
 } else if (cmd === "cluster") {
@@ -192,7 +219,7 @@ if (cmd === "grid") {
   const cols = grid[0]!.length;
   const S = Number(scaleS ?? 24);
   const out = renderBase(img, ox, oy, cols, rows, S);
-  const COLORS: Record<string, readonly number[]> = { R: [0, 200, 255], r: [0, 120, 255], B: [230, 25, 75], "~": [0, 130, 255], ",": [255, 225, 25], "^": [245, 130, 48], v: [145, 30, 180], D: [0, 255, 255], "!": [255, 0, 255] };
+  const COLORS: Record<string, readonly number[]> = { R: [0, 200, 255], r: [0, 120, 255], B: [230, 25, 75], "~": [0, 130, 255], ",": [255, 225, 25], "^": [245, 130, 48], v: [145, 30, 180], p: [60, 220, 60], D: [0, 255, 255], "!": [255, 0, 255] };
   for (let ty = 0; ty < rows; ty++)
     for (let tx = 0; tx < cols; tx++) {
       const c = COLORS[grid[ty]![tx]!];
@@ -241,6 +268,12 @@ if (cmd === "grid") {
         // 동굴 방: 바깥 검정=막힘, 파랑=물, 질감이 낮은 칸=바닥(어두운 회색·베이지), 줄무늬 벽(질감 5 안팎)=막힘
         c = f.lum < 8 ? "B" : blue ? "~" : f.tex < 4.7 ? "." : "B";
         line += c;
+        continue;
+      }
+      if (mode === "union") {
+        // 유니온동굴: 바닥=청회색(g,b 가 r 보다 큼), 물=파랑, 평평한 베이지 단=걷는 돌바닥, 청록 덤불=막힘(p), 나머지(줄무늬 벽·바깥 검정)=막힘
+        const ucell = unionCell(img, ox, oy, tx, ty);
+        line += ucell;
         continue;
       }
       if (mode === "lower") {
@@ -337,7 +370,7 @@ if (cmd === "grid") {
   console.log(`wrote ${outFile}`);
 } else if (cmd === "imgpatch") {
   // imgpatch <png> <ox> <oy> <ops.txt> <out.png>: 칸 단위로 그림 일부를 다른 칸 그림으로 덮는다(원작 그림에 구워진 NPC·아이템볼·바위·나무 치우기).
-  //   ops 줄: "dx,dy <- sx,sy" 한 칸, "dx0,dy0-dx1,dy1 <- sx,sy" 사각형을 원본 한 칸으로 채움, "dx0,dy0-dx1,dy1 <= sx,sy" 사각형을 같은 크기 사각형 복사. # 주석.
+  //   ops 줄: "dx,dy <- sx,sy" 한 칸, "dx0,dy0-dx1,dy1 <- sx,sy" 사각형을 원본 한 칸으로 채움, "dx0,dy0-dx1,dy1 <= sx,sy" 사각형을 같은 크기 사각형 복사, "px x0,y0-x1,y1 <- dx,dy" 그림 픽셀 사각형을 (dx,dy) 픽셀 옮긴 자리 그림으로 덮음. # 주석.
   const [png, oxS, oyS, opsFile, outFile] = args as [string, string, string, string, string];
   const img = readPng(png);
   const [ox, oy] = [oxS, oyS].map(Number) as [number, number];
@@ -348,6 +381,15 @@ if (cmd === "grid") {
   for (const raw of readFileSync(opsFile, "utf8").split("\n")) {
     const line = raw.replace(/#.*/, "").trim();
     if (!line) continue;
+    // 픽셀 단위: "px x0,y0-x1,y1 <- dx,dy" 그림 픽셀 사각형(양 끝 포함)을 (dx,dy) 픽셀만큼 옮긴 자리의 그림으로 덮는다(칸에 안 맞는 NPC·아이템볼 치우기).
+    const pm = /^px\s+(\d+),(\d+)-(\d+),(\d+)\s*<-\s*(-?\d+),(-?\d+)$/.exec(line);
+    if (pm) {
+      const [x0, y0, x1, y1, ddx, ddy] = pm.slice(1).map(Number) as [number, number, number, number, number, number];
+      const snap = new Uint8Array(img.data);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let k = 0; k < 4; k++)
+        img.data[(y * img.w + x) * 4 + k] = snap[((y + ddy) * img.w + x + ddx) * 4 + k]!;
+      continue;
+    }
     const mm = /^(\d+),(\d+)(?:-(\d+),(\d+))?\s*(<-|<=)\s*(\d+),(\d+)$/.exec(line);
     if (!mm) throw new Error(`imgpatch 형식 오류: ${raw}`);
     const [dx0, dy0] = [Number(mm[1]), Number(mm[2])];
