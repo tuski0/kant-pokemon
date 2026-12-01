@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.1",
+    date: "2026-12-01",
+    items: [
+      "가방에서 '도구' 주머니로 가면 화면이 검게 멈추던 문제를 고쳤습니다.",
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-12-01",
     items: [
