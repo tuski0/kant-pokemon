@@ -8,6 +8,7 @@ export const BAG_COLOR: Record<string, { bg: string; panel: string; body: string
   heal: { bg: "#2f4f3c", panel: "#9dd4b0", body: "#5da676", dark: "#3f7a55", light: "#8acfa2" },
   status: { bg: "#2f4a50", panel: "#9dcdd4", body: "#5d9ca6", dark: "#3f6f7a", light: "#8ac4cf" },
   evo: { bg: "#4a3a2a", panel: "#d4bf9d", body: "#a68a5d", dark: "#7a623f", light: "#cfb08a" },
+  tool: { bg: "#3a3a44", panel: "#bdbdc9", body: "#7c7c8c", dark: "#55556a", light: "#a6a6b8" },
   tm: { bg: "#43334f", panel: "#bba3cf", body: "#7a5f96", dark: "#563f6e", light: "#a389bd" },
   key: { bg: "#4f4330", panel: "#d2bf94", body: "#a08650", dark: "#6e5a30", light: "#c9ad78" },
 };

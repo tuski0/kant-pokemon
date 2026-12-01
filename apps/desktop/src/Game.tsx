@@ -815,7 +815,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
     return () => window.removeEventListener("keydown", onKey, true);
   }, [pocket, cur, entries.length, picking, party, pSel, picked?.id, evolving, evoMap, teaching, hatchAsk, hatching, bagInput?.count]);
 
-  const col = BAG_COLOR[pocket]!;
+  const col = BAG_COLOR[pocket] ?? BAG_COLOR.items!; // 색이 없는 새 주머니가 생겨도 화면이 멈추지 않게
   const curRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     curRef.current?.scrollIntoView({ block: "nearest" });
