@@ -4,7 +4,7 @@
 
 ## 작업 방식 (2026-11-24 저녁 기준: 터미널 TUI 에서 이어간다)
 
-- **(2026-11-26 변경) 큰 작업은 단계마다 하위 세션을 하나씩 나눠 시킨다**(사용자 요청; 여러 세션을 동시에 시키지 않는다, 파일이 안 겹치는 별도 worktree 만 예외). 하위 세션은 `mcp__ccd_session__start_session`(fresh, Sonnet 5.5)으로 시키고 브리핑에 읽을 문서의 절·지킬 규칙(배포·main 병합 금지, 테스트는 파일로)을 넣는다. 세션 운영 상세는 [docs/handoff/2026-11-26-orchestrator-handoff.md](docs/handoff/2026-11-26-orchestrator-handoff.md) 5절. 각 세션 안에서는 그 세션이 직접 구현한다(서브에이전트 `implementer` 는 쓰지 않는다). 모델은 **Sonnet 5.5, effort 중간(medium)**. (이력: 11-19 Opus 리드 + `implementer` → 11-24 하위 세션 Sonnet high → 11-24 오후 이 세션 직접 → 11-26 단계별 하위 세션.)
+- **(2026-11-26 변경) 큰 작업은 단계마다 하위 세션을 하나씩 나눠 시킨다**(사용자 요청; 여러 세션을 동시에 시키지 않는다, 파일이 안 겹치는 별도 worktree 만 예외). 하위 세션은 `mcp__ccd_session__start_session`(fresh, Sonnet 5.5 high)으로 시키고 브리핑에 읽을 문서의 절·지킬 규칙(배포·main 병합 금지, 테스트는 파일로)을 넣는다. 세션 운영 상세는 [docs/handoff/2026-11-26-orchestrator-handoff.md](docs/handoff/2026-11-26-orchestrator-handoff.md) 5절. 각 세션 안에서는 그 세션이 직접 구현한다(서브에이전트 `implementer` 는 쓰지 않는다). 모델은 **Sonnet 5.5, effort 높음(high)**(2026-12-01 사용자 지시, 코드 작업 전부). (이력: 11-19 Opus 리드 + `implementer` → 11-24 하위 세션 Sonnet high → 11-24 오후 이 세션 직접 → 11-26 단계별 하위 세션(medium) → 12-01 하위 세션 Sonnet 5.5 high.)
 - 설계 선택지·지도 시안은 구현 **전에** 사용자에게 묻는다. 사용자가 "의견만", "구현하지 마"라고 하면 코드를 건드리지 않는다.
 - **테스트 규칙(어기면 Mac 이 멈춘다)**: 결과를 `| grep`·`| head` 같은 파이프로 받지 말고 **파일로 받아서 읽는다**(`timeout 300 pnpm test > 파일 2>&1`). 끝나면 `pkill -f vitest; pgrep -fl vitest` 로 남은 워커가 0개인지 확인한다. 같은 테스트를 반복 실행하지 않는다. 사용자가 켜 둔 서버·앱(포트 3001·1420)과 VS Code·Codex 의 node 는 건드리지 않는다.
 - 데스크톱 앱 전용 도구(`start_session`·`wrap_up`·`update_plan` 등)는 TUI 에 없을 수 있다. 있으면 쓰고 없으면 무시한다.
