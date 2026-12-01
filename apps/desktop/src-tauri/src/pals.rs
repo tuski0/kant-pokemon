@@ -43,6 +43,9 @@ pub struct Pal {
     /// 이 친구가 열지 않은 상자를 가지고 있다(내가 대신 열어 줄 수 있다). 옛 서버 메시지에는 없어 기본 false.
     #[serde(rename = "hasBox", default)]
     has_box: bool,
+    /// 대표 포켓몬 모양(안농 글자). 옛 서버 메시지에는 없다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    form: Option<String>,
 }
 
 /// 화면에 보낼 정보(id 는 보내지 않는다).
@@ -53,11 +56,13 @@ pub struct PalInfo {
     species_id: i64,
     #[serde(rename = "hasBox")]
     has_box: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    form: Option<String>,
 }
 
 impl From<&Pal> for PalInfo {
     fn from(p: &Pal) -> Self {
-        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box }
+        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box, form: p.form.clone() }
     }
 }
 
@@ -355,7 +360,7 @@ mod tests {
     use super::*;
 
     fn pal(id: &str, name: &str, sp: i64) -> Pal {
-        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false }
+        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false, form: None }
     }
 
     #[test]

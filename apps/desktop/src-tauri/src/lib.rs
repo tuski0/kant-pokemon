@@ -44,6 +44,7 @@ pub fn run() {
             auth::logout,
             creature::get_server_url,
             creature::get_representative,
+            creature::get_representative_form,
             creature::get_starter,
             creature::reroll_starter,
             creature::choose_starter,

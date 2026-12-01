@@ -84,10 +84,10 @@ listen<{ state: string }>("connection-state", (e) => {
 
 // 대표 개체의 스프라이트. 서버 주소는 Rust 가 알려 주고, 그림은 이미지 주소로 직접 불러온다.
 let serverUrl = "";
-function showSpecies(speciesId: number | null) {
+function showSpecies(speciesId: number | null, form?: string | null) {
   if (speciesId == null || !serverUrl) return;
   // 평소엔 5세대 정지 그림, 입력이 오면 움직이는 그림(petSprite.ts). 창은 두 그림이 모두 들어가는 크기.
-  void sprite.show(serverUrl, speciesId).then((size) => {
+  void sprite.show(serverUrl, speciesId, form).then((size) => {
     if (!size) return; // 더 새 요청이 있다
     const petEl = document.getElementById("pet")!;
     petEl.style.width = `${size.w}px`;
@@ -96,11 +96,13 @@ function showSpecies(speciesId: number | null) {
     invoke("set_pet_content_size", { w: size.w, h: size.h }).catch(() => {});
   });
 }
-listen<{ speciesId: number | null }>("representative-changed", (e) => showSpecies(e.payload.speciesId));
+listen<{ speciesId: number | null; form?: string | null }>("representative-changed", (e) => showSpecies(e.payload.speciesId, e.payload.form));
 invoke<string>("get_server_url").then((u) => {
   serverUrl = u;
   ballImg.src = `${u}/sprites/items/poke-ball.png`;
-  invoke<number | null>("get_representative").then(showSpecies).catch(() => {});
+  Promise.all([invoke<number | null>("get_representative"), invoke<string | null>("get_representative_form").catch(() => null)])
+    .then(([sp, form]) => showSpecies(sp, form))
+    .catch(() => {});
 });
 
 // ≡ 버튼: 게임 창을 보이거나 숨긴다.

@@ -179,6 +179,8 @@ export interface RosterEntry {
   name: string;
   /** 대표 포켓몬 도감 번호 */
   speciesId: number;
+  /** 대표 포켓몬 모양(안농 글자). 없으면 기본 모양 */
+  form?: string;
   /** 이 사람이 열지 않은 상자를 가지고 있다(친구가 대신 열어 줄 수 있다). */
   hasBox: boolean;
 }
