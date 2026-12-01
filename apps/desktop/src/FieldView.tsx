@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
+import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled } from "./fieldInput";
 import { blockOccupied, blockedCells } from "./fieldBlock";
 import { giftToastLines } from "./boxGift";
@@ -38,9 +38,11 @@ type WorldJson = {
   sprites: Record<string, SpriteInfo>;
   objects: ({ id: string; b: number; floor?: boolean } & OccludingPlacement)[];
   /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
-  maps: { id: string; name?: string; region?: string; section: string; x: number; y: number; w: number; h: number }[];
-  /** 지역별 축소 지도(world-mini-<key>.png)의 크기와 지도별 자리. 옛 서버 파일에는 없다(그때는 world-mini.png 한 장) */
-  minis?: Record<string, { w: number; h: number; maps: { id: string; x: number; y: number; w: number; h: number; dx: number; dy: number }[] }>;
+  maps: { id: string; name?: string; region?: string; section: string; indoor?: boolean; x: number; y: number; w: number; h: number }[];
+  /** 타운맵: 구간 한 장 그림(map-<id>.png)의 칸당 픽셀, 지도별 출구, 연결 구간 조각의 자리. 옛 서버 파일에는 없다 */
+  mapPics?: { px: number };
+  exits?: MapExit[];
+  attach?: MapAttach[];
   /** 건물 문(월드 칸 좌표) */
   doors: { x: number; y: number; interior: string; name: string }[];
   /** 지도 사이 순간 이동(월드 칸 좌표). 옛 서버 파일에는 없다 */
@@ -541,7 +543,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 칸이 바뀔 때만: 타운맵용 내 위치를 알리고, 새 구간이면 이름판을 띄운다.
   const reportCell = useCallback((r: Resources, x: number, y: number) => {
     const maps = r.world.maps ?? [];
-    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, minis: r.world.minis });
+    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics });
     const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
     lastArea.current = b.last;
     if (!b.show) return;

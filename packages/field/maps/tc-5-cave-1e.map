@@ -3,6 +3,7 @@ id: tc-5-cave-1e
 name: 쌍둥이섬 동쪽 동굴 1층
 region: tc
 section: 6
+indoor: yes
 start: 10,12
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor

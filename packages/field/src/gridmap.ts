@@ -24,6 +24,7 @@
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
+//   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
 //   legendary: 29,22 articuno 144 50   전설 포켓몬이 선 칸(x,y), 식별자, 종 번호, 레벨. 걸을 수 있는 땅 칸이어야 한다. 앱이 그 칸에 그림을 그리고 막으며 바라보고 A 로 전투를 건다(서버가 확인). 여러 줄 가능.
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
@@ -176,6 +177,8 @@ export interface GridMap {
   bridges: BridgeDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
   surf: boolean;
+  /** 동굴·지하층 같은 안쪽 지도(`indoor: yes`). 타운맵이 바깥 지도를 대신 보여 주는 데 쓴다. */
+  indoor: boolean;
   /** 원작 지도 그림을 바닥으로 쓰는 지도(`bg:` 줄). 없으면 null */
   bg: { file: string; sx: number; sy: number } | null;
 }
@@ -242,6 +245,7 @@ export function parseMap(text: string): GridMap {
     legendaries: [],
     bridges: [],
     surf: false,
+    indoor: false,
     bg: null,
   };
   let i = 0;
@@ -338,6 +342,7 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "surf": map.surf = val.trim() === "yes"; break;
+      case "indoor": map.indoor = val.trim() === "yes"; break;
       case "bg": {
         const bm = /^(\S+\.png)\s+(\d+),(\d+)$/.exec(val.trim());
         if (!bm || bm[1]!.includes("..")) throw new MapSyntaxError(`bg 형식 오류: ${line}`);
