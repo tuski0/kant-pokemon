@@ -68,6 +68,13 @@ function apply(img: HTMLImageElement, src: string, pl: Placement) {
 }
 
 /** 그림 하나(img)를 맡아 정지/움직이는 그림을 바꿔 준다. */
+/** 대표·친구 창 그림 주소(정지·움직이는). 이로치면 /sprites/shiny 아래 그림(서버가 없는 파일은 기본 그림으로 대신 보낸다). */
+export function petSpriteUrls(serverUrl: string, speciesId: number, form?: string | null, shiny?: boolean): { still: string; moving: string } {
+  const key = spriteKey(speciesId, form);
+  const root = `${serverUrl}${shiny ? "/sprites/shiny" : "/sprites"}`;
+  return { still: `${root}/${key}.png`, moving: `${root}/animated/${key}.gif` };
+}
+
 export function createPetSprite(img: HTMLImageElement) {
   let token = 0;
   let cur: { stillSrc: string; movingSrc: string; layout: DualLayout } | null = null;
@@ -81,11 +88,9 @@ export function createPetSprite(img: HTMLImageElement) {
 
   return {
     /** 종을 바꾼다. 창 크기(배율 100% 기준)를 돌려준다. 더 새 요청에 밀리면 null. */
-    async show(serverUrl: string, speciesId: number, form?: string | null): Promise<{ w: number; h: number } | null> {
+    async show(serverUrl: string, speciesId: number, form?: string | null, shiny?: boolean): Promise<{ w: number; h: number } | null> {
       const t = ++token;
-      const key = spriteKey(speciesId, form);
-      const stillSrc = `${serverUrl}/sprites/${key}.png`;
-      const movingSrc = `${serverUrl}/sprites/animated/${key}.gif`;
+      const { still: stillSrc, moving: movingSrc } = petSpriteUrls(serverUrl, speciesId, form, shiny);
       const [fit, gif] = await Promise.all([measureSprite(stillSrc), measureGif(movingSrc)]);
       if (t !== token) return null;
       // measureSprite 의 배치(fit)에서 원본 크기와 경계 상자를 되살린다(배율 2, 여유 SPRITE_PAD).

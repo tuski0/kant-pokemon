@@ -246,10 +246,10 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
           const hover = mode === "carry" && !!held && i === cur;
           return (
             <button key={i} className={["pcbox-cell", c ? "" : "empty", i === cur && mode !== "pick" ? "on" : "", origin ? "held" : ""].filter(Boolean).join(" ")} aria-label={c ? c.nameKo : "빈 칸"} onClick={() => setCur(i)}>
-              {c && <PartyIcon url={url} speciesId={c.speciesId} box={34} form={c.form} />}
+              {c && <PartyIcon url={url} speciesId={c.speciesId} box={34} form={c.form} shiny={c.shiny} />}
               {hover && held && (
                 <span className="pcbox-hold" data-testid="pcbox-hold">
-                  <PartyIcon url={url} speciesId={held.speciesId} box={34} form={held.form} />
+                  <PartyIcon url={url} speciesId={held.speciesId} box={34} form={held.form} shiny={held.shiny} />
                 </span>
               )}
             </button>

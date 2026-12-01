@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.2",
+    date: "2026-12-01",
+    items: [
+      "대표 창과 친구 창에서 이로치 포켓몬이 이로치 색으로 보입니다.",
+      "박스·파티·교환 화면의 작은 그림에서 이로치 포켓몬에 반짝임 표시가 붙습니다.",
+      "이로치가 나올 확률이 1%에서 3%로 올랐습니다.",
+    ],
+  },
+  {
     version: "1.2.1",
     date: "2026-12-01",
     items: [

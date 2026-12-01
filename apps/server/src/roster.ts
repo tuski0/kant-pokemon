@@ -5,7 +5,7 @@ import type { RosterEntry } from "@kant/shared";
 export function buildRoster(db: Database.Database, onlineIds: string[]): RosterEntry[] {
   if (onlineIds.length === 0) return [];
   const q = db.prepare(
-    `SELECT a.id AS id, COALESCE(p.trainer_name, a.login_id) AS name, c.species_id AS speciesId, c.form AS form, p.has_box AS hasBox
+    `SELECT a.id AS id, COALESCE(p.trainer_name, a.login_id) AS name, c.species_id AS speciesId, c.form AS form, c.shiny AS shiny, p.has_box AS hasBox
        FROM accounts a
        JOIN players p ON p.id = a.id
        JOIN creatures c ON c.id = p.representative_creature_id AND c.account_id = a.id
@@ -13,10 +13,10 @@ export function buildRoster(db: Database.Database, onlineIds: string[]): RosterE
   );
   const out: RosterEntry[] = [];
   for (const id of onlineIds) {
-    const r = q.get(id) as (Omit<RosterEntry, "hasBox" | "form"> & { hasBox: number; form: string | null }) | undefined;
+    const r = q.get(id) as (Omit<RosterEntry, "hasBox" | "form" | "shiny"> & { hasBox: number; form: string | null; shiny: number }) | undefined;
     if (r) {
-      const { form, ...rest } = r;
-      out.push({ ...rest, hasBox: r.hasBox === 1, ...(form ? { form } : {}) });
+      const { form, shiny, ...rest } = r;
+      out.push({ ...rest, hasBox: r.hasBox === 1, ...(form ? { form } : {}), ...(shiny === 1 ? { shiny: true } : {}) });
     }
   }
   return out.sort((x, y) => x.name.localeCompare(y.name, "ko"));

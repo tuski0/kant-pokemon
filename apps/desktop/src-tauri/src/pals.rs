@@ -46,6 +46,9 @@ pub struct Pal {
     /// 대표 포켓몬 모양(안농 글자). 옛 서버 메시지에는 없다.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     form: Option<String>,
+    /// 대표 포켓몬이 이로치(친구 창이 이로치 그림을 쓴다). 옛 서버 메시지에는 없어 기본 false.
+    #[serde(default)]
+    shiny: bool,
 }
 
 /// 화면에 보낼 정보(id 는 보내지 않는다).
@@ -58,11 +61,13 @@ pub struct PalInfo {
     has_box: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     form: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    shiny: bool,
 }
 
 impl From<&Pal> for PalInfo {
     fn from(p: &Pal) -> Self {
-        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box, form: p.form.clone() }
+        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box, form: p.form.clone(), shiny: p.shiny }
     }
 }
 
@@ -360,7 +365,7 @@ mod tests {
     use super::*;
 
     fn pal(id: &str, name: &str, sp: i64) -> Pal {
-        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false, form: None }
+        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false, form: None, shiny: false }
     }
 
     #[test]
@@ -408,6 +413,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parse_roster(&v2), Some(vec![Pal { has_box: true, ..pal("p1", "나", 25) }]));
+        // shiny 가 있으면 읽고, 옛 메시지(없음)는 false
+        let v3: serde_json::Value = serde_json::from_str(
+            r#"{"type":"roster","players":[{"id":"p1","name":"나","speciesId":25,"shiny":true}]}"#,
+        )
+        .unwrap();
+        assert_eq!(parse_roster(&v3), Some(vec![Pal { shiny: true, ..pal("p1", "나", 25) }]));
+        assert!(!pal("p1", "나", 25).shiny);
         let other: serde_json::Value = serde_json::from_str(r#"{"type":"presence"}"#).unwrap();
         assert_eq!(parse_roster(&other), None);
     }

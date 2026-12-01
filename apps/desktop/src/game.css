@@ -251,6 +251,10 @@
 }
 .shiny-spark::before { left: 18%; top: 14%; }
 .shiny-spark::after { right: 16%; top: 40%; font-size: 10px; animation-delay: 0.8s; }
+/* 작은 아이콘(박스 칸·파티 패널)용: 별을 작게, 칸 안쪽 위에 */
+.shiny-spark.mini::before, .shiny-spark.mini::after { font-size: 9px; text-shadow: 0 0 3px #f5c518; }
+.shiny-spark.mini::before { left: 10%; top: 4%; }
+.shiny-spark.mini::after { right: 8%; top: 38%; font-size: 7px; }
 @keyframes shiny-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(30deg); } }
 /* 2세대 열기 선물 버튼(받을 선물이 있을 때만 홈 맨 위에 뜬다) */
 .gift-btn { width: 100%; padding: 10px; font-weight: 700; background: #ffd040; color: #26324a; border: 2px solid #26324a; border-radius: 6px; }
