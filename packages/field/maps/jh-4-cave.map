@@ -3,6 +3,7 @@ id: jh-4-cave
 name: 연두 ④ 몰타르산 입구
 region: yd
 section: 11
+indoor: yes
 surf: yes
 start: 29,33
 bg: maps/hgss/jh-4-cave-clean.png 15,4

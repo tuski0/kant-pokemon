@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import type { MapAttach, MapExit } from "@kant/field";
+import type { AreaMap } from "./worldAreas";
+import { ARROW, defaultExitIndex, exitLabel, exitSide, exitsOf, hereView, outsideOf, shortName, stepIndex, tagAnchor } from "./townView";
+
+const maps: AreaMap[] = [
+  { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
+  { id: "jh-3", name: "연두 ③ 알프의 유적", section: "9", x: 50, y: 0, w: 50, h: 52 },
+  { id: "jh-4", name: "연두 ④ 42번도로", section: "10", x: 200, y: 0, w: 95, h: 24 },
+  { id: "jh-4-cave", name: "연두 ④ 몰타르산 입구", section: "11", indoor: true, x: 300, y: 0, w: 88, h: 51 },
+  { id: "tc-3", name: "태초 ③ 산기슭", section: "3", x: 400, y: 0, w: 102, h: 32 },
+  { id: "tc-4", name: "태초 ④ 해안", section: "4", x: 400, y: 100, w: 64, h: 128 },
+  { id: "tc-cave-1", name: "태초 동굴", section: "3", indoor: true, x: 600, y: 0, w: 56, h: 44 },
+  { id: "tc-4-link-a", name: "산 동굴 통로", section: "4", x: 700, y: 0, w: 3, h: 3 },
+];
+const sp = (x: number, y: number, w = 1, h = 1) => ({ x, y, w, h });
+const exits: MapExit[] = [
+  { map: "jh-3", target: "jh-4", kind: "warp", spots: [sp(17, 4, 2)] },
+  { map: "jh-3", target: "jh-2", kind: "warp", spots: [sp(43, 30, 1, 2)] },
+  { map: "jh-4", target: "jh-3", kind: "warp", spots: [sp(3, 13, 1, 2)] },
+  { map: "jh-4", target: "jh-4-cave", kind: "warp", spots: [sp(17, 9), sp(45, 13), sp(74, 9)] },
+  { map: "jh-4-cave", target: "jh-4", kind: "warp", spots: [sp(29, 32), sp(51, 32), sp(76, 29)] },
+  { map: "tc-3", target: "tc-cave-1", kind: "warp", spots: [sp(90, 5)] },
+  { map: "tc-4", target: "tc-cave-1", kind: "connect", spots: [sp(18, 0, 2)] },
+  { map: "tc-cave-1", target: "tc-3", kind: "warp", spots: [sp(6, 43, 3)] },
+  { map: "tc-cave-1", target: "tc-4", kind: "warp", spots: [sp(49, 0, 3)] },
+];
+const attach: MapAttach[] = [{ id: "tc-4-link-a", map: "tc-4", x: 18, y: 0 }];
+
+describe("이름·방향", () => {
+  it("지역 번호 머리를 떼고 짧게", () => {
+    expect(shortName("연두 ③ 알프의 유적")).toBe("알프의 유적");
+    expect(shortName("태초 ① 1번도로")).toBe("1번도로");
+    expect(shortName("도라지시티")).toBe("도라지시티");
+    expect(shortName(undefined, "x")).toBe("x");
+  });
+  it("가장자리 6칸 안이면 그 방향, 한가운데면 null", () => {
+    expect(exitSide(sp(17, 4, 2), 50, 52)).toBe("up");
+    expect(exitSide(sp(43, 30, 1, 2), 50, 52)).toBe("right");
+    expect(exitSide(sp(24, 0, 4), 34, 125)).toBe("up");
+    expect(exitSide(sp(10, 122, 2), 34, 125)).toBe("down");
+    expect(exitSide(sp(1, 40), 34, 125)).toBe("left");
+    expect(exitSide(sp(17, 9), 95, 24)).toBeNull();
+  });
+  it("이름표 글자와 붙는 쪽", () => {
+    expect(exitLabel({ side: "up", name: "42번도로" })).toBe(`${ARROW.up} 42번도로`);
+    expect(exitLabel({ side: null, name: "몰타르산 입구" })).toBe("▸ 몰타르산 입구");
+    expect(tagAnchor("up", 5, 0)).toEqual({ x: "start", y: "start" });
+    expect(tagAnchor("down", 50, 100)).toEqual({ x: "center", y: "end" });
+    expect(tagAnchor("right", 100, 90)).toEqual({ x: "end", y: "end" });
+    expect(tagAnchor(null, 50, 50)).toEqual({ x: "center", y: "center" });
+  });
+});
+
+describe("exitsOf", () => {
+  it("위·오른쪽·아래·왼쪽 순, 안쪽 출구는 마지막, 짧은 이웃 이름", () => {
+    const l = exitsOf(exits, maps, "jh-3");
+    expect(l.map((e) => exitLabel(e))).toEqual(["↑ 42번도로", "→ 32번도로"]);
+    const l4 = exitsOf(exits, maps, "jh-4");
+    expect(l4.map((e) => e.target)).toEqual(["jh-3", "jh-4-cave"]);
+    expect(l4[1]!.side).toBeNull();
+    expect(l4[1]!.spots).toHaveLength(3);
+  });
+  it("없는 구간·출구 없는 구간은 빈 목록", () => {
+    expect(exitsOf(exits, maps, "nope")).toEqual([]);
+    expect(exitsOf(exits, maps, "jh-2")).toEqual([]);
+  });
+});
+
+describe("outsideOf(동굴 안 → 바깥 구간)", () => {
+  it("입구 하나뿐이면 그 입구 자리(가운데 칸)", () => {
+    expect(outsideOf(maps, exits, "jh-4-cave", null)).toEqual({ mapId: "jh-4", cell: { x: 17, y: 9 } });
+  });
+  it("입구가 둘이면 마지막 바깥 칸이 속한 쪽, 없으면 파일 순서 첫째", () => {
+    expect(outsideOf(maps, exits, "tc-cave-1", null)!.mapId).toBe("tc-3");
+    expect(outsideOf(maps, exits, "tc-cave-1", { mapId: "tc-4", x: 18, y: 1 })).toEqual({ mapId: "tc-4", cell: { x: 18, y: 0 } });
+  });
+  it("같은 바깥 지도의 입구가 여럿이면 마지막 바깥 칸에 가장 가까운 입구", () => {
+    expect(outsideOf(maps, exits, "jh-4-cave", { mapId: "jh-4", x: 74, y: 10 })!.cell).toEqual({ x: 74, y: 9 });
+  });
+  it("바깥으로 이어지는 길이 없으면 null", () => {
+    expect(outsideOf(maps, [], "jh-4-cave", null)).toBeNull();
+  });
+  it("안쪽 지도끼리 이어진 지하층도 가장 가까운 바깥을 찾는다", () => {
+    const m2: AreaMap[] = [...maps, { id: "b1", section: "6", indoor: true, x: 0, y: 0, w: 5, h: 5 }, { id: "b2", section: "6", indoor: true, x: 0, y: 0, w: 5, h: 5 }];
+    const e2: MapExit[] = [
+      { map: "tc-4", target: "b1", kind: "warp", spots: [sp(5, 50)] },
+      { map: "b1", target: "b2", kind: "warp", spots: [sp(1, 1)] },
+      { map: "b2", target: "b1", kind: "warp", spots: [sp(2, 2)] },
+    ];
+    expect(outsideOf(m2, e2, "b2", null)).toEqual({ mapId: "tc-4", cell: { x: 5, y: 50 } });
+  });
+});
+
+describe("hereView", () => {
+  it("바깥 지도에 서 있으면 그 지도와 지도 안 칸", () => {
+    expect(hereView(maps, exits, attach, 60, 10, null)).toEqual({ mapId: "jh-3", dot: { x: 10, y: 10 } });
+  });
+  it("지도 밖이면 null", () => {
+    expect(hereView(maps, exits, attach, 150, 10, null)).toBeNull();
+  });
+  it("동굴 안이면 바깥 지도와 입구 칸", () => {
+    expect(hereView(maps, exits, attach, 310, 10, null)).toEqual({ mapId: "jh-4", dot: { x: 17, y: 9 } });
+  });
+  it("연결 조각 위면 붙은 가장자리에 점, 자리 정보가 없으면 본 지도만", () => {
+    expect(hereView(maps, exits, attach, 701, 1, null)).toEqual({ mapId: "tc-4", dot: { x: 18, y: 0 } });
+    expect(hereView(maps, exits, [], 701, 1, null)).toEqual({ mapId: "tc-4", dot: null });
+  });
+  it("옛 서버(출구 정보 없음)의 동굴은 그 동굴 자신을 보인다", () => {
+    expect(hereView(maps, undefined, undefined, 310, 10, null)).toEqual({ mapId: "jh-4-cave", dot: { x: 10, y: 10 } });
+  });
+});
+
+describe("선택 고리", () => {
+  it("방금 온 쪽이 아닌 첫 출구를 처음 고른다", () => {
+    const l = exitsOf(exits, maps, "jh-4");
+    expect(defaultExitIndex(l, "jh-3")).toBe(1);
+    expect(defaultExitIndex(l, null)).toBe(0);
+    expect(defaultExitIndex(exitsOf(exits, maps, "jh-3").slice(0, 1), "jh-4")).toBe(0);
+  });
+  it("끝에서 처음으로 돈다", () => {
+    expect(stepIndex(2, 3, 1)).toBe(0);
+    expect(stepIndex(0, 3, -1)).toBe(2);
+    expect(stepIndex(0, 0, 1)).toBe(0);
+  });
+});

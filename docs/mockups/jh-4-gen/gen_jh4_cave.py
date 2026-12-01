@@ -148,6 +148,7 @@ id: jh-4-cave
 name: 연두 ④ 몰타르산 입구
 region: yd
 section: 11
+indoor: yes
 surf: yes
 start: {START[0]},{START[1]}
 legend: . = caveFloor

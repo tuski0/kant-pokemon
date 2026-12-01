@@ -38,6 +38,8 @@ lines.append(f"id: {cfg['id']}")
 lines.append(f"name: {cfg['name']}")
 lines.append(f"region: {cfg.get('region', 'yd')}")
 lines.append(f"section: {cfg['section']}")
+if cfg.get("indoor"):
+    lines.append("indoor: yes")
 if cfg.get("surf"):
     lines.append("surf: yes")
 lines.append(f"start: {cfg['start'][0]},{cfg['start'][1]}")

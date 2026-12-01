@@ -165,9 +165,8 @@ body {
 .sum-move-info { grid-column: 2 / 4; font-size: 11px; }
 
 /* 위 화면: 세계 지도(타운맵) */
-.screen-top:has(.worldmap) { background: #5088d0; }
+.screen-top:has(.worldmap) { background: #26324a; }
 .worldmap { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.worldmap svg { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
 .wm-band {
   flex: 0 0 24px; box-sizing: border-box;
   display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
@@ -175,16 +174,16 @@ body {
 }
 .wm-now { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
 .wm-dot { width: 8px; height: 8px; background: #ffe800; border: 1px solid #26324a; animation: wm-blink 0.8s steps(1) infinite; }
-.wm-here { animation: wm-blink 0.8s steps(1) infinite; }
-.wm-toggle { margin-left: 6px; padding: 0 6px; height: 16px; font: inherit; font-size: 11px; color: #fff; background: #3a4a6a; border: 1px solid #8fa0b8; cursor: pointer; }
-.wm-mini { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #2e5a3a; }
-.wm-mini-box { position: relative; height: 100%; max-width: 100%; }
-.wm-mini-box img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
-.wm-mini-label { position: absolute; transform: translate(-50%, -50%); font-size: 10px; line-height: 1; color: #fff; white-space: nowrap; text-shadow: -1px 0 #26324a, 1px 0 #26324a, 0 -1px #26324a, 0 1px #26324a; pointer-events: none; }
+.wm-mini { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #26324a; container-type: size; }
+/* 구간 그림은 화면 안에 비율을 지켜 꽉 차게(--r = 가로/세로). cqw·cqh 는 .wm-mini 의 크기. */
+.wm-mini-box { position: relative; aspect-ratio: var(--r, 1); width: min(100cqw, calc(100cqh * var(--r, 1))); overflow: hidden; }
+.wm-mini-box img { width: 100%; height: 100%; display: block; }
+.wm-spot { position: absolute; box-sizing: border-box; min-width: 7px; min-height: 7px; border: 2px solid #ffe800; background: rgba(255, 232, 0, 0.28); cursor: pointer; }
+.wm-spot.sel { border-color: #ec4040; background: rgba(236, 64, 64, 0.35); animation: wm-blink 0.8s steps(1) infinite; }
+.wm-tag { position: absolute; padding: 1px 4px; font-size: 11px; line-height: 14px; white-space: nowrap; color: #fff; background: rgba(38, 50, 74, 0.88); border: 1px solid #8fa0b8; cursor: pointer; }
+.wm-tag.sel { color: #26324a; background: #ffe800; border-color: #ec4040; font-weight: 700; }
 .wm-mini-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #ffe800; border: 1px solid #26324a; border-radius: 50%; animation: wm-blink 0.8s steps(1) infinite; pointer-events: none; }
-.wm-sch { background: #5aaaf0; }
-.wm-sch-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wm-mini-empty { flex: 1 1 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; }
+.wm-mini-empty { flex: 1 1 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; text-align: center; color: #fff; font-size: 12px; }
 @keyframes wm-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
 
 /* 위 화면: 지역 이름판(새 구간에 들어갈 때 왼쪽 위에 잠깐) */

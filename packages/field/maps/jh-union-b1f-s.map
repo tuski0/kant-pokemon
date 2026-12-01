@@ -3,6 +3,7 @@ id: jh-union-b1f-s
 name: 연두 ② 유니온동굴 지하 1층 물길
 region: yd
 section: 13
+indoor: yes
 surf: yes
 start: 4,5
 bg: maps/hgss/jh-union-b1f-clean.png 0,672

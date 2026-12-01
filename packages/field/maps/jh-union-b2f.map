@@ -3,6 +3,7 @@ id: jh-union-b2f
 name: 연두 ② 유니온동굴 지하 2층
 region: yd
 section: 14
+indoor: yes
 surf: yes
 start: 4,4
 bg: maps/hgss/jh-union-b2f-clean.png 0,8

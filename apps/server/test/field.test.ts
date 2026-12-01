@@ -34,6 +34,19 @@ describe("/field", () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toBe("image/png");
   });
+  it("타운맵 구간 그림(map-<지도 id>.png)을 내려주고 이상한 이름은 막는다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    fs.writeFileSync(path.join(dir, "map-jh-3.png"), Buffer.from([1, 2]));
+    fs.writeFileSync(path.join(dir, "map-.png"), "x");
+    fs.writeFileSync(path.join(dir, "map-A.png"), "x");
+    const app = mk(dir);
+    const r = await app.inject({ method: "GET", url: "/field/map-jh-3.png" });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/png");
+    for (const u of ["/field/map-.png", "/field/map-A.png", "/field/map-jh-4.png", "/field/map-jh-3.png.bak", "/field/map-..%2Fworld.png"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode, u).toBe(404);
+    }
+  });
   it("풀베기 나무 그림(tree-cut.png)도 내려준다", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
     fs.writeFileSync(path.join(dir, "tree-cut.png"), Buffer.from([7]));

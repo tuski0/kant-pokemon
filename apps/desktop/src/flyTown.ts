@@ -1,23 +1,16 @@
-import { type FlyTownId, type Pick, type RegionId } from "@kant/shared";
+import type { FlyTownId } from "@kant/shared";
 
 export type { FlyTownId };
 
-/** 지역마다 공중날기로 가는 마을(서버 FLY_TOWNS 와 같다). 열리지 않은 지역은 없다. */
-const REGION_FLY_TOWN: Partial<Record<RegionId, { id: FlyTownId; nameKo: string }>> = {
-  tc: { id: "tc-town", nameKo: "태초마을" },
-  yd: { id: "jh-town", nameKo: "도라지시티" },
-};
+/** 공중날기로 갈 수 있는 마을(서버 FLY_TOWNS 와 같다). id 는 그 마을 지도 파일 id 와 같아서 타운맵이 그 구간을 보고 있으면 바로 날 수 있다. */
+export const FLY_TOWNS: { id: FlyTownId; nameKo: string }[] = [
+  { id: "plaza", nameKo: "광장" },
+  { id: "tc-town", nameKo: "태초마을" },
+  { id: "jh-town", nameKo: "도라지시티" },
+];
 
-/** 타운맵에서 고른 지역 → 서버 마을 id. 아직 마을이 없는 지역은 null(버튼 없음). */
-export function flyTownOf(pick: Pick): FlyTownId | null {
-  if (pick === "plaza") return "plaza";
-  return REGION_FLY_TOWN[pick]?.id ?? null;
-}
-
-/** 타운맵에 적는 지역 이름: 그 지역의 공중날기 마을 이름(광장은 null — 호출하는 쪽이 정한다). */
-export function flyTownName(pick: Pick): string | null {
-  return pick === "plaza" ? null : (REGION_FLY_TOWN[pick]?.nameKo ?? null);
-}
+/** 지도 id 가 공중날기 마을이면 그 마을, 아니면 null. */
+export const flyTownOfMap = (mapId: string): { id: FlyTownId; nameKo: string } | null => FLY_TOWNS.find((t) => t.id === mapId) ?? null;
 
 export const FLY_HERE_TEXT = "이미 여기에 있다.";
 export const FLY_INDOOR_TEXT = "건물 안에서는 쓸 수 없다.";

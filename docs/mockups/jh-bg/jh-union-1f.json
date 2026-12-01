@@ -65,5 +65,6 @@
     "pickup: 5,38 union-1f-great-ball great-ball 1",
     "pickup: 30,41 union-1f-antidote antidote 1",
     "pickup: 24,57 union-1f-awakening awakening 1"
-  ]
+  ],
+  "indoor": true
 }

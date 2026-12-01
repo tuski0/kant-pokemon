@@ -3,6 +3,7 @@ id: jh-union-1f
 name: 연두 ② 유니온동굴 1층
 region: yd
 section: 13
+indoor: yes
 surf: yes
 start: 28,18
 bg: maps/hgss/jh-union-1f-clean.png 0,1

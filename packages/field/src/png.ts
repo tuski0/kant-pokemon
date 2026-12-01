@@ -87,6 +87,27 @@ export function scaleNearest(src: Img, nw: number, nh: number): Img {
   return out;
 }
 
+/** 정수 배 축소(factor x factor 칸 평균). 가장자리가 남으면 그만큼 올림해 평균 낸다. 지도 그림을 보기용으로 줄일 때 쓴다. */
+export function downscaleBox(src: Img, factor: number): Img {
+  const w = Math.ceil(src.w / factor);
+  const h = Math.ceil(src.h / factor);
+  const out = makeImg(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const sum = [0, 0, 0, 0];
+      let n = 0;
+      for (let yy = y * factor; yy < Math.min(src.h, (y + 1) * factor); yy++)
+        for (let xx = x * factor; xx < Math.min(src.w, (x + 1) * factor); xx++) {
+          const i = (yy * src.w + xx) * 4;
+          for (let k = 0; k < 4; k++) sum[k]! += src.data[i + k]!;
+          n++;
+        }
+      const o = (y * w + x) * 4;
+      for (let k = 0; k < 4; k++) out.data[o + k] = Math.round(sum[k]! / n);
+    }
+  return out;
+}
+
 // 3x5 숫자 글꼴(목록 이미지의 번호 표시용)
 const DIGITS = [
   "111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",

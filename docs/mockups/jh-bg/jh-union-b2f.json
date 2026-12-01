@@ -27,5 +27,6 @@
   "extra": [
     "pickup: 27,5 union-b2f-hyper-potion hyper-potion 1",
     "pickup: 19,27 union-b2f-full-heal full-heal 1"
-  ]
+  ],
+  "indoor": true
 }

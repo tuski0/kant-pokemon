@@ -5,6 +5,7 @@ id: tc-cave-1
 name: 태초 동굴
 region: tc
 section: 3
+indoor: yes
 start: 7,41
 legend: . = caveFloor
 legend: : = caveFloor
