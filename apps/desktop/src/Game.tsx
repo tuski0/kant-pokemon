@@ -582,6 +582,7 @@ const POCKETS = [
   { key: "heal", label: "회복약" },
   { key: "status", label: "상태 회복" },
   { key: "evo", label: "진화" },
+  { key: "tool", label: "도구" },
   { key: "tm", label: "기술머신" },
   { key: "key", label: "중요한 물건" },
 ] as const;
@@ -705,7 +706,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
 
   // 주머니별 물건 목록. 기술머신 주머니에는 가진 비전머신이 들어간다.
   const entries: BagEntry[] =
-    pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo"
+    pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo" || pocket === "tool"
       ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
       : pocket === "tm"
       ? [
@@ -777,9 +778,10 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         setTeaching(picked);
         return;
       }
-      if (isA(e) && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo")) {
+      if (isA(e) && !e.repeat && picked && (pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo" || pocket === "tool")) {
         e.preventDefault();
         if (pocket === "ball") setNote({ text: "볼은 전투에서 던진다", err: false });
+        else if (pocket === "tool") setNote({ text: "여기서는 쓸 수 없는 물건이다", err: true });
         else void startPick(picked);
         return;
       }

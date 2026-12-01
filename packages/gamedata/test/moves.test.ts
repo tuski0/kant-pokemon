@@ -117,4 +117,13 @@ describe("buildMoveData", () => {
     expect(buildMoveData(t, 251, 2, 2).cdMoveIds).toEqual([33, 45, 99]);
     expect(buildMoveData(t, 151).cdMoveIds).toEqual([33, 45]);
   });
+  it("CD: 플래시(148)는 비전머신이었지만 후보에 들어가고, 다른 비전머신 기술은 여전히 뺀다", () => {
+    const t: MoveCsvTexts = {
+      ...csv,
+      pokemon_moves: "pokemon_id,version_group_id,move_id,pokemon_move_method_id,level,order,mastery\n25,1,148,4,0,1,\n25,1,15,4,0,1,\n25,1,127,4,0,1,\n25,1,249,4,0,1,\n",
+    };
+    const d = buildMoveData(t, 151, 1, 1);
+    expect(d.cdMoveIds).toEqual([148]);
+    expect(d.cdLearners["148"]).toEqual([25]);
+  });
 });

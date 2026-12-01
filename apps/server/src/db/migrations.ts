@@ -554,4 +554,21 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 37,
+    name: "alph_hidden_rooms",
+    up(db) {
+      // 알프의 유적 숨은 아이템 방을 연 기록(2026-12-01). PRIMARY KEY 가 같은 방을 두 번 열어(로프를 또 쓰는 일) 기록하지 않게 한다.
+      db.exec(`CREATE TABLE IF NOT EXISTS alph_hidden_rooms (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        puzzle_id TEXT NOT NULL,
+        opened_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, puzzle_id)
+      )`);
+      // 플래시 기술머신 CD(tm-148)를 관장 팔콘 보상에 더했다. 이미 팔콘을 이긴 계정에는 가방에 1개를 따로 준다(이미 가졌으면 그대로, 다시 실행해도 늘지 않는다).
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'tm-148', 1 FROM trainer_defeats WHERE trainer_id = 'jh-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
 ];

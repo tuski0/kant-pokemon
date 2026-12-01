@@ -11,7 +11,8 @@
 //   (알프 퍼즐 방 alphPuzzle) S 벽 글씨 판(막힘, 안내)  A 석단(막힘)  P 퍼즐 돌판(막힘, 바라보고 A)  R 잔돌(막힘)  m 매트
 //   (알프 지하 홀 alphHall) Q 석상(막힘)  p 기둥(막힘)  L 사다리(막힘, 그림)  U 사다리 아래 칸(밟으면 지하 입구 방으로 올라감)
 //   (알프 지하 입구 방 alphEntrance) Q 석상(막힘)  R 잔돌(막힘)  L 사다리 윗부분(막힘, 그림)  D 사다리 구멍(밟으면 지하 홀로 내려감)  m 매트(밖으로)
-export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab" | "alphPuzzle" | "alphHall" | "alphEntrance";
+//   (알프 숨은 아이템 방 alphHidden) Q 석상·구멍 테두리(막힘)  H 위 구멍(밟으면 퍼즐 방으로 돌아감)  b 몬스터볼 자리(막힘, 바라보고 A 로 줍고 나면 걸을 수 있다)  m 매트(밖으로)
+export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab" | "alphPuzzle" | "alphHall" | "alphEntrance" | "alphHidden";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
 export type InteriorDir = "up" | "down" | "left" | "right";
@@ -46,6 +47,8 @@ export interface InteriorSign {
   text: string;
   /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판) */
   opens?: "alphPuzzle";
+  /** true 면 알프 퍼즐 방 맨 안쪽 벽 글씨 판: 그 퍼즐을 풀었으면 숨은 방을 여는 질문이 나오고, 이미 열렸으면 숨은 방 입구다. */
+  hidden?: true;
   /** 퍼즐 방마다 다른 안내(키 = 퍼즐 id). 있으면 그 퍼즐 방에서는 text 대신 쓴다. */
   byPuzzle?: Record<string, string>;
 }
@@ -61,6 +64,11 @@ export interface InteriorDef {
   signs?: InteriorSign[];
   /** 있으면 코드로 칠하는 대신 이 그림(칸 w x h 를 덮는 잘라낸 영역, 원작 화면)을 배경으로 쓴다. src 는 앱 public 기준 경로. */
   bg?: { src: string; x: number; y: number; w: number; h: number };
+  /**
+   * 줍는 아이템 칸(알프 숨은 방 몬스터볼). bg 는 볼을 지운 그림이고, 아직 안 주운 칸은 src(볼이 그려진 원본)에서 sx,sy,w,h 사각형을 잘라 칸 사각형(x,y,w,h = 그림 픽셀, bg 와 같은 좌표)에 덮어 그린다.
+   * 순서는 ALPH_HIDDEN[퍼즐].pickups 와 같다.
+   */
+  items?: { src: string; cells: { x: number; y: number; rect: { x: number; y: number; w: number; h: number } }[] };
 }
 
 export const INTERIORS: Record<InteriorKind, InteriorDef> = {
@@ -194,6 +202,7 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       {
         x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다.",
         byPuzzle: { aerodactyl: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬다. 읽어 보니 \"LIGHT\" 라는 뜻 같다." },
+        hidden: true,
       },
       { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다.", opens: "alphPuzzle" },
     ],
@@ -273,6 +282,43 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     npcs: [],
     signs: [],
   },
+  // 알프의 유적 숨은 아이템 방(투구·프테라 공용, 원작 HGSS 화면 173x240px → 11x15칸, 2026-12-01). 퍼즐 방 벽이 열리면 들어온다.
+  // 위 구멍(H)은 퍼즐 방으로 돌아가는 입구, 아래 매트로 나가면 들어온 퍼즐 방 건물 문 앞이다. 몬스터볼 자리 b 4곳(왼쪽 위·오른쪽 위·왼쪽 아래·오른쪽 아래)에서 아이템을 줍는다.
+  alphHidden: {
+    kind: "alphHidden",
+    w: 11,
+    h: 15,
+    rows: [
+      "###########",
+      "###########",
+      "###########",
+      "#..QQHQQ..#",
+      "#..Q...Q..#",
+      "#.........#",
+      "#.........#",
+      "#..b...b..#",
+      "#.........#",
+      "#.........#",
+      "#..b...b..#",
+      "#.........#",
+      "#.........#",
+      "#####.#####",
+      "#####m#####",
+    ],
+    spawn: { x: 5, y: 12 },
+    bg: { src: "/interiors/alph-item-hgss.png", x: 0, y: 0, w: 176, h: 240 },
+    items: {
+      src: "/interiors/alph-item-balls-hgss.png",
+      cells: [
+        { x: 3, y: 7, rect: { x: 41, y: 107, w: 28, h: 24 } },
+        { x: 7, y: 7, rect: { x: 105, y: 107, w: 28, h: 24 } },
+        { x: 3, y: 10, rect: { x: 41, y: 157, w: 28, h: 24 } },
+        { x: 7, y: 10, rect: { x: 105, y: 157, w: 28, h: 24 } },
+      ],
+    },
+    npcs: [],
+    signs: [],
+  },
   gymViolet: {
     kind: "gymViolet",
     w: 20,
@@ -328,9 +374,9 @@ export function interiorKindOfDoor(name: string): InteriorKind | null {
   return null;
 }
 
-/** 밟으면 다른 곳으로 가는 칸의 글자: 매트(m, 밖으로)와, 알프 지하 홀의 사다리 아래(U)·지하 입구 방의 사다리 구멍(D). 체육관의 D 는 계단 꾸밈이라 여기 없다. */
+/** 밟으면 다른 곳으로 가는 칸의 글자: 매트(m, 밖으로)와, 알프 지하 홀의 사다리 아래(U)·지하 입구 방의 사다리 구멍(D)·숨은 방의 위 구멍(H). 체육관의 D 는 계단 꾸밈이라 여기 없다. */
 export function interiorTriggerChars(kind: InteriorKind): string {
-  return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : "m";
+  return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : kind === "alphHidden" ? "mH" : "m";
 }
 
 /** 걷기 판정용 충돌 격자: 벽·카운터·화분·기계·진열대·NPC 칸은 막힘('#'), 나머지는 걸을 수 있다('.'). */
@@ -338,9 +384,29 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : def.kind === "alphHall" ? ".mU" : def.kind === "alphEntrance" ? ".mD" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : def.kind === "alphHall" ? ".mU" : def.kind === "alphEntrance" ? ".mD" : def.kind === "alphHidden" ? ".mH" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
+}
+
+/**
+ * 상태를 반영한 충돌 격자(알프 숨은 아이템 방): 숨은 방이 열렸으면 퍼즐 방 벽 글씨 칸이 걸을 수 있고(입구), 이미 주운 몬스터볼 칸(items.cells 번호)은 걸을 수 있다.
+ * 그 밖에는 interiorCollision 과 같다.
+ */
+export function interiorCollisionNow(def: InteriorDef, state: { wallOpen?: boolean; pickedItems?: readonly number[] }): string[] {
+  const col = interiorCollision(def).map((r) => r.split(""));
+  if (state.wallOpen && def.kind === "alphPuzzle") for (const s of def.signs ?? []) if (s.hidden) col[s.y]![s.x] = ".";
+  for (const i of state.pickedItems ?? []) {
+    const c = def.items?.cells[i];
+    if (c) col[c.y]![c.x] = ".";
+  }
+  return col.map((r) => r.join(""));
+}
+
+/** (x, y)에서 dir 쪽 바로 앞 칸의 줍는 아이템 번호(items.cells 순서). 없으면 -1. 주운 것은 pickedItems 에 넣어 거른다. */
+export function itemInFront(def: InteriorDef, x: number, y: number, dir: InteriorDir, pickedItems: readonly number[] = []): number {
+  const [dx, dy] = STEP[dir];
+  return def.items?.cells.findIndex((c, i) => c.x === x + dx && c.y === y + dy && !pickedItems.includes(i)) ?? -1;
 }
 
 const STEP: Record<InteriorDir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };

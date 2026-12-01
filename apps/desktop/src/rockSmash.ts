@@ -38,6 +38,7 @@ export const rockSuccessText = (byNameKo: string): string => `${byNameKo}의 바
 
 const PICKUP_ERRORS: Record<string, string> = {
   already_taken: "이미 주운 자리다.",
+  not_opened: "아직 손댈 수 없다.",
   too_far: "조금 더 가까이 가야 한다.",
   battle_active: "지금은 주울 수 없다.",
   duel_active: "지금은 주울 수 없다.",

@@ -2,6 +2,7 @@
 // 사용: pnpm dev:grant <로그인ID> <아이템> [<아이템> ...]   예) pnpm dev:grant tuski hm-cut hm-fly
 // 특별한 이름: `egg` = 알 1개 추가(부화 시험용), `input=N` = 입력 잔액에 N회 추가(예: input=2500).
 //   예) pnpm dev:grant tuski egg input=2500
+//   `alph-solved=<퍼즐>` = 알프 퍼즐을 푼 것으로 기록(kabuto·aerodactyl, 숨은 방 시험용). 예) pnpm dev:grant tuski alph-solved=kabuto escape-rope
 // 켜 둔 서버와 같은 DB 를 쓰므로(WAL) 서버를 끄지 않아도 된다. 운영 DB 에는 쓰지 않는다.
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
@@ -40,6 +41,12 @@ for (const item of items) {
       process.exit(1);
     }
     console.log(`${login} 입력 잔액 +${Number(m[1]).toLocaleString()}`);
+    continue;
+  }
+  const ap = /^alph-solved=(kabuto|aerodactyl)$/.exec(item);
+  if (ap) {
+    db.prepare(`INSERT OR IGNORE INTO alph_puzzles (account_id, puzzle_id, solved_at_ms) VALUES (?, ?, ?)`).run(acc.id, ap[1], Date.now());
+    console.log(`${login} 알프 퍼즐 ${ap[1]} 푼 것으로 기록`);
     continue;
   }
   if (!/^[a-z0-9-]{1,40}$/.test(item)) {

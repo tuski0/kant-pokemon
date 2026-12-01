@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { INTERIORS, interiorCollision, interiorKindOfDoor, interiorTriggerChars, npcInFront, signInFront } from "./interiors";
+import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL } from "./alph";
+import { INTERIORS, interiorCollision, interiorCollisionNow, interiorKindOfDoor, interiorTriggerChars, itemInFront, npcInFront, signInFront } from "./interiors";
 
 describe("실내 지도", () => {
   it("모양이 맞고 spawn·매트·NPC 위치가 올바르다", () => {
@@ -111,6 +112,66 @@ describe("실내 지도", () => {
     const hall = INTERIORS.alphHall;
     expect(interiorCollision(hall)[19]![17]).toBe(".");
     expect(hall.rows[19]![17]).toBe(".");
+  });
+  it("알프 퍼즐 방: 벽 글씨 판이 숨은 방 입구 칸(ALPH_WALL_CELL)이고, 열리면 걸을 수 있다", () => {
+    const def = INTERIORS.alphPuzzle;
+    const wall = def.signs!.find((s) => s.hidden)!;
+    expect([wall.x, wall.y]).toEqual([ALPH_WALL_CELL.x, ALPH_WALL_CELL.y]);
+    expect(interiorCollision(def)[wall.y]![wall.x]).toBe("#");
+    expect(interiorCollisionNow(def, {})[wall.y]![wall.x]).toBe("#");
+    expect(interiorCollisionNow(def, { wallOpen: true })[wall.y]![wall.x]).toBe(".");
+    // 돌판(퍼즐)은 열려도 막혀 있다
+    const plate = def.signs!.find((s) => s.opens === "alphPuzzle")!;
+    expect(interiorCollisionNow(def, { wallOpen: true })[plate.y]![plate.x]).toBe("#");
+    // 구멍에서 돌아올 칸은 걸을 수 있고 벽 구멍 칸 바로 아래다
+    expect(interiorCollision(def)[ALPH_PUZZLE_ARRIVE.y]![ALPH_PUZZLE_ARRIVE.x]).toBe(".");
+    expect([ALPH_PUZZLE_ARRIVE.x, ALPH_PUZZLE_ARRIVE.y]).toEqual([wall.x, wall.y + 1]);
+  });
+  it("알프 숨은 방: 원작 그림(173x240px → 11x15칸), 위 구멍·몬스터볼 4곳·아래 매트가 spawn 에서 이어지고 볼 앞 칸에서 줍는다", () => {
+    const def = INTERIORS.alphHidden;
+    expect(def.kind).toBe("alphHidden");
+    expect([def.w, def.h]).toEqual([11, 15]);
+    expect(def.bg).toEqual({ src: "/interiors/alph-item-hgss.png", x: 0, y: 0, w: 176, h: 240 });
+    expect(interiorTriggerChars("alphHidden")).toBe("mH");
+    const col = interiorCollision(def);
+    const seen = new Set<string>();
+    const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+    while (q.length) {
+      const [x, y] = q.pop()!;
+      if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+      seen.add(`${x},${y}`);
+      q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    col.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ".") expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
+    const at = (c: string) => def.rows.flatMap((r, y) => r.split("").flatMap((ch, x) => (ch === c ? [{ x, y }] : [])));
+    expect(at("H")).toEqual([{ x: 5, y: 3 }]); // 위 구멍(퍼즐 방으로)
+    expect(at("m")).toEqual([{ x: 5, y: 14 }]); // 아래 매트(밖으로)
+    expect(seen.has("5,3")).toBe(true);
+    expect(seen.has("5,14")).toBe(true);
+    // 퍼즐 방에서 들어오는 칸은 구멍 바로 아래, 밟는 칸이 아니다
+    expect([ALPH_HIDDEN_ARRIVE.x, ALPH_HIDDEN_ARRIVE.y]).toEqual([5, 4]);
+    expect(col[4]![5]).toBe(".");
+    // 몬스터볼 4곳: 그림 속 볼과 같은 칸, 막힌 칸이고 ALPH_HIDDEN 의 아이템 수와 같다. 주우면 걸을 수 있다.
+    const balls = at("b");
+    expect(def.items!.cells.map((c) => ({ x: c.x, y: c.y }))).toEqual([{ x: 3, y: 7 }, { x: 7, y: 7 }, { x: 3, y: 10 }, { x: 7, y: 10 }]);
+    expect(balls).toEqual([{ x: 3, y: 7 }, { x: 7, y: 7 }, { x: 3, y: 10 }, { x: 7, y: 10 }]);
+    for (const p of Object.values(ALPH_HIDDEN)) expect(p.pickups).toHaveLength(def.items!.cells.length);
+    for (const c of def.items!.cells) {
+      expect(col[c.y]![c.x]).toBe("#");
+      // 볼 사각형은 그 칸(16px 칸)을 덮는다
+      expect(c.rect.x).toBeLessThanOrEqual(c.x * 16);
+      expect(c.rect.x + c.rect.w).toBeGreaterThanOrEqual((c.x + 1) * 16);
+      expect(c.rect.y).toBeLessThanOrEqual(c.y * 16 + 8);
+      expect(c.rect.y + c.rect.h).toBeGreaterThanOrEqual(c.y * 16 + 8);
+    }
+    expect(interiorCollisionNow(def, { pickedItems: [1] })[7]![7]).toBe(".");
+    expect(interiorCollisionNow(def, { pickedItems: [1] })[7]![3]).toBe("#");
+    expect(itemInFront(def, 3, 8, "up")).toBe(0); // 왼쪽 위 볼 아래에서 위를 봄
+    expect(itemInFront(def, 3, 9, "down")).toBe(2); // 왼쪽 아래 볼 위에서 아래를 봄
+    expect(itemInFront(def, 7, 9, "down", [3])).toBe(-1); // 주운 볼은 더 안 보인다
+    expect(itemInFront(def, 5, 8, "up")).toBe(-1);
+    // 숨은 방 문 이름 연결은 없다(퍼즐 방 구멍으로만 들어온다)
+    expect(interiorKindOfDoor("알프 숨은 방")).toBeNull();
   });
   it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {
     const def = INTERIORS.gym;

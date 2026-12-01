@@ -111,6 +111,7 @@ pub fn run() {
             town::pickup_take,
             town::alph_puzzles_get,
             town::alph_puzzle_solve,
+            town::alph_hidden_open,
             town::wild_action,
             town::trainers_get,
             town::trainer_start,

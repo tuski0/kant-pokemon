@@ -27,7 +27,68 @@ export function alphPuzzleOfDoor(interiorId: string): AlphPuzzleId | null {
 
 export const ALPH_PUZZLES_PATH = "/alph/puzzles";
 export const ALPH_PUZZLE_SOLVE_PATH = "/alph/puzzle/solve";
+export const ALPH_HIDDEN_OPEN_PATH = "/alph/hidden/open";
 
 export interface AlphPuzzlesResponse {
   solved: AlphPuzzleId[];
+  /** 숨은 아이템 방을 연 퍼즐(옛 서버는 보내지 않는다) */
+  opened?: AlphPuzzleId[];
+}
+
+/** 숨은 방을 열 때 쓰는 것: 동굴탈출로프(1개 소모) 또는 파티 포켓몬의 플래시(소모 없음) */
+export type AlphHiddenUse = "escape-rope" | "flash";
+/** 플래시(기술 번호). 이 게임에서는 기술머신 CD(`tm-148`)로 배운다. */
+export const FLASH_MOVE_ID = 148;
+/** 퍼즐 방 맨 안쪽 벽 글씨 판 칸(바라보고 A) — 열리면 이 칸이 숨은 방 입구가 된다. */
+export const ALPH_WALL_CELL = { x: 5, y: 2 } as const;
+/** 숨은 방에 들어온 자리(위 구멍 바로 아래) / 퍼즐 방으로 돌아온 자리(벽 구멍 바로 아래) */
+export const ALPH_HIDDEN_ARRIVE = { x: 5, y: 4 } as const;
+export const ALPH_PUZZLE_ARRIVE = { x: 5, y: 3 } as const;
+
+export interface AlphHiddenRoomDef {
+  /** 벽 글씨 힌트(원작 HGSS) */
+  hint: string;
+  use: AlphHiddenUse;
+  /** 벽 글씨 판을 읽은 뒤 묻는 말 */
+  question: string;
+  /** 몬스터볼 네 개(실내 칸 순서: 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래). 아이템은 이 게임에 있는 것으로 대체했다. */
+  pickups: { id: string; item: string; qty: number }[];
+}
+
+/**
+ * 알프 숨은 아이템 방(원작 HGSS 퍼즐 방 맨 안쪽 벽 글씨가 힌트). 원작 아이템 중 이 게임에 없는 것(열매·가루·뿌리)은 비슷한 효과의 기존 물건으로 바꿨다.
+ * 투구 방: 오랭열매→상처약, 버치열매→마비치료제, 회복가루→좋은상처약, 원기가루→기력의조각.
+ * 프테라 방: 오렌열매→상처약, 원기의뿌리→기력의조각, 문스톤→달의돌(원작 그대로), 시트러스열매→좋은상처약.
+ */
+export const ALPH_HIDDEN: Record<AlphPuzzleId, AlphHiddenRoomDef> = {
+  kabuto: {
+    hint: "ESCAPE",
+    use: "escape-rope",
+    question: "동굴탈출로프를 사용할까?",
+    pickups: [
+      { id: "alph-kabuto-hidden-1", item: "potion", qty: 1 },
+      { id: "alph-kabuto-hidden-2", item: "paralyze-heal", qty: 1 },
+      { id: "alph-kabuto-hidden-3", item: "super-potion", qty: 1 },
+      { id: "alph-kabuto-hidden-4", item: "revive", qty: 1 },
+    ],
+  },
+  aerodactyl: {
+    hint: "LIGHT",
+    use: "flash",
+    question: "플래시를 사용할까?",
+    pickups: [
+      { id: "alph-aerodactyl-hidden-1", item: "potion", qty: 1 },
+      { id: "alph-aerodactyl-hidden-2", item: "revive", qty: 1 },
+      { id: "alph-aerodactyl-hidden-3", item: "moon-stone", qty: 1 },
+      { id: "alph-aerodactyl-hidden-4", item: "super-potion", qty: 1 },
+    ],
+  },
+};
+
+/** POST /alph/hidden/open 응답. used 는 이번에 처음 열면서 쓴 것(이미 열려 있으면 null). */
+export interface AlphHiddenOpenResponse extends AlphPuzzlesResponse {
+  opened: AlphPuzzleId[];
+  used: AlphHiddenUse | null;
+  /** 플래시를 쓴 포켓몬 이름 */
+  byNameKo?: string;
 }

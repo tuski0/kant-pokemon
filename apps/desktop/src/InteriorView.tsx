@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { INTERIORS, interiorCollision, isGymKind, npcInFront, opposite, signInFront, type GymTrainersResponse, type InteriorNpc, type WildResponse } from "@kant/shared";
+import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, interiorCollisionNow, isGymKind, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -10,6 +10,8 @@ import { interiorCamera } from "./interiorCamera";
 import { drawInterior, TILE as T } from "./interiorArt";
 import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
 import { startSession } from "./BattleScreen";
+import { pickedBallIndexes } from "./alphHidden";
+import { pickupErrorText, pickupSuccessText } from "./rockSmash";
 
 /** 트레이너 시작 오류 코드를 짧은 안내로 */
 export function trainerStartError(code: string): string {
@@ -47,11 +49,43 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const held = useRef<Dir[]>([]);
   const npcFacing = useRef<Record<string, Dir>>({});
   const bgImg = useRef<HTMLImageElement | null>(null);
+  const itemsImg = useRef<HTMLImageElement | null>(null);
+  // 알프 퍼즐 방·숨은 방: 푼 퍼즐·연 숨은 방(서버), 주운 몬스터볼 id(서버 기록 + 방금 주운 것)
+  const alphState = useRef<{ solved: AlphPuzzleId[]; opened: AlphPuzzleId[] }>({ solved: [], opened: [] });
+  const takenIds = useRef(new Set<string>());
+  const pickupBusy = useRef(false);
   const sheets = useRef<{ hero: HTMLImageElement | null; npc: Record<string, HTMLImageElement> }>({ hero: null, npc: {} });
   const raf = useRef(0);
   const last = useRef(0);
   const live = useRef({ visible, interior, place, battle: !!battle });
   live.current = { visible, interior, place, battle: !!battle };
+  /** 지금 실내의 상태 반영 충돌·그림에 쓰는 값(알프 퍼즐 방은 벽이 열렸는지, 숨은 방은 주운 볼) */
+  const roomState = () => {
+    const it = live.current.interior;
+    const puzzle: AlphPuzzleId = it?.puzzle ?? "kabuto";
+    return {
+      puzzle,
+      wallOpen: it?.kind === "alphPuzzle" && alphState.current.opened.includes(puzzle),
+      pickedItems: it?.kind === "alphHidden" ? pickedBallIndexes(puzzle, takenIds.current) : [],
+    };
+  };
+  const refreshAlph = () => {
+    const k = live.current.interior?.kind;
+    if (k !== "alphPuzzle" && k !== "alphHidden") return;
+    invoke<AlphPuzzlesResponse>("alph_puzzles_get")
+      .then((r) => {
+        alphState.current = { solved: r.solved, opened: r.opened ?? [] };
+        kick();
+      })
+      .catch(() => {});
+    if (k === "alphHidden")
+      invoke<PickupsResponse>("pickups_get")
+        .then((r) => {
+          r.taken.forEach((id) => takenIds.current.add(id));
+          kick();
+        })
+        .catch(() => {});
+  };
   // 체육관 트레이너: 이긴 목록, 싸움 진행 단계, 걸어오는 중인 트레이너 위치, "!" 표시
   const defeated = useRef<string[] | null>(null);
   const phase = useRef<"idle" | "encounter" | "battle">("idle");
@@ -83,9 +117,12 @@ export function InteriorView({ visible }: { visible: boolean }) {
     exclaim.current = null;
     defeated.current = null;
     refreshDefeated();
+    refreshAlph();
     let dead = false;
     bgImg.current = null;
+    itemsImg.current = null;
     if (def.bg) loadImage(def.bg.src).then((img) => { if (!dead) { bgImg.current = img; kick(); } }).catch(() => {});
+    if (def.items) loadImage(def.items.src).then((img) => { if (!dead) { itemsImg.current = img; kick(); } }).catch(() => {});
     Promise.all([loadImage(`${url}/field/hero-${trainer}-walk.png`), ...def.npcs.map((n) => loadImage(`${url}/field/npc-${n.sheet}.png`))])
       .then(([hero, ...npcs]) => {
         if (dead) return;
@@ -131,6 +168,23 @@ export function InteriorView({ visible }: { visible: boolean }) {
       ctx.fillRect(0, 0, d.w * T, d.h * T);
       if (bgImg.current) ctx.drawImage(bgImg.current, d.bg.x, d.bg.y, d.bg.w, d.bg.h, 0, 0, d.w * T, d.h * T);
     } else drawInterior(ctx, d);
+    const rs = roomState();
+    // 알프 숨은 방: 안 주운 몬스터볼만 원본 그림(볼이 있는)에서 잘라 덮어 그린다
+    if (d.items && d.bg && itemsImg.current) {
+      const sc = (d.w * T) / d.bg.w;
+      d.items.cells.forEach((c, i) => {
+        if (!rs.pickedItems.includes(i)) ctx.drawImage(itemsImg.current!, c.rect.x, c.rect.y, c.rect.w, c.rect.h, (c.rect.x - d.bg!.x) * sc, (c.rect.y - d.bg!.y) * sc, c.rect.w * sc, c.rect.h * sc);
+      });
+    }
+    // 알프 퍼즐 방: 열린 숨은 방 입구(벽이 무너진 구멍, 벽 글씨 판 자리)
+    if (d.kind === "alphPuzzle" && rs.wallOpen) {
+      const hx = ALPH_WALL_CELL.x * T;
+      const hy = (ALPH_WALL_CELL.y - 1) * T;
+      ctx.fillStyle = "#6b5d3a";
+      ctx.fillRect(hx - 2, hy - 2, T + 4, T * 2 + 4);
+      ctx.fillStyle = "#0b0907";
+      ctx.fillRect(hx + 2, hy + 2, T - 4, T * 2 - 4);
+    }
     const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number) => {
       ctx.drawImage(sheet, col * HERO, row * HERO, HERO, HERO, (x + 0.5) * T - HERO / 2, (y + 1) * T - FEET, HERO, HERO);
     };
@@ -170,7 +224,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       const d = INTERIORS[it.kind];
       const dt = Math.min(now - last.current, 100);
       last.current = now;
-      const n = advance(st, { collision: interiorCollision(d), heights: d.rows.map((r) => r.split("").map(() => 0)) }, { dir: live.current.place || phase.current !== "idle" ? null : currentDir(held.current), run: false, bike: false }, dt);
+      const n = advance(st, { collision: interiorCollisionNow(d, roomState()), heights: d.rows.map((r) => r.split("").map(() => 0)) }, { dir: live.current.place || phase.current !== "idle" ? null : currentDir(held.current), run: false, bike: false }, dt);
       walk.current = n;
       draw();
       // 체육관: 멈춰 선 자리가 이기지 않은 트레이너의 시야 안이면 싸움이 시작된다
@@ -197,6 +251,19 @@ export function InteriorView({ visible }: { visible: boolean }) {
         held.current = [];
         sfx("select");
         setInterior({ ...it, kind: "alphHall", name: "알프의 유적 지하", arrive: { x: 17, y: 19 } });
+        return;
+      }
+      // 알프 숨은 방: 열린 퍼즐 방 벽 구멍으로 들어가고, 숨은 방 위 구멍(H)으로 퍼즐 방에 돌아온다(도착 칸은 밟는 칸이 아니다)
+      if (!n.move && d.kind === "alphPuzzle" && n.x === ALPH_WALL_CELL.x && n.y === ALPH_WALL_CELL.y && roomState().wallOpen) {
+        held.current = [];
+        sfx("select");
+        setInterior({ ...it, kind: "alphHidden", name: "알프의 유적 숨은 방", arrive: { ...ALPH_HIDDEN_ARRIVE } });
+        return;
+      }
+      if (!n.move && d.kind === "alphHidden" && d.rows[n.y]?.[n.x] === "H") {
+        held.current = [];
+        sfx("select");
+        setInterior({ ...it, kind: "alphPuzzle", name: "알프 퍼즐 방", arrive: { ...ALPH_PUZZLE_ARRIVE } });
         return;
       }
       // 매트에 올라서면 밖으로
@@ -303,6 +370,11 @@ export function InteriorView({ visible }: { visible: boolean }) {
     }
   }, [visible, interior]);
 
+  // 아래 화면(벽 글씨 질문 등)이 닫히면 푼 퍼즐·연 방을 다시 읽는다(방금 열었으면 벽에 구멍이 생긴다)
+  useEffect(() => {
+    if (!place) refreshAlph();
+  }, [place]);
+
   useEffect(() => {
     const talk = (npc: InteriorNpc) => {
       if (!live.current.interior) return;
@@ -323,6 +395,32 @@ export function InteriorView({ visible }: { visible: boolean }) {
     };
     // 대사만 있는 말 걸기(체육관 사람·석상): 위 화면에 대화창이 뜨고 A 로 닫으면 실내로 돌아온다.
     const say = (text: string) => setScene({ art: null, artKey: `interior-${Date.now()}`, anim: "fade", text, onAdvance: () => setScene(null) });
+    // 알프 숨은 방 몬스터볼: 바라보고 A. 아이템·위치(방을 열었는지)는 서버가 확인한다(계정당 한 번).
+    const pickBall = (i: number) => {
+      const it = live.current.interior;
+      const spot = it ? ALPH_HIDDEN[it.puzzle ?? "kabuto"].pickups[i] : undefined;
+      if (!spot || pickupBusy.current) return;
+      pickupBusy.current = true;
+      held.current = [];
+      invoke<PickupTakeResponse>("pickup_take", { id: spot.id })
+        .then((v) => {
+          sfx("pop");
+          takenIds.current.add(spot.id);
+          draw();
+          say(pickupSuccessText(v.nameKo, v.qty));
+        })
+        .catch((e: unknown) => {
+          sfx("deny");
+          if (String(e) === "already_taken") {
+            takenIds.current.add(spot.id);
+            draw();
+          }
+          say(pickupErrorText(e));
+        })
+        .finally(() => {
+          pickupBusy.current = false;
+        });
+    };
     const onDown = (e: KeyboardEvent) => {
       const { visible: vis, interior: it, place: pl } = live.current;
       if (!vis || !it || pl || phase.current !== "idle" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -337,7 +435,11 @@ export function InteriorView({ visible }: { visible: boolean }) {
         const d = INTERIORS[it.kind];
         const st = walk.current;
         const npc = npcInFront(d, st.x, st.y, st.facing);
-        if (npc) {
+        const ball = itemInFront(d, st.x, st.y, st.facing, roomState().pickedItems);
+        if (ball >= 0) {
+          e.preventDefault();
+          pickBall(ball);
+        } else if (npc) {
           e.preventDefault();
           npcFacing.current[npc.sheet] = opposite(st.facing);
           draw();
@@ -348,7 +450,10 @@ export function InteriorView({ visible }: { visible: boolean }) {
             e.preventDefault();
             held.current = [];
             sfx("select");
+            const puz = it.puzzle ?? "kabuto";
             if (sign.opens) setPlace({ kind: sign.opens, name: it.name, puzzle: it.puzzle });
+            else if (sign.hidden && alphState.current.opened.includes(puz)) say("무너진 벽 너머로 안쪽 방이 이어져 있다.");
+            else if (sign.hidden && alphState.current.solved.includes(puz) && !alphState.current.opened.includes(puz)) setPlace({ kind: "alphHidden", name: it.name, puzzle: puz });
             else say((it.puzzle && sign.byPuzzle?.[it.puzzle]) || sign.text);
           }
         }

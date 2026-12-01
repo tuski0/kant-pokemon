@@ -124,6 +124,15 @@ pub async fn alph_puzzle_solve(app: AppHandle, puzzle: String) -> Result<Value, 
     crate::creature::call(app, "POST", "/alph/puzzle/solve", Some(serde_json::json!({ "puzzle": puzzle }))).await
 }
 
+/// 알프의 유적 숨은 아이템 방을 연다(`puzzle` 예: kabuto). 투구는 동굴탈출로프 1개 소모, 프테라는 파티 포켓몬의 플래시. 서버가 조건을 확인하고 다시 보내도 한 번만 처리한다.
+#[tauri::command]
+pub async fn alph_hidden_open(app: AppHandle, puzzle: String) -> Result<Value, String> {
+    if !valid_pickup_id(&puzzle) {
+        return Err("invalid_puzzle".to_string());
+    }
+    crate::creature::call(app, "POST", "/alph/hidden/open", Some(serde_json::json!({ "puzzle": puzzle }))).await
+}
+
 fn valid_pickup_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 48 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
