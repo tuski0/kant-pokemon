@@ -65,7 +65,7 @@ function ResultScene({ reward, onClose }: { reward: BoxReward; onClose: () => vo
   return (
     <div className="result">
       <div className="result-art">
-        {c && !shaking ? <Sprite url={url} speciesId={c.speciesId} size={128} shiny={c.shiny} /> : <span className={shaking ? "egg-shake" : undefined}><ItemImage url={url} name="egg" size={96} /></span>}
+        {c && !shaking ? <Sprite url={url} speciesId={c.speciesId} size={128} shiny={c.shiny} form={c.form} /> : <span className={shaking ? "egg-shake" : undefined}><ItemImage url={url} name="egg" size={96} /></span>}
       </div>
       <button className="dialog" onClick={close}>
         {shaking ? (

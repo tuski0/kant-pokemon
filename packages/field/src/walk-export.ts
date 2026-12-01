@@ -5,6 +5,7 @@
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
 //   boulder.png        괴력 바위 한 칸(24x24, world.json 의 boulders 칸). rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
+//   bridge-deck.png    다리 위층 그림(48x24: 가로 다리 칸 + 세로 다리 칸). world.json 의 bridges 가운데 칸에 앱이 그린다
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 //   npc-<id>.png               실내 NPC 시트(같은 형식)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
@@ -18,6 +19,7 @@ import { buildCollision, type TownScene } from "./town.js";
 import { MINI_PX, renderMiniMap, splitRegionMinis } from "./minimap.js";
 import { drawCutTree } from "./tree-cut.js";
 import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
+import { drawBridgeDeck } from "./bridge-deck.js";
 import { renderTown } from "../scripts/render.js";
 import { withSurfMount } from "./surf-sheet.js";
 
@@ -60,10 +62,20 @@ const to24 = (img: Img): Img => {
 };
 
 function loadMaps(): GridMap[] {
-  return readdirSync(mapsDir)
+  const maps = readdirSync(mapsDir)
     .filter((f) => f.endsWith(".map"))
     .sort()
     .map((f) => parseMap(readFileSync(join(mapsDir, f), "utf8")));
+  // KANT_BRIDGE_TEST=1: 다리 시험 지도를 앱에서 걸어 보도록 태초마을 시작 칸 왼쪽 (12,12) 에 임시 워프를 단다(지도 파일은 안 바뀐다).
+  if (process.env.KANT_BRIDGE_TEST === "1") {
+    const town = maps.find((m) => m.id === "tc-town");
+    const test = maps.find((m) => m.id === "_bridge-test");
+    if (!town || !test) throw new Error("KANT_BRIDGE_TEST: tc-town 또는 _bridge-test 지도가 없다");
+    town.warps.push({ x: 12, y: 12, target: "_bridge-test", to: { x: 2, y: 5 }, dir: "right" });
+    test.warps.push({ x: 1, y: 5, target: "tc-town", to: { x: 13, y: 12 }, dir: "down" });
+    console.log("KANT_BRIDGE_TEST=1: 태초마을 (12,12) -> 다리 시험 지도 임시 워프");
+  }
+  return maps;
 }
 
 /** 장면을 margin 칸 키우고(바깥은 기본 풀), 덮이지 않은 곳에 나무를 심는다. */
@@ -288,6 +300,15 @@ function main(): void {
   writePng(join(outDir, "pickup.png"), drawPickup());
   writePng(join(outDir, "boulder.png"), drawBoulder());
   const regionMinis = splitRegionMinis(baseTiles.mini, info);
+  // 다리(월드 칸 좌표): 양 끝 칸은 바닥 그림에 널빤지로 구워져 있고, 가운데 칸(위층)은 앱이 bridge-deck.png 로 플레이어 위에 덧그린다.
+  const bridges = members.flatMap((m) =>
+    m.bridges.map((b) => {
+      const a = wx(m.id, { x: b.x1, y: b.y1 });
+      const z = wx(m.id, { x: b.x2, y: b.y2 });
+      return { axis: b.axis, x1: a.x, y1: a.y, x2: z.x, y2: z.y };
+    }),
+  );
+  writePng(join(outDir, "bridge-deck.png"), drawBridgeDeck());
   const json = {
     tile: TILE,
     w: scene.w,
@@ -306,6 +327,7 @@ function main(): void {
     boulders,
     waterfalls,
     pickups,
+    bridges,
     legendaries,
     sprites,
     objects,

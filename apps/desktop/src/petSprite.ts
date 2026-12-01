@@ -1,6 +1,7 @@
 // 대표·친구 창의 포켓몬 그림(2026-11-24 결정, 시안 A):
 // 평소에는 5세대 정지 그림, 입력이 들어오면 5세대 움직이는 그림(GIF)으로 바꾸고, IDLE_MS 동안 입력이 없으면 정지 그림으로 돌아온다.
 // 두 그림은 크기가 달라 창은 둘 다 들어가는 크기로 잡고, 둘 다 바닥 가운데에 맞춰 놓는다(바뀔 때 창 크기가 흔들리지 않게).
+import { spriteKey } from "@kant/shared";
 import { SPRITE_PAD, measureSprite } from "./spriteBounds";
 
 /** 정지·움직이는 그림 모두 원본의 2배로 그린다(5세대 그림 96px → 192px). */
@@ -80,10 +81,11 @@ export function createPetSprite(img: HTMLImageElement) {
 
   return {
     /** 종을 바꾼다. 창 크기(배율 100% 기준)를 돌려준다. 더 새 요청에 밀리면 null. */
-    async show(serverUrl: string, speciesId: number): Promise<{ w: number; h: number } | null> {
+    async show(serverUrl: string, speciesId: number, form?: string | null): Promise<{ w: number; h: number } | null> {
       const t = ++token;
-      const stillSrc = `${serverUrl}/sprites/${speciesId}.png`;
-      const movingSrc = `${serverUrl}/sprites/animated/${speciesId}.gif`;
+      const key = spriteKey(speciesId, form);
+      const stillSrc = `${serverUrl}/sprites/${key}.png`;
+      const movingSrc = `${serverUrl}/sprites/animated/${key}.gif`;
       const [fit, gif] = await Promise.all([measureSprite(stillSrc), measureGif(movingSrc)]);
       if (t !== token) return null;
       // measureSprite 의 배치(fit)에서 원본 크기와 경계 상자를 되살린다(배율 2, 여유 SPRITE_PAD).

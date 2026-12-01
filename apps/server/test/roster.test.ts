@@ -32,4 +32,9 @@ describe("roster", () => {
     expect(buildRoster(db, [ids.alice!])).toHaveLength(1);
     expect(buildRoster(db, [])).toEqual([]);
   });
+  it("대표가 안농이면 글자 모양도 보낸다(친구 창 그림)", () => {
+    rep("alice", 201, "앨리스");
+    db.prepare(`UPDATE creatures SET form = 'k' WHERE id = 'c-alice'`).run();
+    expect(buildRoster(db, [ids.alice!])).toEqual([{ id: ids.alice, name: "앨리스", speciesId: 201, hasBox: false, form: "k" }]);
+  });
 });

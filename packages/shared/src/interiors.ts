@@ -8,7 +8,10 @@
 
 //   (도라지 도장 gymViolet) W 벽(위 유리창)  V 허공(막힘)  w 나무 길  L 관장 자리(초록 방석)  p 기둥(막힘)  m 매트
 //   (알프 연구소 alphLab) T 컴퓨터 책상  K 서류함  B 책장  F 화석 진열대(2x2)  r 보라 카펫(걸음)  h 의자  o 주황 의자  P 화분  m 매트
-export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab";
+//   (알프 퍼즐 방 alphPuzzle) S 벽 글씨 판(막힘, 안내)  A 석단(막힘)  P 퍼즐 돌판(막힘, 바라보고 A)  R 잔돌(막힘)  m 매트
+//   (알프 지하 홀 alphHall) Q 석상(막힘)  p 기둥(막힘)  L 사다리(막힘, 그림)  U 사다리 아래 칸(밟으면 지하 입구 방으로 올라감)
+//   (알프 지하 입구 방 alphEntrance) Q 석상(막힘)  R 잔돌(막힘)  L 사다리 윗부분(막힘, 그림)  D 사다리 구멍(밟으면 지하 홀로 내려감)  m 매트(밖으로)
+export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab" | "alphPuzzle" | "alphHall" | "alphEntrance";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
 export type InteriorDir = "up" | "down" | "left" | "right";
@@ -41,6 +44,8 @@ export interface InteriorSign {
   x: number;
   y: number;
   text: string;
+  /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판) */
+  opens?: "alphPuzzle";
 }
 
 export interface InteriorDef {
@@ -158,6 +163,111 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 8, y: 5, sheet: "clerk", facing: "left", opens: null, hidden: true, nameKo: "전시 담당", line: "이 진열대는 유적에서 나온 화석이다. 투구와 암나이트, 프테라까지 전부 아주 오래전 포켓몬의 것이지." },
     ],
   },
+  // 알프의 유적 투구 퍼즐 방(원작 HGSS 퍼즐 방 화면 176x240px = 11x15칸 그대로, 2026-11-30). 돌판 퍼즐은 다음 작업에서 연다.
+  alphPuzzle: {
+    kind: "alphPuzzle",
+    w: 11,
+    h: 15,
+    rows: [
+      "###########",
+      "#####S#####",
+      "#####S#####",
+      "#.........#",
+      "#..AAAAA..#",
+      "#..AAAAA.R#",
+      "#..AAPAAR.#",
+      "#.........#",
+      "#.........#",
+      "#.........#",
+      "#..R......#",
+      "#.......R.#",
+      "#.........#",
+      "#####.#####",
+      "#####m#####",
+    ],
+    spawn: { x: 5, y: 13 },
+    bg: { src: "/interiors/alph-puzzle-hgss.png", x: 0, y: 0, w: 176, h: 240 },
+    npcs: [],
+    signs: [
+      { x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다." },
+      { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다.", opens: "alphPuzzle" },
+    ],
+  },
+  // 알프의 유적 지하 홀(원작 HGSS 화면 464x592px = 29x37칸 그대로, 2026-11-30). 퍼즐을 풀면 바닥이 깨져 여기로 떨어진다.
+  // 석상이 늘어선 가로 복도 5단을 기둥 사이 3칸 통로가 지그재그로 잇는다. 가운데 단의 사다리(U)로 올라가면 원작처럼 지하 입구 방(alphEntrance)이 나오고, 그 방의 매트로 나가면 밖(들어온 건물 문 앞)이다.
+  alphHall: {
+    kind: "alphHall",
+    w: 29,
+    h: 37,
+    rows: [
+      "#############################",
+      "#############################",
+      "#############################",
+      "#...........................#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#...........................#",
+      "##p...p######################",
+      "##p...p######################",
+      "#.p...p.....................#",
+      "#...........................#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#...........................#",
+      "######################p...p##",
+      "######################p...p##",
+      "#................L....p...p.#",
+      "#................L..........#",
+      "#.Q..............U........Q.#",
+      "#.Q.......................Q.#",
+      "#...........................#",
+      "##p...p######################",
+      "##p...p######################",
+      "#.p...p.....................#",
+      "#...........................#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#...........................#",
+      "######################p...p##",
+      "######################p...p##",
+      "#.....................p...p.#",
+      "#...........................#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#.Q...Q...Q...Q...Q...Q...Q.#",
+      "#############################",
+      "#############################",
+      "#############################",
+    ],
+    spawn: { x: 15, y: 19 },
+    bg: { src: "/interiors/alph-hall-hgss.png", x: 0, y: 0, w: 464, h: 592 },
+    npcs: [],
+    signs: [],
+  },
+  // 알프의 유적 지하 입구 방(원작 HGSS 화면 208x192px = 13x12칸 그대로, 2026-12-01). 지하 홀 사다리로 올라오면 여기이고, 아래 매트로 나가면 퍼즐 방 건물 문 앞이다.
+  // 잔돌 중 (9,6)은 막으면 오른쪽 석상 사이 (10,6) 칸이 갇혀서 걸을 수 있게 둔다.
+  alphEntrance: {
+    kind: "alphEntrance",
+    w: 13,
+    h: 12,
+    rows: [
+      "#############",
+      "#############",
+      "#############",
+      "##QR......Q##",
+      "##Q.......Q##",
+      "##Q.....R.Q##",
+      "##....L....##",
+      "##Q...D...Q##",
+      "##Q.R.....Q##",
+      "#####...#####",
+      "#####...#####",
+      "######m######",
+    ],
+    spawn: { x: 6, y: 8 },
+    bg: { src: "/interiors/alph-entrance-hgss.png", x: 0, y: 0, w: 208, h: 192 },
+    npcs: [],
+    signs: [],
+  },
   gymViolet: {
     kind: "gymViolet",
     w: 20,
@@ -205,6 +315,7 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
 export function interiorKindOfDoor(name: string): InteriorKind | null {
   if (name.includes("알프 연구소")) return "alphLab";
+  if (name.includes("알프 퍼즐 방")) return "alphPuzzle";
   if (name.includes("센터")) return "center";
   if (name.includes("상점")) return "shop";
   if (name.includes("도라지 도장")) return "gymViolet";
@@ -212,12 +323,17 @@ export function interiorKindOfDoor(name: string): InteriorKind | null {
   return null;
 }
 
+/** 밟으면 다른 곳으로 가는 칸의 글자: 매트(m, 밖으로)와, 알프 지하 홀의 사다리 아래(U)·지하 입구 방의 사다리 구멍(D). 체육관의 D 는 계단 꾸밈이라 여기 없다. */
+export function interiorTriggerChars(kind: InteriorKind): string {
+  return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : "m";
+}
+
 /** 걷기 판정용 충돌 격자: 벽·카운터·화분·기계·진열대·NPC 칸은 막힘('#'), 나머지는 걸을 수 있다('.'). */
 export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : def.kind === "alphHall" ? ".mU" : def.kind === "alphEntrance" ? ".mD" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
 }

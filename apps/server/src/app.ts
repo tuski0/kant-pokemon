@@ -7,6 +7,7 @@ import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadPickups, takenPickups, takePickup } from "./pickups.js";
+import { AlphError, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
@@ -51,6 +52,8 @@ import {
   FLY_PATH,
   FIELD_MOVE_PATH,
   PICKUPS_PATH,
+  ALPH_PUZZLES_PATH,
+  ALPH_PUZZLE_SOLVE_PATH,
   PICKUP_TAKE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
@@ -134,6 +137,7 @@ import {
   type TrainerNameCheckResponse,
   TRAINERS,
   isTrainerId,
+  isValidForm,
   type TrainerId,
   type TrainerOption,
   type TrainerResponse,
@@ -166,6 +170,27 @@ import {
   sendDm,
   sendGlobal,
 } from "./chat.js";
+
+
+/** 포켓몬 그림 파일 이름 "<번호>.<ext>" 또는 모양 붙은 "<번호>-<모양>.<ext>"(안농 글자)를 읽는다. 맞지 않으면 null.
+ *  files 는 먼저 찾아볼 이름 순서: 모양 그림, 없으면 같은 종의 기본 그림(옛 데이터 폴더에도 그림이 나오게). */
+function spriteFileNames(file: string, ext: "png" | "gif", maxId = 1025): string[] | null {
+  const m = /^(\d{1,4})(?:-([a-z]{1,12}))?\.(png|gif)$/.exec(file);
+  if (!m || m[3] !== ext) return null;
+  const id = Number(m[1]);
+  if (id < 1 || id > maxId) return null;
+  if (m[2] === undefined) return [`${id}.${ext}`];
+  if (!isValidForm(id, m[2])) return null;
+  return [`${id}-${m[2]}.${ext}`, `${id}.${ext}`];
+}
+const firstExisting = (dir: string | null, sub: string[], names: string[] | null): string | null => {
+  if (!dir || !names) return null;
+  for (const n of names) {
+    const p = path.join(dir, ...sub, n);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+};
 
 export interface BuildAppOptions {
   /** WebSocket 연결 후 auth 메시지를 기다리는 시간(테스트에서 줄인다). */
@@ -216,6 +241,7 @@ const FIELD_FILES: Record<string, string> = {
   "world-objects.png": "image/png",
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
+  "bridge-deck.png": "image/png",
 };
 /** 지역별 타운맵 축소 지도 world-mini-<region>.png (광장은 plaza, 나머지는 지도 `region:` 값 = 월드 지역 id) */
 const miniType = (name: string): string | undefined => (/^world-mini-[a-z]{2,8}\.png$/.test(name) ? "image/png" : undefined);
@@ -367,9 +393,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/icons/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = iconsDir && id >= 1 && id <= 1025 ? path.join(iconsDir, `${id}.png`) : null;
+    const file = firstExisting(iconsDir, [], spriteFileNames((req.params as { file: string }).file, "png"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -412,9 +436,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
 
   app.get("/sprites/animated/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", `${id}.gif`) : null;
+    const file = firstExisting(spritesDir, ["animated"], spriteFileNames((req.params as { file: string }).file, "gif"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -423,9 +445,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/animated/back/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.gif$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "animated", "back", `${id}.gif`) : null;
+    const file = firstExisting(spritesDir, ["animated", "back"], spriteFileNames((req.params as { file: string }).file, "gif"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -434,9 +454,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/back/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, "back", `${id}.png`) : null;
+    const file = firstExisting(spritesDir, ["back"], spriteFileNames((req.params as { file: string }).file, "png"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -463,15 +481,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // 이로치 그림: /sprites/shiny/<기본 그림 경로>. 이로치 파일이 없으면 같은 종의 기본 그림을 대신 보낸다.
   app.get("/sprites/shiny/*", async (req, reply) => {
     const rel = (req.params as { "*": string })["*"];
-    const m = /^((?:animated\/)?(?:back\/)?)(\d{1,4})\.(png|gif)$/.exec(rel);
-    const id = m ? Number(m[2]) : 0;
-    const ext = m?.[3];
+    const m = /^((?:animated\/)?(?:back\/)?)([^/]+)$/.exec(rel);
     const sub = m?.[1] ?? "";
     // gif 는 animated/ 아래에만, png 는 animated/ 밖에만 있다.
-    const okKind = m && ((ext === "gif" && sub.startsWith("animated/")) || (ext === "png" && !sub.startsWith("animated/")));
-    const tail = `${sub}${id}.${ext}`;
-    const candidates = spritesDir && okKind && id >= 1 && id <= 1025 ? [path.join(spritesDir, "shiny", tail), path.join(spritesDir, tail)] : [];
-    const file = candidates.find((f) => fs.existsSync(f));
+    const ext = sub.startsWith("animated/") ? "gif" : "png";
+    const names = m ? spriteFileNames(m[2]!, ext) : null;
+    // 이로치 모양 그림 -> 일반 모양 그림 -> 이로치 기본 그림 -> 일반 기본 그림 순서로 찾는다(글자 모양이 색보다 중요하다).
+    const subDirs = sub.split("/").filter(Boolean);
+    let file: string | null = null;
+    for (const n of names ?? []) {
+      file = firstExisting(spritesDir, ["shiny", ...subDirs], [n]) ?? firstExisting(spritesDir, subDirs, [n]);
+      if (file) break;
+    }
     if (!file) {
       reply.code(404);
       return { error: "not_found" };
@@ -483,9 +504,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
   app.get("/sprites/:file", async (req, reply) => {
-    const m = /^(\d{1,4})\.png$/.exec((req.params as { file: string }).file);
-    const id = m ? Number(m[1]) : 0;
-    const file = spritesDir && id >= 1 && id <= 1025 ? path.join(spritesDir, `${id}.png`) : null;
+    const file = firstExisting(spritesDir, [], spriteFileNames((req.params as { file: string }).file, "png"));
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
       return { error: "not_found" };
@@ -905,7 +924,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown; rock?: unknown };
+      const body = (req.body ?? {}) as { section?: unknown; sea?: unknown; rock?: unknown; alph?: unknown };
+      // 알프의 유적 지하 홀: 퍼즐을 푼 계정만, 푼 퍼즐의 글자 중 하나인 안농 Lv.5(출현표는 알프 유적 9 번으로 기록)
+      if (body.alph === true) {
+        let unown;
+        try {
+          unown = pickHallUnown(db, g.account.id, (n) => g.ctx.rng.int(n));
+        } catch (e) {
+          if (e instanceof AlphError) return reply.code(e.status).send({ error: e.code });
+          throw e;
+        }
+        return startWild(db, g.ctx, g.account.id, 9, false, unown);
+      }
       // 바위깨기로 튀어나온 꼬마돌: 방금 바위를 부술 때 서버가 굴려 받은 표가 있어야 한다(표는 전투가 시작된 뒤에 쓴다).
       if (body.rock === true) {
         if (!rockTickets.has(g.account.id)) return reply.code(400).send({ error: "no_rock_encounter" });
@@ -958,6 +988,22 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   });
   // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
   const pickupSpots = loadPickups(fieldDir);
+  // 알프의 유적 퍼즐: 푼 목록 / 풀었음 기록(퍼즐은 앱에서 푼다. 다시 보내도 한 번만 기록)
+  app.get(ALPH_PUZZLES_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return solvedPuzzles(db, account.id);
+  });
+  app.post(ALPH_PUZZLE_SOLVE_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    try {
+      return solvePuzzle(db, account.id, ((req.body ?? {}) as { puzzle?: unknown }).puzzle, Date.now());
+    } catch (e) {
+      if (e instanceof AlphError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
   app.get(PICKUPS_PATH, async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;

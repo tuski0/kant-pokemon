@@ -74,7 +74,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
     }
     setBoxView({
       title: pickKind === "swap" ? `${under?.nameKo ?? ""}과(와) 바꿀 파티 포켓몬을 고르세요` : "박스에 맡길 파티 포켓몬을 고르세요",
-      rows: party.map((c) => ({ speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, shiny: c.shiny, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: expPct(c) })),
+      rows: party.map((c) => ({ speciesId: c.speciesId, nameKo: c.nameKo, level: c.level, shiny: c.shiny, form: c.form, hp: c.hp ?? c.stats?.hp, maxHp: c.stats?.hp, expPct: expPct(c) })),
       sel: pickSel,
       onSelect: (i) => {
         setPickSel(i);
@@ -246,10 +246,10 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
           const hover = mode === "carry" && !!held && i === cur;
           return (
             <button key={i} className={["pcbox-cell", c ? "" : "empty", i === cur && mode !== "pick" ? "on" : "", origin ? "held" : ""].filter(Boolean).join(" ")} aria-label={c ? c.nameKo : "빈 칸"} onClick={() => setCur(i)}>
-              {c && <PartyIcon url={url} speciesId={c.speciesId} box={34} />}
+              {c && <PartyIcon url={url} speciesId={c.speciesId} box={34} form={c.form} />}
               {hover && held && (
                 <span className="pcbox-hold" data-testid="pcbox-hold">
-                  <PartyIcon url={url} speciesId={held.speciesId} box={34} />
+                  <PartyIcon url={url} speciesId={held.speciesId} box={34} form={held.form} />
                 </span>
               )}
             </button>

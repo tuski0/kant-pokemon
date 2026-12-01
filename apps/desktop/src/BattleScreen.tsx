@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { BattleEvent } from "@kant/battle";
-import { SHOP_CATEGORIES, SHOP_ITEMS, type TrainerRewardEvent, type WildAction, type WildBattleView, type WildResponse } from "@kant/shared";
+import { SHOP_CATEGORIES, SHOP_ITEMS, spriteKey, type TrainerRewardEvent, type WildAction, type WildBattleView, type WildResponse } from "@kant/shared";
 import { PartyPanel } from "./PartyPanel";
 import { PARTY_SLOTS, movePanel } from "./party";
 import { clsKo, moveGridNext, statText } from "./battleMoves";
@@ -93,24 +93,24 @@ export function BattleTop({ session }: { session: BattleSession }) {
         <BattleFxLayer fx={session.disp.effect} url={url} />
         <div className="bt-slot bt-slot-enemy">
           <div className="bt-platform" />
-          <BtSprite
-            key={`e${foe.speciesId}${foe.shiny ? "s" : ""}-${disp.fx.ek}`}
+          {url && <BtSprite
+            key={`e${foe.speciesId}${foe.form ?? ""}${foe.shiny ? "s" : ""}-${disp.fx.ek}`}
             className={`bt-spr ${disp.fx.enemy}`}
-            sources={[`${url}${spriteRoot(foe.shiny)}/animated/${foe.speciesId}.gif`, `${url}${spriteRoot(foe.shiny)}/${foe.speciesId}.png`]}
+            sources={[`${url}${spriteRoot(foe.shiny)}/animated/${spriteKey(foe.speciesId, foe.form)}.gif`, `${url}${spriteRoot(foe.shiny)}/${spriteKey(foe.speciesId, foe.form)}.png`]}
             scales={[2, 1.5]}
             maxH={82}
-          />
+          />}
         </div>
         <div className="bt-slot bt-slot-me">
           <div className="bt-platform bt-platform-me" />
-          <BtSprite
-            key={`p${me.speciesId}${me.shiny ? "s" : ""}-${disp.fx.mk}`}
+          {url && <BtSprite
+            key={`p${me.speciesId}${me.form ?? ""}${me.shiny ? "s" : ""}-${disp.fx.mk}`}
             className={`bt-spr ${disp.fx.me}`}
-            sources={[`${url}${spriteRoot(me.shiny)}/animated/back/${me.speciesId}.gif`, `${url}${spriteRoot(me.shiny)}/back/${me.speciesId}.png`, `${url}${spriteRoot(me.shiny)}/${me.speciesId}.png`]}
+            sources={[`${url}${spriteRoot(me.shiny)}/animated/back/${spriteKey(me.speciesId, me.form)}.gif`, `${url}${spriteRoot(me.shiny)}/back/${spriteKey(me.speciesId, me.form)}.png`, `${url}${spriteRoot(me.shiny)}/${spriteKey(me.speciesId, me.form)}.png`]}
             scales={[3, 2, 1.5]}
             maxH={108}
             flipFrom={2}
-          />
+          />}
         </div>
         <div className="bt-box bt-box-me">
           <div className="bt-name">
@@ -574,7 +574,7 @@ export function BattleScreen() {
               return (
                 <PartyPanel
                   key={i}
-                  c={m ? { speciesId: m.speciesId, nameKo: m.nameKo, level: m.level, hp: m.hp, maxHp: m.maxHp, shiny: m.shiny } : null}
+                  c={m ? { speciesId: m.speciesId, nameKo: m.nameKo, level: m.level, hp: m.hp, maxHp: m.maxHp, shiny: m.shiny, form: m.form } : null}
                   lead={i === view.active}
                   url={url}
                   state={i === sel ? "sel" : ""}

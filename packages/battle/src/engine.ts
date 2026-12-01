@@ -35,6 +35,8 @@ export interface Mon {
   flinched: boolean;
   /** 이로치(모습만 다르다). 없으면 일반. */
   shiny?: boolean;
+  /** 모양(안농 글자). 모습만 다르다. 없으면 기본 모양. */
+  form?: string;
 }
 export interface Side {
   mons: Mon[];
@@ -99,12 +101,13 @@ const CRIT_CHANCE = [1 / 24, 1 / 8, 1 / 2, 1];
 
 export const freshStages = (): Stages => ({ atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 });
 
-export function makeMon(spec: { speciesId: number; nameKo: string; level: number; types: number[]; stats: StatValues; moves: { moveId: number; pp: number; maxPp: number }[]; hp?: number; status?: Status | null; shiny?: boolean }): Mon {
+export function makeMon(spec: { speciesId: number; nameKo: string; level: number; types: number[]; stats: StatValues; moves: { moveId: number; pp: number; maxPp: number }[]; hp?: number; status?: Status | null; shiny?: boolean; form?: string }): Mon {
   return {
     speciesId: spec.speciesId, nameKo: spec.nameKo, level: spec.level, types: spec.types, stats: spec.stats,
     hp: spec.hp ?? spec.stats.hp, moves: spec.moves.map((m) => ({ ...m })), status: spec.status ?? null,
     sleepTurns: 0, toxicTurns: 0, stages: freshStages(), flinched: false,
     ...(spec.shiny ? { shiny: true } : {}),
+    ...(spec.form ? { form: spec.form } : {}),
   };
 }
 

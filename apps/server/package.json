@@ -12,7 +12,8 @@
     "create-admin": "tsx --env-file-if-exists=.env src/create-admin.ts",
     "dev-bot": "tsx --env-file-if-exists=.env src/dev-bot.ts",
     "dev-grant": "tsx --env-file-if-exists=.env src/dev-grant.ts",
-    "dev-shiny": "tsx --env-file-if-exists=.env src/dev-shiny.ts"
+    "dev-shiny": "tsx --env-file-if-exists=.env src/dev-shiny.ts",
+    "dev-unown": "tsx --env-file-if-exists=.env src/dev-unown.ts"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.7",

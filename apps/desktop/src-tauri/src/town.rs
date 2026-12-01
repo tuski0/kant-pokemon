@@ -57,10 +57,13 @@ pub async fn wild_get(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>, rock: Option<bool>) -> Result<Value, String> {
+pub async fn wild_start(app: AppHandle, section: u64, sea: Option<bool>, rock: Option<bool>, alph: Option<bool>) -> Result<Value, String> {
     // sea: 파도타기 중 바다에서 만나는 야생(서버가 파도타기 상태와 물 칸 위치를 확인한다).
     // rock: 바위깨기로 튀어나온 꼬마돌(서버가 방금 부술 때 굴려 준 표를 확인한다).
-    let body = if rock == Some(true) {
+    // alph: 알프의 유적 지하 홀의 안농(서버가 푼 퍼즐을 확인하고 글자를 고른다).
+    let body = if alph == Some(true) {
+        serde_json::json!({ "section": section, "alph": true })
+    } else if rock == Some(true) {
         serde_json::json!({ "section": section, "rock": true })
     } else if sea == Some(true) {
         serde_json::json!({ "section": section, "sea": true })
@@ -104,6 +107,21 @@ pub async fn pickup_take(app: AppHandle, id: String) -> Result<Value, String> {
         return Err("not_found".to_string());
     }
     crate::creature::call(app, "POST", "/pickup/take", Some(serde_json::json!({ "id": id }))).await
+}
+
+/// 알프의 유적 퍼즐: 푼 목록.
+#[tauri::command]
+pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/alph/puzzles", None).await
+}
+
+/// 알프의 유적 퍼즐을 풀었다고 서버에 기록한다(`puzzle` 예: kabuto). 다시 보내도 한 번만 기록된다.
+#[tauri::command]
+pub async fn alph_puzzle_solve(app: AppHandle, puzzle: String) -> Result<Value, String> {
+    if !valid_pickup_id(&puzzle) {
+        return Err("invalid_puzzle".to_string());
+    }
+    crate::creature::call(app, "POST", "/alph/puzzle/solve", Some(serde_json::json!({ "puzzle": puzzle }))).await
 }
 
 fn valid_pickup_id(id: &str) -> bool {

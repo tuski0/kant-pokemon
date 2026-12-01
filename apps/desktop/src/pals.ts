@@ -8,7 +8,7 @@ import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
 import { giftDoneShort, giftErrorShort } from "./boxGift";
 
-type Info = { name: string; speciesId: number; hasBox: boolean };
+type Info = { name: string; speciesId: number; hasBox: boolean; form?: string };
 const card = document.querySelector<HTMLDivElement>("#pal")!;
 const img = card.querySelector("img")!;
 const nameEl = card.querySelector("span")!;
@@ -71,10 +71,10 @@ ball.addEventListener("click", async () => {
 function render() {
   renderBall();
   if (!info || !serverUrl) return;
-  const { name, speciesId } = info;
+  const { name, speciesId, form } = info;
   nameEl.textContent = name;
   // 평소엔 5세대 정지 그림, 친구가 치면 움직이는 그림(petSprite.ts). 창은 그림 + 닉네임에 맞춘다.
-  void sprite.show(serverUrl, speciesId).then((size) => {
+  void sprite.show(serverUrl, speciesId, form).then((size) => {
     if (!size) return;
     const w = Math.max(size.w, nameWidth(name));
     const h = size.h + NAME_H;

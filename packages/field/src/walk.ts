@@ -1,6 +1,6 @@
 // 필드 걷기 규칙(순수 함수): 키 입력 -> 칸 단위 이동, 속도, 방향만 바꾸기, 턱 점프, 카메라, 그림 칸 고르기.
 // 막힘·턱 판정은 stepOnGrid 를 쓴다. 시간(ms)을 인자로 받아서 테스트하기 쉽다.
-import { stepOnGrid, type Dir } from "./gridmap.js";
+import { stepOnBridge, type BridgeDef, type Dir, type Layer } from "./gridmap.js";
 
 export type MoveMode = "walk" | "run" | "bike" | "surf";
 
@@ -26,6 +26,8 @@ export interface Move {
   jump: boolean;
   /** 이 걸음에서 내딛는 발(0/1). 걸을 때마다 번갈아 바뀐다. */
   leg: 0 | 1;
+  /** 걸음이 끝났을 때 서는 층(다리 위 1). 없으면 0 */
+  toLayer?: Layer;
 }
 
 export interface WalkState {
@@ -38,6 +40,8 @@ export interface WalkState {
   /** 멈춰 있던 시간(ms) */
   idleMs: number;
   leg: 0 | 1;
+  /** 서 있는 층: 0 = 땅(다리 아래 포함), 1 = 다리 위. 없으면 0 */
+  layer?: Layer;
 }
 
 export interface WalkInput {
@@ -53,6 +57,8 @@ export interface WalkWorld {
   heights?: number[][];
   /** 파도타기 중이면 물 칸('~')도 걷는다(땅으로 나가면 그냥 땅을 걷는다). 내림은 호출하는 쪽이 칸을 보고 정한다. */
   surf?: boolean;
+  /** 다리(월드 칸 좌표). 없으면 다리 없는 월드 */
+  bridges?: readonly BridgeDef[];
 }
 
 export function initialWalk(x: number, y: number, facing: Dir = "down"): WalkState {
@@ -77,7 +83,7 @@ export function advance(prev: WalkState, world: WalkWorld, input: WalkInput, dtM
         break;
       }
       left -= need;
-      st = { x: m.toX, y: m.toY, facing: m.dir, move: null, turn: 0, idleMs: 0, leg: m.leg === 0 ? 1 : 0 };
+      st = { x: m.toX, y: m.toY, facing: m.dir, move: null, turn: 0, idleMs: 0, leg: m.leg === 0 ? 1 : 0, layer: m.toLayer ?? 0 };
       continue;
     }
     if (!input.dir) {
@@ -94,7 +100,7 @@ export function advance(prev: WalkState, world: WalkWorld, input: WalkInput, dtM
       left -= use;
       continue;
     }
-    const to = stepOnGrid(world.collision, st.x, st.y, input.dir, world.heights, world.surf === true);
+    const to = stepOnBridge(world.collision, st.x, st.y, st.layer ?? 0, input.dir, world.heights, world.surf === true, world.bridges);
     if (!to) {
       st = { ...st, idleMs: st.idleMs + left };
       left = 0;
@@ -105,7 +111,7 @@ export function advance(prev: WalkState, world: WalkWorld, input: WalkInput, dtM
     st = {
       ...st,
       idleMs: 0,
-      move: { fromX: st.x, fromY: st.y, toX: to.x, toY: to.y, dir: input.dir, mode, elapsed: 0, duration: jump ? JUMP_MS : STEP_MS[mode], jump, leg: st.leg },
+      move: { fromX: st.x, fromY: st.y, toX: to.x, toY: to.y, dir: input.dir, mode, elapsed: 0, duration: jump ? JUMP_MS : STEP_MS[mode], jump, leg: st.leg, toLayer: to.layer },
     };
   }
   return st;
@@ -117,6 +123,13 @@ export function renderPos(s: WalkState): { x: number; y: number; hop: number } {
   if (!m) return { x: s.x, y: s.y, hop: 0 };
   const p = Math.min(1, m.elapsed / m.duration);
   return { x: m.fromX + (m.toX - m.fromX) * p, y: m.fromY + (m.toY - m.fromY) * p, hop: m.jump ? Math.sin(Math.PI * p) * 0.7 : 0 };
+}
+
+/** 그릴 때의 층: 걷는 중이면 걸음의 절반을 지난 뒤부터 도착 층으로 본다(다리에 오르내리는 순간 그림 순서가 바뀐다). */
+export function renderLayer(s: WalkState): Layer {
+  const m = s.move;
+  if (!m) return s.layer ?? 0;
+  return m.elapsed / m.duration >= 0.5 ? (m.toLayer ?? 0) : (s.layer ?? 0);
 }
 
 const DIR_ROW: Record<Dir, number> = { down: 0, left: 1, right: 2, up: 3 };

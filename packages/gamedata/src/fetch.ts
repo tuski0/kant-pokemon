@@ -13,6 +13,9 @@ const SPRITES_DIR_NAME = "sprites-bw";
 const BW_LAST_ID = 649;
 const spriteUrl = (id: number) =>
   `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id <= BW_LAST_ID ? "versions/generation-v/black-white/" : ""}${id}.png`;
+/** 안농 글자 모양(packages/shared/src/forms.ts 의 UNOWN_FORMS 와 같은 목록, gamedata 는 shared 에 의존하지 않아서 따로 적는다) */
+const UNOWN_SPECIES_ID = 201;
+const UNOWN_FORMS = [..."abcdefghijklmnopqrstuvwxyz", "exclamation", "question"];
 const skipSprites = process.argv.includes("--no-sprites");
 
 async function getSha(): Promise<string> {
@@ -264,6 +267,46 @@ async function main() {
     }),
   );
   console.log(`이로치 그림: 성공 ${shOk}, 기존 ${shSkipped}, 실패 ${shFailed.length}`);
+  // 안농 글자 모양 그림(a~z·exclamation·question): 앞·뒤·움직이는 그림·이로치·메뉴 아이콘. 파일 이름 "201-<모양>".
+  // 없는 파일은 서버가 같은 종 기본 그림으로 대신 보낸다.
+  const BW = `${SP}/versions/generation-v/black-white`;
+  const formJobs = UNOWN_FORMS.flatMap((f) => {
+    const k = `${UNOWN_SPECIES_ID}-${f}`;
+    return [
+      { p: join(spDir, `${k}.png`), url: `${BW}/${k}.png` },
+      { p: join(spDir, "back", `${k}.png`), url: `${BW}/back/${k}.png` },
+      { p: join(spDir, "animated", `${k}.gif`), url: `${BW}/animated/${k}.gif` },
+      { p: join(spDir, "animated", "back", `${k}.gif`), url: `${BW}/animated/back/${k}.gif` },
+      { p: join(spDir, "shiny", `${k}.png`), url: `${BW}/shiny/${k}.png` },
+      { p: join(spDir, "shiny", "back", `${k}.png`), url: `${BW}/back/shiny/${k}.png` },
+      { p: join(spDir, "shiny", "animated", `${k}.gif`), url: `${BW}/animated/shiny/${k}.gif` },
+      { p: join(spDir, "shiny", "animated", "back", `${k}.gif`), url: `${BW}/animated/back/shiny/${k}.gif` },
+      { p: join(outDir, "icons", `${k}.png`), url: `${SP}/versions/generation-vii/icons/${k}.png` },
+    ];
+  });
+  mkdirSync(join(outDir, "icons"), { recursive: true });
+  let fmOk = 0;
+  let fmSkipped = 0;
+  const fmFailed: string[] = [];
+  let fi = 0;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (fi < formJobs.length) {
+        const job = formJobs[fi++]!;
+        if (existsSync(job.p)) {
+          fmSkipped++;
+          continue;
+        }
+        try {
+          writeFileSync(job.p, await download(job.url, 2));
+          fmOk++;
+        } catch {
+          fmFailed.push(job.url.split("/").slice(-2).join("/"));
+        }
+      }
+    }),
+  );
+  console.log(`안농 글자 그림: 성공 ${fmOk}, 기존 ${fmSkipped}, 실패 ${fmFailed.length}${fmFailed.length ? ` (${fmFailed.slice(0, 5).join(", ")}…)` : ""}`);
   // 소리: 포켓몬 울음소리(원작 것, 없으면 최신)와 전투 배경음악. 수록 세대의 종만 받고, 저장소에 넣지 않는다.
   const audioDir = join(outDir, "audio");
   mkdirSync(join(audioDir, "cries"), { recursive: true });

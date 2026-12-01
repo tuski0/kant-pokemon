@@ -51,11 +51,11 @@ export type UiState = {
   setInterior: (i: InteriorState | null) => void;
 };
 
-/** door: 들어온 문의 월드 칸 좌표(나올 때 그 앞으로 돌아간다). */
-export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number } };
+/** door: 들어온 문의 월드 칸 좌표(나올 때 그 앞으로 돌아간다). arrive: 있으면 spawn 대신 이 칸에서 시작한다(알프 지하 홀↔입구 방 사다리 이동). */
+export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number }; arrive?: { x: number; y: number } };
 
 /** healed: 전멸해서 센터로 옮겨진 경우(이미 회복되어 있다). */
-export type Place = { kind: "center" | "shop" | "locked"; name: string; healed?: boolean };
+export type Place = { kind: "center" | "shop" | "locked" | "alphPuzzle"; name: string; healed?: boolean };
 
 /** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
 export type BattleSession = {

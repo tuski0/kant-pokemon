@@ -298,11 +298,12 @@ export function playerMon(ctx: WildCtx, row: Row, creature: ReturnType<typeof to
     hp: Math.min(stats.hp, row.cur_hp ?? stats.hp),
     status: (row.status as Mon["status"]) ?? null,
     shiny: creature.shiny === true,
+    ...(creature.form ? { form: creature.form } : {}),
   });
 }
 
 /** wild 가 true 면 야생 상대로 1/100 로 이로치를 추첨한다(잡으면 그 값이 그대로 개체가 된다). 트레이너 팀은 이로치가 아니다. */
-function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false): Mon {
+function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false, form?: string): Mon {
   const sp = ctx.data.speciesById.get(speciesId)!;
   const iv = () => ctx.rng.int(32);
   const ivs: StatValues = { hp: iv(), atk: iv(), def: iv(), spa: iv(), spd: iv(), spe: iv() };
@@ -315,6 +316,7 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false):
     stats: calcStats(sp.baseStats, ivs, evs, level, undefined),
     moves: defaultMoves(ctx.moves, speciesId, level),
     shiny: wild && rollShiny((n) => ctx.rng.int(n)),
+    ...(form ? { form } : {}),
   });
 }
 
@@ -360,6 +362,7 @@ export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView 
     maxHp: m.stats.hp,
     status: m.status,
     ...(m.shiny ? { shiny: true } : {}),
+    ...(m.form ? { form: m.form } : {}),
     ...(creatureId ? { creatureId } : {}),
     // 상대 기술 이름도 화면 문장("꼬렛의 몸통박치기!")에 필요해서 함께 보낸다.
     moves: m.moves.map((mv) => {
@@ -396,7 +399,7 @@ export function getWild(db: Database.Database, ctx: WildCtx, accountId: string):
 }
 
 /** sea 가 true 면 파도타기 중 바다 표(SEA_ENCOUNTERS)로 만난다. 파도타기 중인지·물 칸인지는 호출하는 쪽(라우트)이 서버 상태로 확인한다. */
-export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary?: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
+export function startWild(db: Database.Database, ctx: WildCtx, accountId: string, section: unknown, sea = false, fixed?: { id: number; level: number; legendary?: string; form?: string }, fishTable?: { id: number; weight: number; min: number; max: number }[]): WildResponse {
   // fixed: 전설 포켓몬처럼 상대가 정해진 전투(출현표를 쓰지 않는다)
   if (!fixed && !fishTable && (typeof section !== "number" || !(sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section])) throw new WildError(400, "invalid_section");
   return db.transaction(() => {
@@ -409,7 +412,7 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
     const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea));
-    const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true)]);
+    const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true, fixed?.form)]);
     const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed?.legendary ? { legendary: fixed.legendary } : {}) } };
     lastStart.set(accountId, now);
     save(db, accountId, saved, now);
@@ -647,7 +650,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       const r = throwBall(catchValue(target.stats.hp, target.hp, rate, BALL_MULTIPLIER[item]!, target.status), ctx.rng);
       events.push({ type: "ball", item } satisfies BattleEvent, { type: "shake", times: r.shakes } satisfies BattleEvent);
       if (r.caught) {
-        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level, target.shiny === true);
+        const id = insertCreature(db, ctx.data, accountId, target.speciesId, "wild", (n) => ctx.rng.int(n), ctx.now(), target.level, target.shiny === true, target.form ?? null);
         const placed = db.prepare(`SELECT party_slot FROM creatures WHERE id = ?`).get(id) as { party_slot: number | null };
         events.push({ type: "caught", speciesId: target.speciesId, nameKo: target.nameKo, toBox: placed.party_slot === null } satisfies BattleEvent);
         // 전설 포켓몬을 잡았으면 기록한다(같은 트랜잭션, 다시 나타나지 않는다)
