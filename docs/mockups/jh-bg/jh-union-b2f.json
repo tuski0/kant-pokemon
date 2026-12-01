@@ -1,0 +1,32 @@
+{
+  "id": "jh-union-b2f",
+  "name": "연두 ② 유니온동굴 지하 2층",
+  "section": "14",
+  "surf": true,
+  "encounter": true,
+  "comment": "HGSS 유니온동굴 B2F(Union Cave B2F) 원작 그림(640x744px, 격자 시작 0,8px → 40x46칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/union-b2f-class.txt. 파도타기로 다니는 층이다(원작 금요일 라프라스는 두지 않았다). 위쪽 베이지 단과 가운데 돌기둥 안은 닿을 수 없는 높은 단이라 막았다.",
+  "bg": "maps/hgss/jh-union-b2f-clean.png",
+  "ox": 0,
+  "oy": 8,
+  "cols": 40,
+  "rows": 46,
+  "class": "union-b2f-class.txt",
+  "start": [
+    4,
+    4
+  ],
+  "warps": [
+    {
+      "at": [
+        3,
+        4
+      ],
+      "to": "jh-union-b1f-s 29,4 left"
+    }
+  ],
+  "extra": [
+    "pickup: 27,5 union-b2f-hyper-potion hyper-potion 1",
+    "pickup: 19,27 union-b2f-full-heal full-heal 1"
+  ],
+  "indoor": true
+}

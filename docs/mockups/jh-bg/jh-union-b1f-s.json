@@ -1,0 +1,50 @@
+{
+  "id": "jh-union-b1f-s",
+  "name": "연두 ② 유니온동굴 지하 1층 물길",
+  "section": "13",
+  "surf": true,
+  "encounter": true,
+  "comment": "HGSS 유니온동굴 B1F 원작 그림(576x832px)의 아래 가로 띠(36x10칸, 격자 시작 0,672px = 그림의 42번째 줄부터). 위 큰 덩어리와 이어져 있지 않고 1층 왼쪽 아래 계단과 지하 2층으로만 이어진다. 걷는 칸은 docs/mockups/jh-bg/union-b1f-s-class.txt.",
+  "bg": "maps/hgss/jh-union-b1f-clean.png",
+  "ox": 0,
+  "oy": 672,
+  "cols": 36,
+  "rows": 10,
+  "class": "union-b1f-s-class.txt",
+  "start": [
+    4,
+    5
+  ],
+  "warps": [
+    {
+      "at": [
+        3,
+        5
+      ],
+      "to": "jh-union-1f 8,56 left"
+    },
+    {
+      "at": [
+        3,
+        6
+      ],
+      "to": "jh-union-1f 8,57 left"
+    },
+    {
+      "at": [
+        30,
+        4
+      ],
+      "to": "jh-union-b2f 4,4 right"
+    },
+    {
+      "at": [
+        30,
+        5
+      ],
+      "to": "jh-union-b2f 4,4 right"
+    }
+  ],
+  "extra": [],
+  "indoor": true
+}

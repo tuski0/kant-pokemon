@@ -282,7 +282,7 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
   });
   it("모든 표가 8종 이상이고 종이 겹치지 않으며 1세대·레벨 범위가 맞다(출현표 다양화)", () => {
     // 연두(2세대 종이 나오는 구간 7~12)는 아래 따로 본다
-    const JH = ["7", "8", "9", "10", "11", "12"];
+    const JH = ["7", "8", "9", "10", "11", "12", "13", "14"];
     for (const t of [...Object.entries(ENCOUNTERS).filter(([k]) => !JH.includes(k)).map(([, v]) => v), ...Object.entries(SEA_ENCOUNTERS).filter(([k]) => !JH.includes(k)).map(([, v]) => v)]) {
       expect(t.length).toBeGreaterThanOrEqual(8);
       expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
@@ -351,6 +351,32 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(fish).not.toBe(sea);
     expect(fish.map((e) => e.id)).toEqual(expect.arrayContaining([60, 129]));
     expect(fish.every((e) => e.weight > 0 && e.min >= 10 && e.max <= 20 && e.min <= e.max)).toBe(true);
+  });
+  it("연두 유니온동굴 1층·지하 1층(13)·지하 2층(14): 원작 종 6종 이상, 251번 이하, 겹침 없음, Lv.10~16 / 14~24, 바다·낚시 표", () => {
+    const ok = (t: { id: number; weight: number; min: number; max: number }[], lo: number, hi: number) =>
+      new Set(t.map((e) => e.id)).size === t.length && t.every((e) => e.id >= 1 && e.id <= 251 && e.weight > 0 && e.min >= lo && e.max <= hi && e.min <= e.max);
+    expect(ENCOUNTERS[13]!.length).toBeGreaterThanOrEqual(6);
+    expect(ENCOUNTERS[14]!.length).toBeGreaterThanOrEqual(6);
+    expect(ok(ENCOUNTERS[13]!, 10, 16)).toBe(true);
+    expect(ok(ENCOUNTERS[14]!, 14, 24)).toBe(true);
+    // 원작 종: 1층·지하 1층에 모래두지·꼬마돌·주뱃·우파·깨비참·롱스톤, 지하 2층에 롱스톤·골뱃도 나온다
+    expect(ENCOUNTERS[13]!.map((e) => e.id).sort((a, b) => a - b)).toEqual([21, 27, 41, 74, 95, 194]);
+    expect(ENCOUNTERS[14]!.map((e) => e.id)).toEqual(expect.arrayContaining([41, 42, 74, 95, 194]));
+    // 롱스톤·골뱃은 드문 출현(주력 주뱃보다 확실히 낮다)
+    expect(ENCOUNTERS[13]!.find((e) => e.id === 95)!.weight).toBeLessThan(ENCOUNTERS[13]!.find((e) => e.id === 41)!.weight / 3);
+    // 골뱃은 진화 레벨(22) 이상에서만
+    expect(ENCOUNTERS[14]!.find((e) => e.id === 42)!.min).toBeGreaterThanOrEqual(22);
+    // 바다: 우파·왕눈해·셀러·잉어킹, 지하 2층은 누오(진화 레벨 20 이상)도
+    expect(ok(SEA_ENCOUNTERS[13]!, 10, 16)).toBe(true);
+    expect(ok(SEA_ENCOUNTERS[14]!, 14, 24)).toBe(true);
+    expect(SEA_ENCOUNTERS[13]!.map((e) => e.id).sort((a, b) => a - b)).toEqual([72, 90, 129, 194]);
+    expect(SEA_ENCOUNTERS[14]!.find((e) => e.id === 195)!.min).toBeGreaterThanOrEqual(20);
+    for (const k of ["13", "14"]) {
+      const fish = fishingTable(k)!;
+      expect(fish).not.toBe(SEA_ENCOUNTERS[Number(k)]);
+      expect(fish.map((e) => e.id)).toEqual(expect.arrayContaining([129, 194]));
+      expect(fish.every((e) => e.weight > 0 && e.min <= e.max)).toBe(true);
+    }
   });
   it("바다 표가 없는 구간으로는 바다 만남을 시작할 수 없다(③ 은 바다가 없다)", () => {
     addCreature(50, 0);

@@ -158,6 +158,26 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 232, weight: 8, min: 36, max: 42 }, // 코코리
     { id: 66, weight: 5, min: 34, max: 40 }, // 알통몬
   ],
+  // 13 = 연두 유니온동굴 1층·지하 1층 3장(지도 section "13", 2026-12-01). 원작 HGSS 유니온동굴 종(모래두지·꼬마돌·주뱃·우파·깨비참·롱스톤)을
+  // ② 32번도로 Lv.8~14 와 ③ 알프 Lv.12~20 사이 흐름에 맞춰 Lv.10~16 으로 두었다. 동굴 바닥 어디서나 만난다(풀숲 없음). 롱스톤은 드문 출현.
+  13: [
+    { id: 41, weight: 26, min: 10, max: 15 }, // 주뱃
+    { id: 74, weight: 20, min: 10, max: 15 }, // 꼬마돌
+    { id: 27, weight: 18, min: 10, max: 15 }, // 모래두지
+    { id: 194, weight: 14, min: 10, max: 14 }, // 우파
+    { id: 21, weight: 12, min: 10, max: 14 }, // 깨비참
+    { id: 95, weight: 4, min: 12, max: 16 }, // ★롱스톤
+  ],
+  // 14 = 연두 유니온동굴 지하 2층(지도 section "14"). 1층보다 조금 높은 Lv.14~24. 원작 B2F 종(주뱃·꼬마돌·우파·모래두지·롱스톤, 드물게 골뱃)을 쓴다.
+  // 골뱃(진화 레벨 22)은 진화한 모습이 나와도 어색하지 않은 Lv.22~24 로만 드물게 둔다.
+  14: [
+    { id: 41, weight: 26, min: 14, max: 20 }, // 주뱃
+    { id: 74, weight: 22, min: 14, max: 20 }, // 꼬마돌
+    { id: 194, weight: 18, min: 14, max: 20 }, // 우파
+    { id: 27, weight: 14, min: 14, max: 20 }, // 모래두지
+    { id: 95, weight: 6, min: 16, max: 22 }, // ★롱스톤
+    { id: 42, weight: 4, min: 22, max: 24 }, // ★골뱃
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고
@@ -231,6 +251,21 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 119, weight: 14, min: 22, max: 28 }, // 왕콘치
     { id: 60, weight: 14, min: 18, max: 24 }, // 발챙이
     { id: 54, weight: 10, min: 20, max: 26 }, // 고라파덕
+  ],
+  // 13 = 연두 유니온동굴 1층·지하 1층 물(파도타기). 원작 HGSS 유니온동굴 물 종(우파·왕눈해·셀러·잉어킹)을 Lv.10~16 으로.
+  13: [
+    { id: 194, weight: 38, min: 10, max: 16 }, // 우파
+    { id: 72, weight: 30, min: 10, max: 16 }, // 왕눈해
+    { id: 90, weight: 16, min: 10, max: 16 }, // 셀러
+    { id: 129, weight: 16, min: 10, max: 14 }, // 잉어킹
+  ],
+  // 14 = 연두 유니온동굴 지하 2층 물(파도타기, 원작 B2F 는 물이 대부분). 우파·누오·왕눈해·셀러·잉어킹, Lv.14~24(누오는 우파 진화 레벨 20 이상).
+  14: [
+    { id: 194, weight: 26, min: 14, max: 19 }, // 우파
+    { id: 195, weight: 18, min: 20, max: 24 }, // 누오
+    { id: 72, weight: 24, min: 14, max: 22 }, // 왕눈해
+    { id: 90, weight: 14, min: 14, max: 22 }, // 셀러
+    { id: 129, weight: 14, min: 14, max: 20 }, // 잉어킹
   ],
 };
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -505,6 +540,21 @@ FISHING_ENCOUNTERS[10] = [
   { id: 119, weight: 15, min: 20, max: 25 }, // ★왕콘치
 ];
 FISHING_ENCOUNTERS[11] = FISHING_ENCOUNTERS[10]!;
+FISHING_ENCOUNTERS[13] = [
+  // 연두 유니온동굴 1층·지하 1층: 원작 낚시 종(잉어킹이 대부분, 왕눈해·셀러·우파), Lv.10~16
+  { id: 129, weight: 50, min: 10, max: 14 }, // 잉어킹
+  { id: 194, weight: 20, min: 10, max: 14 }, // 우파
+  { id: 72, weight: 16, min: 12, max: 16 }, // 왕눈해
+  { id: 90, weight: 14, min: 12, max: 16 }, // 셀러
+];
+FISHING_ENCOUNTERS[14] = [
+  // 연두 유니온동굴 지하 2층: Lv.14~24
+  { id: 129, weight: 40, min: 14, max: 20 }, // 잉어킹
+  { id: 194, weight: 20, min: 14, max: 19 }, // 우파
+  { id: 72, weight: 16, min: 16, max: 22 }, // 왕눈해
+  { id: 90, weight: 12, min: 16, max: 22 }, // 셀러
+  { id: 195, weight: 12, min: 20, max: 24 }, // 누오
+];
 FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
 
 /** 이 구간 이름의 낚시 표(없으면 null: 그 구간에는 낚시로 나오는 포켓몬이 없다). */

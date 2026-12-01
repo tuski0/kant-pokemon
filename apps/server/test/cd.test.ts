@@ -219,10 +219,13 @@ describe("CD 가르치기", () => {
 
 describe("실제 데이터(data/generated/movedata.json)", () => {
   const p = join(__dirname, "../../../data/generated/movedata.json");
-  it.skipIf(!existsSync(p))("CD 후보 = 1~2세대 기술머신 86개(1세대 50 + 2세대 36), 비전머신 기술 없음, 웅의 바위 CD(tm-157)는 후보이자 바위 타입", () => {
+  it.skipIf(!existsSync(p))("CD 후보 = 1~2세대 기술머신 86개(1세대 50 + 2세대 36)에 플래시 1개(알프 프테라 숨은 방용) = 87개, 비전머신 기술 없음, 웅의 바위 CD(tm-157)는 후보이자 바위 타입", () => {
     const real = loadMoveData(p);
-    expect(real.cdMoveIds).toHaveLength(86);
-    for (const hm of [15, 19, 57, 70, 148]) expect(real.cdMoveIds).not.toContain(hm);
+    expect(real.cdMoveIds).toHaveLength(87);
+    for (const hm of [15, 19, 57, 70]) expect(real.cdMoveIds).not.toContain(hm);
+    expect(real.cdMoveIds).toContain(148); // 플래시: 이 게임에서 배울 수 있는 유일한 길이 CD 다
+    expect(real.moveById.get(148)).toMatchObject({ identifier: "flash" });
+    expect(real.cdLearners["148"]!.length).toBeGreaterThan(0);
     expect(real.cdMoveIds).toContain(157);
     expect(real.moveById.get(157)).toMatchObject({ identifier: "rock-slide", typeId: 6 });
     // 이상해씨(1): 1세대 기술머신(몸통박치기 계열·독가루 등)은 그대로 호환된다(2세대 기술머신이 더해져 더 많다)

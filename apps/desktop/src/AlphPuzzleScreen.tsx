@@ -1,8 +1,8 @@
 // 알프의 유적 슬라이드 퍼즐 화면(아래 화면). 규칙은 alphPuzzle.ts.
-// 그림: 원작 퍼즐 그림 대신 투구(140) 5세대 그림을 돌판에 새긴 것처럼 갈색 돋을새김으로 칠해 4x4 로 자른다(2026-11-30 사용자 결정).
+// 그림: 원작 퍼즐 그림 대신 퍼즐 방마다 정해진 포켓몬(투구 140·프테라 142) 5세대 그림을 돌판에 새긴 것처럼 갈색 돋을새김으로 칠해 4x4 로 자른다(2026-11-30 사용자 결정).
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { AlphPuzzlesResponse } from "@kant/shared";
+import { ALPH_PUZZLE_ART, type AlphPuzzleId, type AlphPuzzlesResponse } from "@kant/shared";
 import { SIZE, cancelHeld, homeOf, isCorner, isSolved, moveCursor, newPuzzle, pressA, type PuzzleState } from "./alphPuzzle";
 import { useServerUrl } from "./hooks";
 import { aLabel, bLabel, dirOf, isA, isB, useControls } from "./keymap";
@@ -13,7 +13,6 @@ import { useUi } from "./ui";
 const CELL = 30;
 const BOARD = CELL * SIZE;
 const ART = CELL * 4;
-const KABUTO = 140;
 const STONE = "#b99d6e";
 const STONE_DARK = "#8a6f45";
 const CARVE = "#5b4124";
@@ -42,7 +41,7 @@ function silhouette(img: HTMLImageElement, color: string, size: number): HTMLCan
   return c;
 }
 
-/** 4x4 그림 전체(ART x ART): 돌 바탕 + 투구 돋을새김. 그림을 못 받으면 돌 바탕에 조각 번호 무늬만. */
+/** 4x4 그림 전체(ART x ART): 돌 바탕 + 포켓몬 돋을새김. 그림을 못 받으면 돌 바탕에 조각 번호 무늬만. */
 function makeArt(img: HTMLImageElement | null): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = ART;
@@ -68,7 +67,7 @@ function makeArt(img: HTMLImageElement | null): HTMLCanvasElement {
   return c;
 }
 
-export function AlphPuzzleScreen({ onClose, onSolved }: { onClose: () => void; onSolved: () => void }) {
+export function AlphPuzzleScreen({ puzzle, onClose, onSolved }: { puzzle: AlphPuzzleId; onClose: () => void; onSolved: () => void }) {
   useControls();
   const url = useServerUrl();
   const { setScene } = useUi();
@@ -85,7 +84,7 @@ export function AlphPuzzleScreen({ onClose, onSolved }: { onClose: () => void; o
   useEffect(() => {
     if (!url) return;
     let dead = false;
-    loadImage(`${url}/sprites/${KABUTO}.png`)
+    loadImage(`${url}/sprites/${ALPH_PUZZLE_ART[puzzle].speciesId}.png`)
       .then((img) => makeArt(img))
       .catch(() => makeArt(null))
       .then((a) => {
@@ -96,7 +95,7 @@ export function AlphPuzzleScreen({ onClose, onSolved }: { onClose: () => void; o
     return () => {
       dead = true;
     };
-  }, [url]);
+  }, [url, puzzle]);
 
   // 위 화면 안내
   useEffect(() => {
@@ -105,11 +104,11 @@ export function AlphPuzzleScreen({ onClose, onSolved }: { onClose: () => void; o
       artKey: done ? "alph-puzzle-done" : "alph-puzzle",
       anim: "fade",
       text: done
-        ? "그림이 맞춰졌다! 돌판에 투구의 모습이 떠올랐다..."
+        ? `그림이 맞춰졌다! 돌판에 ${ALPH_PUZZLE_ART[puzzle].nameKo}의 모습이 떠올랐다...`
         : `흩어진 조각을 가운데 4x4 칸에 맞춰 그림을 완성하자. 방향키로 움직이고 ${aLabel()} 로 집기·놓기, ${bLabel()} 로 되돌리기·그만두기.`,
       onAdvance: done ? () => solvedRef.current() : undefined,
     });
-  }, [done, setScene]);
+  }, [done, puzzle, setScene]);
   useEffect(() => () => setScene(null), [setScene]);
 
   // 키 처리: 상태는 ref 로 읽고 바꾼다(효과음·닫기를 상태 갱신 함수 밖에서 한 번만 하려고).
@@ -204,7 +203,7 @@ const HALL_NAME = "알프의 유적 지하";
  * 퍼즐 방 돌판(아래 화면). 이미 푼 계정은 퍼즐 없이 구멍으로 내려가고, 처음이면 퍼즐을 푼 뒤 서버에 기록하고 내려간다.
  * 내려가면 들어온 문 기록은 그대로 두고 실내만 지하 홀로 바꾼다(홀의 사다리로 나오면 그 문 앞).
  */
-export function AlphPuzzlePlace({ onClose }: { onClose: () => void }) {
+export function AlphPuzzlePlace({ puzzle, onClose }: { puzzle: AlphPuzzleId; onClose: () => void }) {
   useControls();
   const { interior, setInterior, setScene, setPlace } = useUi();
   const [phase, setPhase] = useState<"loading" | "puzzle" | "falling" | "error">("loading");
@@ -227,7 +226,7 @@ export function AlphPuzzlePlace({ onClose }: { onClose: () => void }) {
     invoke<AlphPuzzlesResponse>("alph_puzzles_get")
       .then((r) => {
         if (dead) return;
-        if (r.solved.includes("kabuto")) {
+        if (r.solved.includes(puzzle)) {
           setPhase("falling");
           setScene({ art: null, artKey: "alph-hole", anim: "fade", text: "돌판의 그림은 이미 맞춰져 있다. 그 아래로 열린 구멍에 뛰어내렸다!", onAdvance: () => goDownRef.current() });
         } else setPhase("puzzle");
@@ -240,11 +239,11 @@ export function AlphPuzzlePlace({ onClose }: { onClose: () => void }) {
     return () => {
       dead = true;
     };
-  }, [setScene]);
+  }, [setScene, puzzle]);
 
   const solved = () => {
     setPhase("falling");
-    invoke<AlphPuzzlesResponse>("alph_puzzle_solve", { puzzle: "kabuto" })
+    invoke<AlphPuzzlesResponse>("alph_puzzle_solve", { puzzle })
       .then(() => {
         sfx("hit");
         setScene({ art: null, artKey: "alph-fall", anim: "fade", text: "그때 바닥이 크게 흔들리더니 무너져 내렸다! 아래로 떨어졌다...", onAdvance: () => goDownRef.current() });
@@ -255,6 +254,6 @@ export function AlphPuzzlePlace({ onClose }: { onClose: () => void }) {
       });
   };
 
-  if (phase === "puzzle") return <AlphPuzzleScreen onClose={onClose} onSolved={solved} />;
+  if (phase === "puzzle") return <AlphPuzzleScreen puzzle={puzzle} onClose={onClose} onSolved={solved} />;
   return <p className="onboard-hint">{phase === "loading" ? "..." : `${aLabel()} 로 계속`}</p>;
 }

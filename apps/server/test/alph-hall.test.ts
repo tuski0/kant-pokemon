@@ -55,6 +55,15 @@ describe("알프 지하 홀 안농", () => {
     expect(pickHallUnown(db, acc, () => 0)).toEqual({ id: 201, level: 5, form: "a" });
     expect(pickHallUnown(db, acc, (n) => n - 1).form).toBe("j");
   });
+  it("프테라 퍼즐만 풀면 R~V 중 하나, 둘 다 풀면 A~J 와 R~V 를 합친 글자에서 고른다", () => {
+    solvePuzzle(db, acc, "aerodactyl", 1);
+    expect(pickHallUnown(db, acc, () => 0)).toEqual({ id: 201, level: 5, form: "r" });
+    expect(pickHallUnown(db, acc, (n) => n - 1).form).toBe("v");
+    solvePuzzle(db, acc, "kabuto", 2);
+    expect(pickHallUnown(db, acc, () => 0).form).toBe("a");
+    expect(pickHallUnown(db, acc, (n) => n - 1).form).toBe("v");
+    expect(pickHallUnown(db, acc, () => 10).form).toBe("r"); // 15글자 중 11번째(0부터 10)
+  });
   it("전투 상대에 글자가 실리고, 잡으면 그 글자로 저장된다", () => {
     solvePuzzle(db, acc, "kabuto", 1);
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'poke-ball', 5)`).run(acc);

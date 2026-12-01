@@ -528,6 +528,8 @@ export const SHOP_ITEMS = [
   { id: "burn-heal", nameKo: "화상치료제", price: 500, hint: "화상 상태를 낫게 한다", stack: true, cat: "status", cures: ["brn"] },
   { id: "ice-heal", nameKo: "얼음상태치료제", price: 500, hint: "얼음 상태를 녹인다", stack: true, cat: "status", cures: ["frz"] },
   { id: "full-heal", nameKo: "만병통치제", price: 1200, hint: "모든 상태이상을 낫게 한다", stack: true, cat: "status", cures: "all" },
+  // 도구(2026-12-01): 동굴탈출로프는 원작 가격 550 × 2. 지금은 알프 퍼즐 방 벽 글씨 앞에서만 쓴다(가방에서는 못 쓴다).
+  { id: "escape-rope", nameKo: "동굴탈출로프", price: 1100, hint: "동굴이나 유적 안에서 쓰는 밧줄. 쓸 곳에서만 쓸 수 있다", stack: true, cat: "tool" },
   // 진화의 돌: 진화 물건은 모두 3,000회(원작 가격 3,000원과 같은 숫자)
   { id: "fire-stone", nameKo: "불꽃의돌", price: 3000, hint: "특정 포켓몬을 불꽃의 모습으로 진화시킨다", stack: true, cat: "evo" },
   { id: "water-stone", nameKo: "물의돌", price: 3000, hint: "특정 포켓몬을 물의 모습으로 진화시킨다", stack: true, cat: "evo" },
@@ -535,12 +537,13 @@ export const SHOP_ITEMS = [
   { id: "leaf-stone", nameKo: "리프의돌", price: 3000, hint: "특정 포켓몬을 풀의 모습으로 진화시킨다", stack: true, cat: "evo" },
   { id: "moon-stone", nameKo: "달의돌", price: 3000, hint: "특정 포켓몬을 달빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
 ] as const;
-export type ShopCategory = "ball" | "heal" | "status" | "evo" | "key";
+export type ShopCategory = "ball" | "heal" | "status" | "evo" | "tool" | "key";
 export const SHOP_CATEGORIES: { id: ShopCategory; nameKo: string }[] = [
   { id: "ball", nameKo: "볼" },
   { id: "heal", nameKo: "회복약" },
   { id: "status", nameKo: "상태 회복" },
   { id: "evo", nameKo: "진화" },
+  { id: "tool", nameKo: "도구" },
   { id: "key", nameKo: "중요한 물건" },
 ];
 

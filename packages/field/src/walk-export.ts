@@ -1,7 +1,8 @@
 // pnpm field:walk — 걷기용 출력물을 data/generated/walk/ 에 만든다(Git 제외 폴더).
 //   world.json         충돌 격자·높이·시작 칸·지도 위치·오브젝트 배치
 //   world-base-<tx>-<ty>.png  오브젝트를 뺀 바닥 그림 조각(칸 24px, 한 조각 = BASE_CHUNK x BASE_CHUNK 칸. 가장자리 조각은 더 작다)
-//   world-mini.png     타운맵용 축소 지도(칸 2px). world-mini-<region>.png 는 지도 `region:` 값별로 잘라 낸 지역 지도(광장은 plaza), world.json 의 minis 에 크기·지도별 자리
+//   map-<지도 id>.png  타운맵용 구간 한 장 그림(칸 16px, 오브젝트 포함. 연결 구간 조각 `-link` 는 만들지 않는다). world.json 의 mapPics·exits·attach 와 함께 쓴다
+//   world-mini.png     (옛 앱용, 새 앱은 안 씀) 타운맵용 축소 지도(칸 2px). world-mini-<region>.png 는 지도 `region:` 값별로 잘라 낸 지역 지도(광장은 plaza), world.json 의 minis 에 크기·지도별 자리
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
 //   boulder.png        괴력 바위 한 칸(24x24, world.json 의 boulders 칸). rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
@@ -12,11 +13,12 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { blit, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.js";
+import { blit, downscaleBox, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.js";
 import { layoutAll, mapToScene, mergeScenes, parseMap, validateWorld, type GridMap } from "./gridmap.js";
 import { PALETTE, isFloorObject, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, type TownScene } from "./town.js";
 import { MINI_PX, renderMiniMap, splitRegionMinis } from "./minimap.js";
+import { baseMapId, computeLinks } from "./maplinks.js";
 import { drawCutTree } from "./tree-cut.js";
 import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
 import { drawBridgeDeck } from "./bridge-deck.js";
@@ -26,7 +28,8 @@ import { withSurfMount } from "./surf-sheet.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const mapsDir = join(here, "../maps");
-const outDir = join(root, "data/generated/walk");
+/** KANT_WALK_OUT 으로 출력 폴더를 바꿀 수 있다(다른 작업 폴더의 data/generated 를 건드리지 않고 시험할 때). */
+const outDir = process.env.KANT_WALK_OUT ?? join(root, "data/generated/walk");
 const HERO_DIR = join(root, "data/assets/overworld/ultimate-gen4/Ultimate Gen 4 Overworlds Pack/All Official Overworlds");
 const G5_DIR = join(root, "data/assets/overworld/gen5-in-gen4/OW PACK");
 const gen4 = (n: string, suffix = "") => join(HERO_DIR, `${n}${suffix}.png`);
@@ -54,6 +57,8 @@ const T = 32; // renderTown 의 칸 크기
 const TILE = 24; // 출력 칸 크기
 /** 지도 둘레 나무 테두리 두께(칸). 짝수여야 나무 2x2 가 맞는다. 화면 반(가로 8·세로 6칸)보다 크다. */
 const MARGIN = 10;
+/** 타운맵 구간 그림의 칸당 픽셀(32 의 약수). */
+const MAP_PIC_PX = 16;
 
 /** 32px -> 24px (절반으로 줄인 뒤 1.5배). */
 const to24 = (img: Img): Img => {
@@ -231,7 +236,8 @@ function main(): void {
   const baseTiles = writeBaseTiles(scene, collision);
 
   // 오브젝트 그림 모음
-  const ids = [...new Set(scene.objects.map((o) => o.id))].sort();
+  const shown = scene.objects.filter((o) => !(PALETTE[o.id] as ObjectDef).invisible); // 그림 없는 문(closedExit)은 그리지 않는다
+  const ids = [...new Set(shown.map((o) => o.id))].sort();
   const parts = ids.map((id) => ({ id, ...extractSprite(id) }));
   const scaled = parts.map((p) => ({ ...p, img: to24(p.img) }));
   const atlasW = Math.max(...scaled.map((p) => p.img.w));
@@ -251,7 +257,7 @@ function main(): void {
     const d = PALETTE[o.id] as ObjectDef;
     return o.y + d.footprint.y + d.footprint.h;
   };
-  const objects = [...scene.objects].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
+  const objects = [...shown].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
     const d = PALETTE[o.id] as ObjectDef;
     // 지붕 아래까지 통로를 연장한 범위: 이 안의 플레이어를 가리지 않도록 화면에서 게이트만 반투명하게 그린다.
     const passage = d.passage && { x: d.passage.x, y: 0, w: d.passage.w, h: d.passage.y + d.passage.h };
@@ -263,7 +269,7 @@ function main(): void {
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
   const info = members.map((m) => {
     const org = layout.origins.get(m.id)!;
-    return { id: m.id, name: m.name, region: m.region, section: m.section, x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+    return { id: m.id, name: m.name, region: m.region, section: m.section, ...(m.indoor ? { indoor: true } : {}), x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
   // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
   const doors = members.flatMap((m) => {
@@ -309,6 +315,14 @@ function main(): void {
     }),
   );
   writePng(join(outDir, "bridge-deck.png"), drawBridgeDeck());
+  // 타운맵용 구간 한 장 그림: 지도 하나를 오브젝트(건물·나무)까지 그려 칸당 MAP_PIC_PX 픽셀로 줄인다. 조각(-link)은 본 지도에 속하므로 만들지 않는다.
+  const memberIds = new Set(members.map((m) => m.id));
+  for (const m of members) {
+    if (baseMapId(m.id, memberIds) !== m.id) continue;
+    writePng(join(outDir, `map-${m.id}.png`), downscaleBox(renderTown(mapToScene(m)), T / MAP_PIC_PX));
+    (globalThis as { gc?: () => void }).gc?.();
+  }
+  const links = computeLinks(members);
   const json = {
     tile: TILE,
     w: scene.w,
@@ -318,6 +332,10 @@ function main(): void {
     heights: scene.heights!.map((r) => r.join("")),
     baseTiles: { size: BASE_CHUNK, cols: baseTiles.cols, rows: baseTiles.rows },
     maps: info,
+    // 타운맵 구간 한 장 그림(map-<id>.png, 칸당 px 픽셀)과 지도별 출구·연결 조각 자리(packages/field/src/maplinks.ts)
+    mapPics: { px: MAP_PIC_PX },
+    exits: links.exits,
+    attach: links.attach,
     // 지역별 축소 지도(world-mini-<key>.png)의 크기(칸)와 그 안에 놓인 지도들의 자리(월드 칸 → 축소 지도 칸). 광장은 key=plaza.
     minis: Object.fromEntries(regionMinis.map((r) => [r.key, { w: r.w, h: r.h, maps: r.maps }])),
     doors,

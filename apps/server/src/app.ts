@@ -6,8 +6,8 @@ import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
-import { loadPickups, takenPickups, takePickup } from "./pickups.js";
-import { AlphError, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
+import { alphHiddenSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
+import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
 import { TradeError, TradeManager } from "./trade.js";
@@ -54,6 +54,7 @@ import {
   PICKUPS_PATH,
   ALPH_PUZZLES_PATH,
   ALPH_PUZZLE_SOLVE_PATH,
+  ALPH_HIDDEN_OPEN_PATH,
   PICKUP_TAKE_PATH,
   DEFAULT_BOX_INTERVAL_MS,
   type BoxResponse,
@@ -245,6 +246,8 @@ const FIELD_FILES: Record<string, string> = {
 };
 /** 지역별 타운맵 축소 지도 world-mini-<region>.png (광장은 plaza, 나머지는 지도 `region:` 값 = 월드 지역 id) */
 const miniType = (name: string): string | undefined => (/^world-mini-[a-z]{2,8}\.png$/.test(name) ? "image/png" : undefined);
+/** 타운맵 구간 한 장 그림 map-<지도 id>.png (지도 id 는 소문자·숫자·하이픈) */
+const mapPicType = (name: string): string | undefined => (/^map-[a-z0-9]+(-[a-z0-9]+)*\.png$/.test(name) ? "image/png" : undefined);
 /** 바닥 그림 조각 world-base-<열>-<줄>.png (옛 앱은 world-base.png 한 장을 찾는다: 새 서버는 더 만들지 않으므로 앱을 같이 올려야 한다) */
 const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}-\d{1,3}\.png$/.test(name) ? "image/png" : undefined);
 /** hero-<트레이너 id>-<walk|run|bike|surf>.png */
@@ -253,7 +256,7 @@ const heroFileType = (name: string): string | undefined => {
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -371,7 +374,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
-    const type = FIELD_FILES[name] ?? baseTileType(name) ?? miniType(name) ?? heroFileType(name);
+    const type = FIELD_FILES[name] ?? baseTileType(name) ?? miniType(name) ?? mapPicType(name) ?? heroFileType(name);
     const file = fieldDir && type ? path.join(fieldDir, name) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);
@@ -987,7 +990,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return caughtLegendaries(db, account.id);
   });
   // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
-  const pickupSpots = loadPickups(fieldDir);
+  const pickupSpots = [...loadPickups(fieldDir), ...alphHiddenSpots()];
   // 알프의 유적 퍼즐: 푼 목록 / 풀었음 기록(퍼즐은 앱에서 푼다. 다시 보내도 한 번만 기록)
   app.get(ALPH_PUZZLES_PATH, async (req, reply) => {
     const account = requireRole(db, req, reply, "player");
@@ -999,6 +1002,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!account) return reply;
     try {
       return solvePuzzle(db, account.id, ((req.body ?? {}) as { puzzle?: unknown }).puzzle, Date.now());
+    } catch (e) {
+      if (e instanceof AlphError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
+  });
+  // 알프 숨은 아이템 방 열기(벽 글씨 힌트: 투구 = 동굴탈출로프 1개 소모, 프테라 = 파티 포켓몬의 플래시). 검증·소모·기록은 한 트랜잭션, 다시 보내도 한 번만.
+  app.post(ALPH_HIDDEN_OPEN_PATH, async (req, reply) => {
+    const g = playerGate(req, reply);
+    if (!g) return reply;
+    if (duelLocked(g.account.id, reply)) return reply;
+    try {
+      return openHiddenRoom(db, g.data, g.account.id, ((req.body ?? {}) as { puzzle?: unknown }).puzzle, Date.now());
     } catch (e) {
       if (e instanceof AlphError) return reply.code(e.status).send({ error: e.code });
       throw e;

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
-import { SHOP_ITEMS, type PickupTakeResponse, type PickupsResponse } from "@kant/shared";
+import { ALPH_HIDDEN, ALPH_PUZZLES, SHOP_ITEMS, type AlphPuzzleId, type PickupTakeResponse, type PickupsResponse } from "@kant/shared";
+import { hiddenRoomOpened } from "./alph.js";
 import { WildError } from "./wild.js";
 
 /** 고정 위치 줍기 아이템(world.json 의 pickups, 월드 칸 좌표). 지도의 `pickup:` 줄이 원본이다. */
@@ -11,6 +12,13 @@ export interface PickupSpot {
   qty: number;
   x: number;
   y: number;
+  /** 있으면 필드 칸이 아니라 알프 숨은 아이템 방 안의 줍기다(그 방을 연 계정만 줍는다. 위치 확인은 하지 않는다). */
+  room?: AlphPuzzleId;
+}
+
+/** 알프 숨은 방 몬스터볼 줍기(shared ALPH_HIDDEN 이 원본). 위치 좌표는 쓰지 않는다. */
+export function alphHiddenSpots(): PickupSpot[] {
+  return ALPH_PUZZLES.flatMap((p) => ALPH_HIDDEN[p].pickups.map((q): PickupSpot => ({ ...q, x: 0, y: 0, room: p })));
 }
 
 /** 바라보고 A 를 누를 때 내 위치와 아이템 칸 사이에 허용하는 거리(맨해튼, 칸 보고가 한 걸음 늦을 수 있어 넉넉히) */
@@ -46,7 +54,9 @@ export function takePickup(db: Database.Database, spots: PickupSpot[], accountId
   return db.transaction(() => {
     if (db.prepare(`SELECT 1 FROM field_pickups WHERE account_id = ? AND pickup_id = ?`).get(accountId, spot.id)) throw new WildError(409, "already_taken");
     if (db.prepare(`SELECT 1 FROM wild_battles WHERE account_id = ?`).get(accountId)) throw new WildError(409, "battle_active");
-    if (!pos || Math.abs(pos.x - spot.x) + Math.abs(pos.y - spot.y) > PICKUP_RANGE) throw new WildError(400, "too_far");
+    if (spot.room) {
+      if (!hiddenRoomOpened(db, accountId, spot.room)) throw new WildError(403, "not_opened");
+    } else if (!pos || Math.abs(pos.x - spot.x) + Math.abs(pos.y - spot.y) > PICKUP_RANGE) throw new WildError(400, "too_far");
     db.prepare(`INSERT INTO field_pickups (account_id, pickup_id, taken_at_ms) VALUES (?, ?, ?)`).run(accountId, spot.id, nowMs);
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, ?) ON CONFLICT(account_id, item) DO UPDATE SET qty = qty + excluded.qty`).run(accountId, spot.item, spot.qty);
     return { ok: true as const, item: spot.item, nameKo: SHOP_ITEMS.find((i) => i.id === spot.item)?.nameKo ?? spot.item, qty: spot.qty };

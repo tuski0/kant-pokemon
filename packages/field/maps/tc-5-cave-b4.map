@@ -3,6 +3,7 @@ id: tc-5-cave-b4
 name: 쌍둥이섬 지하 4층
 region: tc
 section: 6
+indoor: yes
 start: 10,9
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
