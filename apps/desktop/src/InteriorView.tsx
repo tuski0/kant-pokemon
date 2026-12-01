@@ -74,7 +74,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
   // 들어올 때: 위치·그림 준비
   useEffect(() => {
     if (!interior || !def || !url || !trainer) return;
-    walk.current = initialWalk(def.spawn.x, def.spawn.y, "up");
+    walk.current = initialWalk((interior.arrive ?? def.spawn).x, (interior.arrive ?? def.spawn).y, "up");
     held.current = [];
     npcFacing.current = Object.fromEntries(def.npcs.map((n) => [n.sheet, n.facing]));
     phase.current = "idle";
@@ -182,8 +182,21 @@ export function InteriorView({ visible }: { visible: boolean }) {
         }
       }
       // 알프 지하 홀: 한 걸음마다 일정 확률로 야생 안농(퍼즐을 푼 글자 중 하나, 서버가 고른다)
-      if (st.move && !n.move && d.kind === "alphHall" && phase.current === "idle" && !live.current.place && d.rows[n.y]?.[n.x] !== "m" && Math.random() < HALL_ENCOUNTER_RATE) {
+      if (st.move && !n.move && d.kind === "alphHall" && phase.current === "idle" && !live.current.place && d.rows[n.y]?.[n.x] !== "U" && Math.random() < HALL_ENCOUNTER_RATE) {
         startHallWild();
+        return;
+      }
+      // 알프 사다리: 지하 홀 사다리 아래(U)를 밟으면 지하 입구 방으로, 입구 방의 구멍(D)을 밟으면 지하 홀로(도착 칸은 밟는 칸이 아니라서 되튕기지 않는다)
+      if (!n.move && d.kind === "alphHall" && d.rows[n.y]?.[n.x] === "U") {
+        held.current = [];
+        sfx("select");
+        setInterior({ ...it, kind: "alphEntrance", name: "알프의 유적 지하 입구", arrive: undefined });
+        return;
+      }
+      if (!n.move && d.kind === "alphEntrance" && d.rows[n.y]?.[n.x] === "D") {
+        held.current = [];
+        sfx("select");
+        setInterior({ ...it, kind: "alphHall", name: "알프의 유적 지하", arrive: { x: 17, y: 19 } });
         return;
       }
       // 매트에 올라서면 밖으로

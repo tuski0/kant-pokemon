@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INTERIORS, interiorCollision, interiorKindOfDoor, npcInFront, signInFront } from "./interiors";
+import { INTERIORS, interiorCollision, interiorKindOfDoor, interiorTriggerChars, npcInFront, signInFront } from "./interiors";
 
 describe("실내 지도", () => {
   it("모양이 맞고 spawn·매트·NPC 위치가 올바르다", () => {
@@ -8,8 +8,10 @@ describe("실내 지도", () => {
       for (const r of def.rows) expect(r).toHaveLength(def.w);
       const col = interiorCollision(def);
       expect(col[def.spawn.y]![def.spawn.x]).toBe(".");
-      expect(def.rows[def.spawn.y]![def.spawn.x]).not.toBe("m");
-      expect(def.rows.some((r) => r.includes("m"))).toBe(true);
+      // 밟으면 이동하는 칸(m·U·D)에 spawn 이 있으면 들어오자마자 튕겨 나간다. 알프 지하 홀은 사다리가 m 이 아니라 U 라서 종류별 글자를 쓴다.
+      const trig = interiorTriggerChars(def.kind);
+      expect(trig.includes(def.rows[def.spawn.y]![def.spawn.x]!)).toBe(false);
+      expect(def.rows.some((r) => [...trig].some((c) => r.includes(c)))).toBe(true);
       for (const n of def.npcs) expect(col[n.y]![n.x]).toBe("#");
     }
   });
@@ -24,7 +26,8 @@ describe("실내 지도", () => {
         seen.add(`${x},${y}`);
         q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
       }
-      const mats = def.rows.flatMap((r, y) => r.split("").flatMap((c, x) => (c === "m" ? [`${x},${y}`] : [])));
+      const trig = interiorTriggerChars(def.kind);
+      const mats = def.rows.flatMap((r, y) => r.split("").flatMap((c, x) => (trig.includes(c) ? [`${x},${y}`] : [])));
       for (const m of mats) expect(seen.has(m)).toBe(true);
     }
   });
@@ -77,8 +80,33 @@ describe("실내 지도", () => {
       q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
     }
     col.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ".") expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
-    expect(def.rows[18]![17]).toBe("m"); // 가운데 단 사다리 아래
+    expect(def.rows[18]![17]).toBe("U"); // 가운데 단 사다리 아래(밟으면 지하 입구 방으로)
+    expect(def.rows.join("").includes("m")).toBe(false); // 홀에서 바로 밖으로 나가는 매트는 없다
     expect(def.rows.join("").split("Q").length - 1).toBe(2 * (7 * 4 + 2)); // 석상 30개(각 2칸)
+  });
+  it("알프 지하 입구 방: 원작 화면(13x12칸) 배경, 사다리 구멍과 출구 매트에 spawn 에서 걸어갈 수 있다", () => {
+    const def = INTERIORS.alphEntrance;
+    expect(def.bg).toEqual({ src: "/interiors/alph-entrance-hgss.png", x: 0, y: 0, w: 208, h: 192 });
+    expect(def.w * 16).toBe(208);
+    expect(def.h * 16).toBe(192);
+    const col = interiorCollision(def);
+    const seen = new Set<string>();
+    const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+    while (q.length) {
+      const [x, y] = q.pop()!;
+      if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+      seen.add(`${x},${y}`);
+      q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    col.forEach((r, y) => r.split("").forEach((c, x) => { if (c === ".") expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
+    const at = (c: string) => def.rows.flatMap((r, y) => r.split("").flatMap((ch, x) => (ch === c ? [{ x, y }] : [])));
+    expect(at("D")).toHaveLength(1); // 사다리 구멍(홀로 내려감)
+    expect(at("m")).toHaveLength(1); // 출구 매트(밖으로)
+    for (const t of [...at("D"), ...at("m")]) expect(seen.has(`${t.x},${t.y}`)).toBe(true);
+    // 홀 쪽 도착 칸(사다리 아래 한 칸 밑)은 걸을 수 있고 U 가 아니다
+    const hall = INTERIORS.alphHall;
+    expect(interiorCollision(hall)[19]![17]).toBe(".");
+    expect(hall.rows[19]![17]).toBe(".");
   });
   it("체육관: 걸을 수 있는 모든 칸이 입구에서 이어지고 관장 앞까지 간다", () => {
     const def = INTERIORS.gym;

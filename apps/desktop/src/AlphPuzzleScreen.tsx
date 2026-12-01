@@ -215,7 +215,7 @@ export function AlphPuzzlePlace({ onClose }: { onClose: () => void }) {
     const it = live.current.interior;
     setScene(null);
     setPlace(null);
-    if (it) setInterior({ ...it, kind: "alphHall", name: HALL_NAME });
+    if (it) setInterior({ ...it, kind: "alphHall", name: HALL_NAME, arrive: undefined });
   };
   const goDownRef = useRef(goDown);
   goDownRef.current = goDown;
