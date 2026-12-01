@@ -6,7 +6,7 @@ const invoke = vi.fn((..._a: unknown[]): Promise<unknown> => Promise.resolve({})
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
-import { UpdateBottom, UpdateTop } from "./UpdateOverlay";
+import { ASK_INPUT_GUARD_MS, UpdateBottom, UpdateTop } from "./UpdateOverlay";
 import { CHECK_EVERY_MS, FIRST_CHECK_MS, checkForUpdate, getUpdateNotice, resetUpdateNotice, startUpdateChecks } from "./updateNotice";
 import { setControls } from "./keymap";
 
@@ -43,12 +43,47 @@ describe("새 버전 알림", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
-  it("새 버전이 있으면 묻는 창이 뜨고, A 로 지금 업데이트를 고르면 설치한다", async () => {
+  it("새 버전이 있으면 묻는 창이 뜨고, 커서를 올려 A 로 지금 업데이트를 고르면 설치한다", async () => {
+    vi.useFakeTimers();
     const { container } = mount();
     await act(() => checkForUpdate());
     expect(container.textContent).toContain("새 버전(v0.6.0)이 나왔습니다");
     expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["지금 업데이트", "나중에"]);
+    vi.advanceTimersByTime(ASK_INPUT_GUARD_MS);
+    key("ArrowUp"); // 처음 커서는 "나중에"
     key("KeyZ");
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("update_install");
+  });
+
+  it("창이 뜨면 커서는 나중에에 있어서, 잠시 뒤 A 를 눌러도 설치하지 않고 미룬다", async () => {
+    vi.useFakeTimers();
+    mount();
+    await act(() => checkForUpdate());
+    expect(screen.getAllByRole("menuitem")[1]?.className).toContain("duel-row-on");
+    vi.advanceTimersByTime(ASK_INPUT_GUARD_MS);
+    key("KeyZ");
+    await flush();
+    expect(invoke).not.toHaveBeenCalledWith("update_install");
+    expect(getUpdateNotice().kind).toBe("none");
+  });
+
+  it("뜬 직후 0.8초 동안은 A·Enter 를 무시하지만 방향키는 움직이고, 마우스 클릭은 바로 된다", async () => {
+    vi.useFakeTimers();
+    mount();
+    await act(() => checkForUpdate());
+    key("ArrowUp");
+    key("KeyZ");
+    key("Enter");
+    await flush();
+    expect(invoke).not.toHaveBeenCalledWith("update_install");
+    expect(getUpdateNotice().kind).toBe("ask");
+    expect(screen.getAllByRole("menuitem")[0]?.className).toContain("duel-row-on");
+    vi.advanceTimersByTime(ASK_INPUT_GUARD_MS - 1);
+    key("KeyZ");
+    await flush();
+    expect(invoke).not.toHaveBeenCalledWith("update_install");
+    fireEvent.click(screen.getByRole("menuitem", { name: "지금 업데이트" }));
     await flush();
     expect(invoke).toHaveBeenCalledWith("update_install");
   });
@@ -89,7 +124,7 @@ describe("새 버전 알림", () => {
     const { container } = mount();
     await act(() => checkForUpdate());
     invoke.mockImplementation(() => Promise.reject("network"));
-    key("KeyZ");
+    fireEvent.click(screen.getByRole("menuitem", { name: "지금 업데이트" }));
     await flush();
     expect(container.textContent).toContain("서버에 연결하지 못했습니다");
     key("KeyZ");

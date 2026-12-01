@@ -28,6 +28,10 @@ const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
 /// 로그인 전 반복 주기(로그인·로그아웃을 빨리 알아채기 위한 짧은 틱)
 const IDLE_TICK: Duration = Duration::from_millis(250);
 const PING_TIMEOUT: Duration = Duration::from_secs(2);
+/// 연결 끊김 안내창이 이보다 빨리 닫히면 게임 키를 누르다 실수로 닫은 것으로 보고 다시 띄운다
+const DIALOG_MIN_READ: Duration = Duration::from_millis(1500);
+/// 안내창을 다시 띄우는 것까지 포함한 최대 표시 횟수
+const DIALOG_MAX_SHOWS: u32 = 3;
 const DEFAULT_LIMIT_SECS: u64 = 30;
 
 #[derive(Serialize, Clone, PartialEq, Eq)]
@@ -233,11 +237,19 @@ pub fn start(app: &AppHandle) {
                 if elapsed >= limit {
                     // 안내 후 앱 전체 종료. 남은 입력은 종료 처리에서 로컬에 보존된다.
                     eprintln!("[connection] {}초 동안 서버에 연결하지 못해 종료합니다", elapsed.as_secs());
-                    app.dialog()
-                        .message("서버와 연결할 수 없어 게임을 종료합니다.\n네트워크와 서버 상태를 확인한 뒤 다시 실행해 주세요.")
-                        .title("연결 끊김")
-                        .kind(MessageDialogKind::Error)
-                        .blocking_show();
+                    // 게임 키(Enter·Space)를 누르다 안내창이 읽기도 전에 닫히지 않게, 너무 빨리 닫히면 다시 띄운다
+                    for shown in 1..=DIALOG_MAX_SHOWS {
+                        let shown_at = Instant::now();
+                        app.dialog()
+                            .message("서버와 연결할 수 없어 게임을 종료합니다.\n네트워크와 서버 상태를 확인한 뒤 다시 실행해 주세요.")
+                            .title("연결 끊김")
+                            .kind(MessageDialogKind::Error)
+                            .blocking_show();
+                        if !dismissed_too_fast(shown_at.elapsed()) {
+                            break;
+                        }
+                        eprintln!("[connection] 안내창이 너무 빨리 닫혔습니다 ({shown}/{DIALOG_MAX_SHOWS})");
+                    }
                     eprintln!("[connection] 안내창 확인됨, 앱을 종료합니다");
                     app.exit(0);
                     return;
@@ -269,9 +281,22 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// 안내창이 읽을 틈 없이 닫혔는지(실수로 눌린 키로 닫힌 것으로 본다)
+fn dismissed_too_fast(elapsed: Duration) -> bool {
+    elapsed < DIALOG_MIN_READ
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dialog_dismissed_too_fast() {
+        assert!(dismissed_too_fast(Duration::from_millis(0)));
+        assert!(dismissed_too_fast(Duration::from_millis(1499)));
+        assert!(!dismissed_too_fast(Duration::from_millis(1500)));
+        assert!(!dismissed_too_fast(Duration::from_secs(10)));
+    }
 
     #[test]
     fn health_check_schedule() {

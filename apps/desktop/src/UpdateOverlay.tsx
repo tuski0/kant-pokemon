@@ -1,13 +1,15 @@
 // 새 버전 알림 창. 위 화면에는 대화창(UpdateTop), 아래 화면에는 "지금 업데이트 / 나중에"(UpdateBottom).
 // 대전 창과 같은 모양이다. 전투·대전·교환 중에는 숨겨 두었다가(blocked) 끝나면 보인다.
 // 창이 떠 있는 동안 걷기·메뉴 키는 이 창이 먼저 받아서 막는다(글자 입력칸에 포커스가 있을 때는 건드리지 않는다).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dirOf, isA, isB, isEnter } from "./keymap";
 import { isTyping } from "./typing";
 import { dismissUpdateError, installUpdate, postponeUpdate, useUpdateNotice } from "./updateNotice";
 
 export const UPDATE_ROWS = ["지금 업데이트", "나중에"] as const;
 export const ERROR_AUTO_CLOSE_MS = 7000;
+// 묻는 창이 뜬 직후에는 게임하다 누른 Z·Enter 가 "지금 업데이트"를 고르지 않게 A/Enter 를 잠깐 무시한다(방향키·마우스는 바로 된다).
+export const ASK_INPUT_GUARD_MS = 800;
 
 export function UpdateTop({ blocked }: { blocked: boolean }) {
   const n = useUpdateNotice();
@@ -29,10 +31,15 @@ export function UpdateTop({ blocked }: { blocked: boolean }) {
 
 export function UpdateBottom({ blocked }: { blocked: boolean }) {
   const n = useUpdateNotice();
-  const [cursor, setCursor] = useState(0);
+  const [cursor, setCursor] = useState(1);
+  const shownAt = useRef(0);
   const kind = blocked ? "none" : n.kind;
 
-  useEffect(() => setCursor(0), [kind]);
+  // 창이 뜰 때 커서는 "나중에"에 두고(실수로 눌러도 앱이 꺼지지 않게), 뜬 시각을 적어 둔다
+  useEffect(() => {
+    setCursor(1);
+    shownAt.current = Date.now();
+  }, [kind]);
 
   useEffect(() => {
     if (kind !== "error") return;
@@ -56,7 +63,9 @@ export function UpdateBottom({ blocked }: { blocked: boolean }) {
       if (kind === "ask") {
         const d = dirOf(e);
         if (d) setCursor((c) => (c + 1) % UPDATE_ROWS.length);
-        else if (isA(e) || isEnter(e)) choose(cursor);
+        else if (isA(e) || isEnter(e)) {
+          if (Date.now() - shownAt.current >= ASK_INPUT_GUARD_MS) choose(cursor);
+        }
         else if (isB(e)) postponeUpdate();
       } else if (kind === "error") {
         if (isA(e) || isB(e) || isEnter(e)) dismissUpdateError();
