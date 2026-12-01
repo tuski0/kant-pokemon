@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { interiorKindOfDoor, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { alphPuzzleOfDoor, interiorKindOfDoor, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
@@ -589,7 +589,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const kind = interiorKindOfDoor(door.name);
       if (kind) {
         invoke("send_presence_hide").catch(() => {}); // 건물 안에서는 다른 플레이어 화면에서 사라진다
-        setInterior({ kind, name: door.name, door: { x: door.x, y: door.y } });
+        setInterior({ kind, name: door.name, door: { x: door.x, y: door.y }, puzzle: alphPuzzleOfDoor(door.interior) ?? undefined });
       }
       else setPlace({ kind: "locked", name: door.name });
       return;

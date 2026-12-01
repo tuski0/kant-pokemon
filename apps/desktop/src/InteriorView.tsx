@@ -308,7 +308,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (!live.current.interior) return;
       held.current = [];
       sfx("select");
-      if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name });
+      if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name, puzzle: live.current.interior.puzzle });
       else if (npc.trainerId) {
         const done = defeated.current?.includes(npc.trainerId);
         const d = INTERIORS[live.current.interior.kind];
@@ -348,8 +348,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
             e.preventDefault();
             held.current = [];
             sfx("select");
-            if (sign.opens) setPlace({ kind: sign.opens, name: it.name });
-            else say(sign.text);
+            if (sign.opens) setPlace({ kind: sign.opens, name: it.name, puzzle: it.puzzle });
+            else say((it.puzzle && sign.byPuzzle?.[it.puzzle]) || sign.text);
           }
         }
       }

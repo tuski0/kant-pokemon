@@ -65,6 +65,10 @@ describe("실내 지도", () => {
     expect(signInFront(def, 5, 7, "up")?.text).toContain("돌판");
     expect(signInFront(def, 5, 7, "up")?.opens).toBe("alphPuzzle");
     expect(signInFront(def, 5, 3, "up")?.opens).toBeUndefined();
+    // 벽 글씨는 프테라 방에서만 힌트(LIGHT)를 알려 준다
+    const wall = signInFront(def, 5, 3, "up")!;
+    expect(wall.text).not.toContain("LIGHT");
+    expect(wall.byPuzzle?.aerodactyl).toContain("LIGHT");
     for (const s of def.signs ?? []) expect(col[s.y]![s.x]).toBe("#");
   });
   it("알프 지하 홀: 원작 화면(29x37칸) 배경, 걸을 수 있는 칸이 모두 이어지고 사다리 아래 칸으로 나간다", () => {

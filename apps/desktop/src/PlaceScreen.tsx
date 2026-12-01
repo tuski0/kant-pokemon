@@ -102,6 +102,6 @@ function LockedScreen({ name, onClose }: { name: string; onClose: () => void }) 
 export function PlaceScreen({ place, balance, onClose }: { place: Place; balance: number | null; onClose: () => void }) {
   if (place.kind === "center") return <CenterScreen onClose={onClose} healed={place.healed} />;
   if (place.kind === "shop") return <ShopScreen balance={balance} onBack={onClose} />;
-  if (place.kind === "alphPuzzle") return <AlphPuzzlePlace onClose={onClose} />;
+  if (place.kind === "alphPuzzle") return <AlphPuzzlePlace puzzle={place.puzzle ?? "kabuto"} onClose={onClose} />;
   return <LockedScreen name={place.name} onClose={onClose} />;
 }

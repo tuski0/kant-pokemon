@@ -46,6 +46,8 @@ export interface InteriorSign {
   text: string;
   /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판) */
   opens?: "alphPuzzle";
+  /** 퍼즐 방마다 다른 안내(키 = 퍼즐 id). 있으면 그 퍼즐 방에서는 text 대신 쓴다. */
+  byPuzzle?: Record<string, string>;
 }
 
 export interface InteriorDef {
@@ -163,7 +165,7 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 8, y: 5, sheet: "clerk", facing: "left", opens: null, hidden: true, nameKo: "전시 담당", line: "이 진열대는 유적에서 나온 화석이다. 투구와 암나이트, 프테라까지 전부 아주 오래전 포켓몬의 것이지." },
     ],
   },
-  // 알프의 유적 투구 퍼즐 방(원작 HGSS 퍼즐 방 화면 176x240px = 11x15칸 그대로, 2026-11-30). 돌판 퍼즐은 다음 작업에서 연다.
+  // 알프의 유적 퍼즐 방(투구·프테라 공용, 원작 HGSS 퍼즐 방 화면 176x240px = 11x15칸 그대로, 2026-11-30). 퍼즐 id 는 들어온 문(`jh-3-puzzle-<id>`)이 정한다. 벽 글씨 안내는 byPuzzle 로 방마다 다르다.
   alphPuzzle: {
     kind: "alphPuzzle",
     w: 11,
@@ -189,7 +191,10 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     bg: { src: "/interiors/alph-puzzle-hgss.png", x: 0, y: 0, w: 176, h: 240 },
     npcs: [],
     signs: [
-      { x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다." },
+      {
+        x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다.",
+        byPuzzle: { aerodactyl: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬다. 읽어 보니 \"LIGHT\" 라는 뜻 같다." },
+      },
       { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다.", opens: "alphPuzzle" },
     ],
   },

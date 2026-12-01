@@ -34,7 +34,7 @@ building: ruinMountainCave 5,38
 building: ruinMountainBig 34,39
 door: 24,9 -> jh-3-room-1 안쪽 방(준비 중)
 door: 29,13 -> jh-3-room-2 안쪽 방(준비 중)
-door: 13,17 -> jh-3-room-3 안쪽 방(준비 중)
+door: 13,17 -> jh-3-puzzle-aerodactyl 알프 퍼즐 방
 door: 24,17 -> jh-3-room-4 안쪽 방(준비 중)
 door: 19,23 -> jh-3-room-5 안쪽 방(준비 중)
 door: 13,27 -> jh-3-room-6 안쪽 방(준비 중)
@@ -71,7 +71,7 @@ rock: 16,47
 rock: 9,14
 pickup: 27,14 alph-potion potion 1
 pickup: 25,44 alph-great-ball great-ball 1
-pickup: 12,19 alph-full-heal full-heal 1
+pickup: 11,20 alph-full-heal full-heal 1
 pickup: 13,8 alph-super-potion super-potion 1
 pickup: 10,14 alph-hyper-potion hyper-potion 1
 warp: 43,30 -> jh-2 5,11 down
@@ -101,8 +101,8 @@ TTTT..............uuu...........TTTTTTTTTTTTTTTTTT
 TTTT.....NN.......uuu...........TTTTTTTTTTTTTTTTTT
 TTTT.....NN.......uuu...........TTTTTTTTTTTTTTTTTT
 TTTT.NNNNNN.......uuu...........TTTTTTTTTTTTTTTTTT
-TTTT.NNNNNN.................TTTTTTTTTTTTTTTTTTTTTT
-TTTT.NNNNNN............uuuu.TTTTTTTTTTTTTTTTTTTTTT
+TTTT.NNNNNNNN.N.............TTTTTTTTTTTTTTTTTTTTTT
+TTTT.NNNNNN.NNN........uuuu.TTTTTTTTTTTTTTTTTTTTTT
 TTTT.NNNNNN............uuuu.....TTTTTTTTTTTTTTTTTT
 TTTT.NNNNNN...........,,uuu.....TTTTTTTTTTTTTTTTTT
 TTTT..................,,uuu.....TTTTTTTTTTTTTTTTTT

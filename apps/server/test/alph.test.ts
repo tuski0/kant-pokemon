@@ -29,4 +29,11 @@ describe("알프의 유적 퍼즐 기록(마이그레이션 36)", () => {
     expect(unlockedUnownForms([])).toEqual([]);
     expect(unlockedUnownForms(["kabuto"])).toEqual([..."abcdefghij"]);
   });
+  it("프테라 퍼즐도 기록되고 안농 R~V 가 더해진다(투구와 합집합)", () => {
+    expect(solvePuzzle(db, acc, "aerodactyl", 10).solved).toEqual(["aerodactyl"]);
+    expect(solvePuzzle(db, acc, "aerodactyl", 20).solved).toEqual(["aerodactyl"]);
+    expect(solvePuzzle(db, acc, "kabuto", 30).solved).toEqual(["kabuto", "aerodactyl"]); // 목록은 ALPH_PUZZLES 순서
+    expect(unlockedUnownForms(["aerodactyl"])).toEqual([..."rstuv"]);
+    expect(unlockedUnownForms(["kabuto", "aerodactyl"])).toEqual([..."abcdefghijrstuv"]);
+  });
 });
