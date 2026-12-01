@@ -20,6 +20,8 @@ pub struct Representative {
     species_id: Mutex<Option<u64>>,
     /// 대표 개체의 모양(안농 글자). 없으면 기본 모양.
     form: Mutex<Option<String>>,
+    /// 대표 개체가 이로치인지(대표 창이 이로치 그림을 쓴다).
+    shiny: Mutex<bool>,
 }
 
 /// 대표 창을 보일지: 로그인 상태이고 대표 개체가 있을 때만.
@@ -50,11 +52,23 @@ fn representative_form(v: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-fn set_representative(app: &AppHandle, species: Option<u64>, form: Option<String>) {
+/// `/creatures` 응답에서 대표 개체가 이로치인지. 없으면 false.
+fn representative_shiny(v: &Value) -> bool {
+    let Some(rep) = v.get("representativeId").and_then(Value::as_str) else { return false };
+    v.get("creatures")
+        .and_then(Value::as_array)
+        .and_then(|a| a.iter().find(|c| c.get("id").and_then(Value::as_str) == Some(rep)))
+        .and_then(|c| c.get("shiny"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn set_representative(app: &AppHandle, species: Option<u64>, form: Option<String>, shiny: bool) {
     let Some(state) = app.try_state::<Arc<Representative>>() else { return };
     *state.species_id.lock().unwrap() = species;
     *state.form.lock().unwrap() = form.clone();
-    let _ = app.emit("representative-changed", serde_json::json!({ "speciesId": species, "form": form }));
+    *state.shiny.lock().unwrap() = shiny;
+    let _ = app.emit("representative-changed", serde_json::json!({ "speciesId": species, "form": form, "shiny": shiny }));
     let logged_in = current_session(app).is_some();
     crate::pet::set_visible(app, should_show_pet(logged_in, species));
 }
@@ -62,7 +76,7 @@ fn set_representative(app: &AppHandle, species: Option<u64>, form: Option<String
 /// 로그인 상태가 바뀌었다(auth 가 호출). 로그아웃이면 대표 정보를 지우고 창을 숨긴다.
 pub fn on_auth_changed(app: &AppHandle, logged_in: bool) {
     if !logged_in {
-        set_representative(app, None, None);
+        set_representative(app, None, None, false);
         crate::pet::set_visible(app, false);
         return;
     }
@@ -76,7 +90,7 @@ pub fn on_auth_changed(app: &AppHandle, logged_in: bool) {
             }
             match request(&app, "GET", "/creatures", None) {
                 Ok(v) => {
-                    set_representative(&app, representative_species(&v), representative_form(&v));
+                    set_representative(&app, representative_species(&v), representative_form(&v), representative_shiny(&v));
                     return;
                 }
                 Err(e) if e == "network" => thread::sleep(RETRY_INTERVAL),
@@ -131,6 +145,12 @@ pub fn get_representative_form(state: tauri::State<'_, Arc<Representative>>) -> 
     state.form.lock().unwrap().clone()
 }
 
+/// 대표 개체가 이로치인지. 대표 창이 처음 뜰 때 그림 경로를 정하려고 쓴다.
+#[tauri::command]
+pub fn get_representative_shiny(state: tauri::State<'_, Arc<Representative>>) -> bool {
+    *state.shiny.lock().unwrap()
+}
+
 #[tauri::command]
 pub async fn get_starter(app: AppHandle) -> Result<Value, String> {
     call(app, "GET", "/starter", None).await
@@ -166,7 +186,8 @@ pub async fn choose_starter(app: AppHandle, species_id: u64) -> Result<Value, St
     // 첫 개체는 자동으로 대표가 된다.
     if let Some(s) = resp.get("creature").and_then(|c| c.get("speciesId")).and_then(Value::as_u64) {
         let form = resp.get("creature").and_then(|c| c.get("form")).and_then(Value::as_str).map(str::to_string);
-        set_representative(&app, Some(s), form);
+        let shiny = resp.get("creature").and_then(|c| c.get("shiny")).and_then(Value::as_bool).unwrap_or(false);
+        set_representative(&app, Some(s), form, shiny);
     }
     Ok(resp)
 }
@@ -174,7 +195,7 @@ pub async fn choose_starter(app: AppHandle, species_id: u64) -> Result<Value, St
 #[tauri::command]
 pub async fn get_creatures(app: AppHandle) -> Result<Value, String> {
     let v = call(app.clone(), "GET", "/creatures", None).await?;
-    set_representative(&app, representative_species(&v), representative_form(&v));
+    set_representative(&app, representative_species(&v), representative_form(&v), representative_shiny(&v));
     Ok(v)
 }
 
@@ -189,7 +210,7 @@ pub async fn move_creature(app: AppHandle, creature_id: String, to: Value) -> Re
     .await
     .map_err(|e| e.to_string())??;
     // 1번 자리가 바뀌면 대표도 바뀐다.
-    set_representative(&app, representative_species(&v), representative_form(&v));
+    set_representative(&app, representative_species(&v), representative_form(&v), representative_shiny(&v));
     Ok(v)
 }
 
@@ -203,7 +224,7 @@ pub async fn set_representative_creature(app: AppHandle, creature_id: String) ->
     })
     .await
     .map_err(|e| e.to_string())??;
-    set_representative(&app, representative_species(&v), representative_form(&v));
+    set_representative(&app, representative_species(&v), representative_form(&v), representative_shiny(&v));
     Ok(v)
 }
 
@@ -225,6 +246,10 @@ mod tests {
         assert_eq!(representative_form(&v), None);
         let u = serde_json::json!({"representativeId":"c1","creatures":[{"id":"c1","speciesId":201,"form":"k"}]});
         assert_eq!(representative_form(&u), Some("k".to_string()));
+        assert!(!representative_shiny(&v));
+        let sh = serde_json::json!({"representativeId":"c2","creatures":[{"id":"c1","speciesId":1,"shiny":false},{"id":"c2","speciesId":7,"shiny":true}]});
+        assert!(representative_shiny(&sh));
+        assert!(!representative_shiny(&serde_json::json!({"representativeId":null,"creatures":[]})));
         assert_eq!(representative_species(&serde_json::json!({"representativeId":null,"creatures":[]})), None);
         assert_eq!(representative_species(&serde_json::json!({"representativeId":"zz","creatures":[{"id":"c1","speciesId":1}]})), None);
     }

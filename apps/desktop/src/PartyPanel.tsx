@@ -21,7 +21,7 @@ export function PartyPanel({ c, lead, url, state, showHp = true, canEvolve, onCl
   const cur = c.hp ?? hp;
   return (
     <button className={cls} onClick={onClick} disabled={disabled}>
-      <span className="p-sprite"><PartyIcon url={url} speciesId={c.speciesId} box={58} form={c.form} /></span>
+      <span className="p-sprite"><PartyIcon url={url} speciesId={c.speciesId} box={58} form={c.form} shiny={c.shiny} /></span>
       <span className="p-name">{lead ? "★ " : ""}{c.nameKo}<ShinyMark shiny={c.shiny} /></span>
       <span className="p-lv">Lv.{c.level}{canEvolve ? <b className="p-evo" title="진화할 수 있다"> ✦진화</b> : null}</span>
       <span className="p-hp">

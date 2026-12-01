@@ -202,11 +202,11 @@ describe("포획", () => {
     const caught = db.prepare(`SELECT shiny FROM creatures WHERE account_id = ? AND acquired_via = 'wild'`).get(acc) as { shiny: number };
     expect(caught.shiny).toBe(1);
   });
-  it("이로치가 아닌 상대(추첨 값이 0 이 아님)는 일반 개체로 잡힌다", () => {
+  it("이로치가 아닌 상대(추첨 값이 3 이상)는 일반 개체로 잡힌다", () => {
     cid = addCreature(50, 0);
     giveBalls(2);
-    // 이로치 추첨만 1(=실패)을 돌려주고, 포획 판정은 성공하도록 큰 값은 다른 호출에서 쓴다.
-    const picky = { int: (n: number) => (n === 100 ? 1 : 0) };
+    // 이로치 추첨만 50(=실패, 3% 밖)을 돌려주고, 포획 판정은 성공하도록 다른 호출은 0.
+    const picky = { int: (n: number) => (n === 100 ? 50 : 0) };
     const started = startWild(db, { ...ctx, rng: picky }, acc, 1);
     expect(started.battle!.enemy.shiny).toBeUndefined();
     actWild(db, { ...ctx, rng: picky }, acc, { kind: "ball", item: "poke-ball", turn: turnNow() });

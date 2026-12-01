@@ -191,9 +191,10 @@ export function chooseStarter(
   })();
 }
 
-/** 이로치 확률 1/100. 새로 얻는 개체(스타팅·상자·포획·야생 상대)마다 서버가 한 번 추첨한다. */
+/** 이로치 확률 3%(2026-12-01 사용자 결정, 이전 1/100). 0..SHINY_ONE_IN-1 중 SHINY_PER_100 미만이면 이로치. 새로 얻는 개체(스타팅·상자·포획·야생 상대)마다 서버가 한 번 추첨한다. */
 export const SHINY_ONE_IN = 100;
-export const rollShiny = (rng: RandomInt): boolean => rng(SHINY_ONE_IN) === 0;
+export const SHINY_PER_100 = 3;
+export const rollShiny = (rng: RandomInt): boolean => rng(SHINY_ONE_IN) < SHINY_PER_100;
 
 /** 개체 한 마리를 만든다(레벨은 인자, exp는 그 레벨의 누적 경험치, 성격·개체값·특성 추첨, 노력값 0). 호출자의 트랜잭션 안에서 쓴다. */
 export function insertCreature(

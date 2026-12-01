@@ -32,6 +32,15 @@ describe("roster", () => {
     expect(buildRoster(db, [ids.alice!])).toHaveLength(1);
     expect(buildRoster(db, [])).toEqual([]);
   });
+  it("대표가 이로치면 shiny: true 를 보내고 아니면 필드를 뺀다(친구 창 그림)", () => {
+    rep("alice", 25, "앨리스");
+    rep("bob", 4, "밥");
+    db.prepare(`UPDATE creatures SET shiny = 1 WHERE id = 'c-alice'`).run();
+    expect(buildRoster(db, [ids.alice!, ids.bob!])).toEqual([
+      { id: ids.bob, name: "밥", speciesId: 4, hasBox: false },
+      { id: ids.alice, name: "앨리스", speciesId: 25, hasBox: false, shiny: true },
+    ]);
+  });
   it("대표가 안농이면 글자 모양도 보낸다(친구 창 그림)", () => {
     rep("alice", 201, "앨리스");
     db.prepare(`UPDATE creatures SET form = 'k' WHERE id = 'c-alice'`).run();

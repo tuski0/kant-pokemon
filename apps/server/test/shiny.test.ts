@@ -33,10 +33,11 @@ beforeEach(async () => {
 });
 const row = (id: string) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as never;
 
-describe("이로치 (1/100, 획득 순간 서버가 한 번 추첨)", () => {
+describe("이로치 (3%, 획득 순간 서버가 한 번 추첨)", () => {
   it("확률은 100 칸 중 0 이 나올 때만", () => {
     expect(rollShiny(rngWith(0))).toBe(true);
-    expect(rollShiny(rngWith(1))).toBe(false);
+    expect(rollShiny(rngWith(2))).toBe(true);
+    expect(rollShiny(rngWith(3))).toBe(false);
     expect(rollShiny(rngWith(99))).toBe(false);
   });
   it("새 개체에 저장되고 도감에는 일반과 별도 칸으로 기록된다", () => {

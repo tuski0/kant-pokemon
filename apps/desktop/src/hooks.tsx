@@ -203,13 +203,14 @@ export function CropSprite({ url, speciesId, size, box, shiny, form }: { url: st
 }
 
 /** 파티 패널용 작은 메뉴 아이콘(40×30). 정수 배율, 잘라 내지 않고 가운데. 없으면 정면 그림으로 대신한다. */
-export function PartyIcon({ url, speciesId, box, form }: { url: string; speciesId: number; box: number; form?: string }) {
+/** 메뉴 아이콘은 이로치 판이 없다(PokeAPI 7세대 아이콘): 그림은 그대로 두고 이로치면 작은 반짝임만 더한다(2026-12-01 결정). */
+export function PartyIcon({ url, speciesId, box, form, shiny }: { url: string; speciesId: number; box: number; form?: string; shiny?: boolean }) {
   const [missing, setMissing] = useState(false);
   useEffect(() => setMissing(false), [speciesId, form]);
   if (!url) return <div style={{ width: box, height: box }} />;
-  if (missing) return <CropSprite url={url} speciesId={speciesId} size={96} box={box} form={form} />;
+  if (missing) return <CropSprite url={url} speciesId={speciesId} size={96} box={box} form={form} shiny={shiny} />;
   return (
-    <div style={{ width: box, height: box, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div className={shiny ? "shiny-spark mini" : undefined} data-shiny={shiny ? "1" : undefined} style={{ width: box, height: box, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <img
         className="p-icon"
         src={`${url}/sprites/icons/${spriteKey(speciesId, form)}.png`}

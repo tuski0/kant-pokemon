@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BW_SCALE, dualLayout } from "./petSprite";
+import { BW_SCALE, dualLayout, petSpriteUrls } from "./petSprite";
 import { SPRITE_PAD } from "./spriteBounds";
 
 const still = { natW: 96, natH: 96, box: { x: 30, y: 29, w: 38, h: 42 } };
@@ -26,5 +26,17 @@ describe("dualLayout", () => {
     expect(l.moving).toBeNull();
     expect(l.w).toBe(38 * BW_SCALE + SPRITE_PAD * 2);
     expect(l.still.width).toBe(192);
+  });
+});
+
+describe("petSpriteUrls", () => {
+  it("기본은 /sprites, 이로치면 /sprites/shiny 아래 정지·움직이는 그림", () => {
+    expect(petSpriteUrls("http://s", 25)).toEqual({ still: "http://s/sprites/25.png", moving: "http://s/sprites/animated/25.gif" });
+    expect(petSpriteUrls("http://s", 25, null, false).still).toBe("http://s/sprites/25.png");
+    expect(petSpriteUrls("http://s", 25, undefined, true)).toEqual({ still: "http://s/sprites/shiny/25.png", moving: "http://s/sprites/shiny/animated/25.gif" });
+  });
+  it("안농 글자 모양과 이로치를 함께 쓴다", () => {
+    expect(petSpriteUrls("http://s", 201, "k", true).still).toBe("http://s/sprites/shiny/201-k.png");
+    expect(petSpriteUrls("http://s", 201, "k").moving).toBe("http://s/sprites/animated/201-k.gif");
   });
 });
