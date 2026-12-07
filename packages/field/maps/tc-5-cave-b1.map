@@ -18,6 +18,9 @@ warp: 4,6 -> tc-5-cave-1w 11,7 down
 warp: 24,16 -> tc-5-cave-b2 21,14 down
 warp: 8,13 -> tc-5-cave-b2 12,22 down
 warp: 5,15 -> tc-5-cave-b2 18,21 down
+# 필드 트레이너(2026-12-07, 원작 HGSS 쌍둥이섬의 스키어·보더 — 팀은 서버 trainers.ts, 시야 4칸)
+trainer: 30,20 down tc-sf-1 trainer2 스키어 로잔 | 얼음 위에서 단련한 내 포켓몬들, 맛 좀 볼래? | 미끄러져 넘어졌네... 졌다.
+trainer: 40,10 left tc-sf-2 trainer 보더 로널드 | 눈 위든 얼음 위든 나는 안 멈춰! 승부다! | 브레이크가 고장 난 건 내 쪽이었군.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

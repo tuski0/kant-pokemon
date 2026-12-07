@@ -26,6 +26,10 @@ warp: 31,15 -> tc-5-cave-b4 30,15 down
 warp: 15,21 -> tc-5-cave-b4 14,19 down
 warp: 41,23 -> tc-5-cave-b4 40,22 down
 warp: 48,22 -> tc-5-cave-b4 47,22 down
+warp: 37,25 -> tc-5-cave-b2 37,25 down
+trainer: 17,15 down tc-sf-5 trainer2 스키어 카밀 | 깊은 곳까지 용케 왔구나. 여기부터는 쉽지 않을 거야! | 대단해... 이 아래에는 전설의 새가 산다고 해.
+boulder: 14,16
+boulder: 20,22
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRHHHHHHHHHHHHRRRRRRRRRRRRRRR
@@ -52,7 +56,7 @@ RRRR,,,,,,,R;.:L...;...R,,,,,,,,,,:....:;...,,,,,,,,,.RRRR
 RRRR,,,,,,,R:.;..:...;:R,,,,,,,iiiiiii....;.,,,,L,,,,.RRRR
 RRRR,,,,L,,H...:;...:..H,,,,,,,iiiiiii..:L..,,L,,,,,,.RRRR
 RRRR,,,,,,,FFFFFF..FFFFF,,,,,,,iiiiiii:;...:,,,,,,,,,;RRRR
-RRRR,,,,,,,:.;..:...;:..,,,,,,,iiiiiii...;..,,,,,,,,,.RRRR
+RRRR,,,,,,,:.;..:...;:..,,,,,,,iiiiiiL...;..,,,,,,,,,.RRRR
 RRRR,,,,,,,...:;...:..;.,,,,,,,,,,:.;..:...;,,,,,,,,,.RRRR
 RRRRRR.:..;.:....;....:.;..:...;:....:;...:..;.:...RRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

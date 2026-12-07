@@ -64,6 +64,8 @@ type WorldJson = {
   legendaries?: { id: string; species: number; level: number; x: number; y: number }[];
   /** 필드 트레이너·말 거는 사람(월드 칸 좌표). 옛 서버 파일에는 없다 */
   trainers?: FieldTrainer[];
+  /** 얼음 바닥 칸(월드 칸 좌표): 밟으면 같은 방향으로 미끄러진다. 옛 서버 파일에는 없다 */
+  ice?: { x: number; y: number }[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -255,6 +257,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const trainerSheets = useRef(new Map<string, HTMLImageElement | "loading">());
   /** 지금 서 있는 필드 트레이너(걸어온 자리 반영) */
   const trainersNow = (r: Resources): FieldTrainer[] => (r.world.trainers ?? []).map((t) => ({ ...t, ...(trainerMoved.current.get(t.id) ?? {}) }));
+  // 얼음 미끄러짐: 얼음 칸에 도착하면 같은 방향으로 계속 걷는다(막히거나 얼음이 끝나면 멈춘다, 도중 방향키는 무시)
+  const slideDir = useRef<Dir | null>(null);
+  const iceCache = useRef<{ w: WorldJson | null; s: Set<string> }>({ w: null, s: new Set() });
+  const iceAt = (r: Resources, x: number, y: number): boolean => {
+    if (iceCache.current.w !== r.world) iceCache.current = { w: r.world, s: new Set((r.world.ice ?? []).map((c) => `${c.x},${c.y}`)) };
+    return iceCache.current.s.has(`${x},${y}`);
+  };
   // 워프(지도 사이 순간 이동): 어두워졌다 밝아지는 동안 입력을 막는다.
   const warping = useRef(false);
   const fadeRef = useRef<HTMLDivElement | null>(null);
@@ -662,7 +671,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       if (!r || !st || !visibleRef.current || warping.current) return;
       const dt = Math.min(now - last.current, 100);
       last.current = now;
-      const inp = input();
+      const inp = slideDir.current && !surfing.current ? { ...input(), dir: slideDir.current, run: false, bike: false } : input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
       const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r))]), mine);
@@ -675,9 +684,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         reportCell(r, arrived.x, arrived.y);
         if (surfing.current && dismounts(r.world.collision, arrived.x, arrived.y)) surfing.current = false; // 땅을 밟으면 내린다
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
+        slideDir.current = !warp && !surfing.current && iceAt(r, arrived.x, arrived.y) && st.move ? st.move.dir : null;
         if (warp) startWarp(r, warp);
         else if (!trainerSight(r, arrived.x, arrived.y)) maybeEncounter(r, arrived.x, arrived.y);
-      }
+        if (trainerBusy.current) slideDir.current = null;
+      } else if (slideDir.current && !n.move) slideDir.current = null; // 막혀서 더 못 간다
       draw();
       const t = performance.now();
       const othersMoving = [...others.current.values()].some((o) => o.w.ms > 0 && t - o.w.t0 < o.w.ms + 50);
