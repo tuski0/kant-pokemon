@@ -19,7 +19,7 @@ export const MAX_GENERATION = 2;
  * 전투·육성 데이터(기술·학습 목록·진화·포획률·뒷모습 그림)를 준비해 두는 세대(2026-11-23: 2세대까지).
  * 플레이어에게 열린 세대(MAX_GENERATION: 스타팅·마을·상자·야생)보다 먼저 데이터를 만들어 두었고, 연두 지역과 함께 MAX_GENERATION 을 2 로 올렸다(2026-11-26).
  */
-export const DATA_GENERATION = 2;
+export const DATA_GENERATION = 5;
 
 /** 세대별 [풀, 불, 물] 스타팅 전체(1~9세대). 실제 수록은 STARTERS. */
 const ALL_STARTERS: [number, number, number][] = [
