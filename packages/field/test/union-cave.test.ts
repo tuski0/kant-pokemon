@@ -85,10 +85,10 @@ describe("유니온동굴 지도", () => {
     expect(byId("jh-union-b1f").rocks).toEqual([{ x: 8, y: 12 }]);
     expect(byId("jh-union-1f").rocks.length + byId("jh-union-b1f-s").rocks.length + byId("jh-union-b2f").rocks.length).toBe(0);
   });
-  it("1F 남쪽 출구(원작 33번도로 쪽)는 닫혀 있다: 문 칸을 밟으면 준비 중 안내 문", () => {
+  it("1F 남쪽 출구(원작 33번도로 쪽)는 33번도로(jh-r33)로 이어진다(2026-12-07): 문 칸 없이 워프", () => {
     const m = byId("jh-union-1f");
-    expect(m.doors).toEqual([{ x: 28, y: 57, interior: "jh-union-1f-south", name: "남쪽 출구(준비 중)" }]);
-    expect(m.warps.some((w) => w.x === 28 && w.y === 57)).toBe(false);
+    expect(m.doors).toEqual([]);
+    expect(m.warps.filter((w) => w.target === "jh-r33")).toEqual([{ x: 28, y: 57, target: "jh-r33", to: { x: 18, y: 11 }, dir: "down" }]);
   });
 });
 

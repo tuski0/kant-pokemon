@@ -144,7 +144,7 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 74, weight: 10, min: 12, max: 16 }, // 꼬마돌
     { id: 41, weight: 9, min: 13, max: 17 }, // 주뱃
     { id: 194, weight: 8, min: 12, max: 16 }, // 우파
-    { id: 235, weight: 7, min: 16, max: 18 }, // ★스메그르(원작 10%)
+    { id: 235, weight: 7, min: 16, max: 18 }, // ★루브도(원작 10%)
     { id: 79, weight: 4, min: 14, max: 18 }, // ★야돈
     { id: 343, weight: 10, min: 12, max: 18 }, // 오뚝군
     { id: 307, weight: 8, min: 12, max: 18 }, // 요가랑
@@ -181,8 +181,8 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 532, weight: 8, min: 18, max: 24 }, // 으랏차
     { id: 533, weight: 4, min: 25, max: 28 }, // ★토쇠골
   ],
-  // 12 = 연두 ⑤ 은빛산(지도 section "12", 아래 산허리 풀숲과 위 산허리 눈 풀숲 모두). 원작 HGSS 은빛산 겉 풀숲 종(포니타·날쌩마·두두·두트리오·덩쿠리·포푸니·링곰·코코리, Lv.41~44)을
-  // 이 지역 "안쪽 Lv.35~" 범위에 맞춰 Lv.34~44 로 두었다. 포푸니·링곰·코코리 같은 강한 종은 드문 출현이다.
+  // 12 = 연두 ⑤ 은빛산(지도 section "12", 아래 산허리 풀숲과 위 산허리 눈 풀숲 모두). 원작 HGSS 은빛산 겉 풀숲 종(포니타·날쌩마·두두·두트리오·덩쿠리·포푸니·링곰·코리갑, Lv.41~44)을
+  // 이 지역 "안쪽 Lv.35~" 범위에 맞춰 Lv.34~44 로 두었다. 포푸니·링곰·코리갑 같은 강한 종은 드문 출현이다.
   12: [
     { id: 77, weight: 22, min: 34, max: 40 }, // 포니타
     { id: 84, weight: 14, min: 34, max: 40 }, // 두두
@@ -191,7 +191,7 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 85, weight: 5, min: 40, max: 44 }, // 두트리오
     { id: 215, weight: 8, min: 36, max: 42 }, // ★포푸니
     { id: 217, weight: 10, min: 36, max: 42 }, // 링곰
-    { id: 232, weight: 8, min: 36, max: 42 }, // 코코리
+    { id: 232, weight: 8, min: 36, max: 42 }, // 코리갑
     { id: 66, weight: 5, min: 34, max: 40 }, // 알통몬
     { id: 305, weight: 8, min: 34, max: 40 }, // 갱도라
     { id: 459, weight: 8, min: 34, max: 40 }, // 눈쓰개
@@ -225,6 +225,114 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 529, weight: 8, min: 14, max: 24 }, // 두더류
     { id: 527, weight: 8, min: 14, max: 20 }, // 또르박쥐
     { id: 293, weight: 6, min: 14, max: 19 }, // 소곤룡
+  ],
+  // ---- 16~22 = 새 길과 던전(2026-12-07). 1~2세대 종·레벨은 세션 E 제안(docs/handoff/2026-12-07-new-sections-encounters.md), 3~5세대 종은 다른 표처럼 끝에 섞었다. ----
+  // 16 = 연두 28번도로. 원작 HGSS 28번도로 종을 은빛산(12) 바로 앞 Lv.36~44 로.
+  16: [
+    { id: 77, weight: 20, min: 36, max: 42 }, // 포니타
+    { id: 84, weight: 14, min: 36, max: 42 }, // 두두
+    { id: 114, weight: 16, min: 36, max: 42 }, // 덩쿠리
+    { id: 85, weight: 8, min: 40, max: 44 }, // 두트리오
+    { id: 78, weight: 8, min: 40, max: 44 }, // 날쌩마
+    { id: 217, weight: 12, min: 38, max: 44 }, // 링곰
+    { id: 203, weight: 10, min: 38, max: 42 }, // 키링키
+    { id: 232, weight: 8, min: 38, max: 44 }, // 코리갑
+    { id: 215, weight: 4, min: 38, max: 42 }, // ★포푸니
+    { id: 357, weight: 8, min: 36, max: 44 }, // 트로피우스
+    { id: 335, weight: 6, min: 36, max: 42 }, // 쟝고
+    { id: 336, weight: 6, min: 36, max: 42 }, // 세비퍼
+    { id: 614, weight: 4, min: 40, max: 44 }, // ★툰베어
+  ],
+  // 17 = 연두 은빛산 동굴 1층·작은 방·불의 새 방, Lv.42~52.
+  17: [
+    { id: 42, weight: 22, min: 42, max: 50 }, // 골뱃
+    { id: 217, weight: 14, min: 44, max: 52 }, // 링곰
+    { id: 232, weight: 12, min: 44, max: 52 }, // 코리갑
+    { id: 75, weight: 14, min: 42, max: 50 }, // 데구리
+    { id: 95, weight: 12, min: 42, max: 50 }, // 롱스톤
+    { id: 200, weight: 10, min: 44, max: 50 }, // 무우마
+    { id: 246, weight: 8, min: 40, max: 46 }, // ★애버라스
+    { id: 247, weight: 4, min: 46, max: 52 }, // ★데기라스
+    { id: 215, weight: 4, min: 44, max: 50 }, // ★포푸니
+    { id: 305, weight: 8, min: 42, max: 50 }, // 갱도라
+    { id: 302, weight: 6, min: 42, max: 50 }, // 깜까미
+    { id: 525, weight: 8, min: 42, max: 50 }, // 암트르
+    { id: 528, weight: 6, min: 42, max: 50 }, // 맘박쥐
+  ],
+  // 18 = 연두 은빛산 동굴 2·3층, 17 보다 조금 강한 Lv.46~56.
+  18: [
+    { id: 42, weight: 18, min: 46, max: 54 }, // 골뱃
+    { id: 217, weight: 16, min: 48, max: 56 }, // 링곰
+    { id: 232, weight: 14, min: 48, max: 56 }, // 코리갑
+    { id: 75, weight: 12, min: 46, max: 54 }, // 데구리
+    { id: 95, weight: 10, min: 46, max: 54 }, // 롱스톤
+    { id: 200, weight: 10, min: 48, max: 54 }, // 무우마
+    { id: 247, weight: 10, min: 48, max: 56 }, // 데기라스
+    { id: 246, weight: 6, min: 44, max: 50 }, // ★애버라스
+    { id: 248, weight: 2, min: 55, max: 58 }, // ★마기라스
+    { id: 306, weight: 6, min: 46, max: 56 }, // 보스로라
+    { id: 526, weight: 6, min: 46, max: 56 }, // 기가이어스
+    { id: 621, weight: 6, min: 46, max: 54 }, // 크리만
+    { id: 443, weight: 2, min: 46, max: 50 }, // ★딥상어동
+  ],
+  // 19 = 연두 몰타르산 위층·아래층. 입구 방(11)과 같은 종에 Lv.20~30.
+  19: [
+    { id: 41, weight: 24, min: 20, max: 28 }, // 주뱃
+    { id: 74, weight: 18, min: 20, max: 28 }, // 꼬마돌
+    { id: 66, weight: 14, min: 20, max: 28 }, // 알통몬
+    { id: 19, weight: 10, min: 20, max: 26 }, // 꼬렛
+    { id: 183, weight: 8, min: 20, max: 26 }, // 마릴
+    { id: 42, weight: 12, min: 24, max: 30 }, // 골뱃
+    { id: 67, weight: 8, min: 28, max: 30 }, // 근육몬
+    { id: 20, weight: 6, min: 22, max: 28 }, // 레트라
+    { id: 296, weight: 10, min: 20, max: 28 }, // 마크탕
+    { id: 307, weight: 8, min: 20, max: 28 }, // 요가랑
+    { id: 532, weight: 8, min: 20, max: 26 }, // 으랏차
+    { id: 525, weight: 4, min: 25, max: 30 }, // ★암트르
+  ],
+  // 20 = 연두 몰타르산 지하, Lv.22~32. 물가 종을 섞는다.
+  20: [
+    { id: 41, weight: 20, min: 22, max: 30 }, // 주뱃
+    { id: 74, weight: 14, min: 22, max: 30 }, // 꼬마돌
+    { id: 66, weight: 12, min: 22, max: 30 }, // 알통몬
+    { id: 42, weight: 16, min: 26, max: 32 }, // 골뱃
+    { id: 67, weight: 10, min: 28, max: 32 }, // 근육몬
+    { id: 183, weight: 14, min: 22, max: 28 }, // 마릴
+    { id: 95, weight: 8, min: 24, max: 30 }, // ★롱스톤
+    { id: 75, weight: 6, min: 26, max: 32 }, // ★데구리
+    { id: 299, weight: 8, min: 22, max: 30 }, // 코코파스
+    { id: 529, weight: 8, min: 22, max: 30 }, // 두더류
+    { id: 538, weight: 4, min: 26, max: 32 }, // ★던지미
+    { id: 539, weight: 4, min: 26, max: 32 }, // ★타격귀
+  ],
+  // 21 = 연두 어둠의동굴 1·2층(31번도로 쪽에서만 들어간다). 31번도로(7) 바로 뒤라 약하다: Lv.6~14.
+  21: [
+    { id: 41, weight: 30, min: 6, max: 12 }, // 주뱃
+    { id: 74, weight: 24, min: 6, max: 12 }, // 꼬마돌
+    { id: 206, weight: 16, min: 6, max: 12 }, // 노고치
+    { id: 27, weight: 12, min: 6, max: 11 }, // 모래두지
+    { id: 194, weight: 10, min: 6, max: 11 }, // 우파
+    { id: 202, weight: 3, min: 15, max: 16 }, // ★마자용(진화형이라 Lv.15 부터)
+    { id: 95, weight: 4, min: 10, max: 14 }, // ★롱스톤
+    { id: 524, weight: 8, min: 6, max: 12 }, // 단굴
+    { id: 527, weight: 8, min: 6, max: 12 }, // 또르박쥐
+    { id: 293, weight: 6, min: 6, max: 12 }, // 소곤룡
+    { id: 303, weight: 4, min: 8, max: 14 }, // ★입치트
+  ],
+  // 22 = 연두 33번도로(유니온동굴 남쪽 출구), Lv.12~18.
+  22: [
+    { id: 19, weight: 24, min: 12, max: 17 }, // 꼬렛
+    { id: 21, weight: 22, min: 12, max: 17 }, // 깨비참
+    { id: 23, weight: 16, min: 12, max: 17 }, // 아보
+    { id: 187, weight: 18, min: 12, max: 17 }, // 통통코
+    { id: 74, weight: 12, min: 12, max: 16 }, // 꼬마돌
+    { id: 41, weight: 6, min: 12, max: 16 }, // 주뱃
+    { id: 56, weight: 2, min: 14, max: 18 }, // ★망키
+    { id: 261, weight: 8, min: 12, max: 17 }, // 포챠나
+    { id: 263, weight: 8, min: 12, max: 17 }, // 지그제구리
+    { id: 396, weight: 8, min: 12, max: 17 }, // 찌르꼬
+    { id: 504, weight: 6, min: 12, max: 17 }, // 보르쥐
+    { id: 506, weight: 6, min: 12, max: 17 }, // 요테리
   ],
 };
 /**
@@ -355,7 +463,63 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 422, weight: 8, min: 14, max: 24 }, // 깝질무
     { id: 271, weight: 8, min: 14, max: 24 }, // 로토스
   ],
+  // 16 = 28번도로 작은 못(파도타기·낚시), 원작 28번도로 물 종(발챙이 계열·잉어킹)을 이웃 풀숲과 같은 Lv.36~44 로.
+  16: [
+    { id: 61, weight: 24, min: 36, max: 42 }, // 슈륙챙이
+    { id: 62, weight: 8, min: 40, max: 44 }, // 강챙이
+    { id: 129, weight: 20, min: 36, max: 40 }, // 잉어킹
+    { id: 130, weight: 8, min: 38, max: 44 }, // 갸라도스
+    { id: 119, weight: 10, min: 36, max: 44 }, // 왕콘치
+    { id: 340, weight: 10, min: 36, max: 44 }, // 메깅
+    { id: 536, weight: 10, min: 36, max: 42 }, // 두까비
+    { id: 271, weight: 10, min: 36, max: 42 }, // 로토스
+  ],
+  // 17·18 = 은빛산 동굴 물(1층 못·폭포 아래·위), Lv.40~50. 18 은 아래에서 17 과 같은 표로 잇는다.
+  17: [
+    { id: 55, weight: 40, min: 40, max: 48 }, // 골덕
+    { id: 42, weight: 30, min: 42, max: 50 }, // 골뱃
+    { id: 118, weight: 20, min: 40, max: 46 }, // 콘치
+    { id: 119, weight: 10, min: 44, max: 50 }, // ★왕콘치
+    { id: 340, weight: 10, min: 40, max: 50 }, // 메깅
+    { id: 550, weight: 10, min: 40, max: 50 }, // 배쓰나이
+    { id: 349, weight: 2, min: 40, max: 46 }, // ★빈티나
+    { id: 130, weight: 6, min: 40, max: 48 }, // 갸라도스
+  ],
+  // 19 = 몰타르산 위층 못, Lv.20~28.
+  19: [
+    { id: 54, weight: 40, min: 20, max: 26 }, // 고라파덕
+    { id: 183, weight: 30, min: 20, max: 26 }, // 마릴
+    { id: 41, weight: 20, min: 20, max: 24 }, // 주뱃
+    { id: 118, weight: 10, min: 22, max: 28 }, // ★콘치
+    { id: 339, weight: 10, min: 20, max: 26 }, // 미꾸리
+    { id: 535, weight: 8, min: 20, max: 26 }, // 동챙이
+    { id: 270, weight: 6, min: 20, max: 26 }, // 연꽃몬
+    { id: 129, weight: 10, min: 20, max: 26 }, // 잉어킹
+  ],
+  // 20 = 몰타르산 지하 큰 못, Lv.22~32.
+  20: [
+    { id: 54, weight: 34, min: 22, max: 28 }, // 고라파덕
+    { id: 183, weight: 26, min: 22, max: 28 }, // 마릴
+    { id: 129, weight: 14, min: 22, max: 30 }, // 잉어킹
+    { id: 60, weight: 16, min: 22, max: 28 }, // 발챙이
+    { id: 61, weight: 10, min: 28, max: 32 }, // 슈륙챙이
+    { id: 339, weight: 8, min: 22, max: 30 }, // 미꾸리
+    { id: 536, weight: 6, min: 25, max: 32 }, // 두까비
+    { id: 271, weight: 6, min: 22, max: 30 }, // 로토스
+  ],
+  // 21 = 어둠의동굴 1층 작은 못, Lv.6~12.
+  21: [
+    { id: 41, weight: 50, min: 6, max: 11 }, // 주뱃
+    { id: 54, weight: 30, min: 6, max: 11 }, // 고라파덕
+    { id: 183, weight: 20, min: 6, max: 11 }, // 마릴
+    { id: 339, weight: 10, min: 6, max: 12 }, // 미꾸리
+    { id: 535, weight: 10, min: 6, max: 12 }, // 동챙이
+    { id: 129, weight: 14, min: 6, max: 12 }, // 잉어킹
+    { id: 118, weight: 10, min: 6, max: 12 }, // 콘치
+    { id: 72, weight: 8, min: 6, max: 12 }, // 왕눈해
+  ],
 };
+SEA_ENCOUNTERS[18] = SEA_ENCOUNTERS[17]!;
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
 export const MIN_ENCOUNTER_GAP_MS = 3000;
 /** 야생·트레이너·관장 전투 경험치 배율. 원작 그대로 1배(2026-11-25: 3배가 시간 경험치(1/8 로 낮춤)·대전(1배)보다 너무 빨라 낮췄다). */
@@ -754,9 +918,9 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
   if (!def) return;
   const now = ctx.now();
   if (db.prepare(`INSERT OR IGNORE INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES (?, ?, ?)`).run(accountId, trainerId, now).changes !== 1) return;
-  const L = def.leader;
+  const L = def.leader ?? def.bonus;
   if (!L) return;
-  db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, L.badge, now);
+  if (def.leader) db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, def.leader.badge, now);
   db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(accountId, now);
   db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(L.input, accountId);
   // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다. 기술머신 CD(tm-<번호>)는 1회용이라 가진 수에 더한다.
@@ -769,7 +933,7 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
     return it;
   });
-  events.push({ type: "reward", badge: L.badge, input: L.input, items } satisfies TrainerRewardEvent);
+  events.push({ type: "reward", ...(def.leader ? { badge: def.leader.badge } : {}), input: L.input, items } satisfies TrainerRewardEvent);
 }
 
 export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, action: unknown): WildResponse {

@@ -299,6 +299,15 @@ function main(): void {
     }),
   );
   const pickups = members.flatMap((m) => m.pickups.map((q) => ({ id: q.id, item: q.item, qty: q.qty, ...wx(m.id, q) })));
+  /** 얼음 바닥 칸(월드 칸 좌표): 앱이 밟으면 같은 방향으로 미끄러지게 한다(쌍둥이섬 동굴). 충돌 격자는 그냥 걸을 수 있는 칸이다. */
+  const ice = members.flatMap((m) => {
+    const sc = mapToScene(m);
+    const out: { x: number; y: number }[] = [];
+    for (let y = 0; y < sc.h; y++) for (let x = 0; x < sc.w; x++) if (sc.ground[y]![x] === "seaCaveIce") out.push(wx(m.id, { x, y }));
+    return out;
+  });
+  /** 필드 트레이너·말 거는 사람(월드 칸 좌표). 앱이 그림을 그리고 막고 시야로 싸움을 건다 */
+  const trainers = members.flatMap((m) => m.trainers.map((t) => ({ id: t.id, dir: t.dir, sheet: t.sheet, nameKo: t.nameKo, line: t.line, afterLine: t.afterLine, ...wx(m.id, t) })));
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 앱이 그림을 그리고 막고, 서버가 전투 시작을 확인한다 */
   const legendaries = members.flatMap((m) => m.legendaries.map((l) => ({ id: l.id, species: l.species, level: l.level, ...wx(m.id, l) })));
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
@@ -347,6 +356,8 @@ function main(): void {
     pickups,
     bridges,
     legendaries,
+    trainers,
+    ice,
     sprites,
     objects,
   };
@@ -383,6 +394,7 @@ function main(): void {
     { id: "guide", src: gen4("NPC_073_Elder") },
     { id: "falkner", src: gen4("NPC_155_Gym_Leader_Falkner") },
     { id: "youngster", src: gen4("NPC_023_Youngster") },
+    { id: "sage", src: gen4("NPC_072_Sage") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);

@@ -1,5 +1,5 @@
 # HGSS 31번도로를 본뜬 연두 ①. 동쪽 끝(광장 서쪽 길과 이어짐)에서 서쪽 게이트(도라지시티 쪽)로 걷는다.
-# 원작과 다른 곳: 동쪽 끝을 열어 광장 서쪽 길과 워프(화면이 잠깐 어두워짐)로 잇고, 서쪽 게이트는 걸어 통과하면 도라지시티로 워프하고, 남쪽 계단 아래는 울타리로 막았다. 오른쪽 위 동굴 입구는 아직 들어갈 수 없다(준비 중).
+# 원작과 다른 곳: 동쪽 끝을 열어 광장 서쪽 길과 워프(화면이 잠깐 어두워짐)로 잇고, 서쪽 게이트는 걸어 통과하면 도라지시티로 워프하고, 남쪽 계단 아래는 울타리로 막았다. 오른쪽 위 동굴 입구는 어둠의동굴(jh-dark-1)로 들어간다.
 # section 7 = 서버 wild.ts ENCOUNTERS[7](31번도로 출현표, 2세대 종 포함). 풀숲(,)에서 만난다.
 id: jh-1
 name: 연두 ① 31번도로
@@ -11,14 +11,15 @@ legend: . = grassHgss
 legend: R = route3Rock
 building: routeGate 0,12
 building: caveEntrance 51,11
-door: 52,12 -> jh-1-cave 31번도로 동굴
+door: 52,12 -> jh-dark-1 어둠의동굴
+warp: 52,12 -> jh-dark-1 7,22 up
 building: woodenSteps 37,27
 warp: 63,14 -> plaza 1,12 right
 warp: 63,15 -> plaza 1,13 right
 warp: 2,12 -> jh-town 62,52 left
 warp: 3,12 -> jh-town 62,53 left
 sign: 9,12 ← 서쪽 게이트 너머는 도라지시티. → 동쪽은 광장으로 이어진다.
-sign: 50,13 ↑ 동굴. 아직 들어갈 수 없다.
+sign: 50,13 ↑ 어둠의동굴. 안쪽 길은 아직 막혀 있다.
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTRRRRRRRRRRRRRRRRRRRR
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTRRRRRRRRRRRRRRRRRRRR

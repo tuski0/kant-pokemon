@@ -12,16 +12,38 @@
 //   (알프 지하 홀 alphHall) Q 석상(막힘)  p 기둥(막힘)  L 사다리(막힘, 그림)  U 사다리 아래 칸(밟으면 지하 입구 방으로 올라감)
 //   (알프 지하 입구 방 alphEntrance) Q 석상(막힘)  R 잔돌(막힘)  L 사다리 윗부분(막힘, 그림)  D 사다리 구멍(밟으면 지하 홀로 내려감)  m 매트(밖으로)
 //   (알프 숨은 아이템 방 alphHidden) Q 석상·구멍 테두리(막힘)  H 위 구멍(밟으면 퍼즐 방으로 돌아감)  b 몬스터볼 자리(막힘, 바라보고 A 로 줍고 나면 걸을 수 있다)  m 매트(밖으로)
-export type InteriorKind = "center" | "shop" | "gym" | "gymViolet" | "alphLab" | "alphPuzzle" | "alphHall" | "alphEntrance" | "alphHidden";
+//   (도라지 새싹탑 sprout1·2·3, 원작 HGSS 화면 22x20칸) # 막힘(기둥·난간·석상·구멍·벽)  . 바닥  U 사다리 칸(밟으면 `links` 가 가리키는 층으로)  b 줍는 아이템 자리(막힘, 바라보고 A)  m 매트(밖으로)
+//   (도라지 아카데미 academy, 원작 HGSS 교실 15x10칸) # 막힘(책상·화분·TV·책장·냉장고·벽)  . 바닥  m 매트  (그림 속 선생님·학생은 hidden NPC, 칠판·TV·책장·냉장고는 signs)
+//   (도라지 주민 집 violetHouse1·2, 센터와 같은 글자: B 책장  P 화분  S 계단  o 방석  g 유리 탁자  m 매트)
+export type InteriorKind =
+  | "center"
+  | "shop"
+  | "gym"
+  | "gymViolet"
+  | "alphLab"
+  | "alphPuzzle"
+  | "alphHall"
+  | "alphEntrance"
+  | "alphHidden"
+  | "sprout1"
+  | "sprout2"
+  | "sprout3"
+  | "academy"
+  | "violetHouse1"
+  | "violetHouse2";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
+/** 새싹탑 층(수행자 트레이너 시야 전투·장로 대전, 층 사이 사다리) */
+export const isTowerKind = (k: InteriorKind): boolean => k === "sprout1" || k === "sprout2" || k === "sprout3";
+/** 트레이너 시야 전투가 있는 실내(체육관·새싹탑) */
+export const hasTrainers = (k: InteriorKind): boolean => isGymKind(k) || isTowerKind(k);
 export type InteriorDir = "up" | "down" | "left" | "right";
 
 export interface InteriorNpc {
   x: number;
   y: number;
   /** /field/npc-<sheet>.png */
-  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster";
+  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster" | "sage";
   facing: InteriorDir;
   /** 말을 걸면 여는 화면. null 이면 line 대사만 보인다. */
   opens: "center" | "shop" | null;
@@ -68,7 +90,14 @@ export interface InteriorDef {
    * 줍는 아이템 칸(알프 숨은 방 몬스터볼). bg 는 볼을 지운 그림이고, 아직 안 주운 칸은 src(볼이 그려진 원본)에서 sx,sy,w,h 사각형을 잘라 칸 사각형(x,y,w,h = 그림 픽셀, bg 와 같은 좌표)에 덮어 그린다.
    * 순서는 ALPH_HIDDEN[퍼즐].pickups 와 같다.
    */
-  items?: { src: string; cells: { x: number; y: number; rect: { x: number; y: number; w: number; h: number } }[] };
+  items?: { src: string; cells: { x: number; y: number; rect?: { x: number; y: number; w: number; h: number }; /** 있으면 서버 줍기 id(계정당 한 번). 이때 item·qty 도 서버 표다. */ id?: string; item?: string; qty?: number }[] };
+  /** 밟으면 다른 층으로 옮기는 칸(새싹탑 사다리). arrive 는 도착 칸(밟는 칸이 아니어야 되튕기지 않는다). */
+  links?: { x: number; y: number; to: InteriorKind; arrive: { x: number; y: number }; name: string }[];
+}
+
+/** 방 안에서 줍는 아이템(그림 없는 몬스터볼로 그린다). items.cells 에 id 가 있는 칸을 서버 줍기 표로 모은다. */
+export function interiorPickups(): { id: string; item: string; qty: number }[] {
+  return Object.values(INTERIORS).flatMap((d) => (d.items?.cells ?? []).flatMap((c) => (c.id && c.item && c.qty ? [{ id: c.id, item: c.item, qty: c.qty }] : [])));
 }
 
 export const INTERIORS: Record<InteriorKind, InteriorDef> = {
@@ -201,7 +230,10 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     signs: [
       {
         x: 5, y: 2, text: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬와 같은 모양이다.",
-        byPuzzle: { aerodactyl: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬다. 읽어 보니 \"LIGHT\" 라는 뜻 같다." },
+        byPuzzle: {
+          hooh: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬다. 읽어 보니 \"HO-OH\" 라는 뜻 같다.",
+          omanyte: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬다. 읽어 보니 \"WATER\" 라는 뜻 같다.",
+          aerodactyl: "벽에 이상한 문자가 한 줄 새겨져 있다. 연구소 사람들이 말하던 그 무늬다. 읽어 보니 \"LIGHT\" 라는 뜻 같다." },
         hidden: true,
       },
       { x: 5, y: 6, text: "석단 앞 돌판에 그림 조각이 흩어져 있다. 맞추면 무언가 그림이 될 것 같다.", opens: "alphPuzzle" },
@@ -361,10 +393,232 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     ],
     signs: [],
   },
+  // ---- 도라지시티 새싹탑 1~3층(원작 HGSS 화면 22x20칸, 2026-12-07). 가운데 흔들리는 기둥은 그림이다. 기둥·난간·석상·구멍은 막힘. 왼쪽·오른쪽 가장자리는 벽 8px 이라 한 줄 막았다.
+  // 1층 사다리 3곳 ↔ 2층 구멍 3곳(안쪽 사다리 ↔ 안쪽 구멍), 2층 아래 사다리 ↔ 3층 사다리. 위층으로 가는 길은 1층 안쪽 사다리 → 2층 → 아래 사다리 → 3층 장로. 바깥 구석에는 갈 수 없는 곳이 있어 원작처럼 사다리로만 닿는다.
+  sprout1: {
+    kind: "sprout1",
+    w: 22,
+    h: 20,
+    rows: [
+      "######################",
+      "######################",
+      "######################",
+      "#.........##.......###",
+      "#.........##.......UU#",
+      "#.b.##############...#",
+      "#...##############...#",
+      "###.###...##.....#...#",
+      "###.#UU...##.....#...#",
+      "#UU.......##.........#",
+      "#........####........#",
+      "#####....####....#####",
+      "#####....####....#####",
+      "#...#............#...#",
+      "#...#............#...#",
+      "#...#............#...#",
+      "#...#####....#####...#",
+      "#...#####....#####...#",
+      "#......##....##......#",
+      "##########mm##########",
+    ],
+    spawn: { x: 10, y: 18 },
+    // 원작 1층 화면(그림 속 수행자·주인공은 지우고 우리 캐릭터로 그린다)
+    bg: { src: "/interiors/sprout-1f-hgss.png", x: 16, y: 16, w: 352, h: 320 },
+    npcs: [
+      { x: 7, y: 11, sheet: "sage", facing: "down", opens: null, nameKo: "수행자", line: "새싹탑은 흔들리는 기둥 하나로 버틴다. 네 마음이 그만큼 곧은지 내가 시험해 주마!", trainerId: "tower-1a", sight: true, afterLine: "졌다... 너의 마음은 기둥처럼 곧구나." },
+      { x: 13, y: 15, sheet: "sage", facing: "left", opens: null, nameKo: "수행자", line: "탑에 오르려는 자는 먼저 나를 지나야 한다!", trainerId: "tower-1b", sight: true, afterLine: "좋다. 위층으로 올라가 보아라." },
+    ],
+    signs: [],
+    items: { src: "", cells: [{ x: 2, y: 5, id: "sprout-1f-paralyze-heal", item: "paralyze-heal", qty: 1 }] },
+    links: [
+      { x: 19, y: 4, to: "sprout2", arrive: { x: 19, y: 5 }, name: "새싹탑 2층" },
+      { x: 20, y: 4, to: "sprout2", arrive: { x: 20, y: 5 }, name: "새싹탑 2층" },
+      { x: 1, y: 9, to: "sprout2", arrive: { x: 1, y: 10 }, name: "새싹탑 2층" },
+      { x: 2, y: 9, to: "sprout2", arrive: { x: 2, y: 10 }, name: "새싹탑 2층" },
+      { x: 5, y: 8, to: "sprout2", arrive: { x: 6, y: 9 }, name: "새싹탑 2층" },
+      { x: 6, y: 8, to: "sprout2", arrive: { x: 7, y: 9 }, name: "새싹탑 2층" },
+    ],
+  },
+  sprout2: {
+    kind: "sprout2",
+    w: 22,
+    h: 20,
+    rows: [
+      "######################",
+      "######################",
+      "######################",
+      "#...#.....##.....#...#",
+      "#...#.....##.....#.UU#",
+      "#...#.....##....##...#",
+      "#...#.....##....##...#",
+      "#.........##.........#",
+      "#.....UU.####........#",
+      "#UU.#....####....#...#",
+      "#...#..########..#...#",
+      "#...##.########.######",
+      "#...##.########.######",
+      "#...#..##....##..#...#",
+      "#...#....####....#...#",
+      "#..b#............#...#",
+      "#...######UU######...#",
+      "#...######UU######...#",
+      "#...........##.......#",
+      "######################",
+    ],
+    spawn: { x: 6, y: 9 },
+    bg: { src: "/interiors/sprout-2f-hgss.png", x: 16, y: 16, w: 352, h: 320 },
+    npcs: [
+      { x: 8, y: 14, sheet: "sage", facing: "down", opens: null, nameKo: "수행자", line: "이 층의 기둥은 아래층보다 크게 흔들린다. 발밑을 조심해라!", trainerId: "tower-2a", sight: true, afterLine: "졌다... 발밑도 마음도 단단하구나." },
+      { x: 7, y: 5, sheet: "sage", facing: "down", opens: null, nameKo: "수행자", line: "꼭대기의 장로님은 만만치 않다. 그 전에 나부터 이겨 봐라!", trainerId: "tower-2b", sight: true, afterLine: "장로님께 가려면 아래 사다리로 올라가라." },
+    ],
+    signs: [],
+    items: { src: "", cells: [{ x: 3, y: 15, id: "sprout-2f-potion", item: "potion", qty: 1 }] },
+    links: [
+      { x: 19, y: 4, to: "sprout1", arrive: { x: 19, y: 5 }, name: "새싹탑 1층" },
+      { x: 20, y: 4, to: "sprout1", arrive: { x: 20, y: 5 }, name: "새싹탑 1층" },
+      { x: 1, y: 9, to: "sprout1", arrive: { x: 1, y: 10 }, name: "새싹탑 1층" },
+      { x: 2, y: 9, to: "sprout1", arrive: { x: 2, y: 10 }, name: "새싹탑 1층" },
+      { x: 6, y: 8, to: "sprout1", arrive: { x: 5, y: 9 }, name: "새싹탑 1층" },
+      { x: 7, y: 8, to: "sprout1", arrive: { x: 6, y: 9 }, name: "새싹탑 1층" },
+      { x: 10, y: 16, to: "sprout3", arrive: { x: 10, y: 16 }, name: "새싹탑 3층" },
+      { x: 11, y: 16, to: "sprout3", arrive: { x: 11, y: 16 }, name: "새싹탑 3층" },
+      { x: 10, y: 17, to: "sprout3", arrive: { x: 10, y: 16 }, name: "새싹탑 3층" },
+      { x: 11, y: 17, to: "sprout3", arrive: { x: 11, y: 16 }, name: "새싹탑 3층" },
+    ],
+  },
+  // 3층은 그림 속 수행자 셋과 장로를 지우지 않고 그대로 쓴다(hidden 말 걸기·시야 칸). 트레이너는 걸어오지 않고 그 자리에서 말을 건다.
+  sprout3: {
+    kind: "sprout3",
+    w: 22,
+    h: 20,
+    rows: [
+      "######################",
+      "######################",
+      "######################",
+      "#######.######.#######",
+      "#######.######.#######",
+      "#####b....##.....#####",
+      "#######...##...#######",
+      "#######...##...#######",
+      "#######...##...#######",
+      "#######...##...#######",
+      "#####..#.####.#..#####",
+      "#####..#.####.#..#####",
+      "######...####...######",
+      "######..........######",
+      "######.#......#.######",
+      "######.#......#.######",
+      "#######........#######",
+      "#######...UU...#######",
+      "#######...##...#######",
+      "######################",
+    ],
+    spawn: { x: 10, y: 16 },
+    bg: { src: "/interiors/sprout-3f-hgss.png", x: 16, y: 16, w: 352, h: 320 },
+    npcs: [
+      { x: 9, y: 14, sheet: "sage", facing: "down", opens: null, hidden: true, nameKo: "수행자", line: "여기까지 올라오다니! 장로님 앞에서 부끄럽지 않게 싸우겠다!", trainerId: "tower-3a", sight: true, afterLine: "졌다... 다음 수행자도 만만치 않다." },
+      { x: 13, y: 12, sheet: "sage", facing: "down", opens: null, hidden: true, nameKo: "수행자", line: "흔들림 없는 마음을 보여 주마!", trainerId: "tower-3b", requires: "tower-3a", sight: true, afterLine: "졌다... 마지막 수행자가 기다린다." },
+      { x: 14, y: 16, sheet: "sage", facing: "left", opens: null, hidden: true, nameKo: "수행자", line: "장로님께 가려면 나를 쓰러뜨려야 한다!", trainerId: "tower-3c", requires: "tower-3b", sight: true, afterLine: "장로님께 가 보아라." },
+      { x: 7, y: 4, sheet: "sage", facing: "down", opens: null, hidden: true, nameKo: "장로 리", line: "허허, 여기까지 올라온 젊은이로군. 마음이 곧으면 기둥이 흔들려도 쓰러지지 않는 법이지. 어디, 겨루어 보세!", trainerId: "tower-elder", requires: "tower-3c", afterLine: "좋은 승부였네. 그 곧은 마음을 잃지 말게나." },
+    ],
+    signs: [],
+    items: { src: "", cells: [{ x: 5, y: 5, id: "sprout-3f-escape-rope", item: "escape-rope", qty: 1 }] },
+    links: [
+      { x: 10, y: 17, to: "sprout2", arrive: { x: 10, y: 15 }, name: "새싹탑 2층" },
+      { x: 11, y: 17, to: "sprout2", arrive: { x: 11, y: 15 }, name: "새싹탑 2층" },
+    ],
+  },
+  // 도라지 아카데미(원작 HGSS 교실 화면 256x160px, 가로 9px 안쪽부터 15칸 x 10칸). 선생님·학생은 그림 안에 있어 hidden 말 걸기 칸만 둔다. 칠판 앞에서 위를 보고 A 로 읽는다.
+  academy: {
+    kind: "academy",
+    w: 15,
+    h: 10,
+    rows: [
+      "###############",
+      "###############",
+      "###..........##",
+      "#...###........",
+      "..###.###....##",
+      "..###.###....##",
+      "..###.###......",
+      "..###.###......",
+      "#.............#",
+      "#...mmm.......#",
+    ],
+    spawn: { x: 5, y: 8 },
+    bg: { src: "/interiors/academy-hgss.png", x: 9, y: 0, w: 240, h: 160 },
+    npcs: [
+      { x: 3, y: 3, sheet: "nurse", facing: "right", opens: null, hidden: true, nameKo: "선생님", line: "여기는 도라지 아카데미란다. 포켓몬 트레이너로 나서기 전에 기본기부터 배우는 곳이지. 칠판의 내용도 읽어 보렴." },
+      { x: 2, y: 7, sheet: "trainer", facing: "down", opens: null, hidden: true, nameKo: "여학생", line: "독 상태는 걸음을 옮길 때마다 체력이 깎인다고 하니, 해독제를 꼭 챙겨 다녀야 해." },
+      { x: 6, y: 7, sheet: "trainer", facing: "up", opens: null, hidden: true, nameKo: "남학생", line: "마비 상태면 포켓몬이 못 움직일 때가 있어서 위험해. 시험에도 나온다고!" },
+      { x: 7, y: 7, sheet: "trainer", facing: "up", opens: null, hidden: true, nameKo: "남학생", line: "나는 화상 치료제가 어떤 건지 겨우 외웠어. 상처약이랑 헷갈리지 마!" },
+      { x: 12, y: 6, sheet: "trainer", facing: "right", opens: null, hidden: true, nameKo: "남학생", line: "쉬는 시간이라 음료수를 마시러 왔어. 냉장고에는 시원한 음료수가 가득하지만, 학교 거라서 마음대로 가져갈 수는 없어." },
+    ],
+    signs: [
+      { x: 4, y: 1, text: "칠판: 【상태이상】 독·마비·화상은 약이나 센터에서 고친다. 잠듦과 얼음은 시간이 지나거나 맞으면 풀릴 수 있다." },
+      { x: 5, y: 1, text: "칠판: 【도구】 상처약은 체력을, 상태 회복약은 상태이상을 고친다. 전투 중에도 가방에서 쓸 수 있으니 미리 챙겨 두자." },
+      { x: 6, y: 1, text: "칠판: 【상성】 물은 불에 강하고, 불은 풀에 강하고, 풀은 물에 강하다. 이 세 가지를 먼저 외우자." },
+      { x: 1, y: 2, text: "TV 에서 포켓몬 상성 퀴즈 방송이 나오고 있다. 정답은 \"풀은 불에 약하다\"였다." },
+      { x: 2, y: 2, text: "TV 에서 포켓몬 상성 퀴즈 방송이 나오고 있다. 정답은 \"풀은 불에 약하다\"였다." },
+      { x: 13, y: 2, text: "책장에는 포켓몬 도감과 교과서가 빼곡하다. 가볍게 훑어봐도 공부가 될 것 같다." },
+      { x: 14, y: 2, text: "책장에는 포켓몬 도감과 교과서가 빼곡하다. 가볍게 훑어봐도 공부가 될 것 같다." },
+      { x: 13, y: 4, text: "냉장고다. 시원한 음료수가 가득 들어 있다." },
+      { x: 13, y: 5, text: "냉장고다. 시원한 음료수가 가득 들어 있다." },
+    ],
+  },
+  // 도라지 주민 집 둘(원작 그림이 없어 센터와 같은 방식으로 코드로 그린다)
+  violetHouse1: {
+    kind: "violetHouse1",
+    w: 10,
+    h: 8,
+    rows: [
+      "##########",
+      "##########",
+      "#BB.....P#",
+      "#........#",
+      "#..gg....#",
+      "#..oo.o..#",
+      "#P......P#",
+      "####mm####",
+    ],
+    spawn: { x: 4, y: 6 },
+    npcs: [
+      { x: 6, y: 3, sheet: "youngster", facing: "down", opens: null, nameKo: "포켓몬 교환 소년", line: "나는 친구들과 포켓몬을 맞바꾸는 걸 좋아해. 너도 친구가 생기면 교환해 봐. 바꿔 온 포켓몬은 처음엔 말을 잘 안 들을 수도 있지만 곧 친해질 거야." },
+    ],
+    signs: [],
+  },
+  violetHouse2: {
+    kind: "violetHouse2",
+    w: 10,
+    h: 8,
+    rows: [
+      "##########",
+      "##########",
+      "#PB....BP#",
+      "#........#",
+      "#.gg..S..#",
+      "#.oo.....#",
+      "#........#",
+      "####mm####",
+    ],
+    spawn: { x: 4, y: 6 },
+    npcs: [
+      { x: 3, y: 3, sheet: "guide", facing: "down", opens: null, nameKo: "할아버지", line: "새싹탑은 아주 오래전부터 있던 탑이란다. 가운데 기둥이 흔들리는 건 바람을 견디라고 일부러 그렇게 지은 거라지." },
+      { x: 6, y: 5, sheet: "nurse", facing: "left", opens: null, nameKo: "할머니", line: "손주가 포켓몬 아카데미에 다니는데, 공부 얘기만 나오면 포켓몬 이야기를 한참 늘어놓는단다." },
+    ],
+    signs: [],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
-export function interiorKindOfDoor(name: string): InteriorKind | null {
+export function interiorKindOfDoor(name: string, interior?: string): InteriorKind | null {
+  // 도라지시티 건물은 문의 실내 id 로 먼저 가른다(주민 집 둘은 이름이 같다).
+  if (interior === "jh-town-tower") return "sprout1";
+  if (interior === "jh-town-academy") return "academy";
+  if (interior === "jh-town-house-1") return "violetHouse1";
+  if (interior === "jh-town-house-2") return "violetHouse2";
+  if (name.includes("새싹탑")) return "sprout1";
+  if (name.includes("아카데미")) return "academy";
   if (name.includes("알프 연구소")) return "alphLab";
   if (name.includes("알프 퍼즐 방")) return "alphPuzzle";
   if (name.includes("센터")) return "center";
@@ -376,7 +630,7 @@ export function interiorKindOfDoor(name: string): InteriorKind | null {
 
 /** 밟으면 다른 곳으로 가는 칸의 글자: 매트(m, 밖으로)와, 알프 지하 홀의 사다리 아래(U)·지하 입구 방의 사다리 구멍(D)·숨은 방의 위 구멍(H). 체육관의 D 는 계단 꾸밈이라 여기 없다. */
 export function interiorTriggerChars(kind: InteriorKind): string {
-  return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : kind === "alphHidden" ? "mH" : "m";
+  return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : kind === "alphHidden" ? "mH" : isTowerKind(kind) ? "mU" : "m";
 }
 
 /** 걷기 판정용 충돌 격자: 벽·카운터·화분·기계·진열대·NPC 칸은 막힘('#'), 나머지는 걸을 수 있다('.'). */
@@ -384,7 +638,7 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : def.kind === "alphHall" ? ".mU" : def.kind === "alphEntrance" ? ".mD" : def.kind === "alphHidden" ? ".mH" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : def.kind === "alphHall" ? ".mU" : def.kind === "alphEntrance" ? ".mD" : def.kind === "alphHidden" ? ".mH" : isTowerKind(def.kind) ? ".mU" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
 }

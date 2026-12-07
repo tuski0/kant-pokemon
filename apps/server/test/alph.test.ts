@@ -23,7 +23,7 @@ describe("알프의 유적 퍼즐 기록(마이그레이션 36)", () => {
     expect(rows).toEqual([{ solved_at_ms: 10 }]); // 처음 푼 시각이 남는다
   });
   it("모르는 퍼즐은 400 invalid_puzzle", () => {
-    expect(() => solvePuzzle(db, acc, "omanyte", 1)).toThrow(AlphError);
+    expect(() => solvePuzzle(db, acc, "ditto", 1)).toThrow(AlphError);
     expect(() => solvePuzzle(db, acc, 3, 1)).toThrow(AlphError);
     expect(solvedPuzzles(db, acc).solved).toEqual([]);
   });
@@ -72,7 +72,7 @@ describe("알프 숨은 아이템 방 열기(마이그레이션 37)", () => {
   });
   it("모르는 퍼즐은 400, 안 푼 퍼즐은 403 not_solved 이고 로프도 그대로", () => {
     giveRope(1);
-    expect(err(() => open("omanyte"))).toBe("400 invalid_puzzle");
+    expect(err(() => open("ditto"))).toBe("400 invalid_puzzle");
     expect(err(() => open("kabuto"))).toBe("403 not_solved");
     expect(bag("escape-rope")).toBe(1);
     expect(hiddenRoomOpened(db, acc, "kabuto")).toBe(false);
@@ -113,6 +113,33 @@ describe("알프 숨은 아이템 방 열기(마이그레이션 37)", () => {
     expect(bag("escape-rope")).toBe(3);
     expect(open("aerodactyl").used).toBeNull();
   });
+  it("칠색조 방: 파티에 칠색조(250)가 있어야 열리고(박스는 안 됨) 소모는 없다", () => {
+    solvePuzzle(db, acc, "hooh", 1);
+    expect(err(() => open("hooh"))).toBe("403 no_hooh_pokemon");
+    db.prepare(
+      `INSERT INTO creatures (id, account_id, species_id, level, exp, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms, party_slot, moves_json)
+       VALUES ('h1', ?, 250, 10, 0, 1, 1, 0, 31, 31, 31, 31, 31, 31, 'starter', 0, NULL, '[]')`,
+    ).run(acc);
+    expect(err(() => open("hooh"))).toBe("403 no_hooh_pokemon");
+    db.prepare(`UPDATE creatures SET party_slot = 0 WHERE id = 'h1'`).run();
+    expect(open("hooh")).toMatchObject({ opened: ["hooh"], used: "hooh-party" });
+    expect(open("hooh").used).toBeNull();
+  });
+  it("암나이트 방: 물의돌이 있어야 열리고 1개도 줄지 않는다", () => {
+    solvePuzzle(db, acc, "omanyte", 1);
+    expect(err(() => open("omanyte"))).toBe("400 no_water_stone");
+    db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, 'water-stone', 1)`).run(acc);
+    expect(open("omanyte")).toMatchObject({ opened: ["omanyte"], used: "water-stone" });
+    expect(bag("water-stone")).toBe(1);
+  });
+  it("네 퍼즐을 모두 풀고 숨은 방도 모두 열면 ! ? 가 안농 글자에 더해진다", () => {
+    const four = ["kabuto", "aerodactyl", "hooh", "omanyte"] as const;
+    expect(unlockedUnownForms([...four], ["kabuto", "aerodactyl", "hooh"])).toHaveLength(10 + 5 + 4 + 7);
+    const all = unlockedUnownForms([...four], [...four]);
+    expect(all).toHaveLength(26 + 2);
+    expect(all).toContain("exclamation");
+    expect(all).toContain("question");
+  });
   it("박스에 있는 포켓몬의 플래시는 쳐 주지 않는다(파티만)", () => {
     solvePuzzle(db, acc, "aerodactyl", 1);
     addMon("f2", null);
@@ -152,9 +179,9 @@ describe("알프 숨은 방 몬스터볼 줍기(고정 위치 줍기 재사용)"
     db.prepare(`INSERT INTO alph_hidden_rooms (account_id, puzzle_id, opened_at_ms) VALUES (?, ?, 1)`).run(acc, puzzle);
   };
 
-  it("두 방에 4개씩 8곳이고 id 가 모두 다르다", () => {
-    expect(spots).toHaveLength(8);
-    expect(new Set(spots.map((s) => s.id)).size).toBe(8);
+  it("네 방에 4개씩 16곳이고 id 가 모두 다르다", () => {
+    expect(spots).toHaveLength(16);
+    expect(new Set(spots.map((s) => s.id)).size).toBe(16);
     expect(spots.filter((s) => s.room === "kabuto").map((s) => s.item)).toEqual(["potion", "paralyze-heal", "super-potion", "revive"]);
     expect(spots.filter((s) => s.room === "aerodactyl").map((s) => s.item)).toEqual(["potion", "revive", "moon-stone", "super-potion"]);
   });

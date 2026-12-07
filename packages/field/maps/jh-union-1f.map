@@ -15,8 +15,7 @@ warp: 3,5 -> jh-union-b1f 4,4 right
 warp: 4,5 -> jh-union-b1f 4,4 right
 warp: 9,56 -> jh-union-b1f-s 4,5 right
 warp: 9,57 -> jh-union-b1f-s 4,6 right
-building: closedExit 28,57
-door: 28,57 -> jh-union-1f-south 남쪽 출구(준비 중)
+warp: 28,57 -> jh-r33 18,11 down
 pickup: 4,12 union-1f-potion potion 1
 pickup: 5,38 union-1f-great-ball great-ball 1
 pickup: 30,41 union-1f-antidote antidote 1

@@ -1,0 +1,57 @@
+# HGSS 은빛산 동굴 2층(Mt. Silver 2F) 원작 그림(704x544px, 격자 시작 8,0px → 43x34칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-5-cave-2f-class.txt. 안쪽으로 겹겹이 돌아 들어가는 길이며 돌계단으로 층을 오른다. 위 불빛 = 1층, 동쪽 불빛 셋 = 위 산허리, 아래 왼쪽 불빛 = 3층. 바닥 어디서나 야생이 나온다.
+id: jh-5-cave-2f
+name: 연두 ⑤ 은빛산 동굴 2층
+region: yd
+section: 18
+indoor: yes
+surf: yes
+start: 21,4
+bg: maps/hgss/jh-5-cave-2f-clean.png 8,0
+legend: . = grassHgss
+legend: B = ruinGroundBlock
+legend: N = sea
+warp: 21,3 -> jh-5-cave-1f 32,4 down
+warp: 39,8 -> jh-5-up 39,16 right
+warp: 39,17 -> jh-5-up 39,25 right
+warp: 39,26 -> jh-5-up 39,34 right
+warp: 21,32 -> jh-5-cave-3f 14,4 down
+pickup: 31,9 silver-2f-ultra-ball ultra-ball 1
+pickup: 18,13 silver-2f-revive revive 1
+pickup: 38,15 silver-2f-hyper-potion hyper-potion 1
+pickup: 18,31 silver-2f-max-potion max-potion 1
+ground:
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBB.BBBBBBBBBBBBBBBBBBBBB
+BBB,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,BBBB
+BBB,,BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,BBBB
+BBB,,BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,,BBB
+BBB,,BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,,BBB
+BBB,,BB,,,,,BBBBBBBBBBBBBBBBBB,,,,,,BB,.BBB
+BBB,,BB,,,,,BBBBBBBBBBBBBBBBBB,,,,,,BB,,BBB
+BBB,BBB,,BBBBBBBBBBBBBBBBBBBBB,BBB,,BB,,BBB
+BBB,BBB,,BBBBBBBBBBBBBBBBBBBBB,BBB,,BB,,BBB
+BBB,BBB,,BBBBBBBBBBBBBBBBBBBBB,BBB,,BB,,BBB
+BBB,,BB,,BB,,,,,,B,,,,,,,,,,,,,,BB,,BB,,BBB
+BBB,,BB,,BB,,BB,BBBBBBBBBBBBBB,,BB,,BB,,BBB
+BBBB,BB,,BB,,BB,BBBBBBBBBBBBBB,,BB,,BB,,BBB
+BBB,,BB,,BB,,BB,BBBBBBBBBBBBBB,,BB,,BB,,BBB
+BBB,,BB,,BB,,BB,,,,,,,,,,,,,BB,,BB,,BB,.BBB
+BBBB,BB,,BB,,BB,,,,,,,,,,B,,BB,,BB,,BB,,BBB
+BBBB,BB,,BB,,BB,,BBBBB,,BB,,BB,,BB,,BB,,BBB
+BBBB,BB,,BB,,BB,,BBBBB,,BB,,BB,,BB,,BB,,BBB
+BBBB,BB,,BB,,BB,,BBB,,,,BB,,BB,,BB,,BB,,BBB
+BBB,,BBB,BB,,BB,,BBB,,,BBB,,BB,,BB,,BB,,BBB
+BBB,,BBB,BB,,BB,,BBB,,,BBB,,BB,,BB,,BB,,BBB
+BBB,,BB,,BB,,BB,,BBBB,BBBB,,BB,,BB,,BB,,BBB
+BBB,,BB,,BB,,BB,,BB,BBBBBB,,BB,,BB,,BB,,BBB
+BBB,BBB,,BB,,BB,,,,,,,,,,,,,BB,,BB,,BB,.BBB
+BBB,BBB,,BB,,BBBBBBBBBBBBBBBBB,,BB,,BB,,BBB
+BBB,,BB,,BB,,,,,,,,,,,,,,,,,,,,,BB,,BB,,BBB
+BBB,,BB,,,,,,,,,,,,,,,,,,,,,,,,,,,,,BB,BBBB
+BBB,,BBB,,,,,,,,,,B,B,,,,,,,,,,,,,,,,,,BBBB
+BBB,,,,,,,,,,,,,,,,BB,,,,,,,,,,,,,,,,,,BBBB
+BBBBBBBBBBBBBBBBBBBBB.BBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+end

@@ -5,11 +5,12 @@ import type { GymTrainersResponse, LoginResponse, WildResponse } from "@kant/sha
 import { buildApp } from "../src/app.js";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
+import { INTERIORS } from "@kant/shared";
 import { TRAINER_DEFS, teamFor } from "../src/trainers.js";
 import { WildError, actWild, expGain, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
-const species: SpeciesData[] = Array.from({ length: 120 }, (_, i) => ({
+const species: SpeciesData[] = Array.from({ length: 200 }, (_, i) => ({
   id: i + 1, nameKo: `종${i + 1}`, nameEn: `s${i + 1}`, generation: 1, isLegendary: false, isMythical: false, growth: "medium-fast" as const,
   evolvesFromId: null, evolutionChainId: i + 1, types: [1], baseStats: { hp: 45, atk: 45, def: 45, spa: 45, spd: 45, spe: 45 }, abilities: { normal: [1], hidden: null },
 }));
@@ -247,6 +248,41 @@ describe("승리 보상", () => {
     expect(bag("hm-waterfall")).toBe(1);
     expect(bag("tm-189")).toBe(1);
     expect(getTrainers(db, acc).badges).toEqual(["zephyr"]);
+  });
+
+  it("새싹탑: 수행자 순서(3층 a → b → c → 장로 리), 장로를 이기면 뱃지 없이 입력 +2000·맹독 CD, 한 번만", () => {
+    addCreature(60, 0);
+    addCreature(60, 1);
+    // 방(shared INTERIORS)의 트레이너 id·requires 가 서버 표와 같다
+    const npcs = ["sprout1", "sprout2", "sprout3"].flatMap((k) => INTERIORS[k as "sprout1"].npcs.filter((n) => n.trainerId));
+    for (const n of npcs) expect(TRAINER_DEFS.find((d) => d.id === n.trainerId)?.requires, n.trainerId).toBe(n.requires);
+    expect(TRAINER_DEFS.filter((d) => d.gymId === "jh-tower").map((d) => d.id).sort()).toEqual(npcs.map((n) => n.trainerId!).sort());
+    expect(err(() => startTrainer(db, ctx, acc, "tower-elder"))?.extra).toEqual({ needs: "tower-3c" });
+    expect(err(() => startTrainer(db, ctx, acc, "tower-3b"))?.extra).toEqual({ needs: "tower-3a" });
+    beat("tower-3c");
+    startTrainer(db, ctx, acc, "tower-elder");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", input: 2000, items: [{ item: "tm-92", qty: 1 }] });
+    expect(balance()).toBe(before + 2000);
+    expect(bag("tm-92")).toBe(1);
+    expect(getTrainers(db, acc).badges).toEqual([]); // 뱃지는 주지 않는다
+    expect(err(() => startTrainer(db, ctx, acc, "tower-elder"))?.code).toBe("already_defeated");
+  });
+
+  it("새싹탑 수행자: 보상 없이 기록만 남고, 팀은 뱃지 수·도전자 레벨에 따라 올라간다", () => {
+    const d = TRAINER_DEFS.find((t) => t.id === "tower-1a")!;
+    expect(teamFor(d, 0, 0)).toEqual([[69, 6], [69, 6]]);
+    expect(teamFor(d, 1, 30).every(([, lv]) => lv >= 28)).toBe(true); // 도전자 최고 레벨 −2 까지
+    addCreature(20, 0);
+    startTrainer(db, ctx, acc, "tower-1a");
+    const before = balance();
+    const { events, last } = play();
+    expect(last.battle!.result).toBe("win");
+    expect(events.find((e) => e.type === "reward")).toBeUndefined();
+    expect(balance()).toBe(before);
+    expect(getTrainers(db, acc).defeated).toContain("tower-1a");
   });
 
   it("이미 이긴 관장은 다시 시작할 수 없고(409), 보상은 한 번만", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL } from "./alph";
-import { INTERIORS, interiorCollision, interiorCollisionNow, interiorKindOfDoor, interiorTriggerChars, itemInFront, npcInFront, signInFront } from "./interiors";
+import { INTERIORS, interiorCollision, interiorCollisionNow, interiorKindOfDoor, interiorPickups, interiorTriggerChars, itemInFront, npcInFront, signInFront, type InteriorDef } from "./interiors";
 
 describe("실내 지도", () => {
   it("모양이 맞고 spawn·매트·NPC 위치가 올바르다", () => {
@@ -159,10 +159,10 @@ describe("실내 지도", () => {
     for (const c of def.items!.cells) {
       expect(col[c.y]![c.x]).toBe("#");
       // 볼 사각형은 그 칸(16px 칸)을 덮는다
-      expect(c.rect.x).toBeLessThanOrEqual(c.x * 16);
-      expect(c.rect.x + c.rect.w).toBeGreaterThanOrEqual((c.x + 1) * 16);
-      expect(c.rect.y).toBeLessThanOrEqual(c.y * 16 + 8);
-      expect(c.rect.y + c.rect.h).toBeGreaterThanOrEqual(c.y * 16 + 8);
+      expect(c.rect!.x).toBeLessThanOrEqual(c.x * 16);
+      expect(c.rect!.x + c.rect!.w).toBeGreaterThanOrEqual((c.x + 1) * 16);
+      expect(c.rect!.y).toBeLessThanOrEqual(c.y * 16 + 8);
+      expect(c.rect!.y + c.rect!.h).toBeGreaterThanOrEqual(c.y * 16 + 8);
     }
     expect(interiorCollisionNow(def, { pickedItems: [1] })[7]![7]).toBe(".");
     expect(interiorCollisionNow(def, { pickedItems: [1] })[7]![3]).toBe("#");
@@ -239,5 +239,104 @@ describe("실내 지도", () => {
     const guide = def.npcs.find((n) => n.sheet === "guide")!;
     expect(seen.has(`${guide.x},${guide.y - 1}`)).toBe(false); // 정원 칸이라 막힘
     expect(npcInFront(def, guide.x - 1, guide.y, "right")).toBe(guide);
+  });
+
+  // ---- 도라지시티 실내(새싹탑·아카데미·주민 집) ----
+  const reach = (def: InteriorDef, from: { x: number; y: number }, opts: { through?: string } = {}): Set<string> => {
+    const col = interiorCollision(def);
+    const seen = new Set<string>();
+    const q: [number, number][] = [[from.x, from.y]];
+    while (q.length) {
+      const [x, y] = q.pop()!;
+      if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+      seen.add(`${x},${y}`);
+      if (opts.through && def.rows[y]![x] === opts.through) continue; // 사다리·매트 칸은 밟으면 옮겨 가므로 거기서 멈춘다
+      q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    return seen;
+  };
+  it("도라지 문은 실내 id 나 이름으로 새싹탑·아카데미·주민 집이 된다", () => {
+    expect(interiorKindOfDoor("새싹탑", "jh-town-tower")).toBe("sprout1");
+    expect(interiorKindOfDoor("도라지 아카데미", "jh-town-academy")).toBe("academy");
+    expect(interiorKindOfDoor("주민 집", "jh-town-house-1")).toBe("violetHouse1");
+    expect(interiorKindOfDoor("주민 집", "jh-town-house-2")).toBe("violetHouse2");
+    expect(interiorKindOfDoor("새싹탑")).toBe("sprout1");
+    expect(interiorKindOfDoor("주민 집")).toBeNull();
+  });
+  it("새싹탑: 층 사이 사다리가 서로 짝이 되고 도착 칸은 밟는 칸이 아니다", () => {
+    for (const k of ["sprout1", "sprout2", "sprout3"] as const) {
+      const def = INTERIORS[k];
+      expect(def.bg).toMatchObject({ x: 16, y: 16, w: 352, h: 320 });
+      expect(def.w * 16).toBe(def.bg!.w);
+      expect(def.h * 16).toBe(def.bg!.h);
+      const col = interiorCollision(def);
+      const ladderCells = def.rows.flatMap((r, y) => r.split("").flatMap((c, x) => (c === "U" ? [`${x},${y}`] : [])));
+      expect(def.links?.map((l) => `${l.x},${l.y}`).sort()).toEqual(ladderCells.sort()); // U 칸 = 링크 칸
+      for (const l of def.links ?? []) {
+        const to = INTERIORS[l.to];
+        expect(col[l.y]![l.x]).toBe(".");
+        expect(interiorCollision(to)[l.arrive.y]![l.arrive.x]).toBe(".");
+        expect(to.rows[l.arrive.y]![l.arrive.x]).toBe("."); // 도착 칸은 U·m 이 아니다
+        expect(to.links?.some((b) => b.to === k)).toBe(true); // 돌아오는 길이 있다
+      }
+    }
+  });
+  it("새싹탑: 입구에서 1층 사다리 → 2층 → 3층 장로 앞까지 걸어갈 수 있다", () => {
+    const f1 = INTERIORS.sprout1;
+    const r1 = reach(f1, f1.spawn, { through: "U" });
+    const toUpper = f1.links!.find((l) => l.to === "sprout2" && r1.has(`${l.x},${l.y}`) && l.x === 5)!; // 안쪽 사다리
+    expect(toUpper).toBeTruthy();
+    const f2 = INTERIORS.sprout2;
+    const r2 = reach(f2, toUpper.arrive, { through: "U" });
+    const toThird = f2.links!.find((l) => l.to === "sprout3" && r2.has(`${l.x},${l.y}`))!;
+    expect(toThird).toBeTruthy();
+    const f3 = INTERIORS.sprout3;
+    const r3 = reach(f3, toThird.arrive, { through: "U" });
+    const elder = f3.npcs.find((n) => n.trainerId === "tower-elder")!;
+    expect(r3.has(`${elder.x},${elder.y + 1}`)).toBe(true); // 장로 아래 칸에서 위를 보고 말을 건다
+    expect(npcInFront(f3, elder.x, elder.y + 1, "up")).toBe(elder);
+    expect(f3.links!.some((l) => r3.has(`${l.x},${l.y}`))).toBe(true); // 3층에서 내려오는 길
+    // 1층 바깥 구석 사다리(왼쪽·오른쪽)도 안쪽 난간 틈으로 걸어서 닿는다
+    expect(f1.links!.filter((l) => r1.has(`${l.x},${l.y}`))).toHaveLength(f1.links!.length);
+    // 2층에서 아래층으로 가는 구멍으로도 돌아올 수 있다
+    expect(f2.links!.filter((l) => l.to === "sprout1" && r2.has(`${l.x},${l.y}`)).length).toBeGreaterThan(0);
+  });
+  it("새싹탑: 줍는 아이템 칸은 걸어서 옆에 설 수 있고, 트레이너는 시야 칸과 chain 이 서로 맞는다", () => {
+    for (const k of ["sprout1", "sprout2", "sprout3"] as const) {
+      const def = INTERIORS[k];
+      const start = k === "sprout1" ? def.spawn : k === "sprout2" ? { x: 6, y: 9 } : { x: 10, y: 16 };
+      const r = reach(def, start, { through: "U" });
+      for (const c of def.items!.cells) {
+        expect(interiorCollision(def)[c.y]![c.x]).toBe("#");
+        expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${c.x + dx!},${c.y + dy!}`))).toBe(true);
+        expect(c.id).toMatch(/^sprout-/);
+      }
+      for (const n of def.npcs.filter((n) => n.trainerId)) {
+        expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true); // 말을 걸 자리가 있다
+        if (n.requires) expect(Object.values(INTERIORS).some((d) => d.npcs.some((m) => m.trainerId === n.requires))).toBe(true);
+      }
+    }
+    expect(interiorPickups().filter((p) => p.id.startsWith("sprout-"))).toHaveLength(3);
+    expect(new Set(interiorPickups().map((p) => p.id)).size).toBe(interiorPickups().length);
+  });
+  it("도라지 아카데미: 원작 교실 그림(15x10칸), 칠판 글씨와 그림 속 사람에게 말을 걸 수 있다", () => {
+    const def = INTERIORS.academy;
+    expect(def.bg).toEqual({ src: "/interiors/academy-hgss.png", x: 9, y: 0, w: 240, h: 160 });
+    const r = reach(def, def.spawn);
+    for (const n of def.npcs) expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true);
+    const col = interiorCollision(def);
+    for (const s of def.signs ?? []) {
+      expect(col[s.y]![s.x]).toBe("#");
+      expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${s.x + dx!},${s.y + dy!}`))).toBe(true);
+    }
+    expect(signInFront(def, 4, 2, "up")?.text).toContain("상태이상");
+    expect(signInFront(def, 5, 2, "up")?.text).toContain("도구");
+  });
+  it("도라지 주민 집 둘: 문 매트에서 걸어 들어가 NPC 에게 말을 건다", () => {
+    for (const k of ["violetHouse1", "violetHouse2"] as const) {
+      const def = INTERIORS[k];
+      const r = reach(def, def.spawn);
+      for (const n of def.npcs) expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true);
+    }
   });
 });

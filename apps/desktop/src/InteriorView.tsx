@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, interiorCollisionNow, isGymKind, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, hasTrainers, interiorCollisionNow, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -11,6 +11,7 @@ import { drawInterior, TILE as T } from "./interiorArt";
 import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
 import { startSession } from "./BattleScreen";
 import { pickedBallIndexes } from "./alphHidden";
+import { drawPickupBall, pickedCellIndexes } from "./interiorPickups";
 import { pickupErrorText, pickupSuccessText } from "./rockSmash";
 
 /** 트레이너 시작 오류 코드를 짧은 안내로 */
@@ -22,6 +23,9 @@ export function trainerStartError(code: string): string {
   if (code === "network") return "서버에 연결할 수 없습니다.";
   return "지금은 싸울 수 없다.";
 }
+
+/** 같은 그림(sheet)을 쓰는 NPC 가 둘 이상일 수 있어(새싹탑 수행자들) 상태(바라보는 방향·걸어오는 위치·"!")는 트레이너 id 나 칸으로 구분한다. */
+const npcKey = (n: InteriorNpc): string => n.trainerId ?? `${n.x},${n.y}`;
 
 const HERO = 48; // 걷기 그림 한 칸
 const FEET = 45;
@@ -50,6 +54,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const npcFacing = useRef<Record<string, Dir>>({});
   const bgImg = useRef<HTMLImageElement | null>(null);
   const itemsImg = useRef<HTMLImageElement | null>(null);
+  /** 퍼즐 방 무너진 벽 구멍 그림용: 숨은 방 원작 그림(위 구멍 테두리를 잘라 쓴다) */
+  const holeImg = useRef<HTMLImageElement | null>(null);
   // 알프 퍼즐 방·숨은 방: 푼 퍼즐·연 숨은 방(서버), 주운 몬스터볼 id(서버 기록 + 방금 주운 것)
   const alphState = useRef<{ solved: AlphPuzzleId[]; opened: AlphPuzzleId[] }>({ solved: [], opened: [] });
   const takenIds = useRef(new Set<string>());
@@ -66,19 +72,21 @@ export function InteriorView({ visible }: { visible: boolean }) {
     return {
       puzzle,
       wallOpen: it?.kind === "alphPuzzle" && alphState.current.opened.includes(puzzle),
-      pickedItems: it?.kind === "alphHidden" ? pickedBallIndexes(puzzle, takenIds.current) : [],
+      pickedItems: it?.kind === "alphHidden" ? pickedBallIndexes(puzzle, takenIds.current) : pickedCellIndexes(it?.kind, takenIds.current),
     };
   };
   const refreshAlph = () => {
     const k = live.current.interior?.kind;
-    if (k !== "alphPuzzle" && k !== "alphHidden") return;
-    invoke<AlphPuzzlesResponse>("alph_puzzles_get")
-      .then((r) => {
-        alphState.current = { solved: r.solved, opened: r.opened ?? [] };
-        kick();
-      })
-      .catch(() => {});
-    if (k === "alphHidden")
+    const hasCells = !!(k && INTERIORS[k].items?.cells.some((c) => c.id));
+    if (k !== "alphPuzzle" && k !== "alphHidden" && !hasCells) return;
+    if (k === "alphPuzzle" || k === "alphHidden")
+      invoke<AlphPuzzlesResponse>("alph_puzzles_get")
+        .then((r) => {
+          alphState.current = { solved: r.solved, opened: r.opened ?? [] };
+          kick();
+        })
+        .catch(() => {});
+    if (k === "alphHidden" || hasCells)
       invoke<PickupsResponse>("pickups_get")
         .then((r) => {
           r.taken.forEach((id) => takenIds.current.add(id));
@@ -94,7 +102,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const exclaim = useRef<string | null>(null);
   const timers = useRef<number[]>([]);
   const refreshDefeated = () => {
-    if (!live.current.interior || !isGymKind(live.current.interior.kind)) return;
+    if (!live.current.interior || !hasTrainers(live.current.interior.kind)) return;
     invoke<GymTrainersResponse>("trainers_get")
       .then((r) => {
         defeated.current = r.defeated;
@@ -110,7 +118,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
     if (!interior || !def || !url || !trainer) return;
     walk.current = initialWalk((interior.arrive ?? def.spawn).x, (interior.arrive ?? def.spawn).y, "up");
     held.current = [];
-    npcFacing.current = Object.fromEntries(def.npcs.map((n) => [n.sheet, n.facing]));
+    npcFacing.current = Object.fromEntries(def.npcs.map((n) => [npcKey(n), n.facing]));
     phase.current = "idle";
     starting.current = false;
     npcPos.current = {};
@@ -121,12 +129,16 @@ export function InteriorView({ visible }: { visible: boolean }) {
     let dead = false;
     bgImg.current = null;
     itemsImg.current = null;
+    holeImg.current = null;
+    if (def.kind === "alphPuzzle") loadImage("/interiors/alph-item-hgss.png").then((img) => { if (!dead) { holeImg.current = img; kick(); } }).catch(() => {});
     if (def.bg) loadImage(def.bg.src).then((img) => { if (!dead) { bgImg.current = img; kick(); } }).catch(() => {});
-    if (def.items) loadImage(def.items.src).then((img) => { if (!dead) { itemsImg.current = img; kick(); } }).catch(() => {});
-    Promise.all([loadImage(`${url}/field/hero-${trainer}-walk.png`), ...def.npcs.map((n) => loadImage(`${url}/field/npc-${n.sheet}.png`))])
+    if (def.items?.src) loadImage(def.items.src).then((img) => { if (!dead) { itemsImg.current = img; kick(); } }).catch(() => {});
+    // 그림 속에 이미 있는 NPC(hidden)는 시트를 받지 않는다. 같은 시트는 한 번만 받는다.
+    const sheetNames = [...new Set(def.npcs.filter((n) => !n.hidden).map((n) => n.sheet))];
+    Promise.all([loadImage(`${url}/field/hero-${trainer}-walk.png`), ...sheetNames.map((nm) => loadImage(`${url}/field/npc-${nm}.png`))])
       .then(([hero, ...npcs]) => {
         if (dead) return;
-        sheets.current = { hero: hero!, npc: Object.fromEntries(def.npcs.map((n, i) => [n.sheet, npcs[i]!])) };
+        sheets.current = { hero: hero!, npc: Object.fromEntries(sheetNames.map((nm, i) => [nm, npcs[i]!])) };
         kick();
       })
       .catch(() => {});
@@ -170,28 +182,38 @@ export function InteriorView({ visible }: { visible: boolean }) {
     } else drawInterior(ctx, d);
     const rs = roomState();
     // 알프 숨은 방: 안 주운 몬스터볼만 원본 그림(볼이 있는)에서 잘라 덮어 그린다
-    if (d.items && d.bg && itemsImg.current) {
+    if (d.items && d.bg) {
       const sc = (d.w * T) / d.bg.w;
       d.items.cells.forEach((c, i) => {
-        if (!rs.pickedItems.includes(i)) ctx.drawImage(itemsImg.current!, c.rect.x, c.rect.y, c.rect.w, c.rect.h, (c.rect.x - d.bg!.x) * sc, (c.rect.y - d.bg!.y) * sc, c.rect.w * sc, c.rect.h * sc);
+        if (rs.pickedItems.includes(i)) return;
+        if (c.rect && itemsImg.current) ctx.drawImage(itemsImg.current, c.rect.x, c.rect.y, c.rect.w, c.rect.h, (c.rect.x - d.bg!.x) * sc, (c.rect.y - d.bg!.y) * sc, c.rect.w * sc, c.rect.h * sc);
+        else if (!c.rect) drawPickupBall(ctx, c.x * T, c.y * T, T); // 그림이 없는 줍기 칸은 몬스터볼로 그린다
       });
     }
     // 알프 퍼즐 방: 열린 숨은 방 입구(벽이 무너진 구멍, 벽 글씨 판 자리)
     if (d.kind === "alphPuzzle" && rs.wallOpen) {
-      const hx = ALPH_WALL_CELL.x * T;
-      const hy = (ALPH_WALL_CELL.y - 1) * T;
-      ctx.fillStyle = "#6b5d3a";
-      ctx.fillRect(hx - 2, hy - 2, T + 4, T * 2 + 4);
-      ctx.fillStyle = "#0b0907";
-      ctx.fillRect(hx + 2, hy + 2, T - 4, T * 2 - 4);
+      if (holeImg.current && d.bg) {
+        // 원작 숨은 방 그림의 위 구멍(석상 사이 테두리 32x26px)을 그대로 잘라 벽 글씨 판 자리에 놓는다
+        const sc = (d.w * T) / d.bg.w;
+        const dw = 32 * sc;
+        const dh = 26 * sc;
+        ctx.drawImage(holeImg.current, 72, 44, 32, 26, (ALPH_WALL_CELL.x + 0.5) * T - dw / 2, 1.5 * T - dh / 2, dw, dh);
+      } else {
+        const hx = ALPH_WALL_CELL.x * T;
+        const hy = (ALPH_WALL_CELL.y - 1) * T;
+        ctx.fillStyle = "#6b5d3a";
+        ctx.fillRect(hx - 2, hy - 2, T + 4, T * 2 + 4);
+        ctx.fillStyle = "#0b0907";
+        ctx.fillRect(hx + 2, hy + 2, T - 4, T * 2 - 4);
+      }
     }
     const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number) => {
       ctx.drawImage(sheet, col * HERO, row * HERO, HERO, HERO, (x + 0.5) * T - HERO / 2, (y + 1) * T - FEET, HERO, HERO);
     };
     const actors: { y: number; paint: () => void }[] = d.npcs.flatMap((n) => {
       const sh = n.hidden ? undefined : sheets.current.npc[n.sheet];
-      const p = npcPos.current[n.sheet] ?? n;
-      return sh ? [{ y: p.y, paint: () => sprite(sh, 0, DIR_ROW[npcFacing.current[n.sheet] ?? n.facing], p.x, p.y) }] : [];
+      const p = npcPos.current[npcKey(n)] ?? n;
+      return sh ? [{ y: p.y, paint: () => sprite(sh, 0, DIR_ROW[npcFacing.current[npcKey(n)] ?? n.facing], p.x, p.y) }] : [];
     });
     if (sheets.current.hero) {
       const hero = sheets.current.hero;
@@ -200,9 +222,9 @@ export function InteriorView({ visible }: { visible: boolean }) {
     }
     actors.sort((a, b) => a.y - b.y).forEach((a) => a.paint());
     // 시야에 걸린 트레이너 머리 위 "!"
-    const ex = exclaim.current ? d.npcs.find((n) => n.sheet === exclaim.current) : null;
+    const ex = exclaim.current ? d.npcs.find((n) => npcKey(n) === exclaim.current) : null;
     if (ex) {
-      const p = npcPos.current[ex.sheet] ?? ex;
+      const p = npcPos.current[npcKey(ex)] ?? ex;
       ctx.font = "bold 22px sans-serif";
       ctx.textAlign = "center";
       ctx.lineWidth = 4;
@@ -228,7 +250,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       walk.current = n;
       draw();
       // 체육관: 멈춰 선 자리가 이기지 않은 트레이너의 시야 안이면 싸움이 시작된다
-      if (!n.move && isGymKind(d.kind) && phase.current === "idle" && defeated.current && !live.current.place) {
+      if (!n.move && hasTrainers(d.kind) && phase.current === "idle" && defeated.current && !live.current.place) {
         const s = sightedBy(d, defeated.current, n.x, n.y);
         if (s) {
           encounter(s.npc, approachPath(s), faceToward(s));
@@ -264,6 +286,14 @@ export function InteriorView({ visible }: { visible: boolean }) {
         held.current = [];
         sfx("select");
         setInterior({ ...it, kind: "alphPuzzle", name: "알프 퍼즐 방", arrive: { ...ALPH_PUZZLE_ARRIVE } });
+        return;
+      }
+      // 새싹탑 사다리: 링크 칸을 밟으면 다른 층으로(도착 칸은 밟는 칸이 아니라서 되튕기지 않는다)
+      const link = !n.move ? d.links?.find((l) => l.x === n.x && l.y === n.y) : undefined;
+      if (link) {
+        held.current = [];
+        sfx("select");
+        setInterior({ ...it, kind: link.to, name: link.name, arrive: { ...link.arrive } });
         return;
       }
       // 매트에 올라서면 밖으로
@@ -339,7 +369,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
     phase.current = "encounter";
     held.current = [];
     if (walk.current) walk.current = { ...walk.current, facing: face };
-    exclaim.current = npc.sheet;
+    exclaim.current = npcKey(npc);
     draw();
     const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
     sfx("select");
@@ -348,7 +378,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       exclaim.current = null;
       path.forEach((p, i) =>
         later(() => {
-          npcPos.current[npc.sheet] = p;
+          npcPos.current[npcKey(npc)] = p;
           draw();
         }, i * STEP_MS),
       );
@@ -398,21 +428,22 @@ export function InteriorView({ visible }: { visible: boolean }) {
     // 알프 숨은 방 몬스터볼: 바라보고 A. 아이템·위치(방을 열었는지)는 서버가 확인한다(계정당 한 번).
     const pickBall = (i: number) => {
       const it = live.current.interior;
-      const spot = it ? ALPH_HIDDEN[it.puzzle ?? "kabuto"].pickups[i] : undefined;
-      if (!spot || pickupBusy.current) return;
-      pickupBusy.current = true;
+      const spot = it ? (it.kind === "alphHidden" ? ALPH_HIDDEN[it.puzzle ?? "kabuto"].pickups[i] : INTERIORS[it.kind].items?.cells[i]) : undefined;
+      if (!spot || !spot.id || pickupBusy.current) return;
       held.current = [];
-      invoke<PickupTakeResponse>("pickup_take", { id: spot.id })
+      const spotId = spot.id;
+      pickupBusy.current = true;
+      invoke<PickupTakeResponse>("pickup_take", { id: spotId })
         .then((v) => {
           sfx("pop");
-          takenIds.current.add(spot.id);
+          takenIds.current.add(spotId);
           draw();
           say(pickupSuccessText(v.nameKo, v.qty));
         })
         .catch((e: unknown) => {
           sfx("deny");
           if (String(e) === "already_taken") {
-            takenIds.current.add(spot.id);
+            takenIds.current.add(spotId);
             draw();
           }
           say(pickupErrorText(e));
@@ -441,7 +472,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
           pickBall(ball);
         } else if (npc) {
           e.preventDefault();
-          npcFacing.current[npc.sheet] = opposite(st.facing);
+          npcFacing.current[npcKey(npc)] = opposite(st.facing);
           draw();
           talk(npc);
         } else {

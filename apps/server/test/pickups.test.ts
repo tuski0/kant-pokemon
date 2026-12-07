@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { loadPickups, PICKUP_RANGE, takenPickups, takePickup, type PickupSpot } from "../src/pickups.js";
+import { interiorSpots, loadPickups, PICKUP_RANGE, takenPickups, takePickup, type PickupSpot } from "../src/pickups.js";
 import { WildError } from "../src/wild.js";
 
 const SPOTS: PickupSpot[] = [
@@ -64,6 +64,18 @@ describe("takePickup (고정 위치 줍기)", () => {
     takePickup(db, SPOTS, acc, "alph-potion", { x: 100, y: 50 }, 1);
     expect(takePickup(db, SPOTS, bob, "alph-potion", { x: 100, y: 50 }, 2).ok).toBe(true);
     expect(takenPickups(db, bob).taken).toEqual(["alph-potion"]);
+  });
+});
+
+describe("건물 안 줍기(새싹탑)", () => {
+  it("위치 확인 없이 계정당 한 번만 주고, 두 번째는 409", () => {
+    const spots = interiorSpots();
+    expect(spots.map((s) => s.id).sort()).toEqual(["sprout-1f-paralyze-heal", "sprout-2f-potion", "sprout-3f-escape-rope"]);
+    expect(takePickup(db, spots, acc, "sprout-3f-escape-rope", null, 1)).toMatchObject({ ok: true, item: "escape-rope", qty: 1 });
+    expect(bag("escape-rope")).toBe(1);
+    expect(code(() => takePickup(db, spots, acc, "sprout-3f-escape-rope", null, 2))).toBe("409 already_taken");
+    expect(bag("escape-rope")).toBe(1);
+    expect(takenPickups(db, acc).taken).toEqual(["sprout-3f-escape-rope"]);
   });
 });
 

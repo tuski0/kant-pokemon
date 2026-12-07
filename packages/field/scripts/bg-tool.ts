@@ -270,6 +270,24 @@ if (cmd === "grid") {
         line += c;
         continue;
       }
+      if (mode === "silver") {
+        // 은빛산 동굴: 바닥=어두운 청록 회색(파랑-빨강 차이 작음), 벽=줄무늬(파랑 차이 큼·질감 큼), 물=진한 파랑, 폭포=파랑인데 질감 큼(F), 계단=가로 줄무늬(^), 바깥 검정=막힘
+        const br = f.b - f.r;
+        if (f.lum < 30) c = "B";
+        else if (f.b > f.r + 90 && f.tex < 7) c = "~";
+        else if (f.b > f.r + 70) c = "F";
+        else if (br < 22 && f.tex < 7.5) c = ".";
+        else if (f.vtex > 14 && f.htex < 5) c = "^";
+        else c = "B";
+        line += c;
+        continue;
+      }
+      if (mode === "ice") {
+        // 쌍둥이섬 동굴: 바닥 전체가 파랑이라 물 판정을 쓰지 않는다. 바깥 검정=막힘, 질감이 낮은 칸=바닥, 줄무늬 벽·수정·사다리=막힘
+        c = f.lum < 8 ? "B" : f.tex < texFlat ? "." : "B";
+        line += c;
+        continue;
+      }
       if (mode === "union") {
         // 유니온동굴: 바닥=청회색(g,b 가 r 보다 큼), 물=파랑, 평평한 베이지 단=걷는 돌바닥, 청록 덤불=막힘(p), 나머지(줄무늬 벽·바깥 검정)=막힘
         const ucell = unionCell(img, ox, oy, tx, ty);
