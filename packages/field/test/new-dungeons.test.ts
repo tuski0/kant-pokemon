@@ -116,3 +116,26 @@ describe("어둠의동굴(31번도로 쪽만)", () => {
     expect(byId("jh-dark-2").pickups.length).toBe(2);
   });
 });
+
+describe("33번도로(유니온동굴 남쪽 출구)", () => {
+  it("지도가 있고 원작 그림(bg)을 바닥으로 쓴다: 32x28, 구간 22", () => {
+    const m = byId("jh-r33");
+    expect([m.rows[0]!.length, m.rows.length, m.section, m.region]).toEqual([32, 28, "22", "yd"]);
+    expect(m.bg).toEqual({ file: "maps/hgss/jh-r33-clean.png", sx: 8, sy: 3 });
+  });
+  it("지도 검증·월드 검증을 통과하고, 유니온동굴 1F 남쪽 출구와 왕복한다", () => {
+    for (const id of ["jh-union-1f", "jh-r33"]) expect(validateMap(byId(id)), id).toEqual([]);
+    expect(validateWorld(real)).toEqual([]);
+    roundTrips(["jh-union-1f", "jh-r33"]);
+  });
+  it("진달래마을 쪽(서쪽 끝)은 표지판과 막힌 칸으로 막혀 있어 지도 밖으로 나가는 문이 없다", () => {
+    const m = byId("jh-r33");
+    expect(m.signs).toEqual([{ x: 3, y: 18, text: "← 진달래마을 방면. 아직 갈 수 없다." }]);
+    expect(m.warps.map((w) => w.target)).toEqual(["jh-union-1f"]);
+    expect(m.doors).toEqual([]);
+  });
+  it("유니온동굴 1F 에서 걸어서 33번도로 시작 칸에 닿는다", () => {
+    const seen = explore("jh-union-1f", byId("jh-union-1f").start.x, byId("jh-union-1f").start.y);
+    expect(seen.has(key("jh-r33", byId("jh-r33").start.x, byId("jh-r33").start.y))).toBe(true);
+  });
+});

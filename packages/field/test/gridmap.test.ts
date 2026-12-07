@@ -215,7 +215,7 @@ describe("연결", () => {
 describe("실제 지도 3장", () => {
   const colOf = (id: string) => buildCollision(mapToScene(byId(id)));
   it("광장·입구 풀숲·태초마을이 있다", () => {
-    expect(real.map((m) => m.id).sort()).toEqual(["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-base", "jh-4-cave", "jh-4-low", "jh-4-up", "jh-5", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-5-top", "jh-5-up", "jh-dark-1", "jh-dark-2", "jh-r28", "jh-town", "jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f", "plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-4-link-a", "tc-4-link-b", "tc-4-link-h", "tc-5", "tc-5-cave-1e", "tc-5-cave-1w", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1", "tc-town"]);
+    expect(real.map((m) => m.id).sort()).toEqual(["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-base", "jh-4-cave", "jh-4-low", "jh-4-up", "jh-5", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-5-top", "jh-5-up", "jh-dark-1", "jh-dark-2", "jh-r28", "jh-r33", "jh-town", "jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f", "plaza", "tc-1", "tc-2", "tc-2-link-h", "tc-2-link-v", "tc-3", "tc-3-link", "tc-4", "tc-4-link-a", "tc-4-link-b", "tc-4-link-h", "tc-5", "tc-5-cave-1e", "tc-5-cave-1w", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1", "tc-town"]);
   });
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);

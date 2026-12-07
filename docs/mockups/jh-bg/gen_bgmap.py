@@ -40,7 +40,7 @@ for y in range(H):
     row = []
     for x in range(W):
         c = cls[y][x]
-        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", "F": "N", ",": ",", "v": "v", "<": "<", ">": ">"}[c]
+        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", "F": "N", ",": ",", "v": "v", "<": "<", ">": ">", "S": "S"}[c]
         edge = x in (0, W - 1) or y in (0, H - 1)
         if edge and (x, y) not in warp_cells and ch != "N":
             ch = "B"
