@@ -50,6 +50,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const npcFacing = useRef<Record<string, Dir>>({});
   const bgImg = useRef<HTMLImageElement | null>(null);
   const itemsImg = useRef<HTMLImageElement | null>(null);
+  /** 퍼즐 방 무너진 벽 구멍 그림용: 숨은 방 원작 그림(위 구멍 테두리를 잘라 쓴다) */
+  const holeImg = useRef<HTMLImageElement | null>(null);
   // 알프 퍼즐 방·숨은 방: 푼 퍼즐·연 숨은 방(서버), 주운 몬스터볼 id(서버 기록 + 방금 주운 것)
   const alphState = useRef<{ solved: AlphPuzzleId[]; opened: AlphPuzzleId[] }>({ solved: [], opened: [] });
   const takenIds = useRef(new Set<string>());
@@ -121,6 +123,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
     let dead = false;
     bgImg.current = null;
     itemsImg.current = null;
+    holeImg.current = null;
+    if (def.kind === "alphPuzzle") loadImage("/interiors/alph-item-hgss.png").then((img) => { if (!dead) { holeImg.current = img; kick(); } }).catch(() => {});
     if (def.bg) loadImage(def.bg.src).then((img) => { if (!dead) { bgImg.current = img; kick(); } }).catch(() => {});
     if (def.items) loadImage(def.items.src).then((img) => { if (!dead) { itemsImg.current = img; kick(); } }).catch(() => {});
     Promise.all([loadImage(`${url}/field/hero-${trainer}-walk.png`), ...def.npcs.map((n) => loadImage(`${url}/field/npc-${n.sheet}.png`))])
@@ -178,12 +182,20 @@ export function InteriorView({ visible }: { visible: boolean }) {
     }
     // 알프 퍼즐 방: 열린 숨은 방 입구(벽이 무너진 구멍, 벽 글씨 판 자리)
     if (d.kind === "alphPuzzle" && rs.wallOpen) {
-      const hx = ALPH_WALL_CELL.x * T;
-      const hy = (ALPH_WALL_CELL.y - 1) * T;
-      ctx.fillStyle = "#6b5d3a";
-      ctx.fillRect(hx - 2, hy - 2, T + 4, T * 2 + 4);
-      ctx.fillStyle = "#0b0907";
-      ctx.fillRect(hx + 2, hy + 2, T - 4, T * 2 - 4);
+      if (holeImg.current && d.bg) {
+        // 원작 숨은 방 그림의 위 구멍(석상 사이 테두리 32x26px)을 그대로 잘라 벽 글씨 판 자리에 놓는다
+        const sc = (d.w * T) / d.bg.w;
+        const dw = 32 * sc;
+        const dh = 26 * sc;
+        ctx.drawImage(holeImg.current, 72, 44, 32, 26, (ALPH_WALL_CELL.x + 0.5) * T - dw / 2, 1.5 * T - dh / 2, dw, dh);
+      } else {
+        const hx = ALPH_WALL_CELL.x * T;
+        const hy = (ALPH_WALL_CELL.y - 1) * T;
+        ctx.fillStyle = "#6b5d3a";
+        ctx.fillRect(hx - 2, hy - 2, T + 4, T * 2 + 4);
+        ctx.fillStyle = "#0b0907";
+        ctx.fillRect(hx + 2, hy + 2, T - 4, T * 2 - 4);
+      }
     }
     const sprite = (sheet: HTMLImageElement, col: number, row: number, x: number, y: number) => {
       ctx.drawImage(sheet, col * HERO, row * HERO, HERO, HERO, (x + 0.5) * T - HERO / 2, (y + 1) * T - FEET, HERO, HERO);
