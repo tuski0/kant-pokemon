@@ -21,7 +21,7 @@ for y in range(H):
     row = []
     for x in range(W):
         c = cls[y][x]
-        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", ",": ","}[c]
+        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", ",": ",", "v": "v", "<": "<", ">": ">"}[c]
         edge = x in (0, W - 1) or y in (0, H - 1)
         if edge and (x, y) not in warp_cells and ch != "N":
             ch = "B"
@@ -31,6 +31,20 @@ for y in range(H):
             ch = "."
         row.append(ch)
     out.append("".join(row))
+
+if cfg.get("prune"):
+    # 시작 칸에서 걸어 닿지 않는 걷는 칸(그림 속 나무 사이 막다른 틈 등)은 막는다. 물('N')은 파도타기로 지난다.
+    sx, sy = cfg["start"]
+    seen = {(sx, sy)}
+    stack = [(sx, sy)]
+    while stack:
+        a, b = stack.pop()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            u, v = a + dx, b + dy
+            if 0 <= u < W and 0 <= v < H and (u, v) not in seen and out[v][u] != "B":
+                seen.add((u, v))
+                stack.append((u, v))
+    out = ["".join(c if (x, y) in seen or c == "B" else "B" for x, c in enumerate(r)) for y, r in enumerate(out)]
 
 lines = []
 lines.append(f"# {cfg['comment']}")
