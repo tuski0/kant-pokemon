@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapAttach, MapExit } from "@kant/field";
 import type { AreaMap } from "./worldAreas";
-import { ARROW, defaultExitIndex, exitLabel, exitSide, exitsOf, hereView, outsideOf, shortName, stepIndex, tagAnchor } from "./townView";
+import { ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, hereView, outsideOf, shortName, stepIndex, tagAnchor } from "./townView";
 
 const maps: AreaMap[] = [
   { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
@@ -122,5 +122,35 @@ describe("선택 고리", () => {
     expect(stepIndex(2, 3, 1)).toBe(0);
     expect(stepIndex(0, 3, -1)).toBe(2);
     expect(stepIndex(0, 0, 1)).toBe(0);
+  });
+});
+
+describe("지역 판정·건물 이름표(지도 파일에서 자동)", () => {
+  const rm: AreaMap[] = [
+    { id: "a", name: "루네 ① 28번도로", region: "rn", section: "1", x: 0, y: 0, w: 30, h: 30 },
+    { id: "b", name: "루네 ② 33번도로", region: "rn", section: "2", x: 100, y: 0, w: 30, h: 30 },
+    { id: "p", name: "광장", region: "plaza", section: "none", x: 200, y: 0, w: 30, h: 30 },
+  ];
+  const ex: MapExit[] = [
+    { map: "a", target: "b", kind: "warp", spots: [sp(29, 10, 1, 2)] },
+    { map: "a", target: "p", kind: "warp", spots: [sp(0, 10, 1, 2)] },
+  ];
+  it("shortName 은 새 지역 접두어도 뗀다", () => {
+    expect(shortName("루네 ② 33번도로")).toBe("33번도로");
+    expect(shortName("광장")).toBe("광장");
+  });
+  it("region 이 다른 이웃 출구만 cross", () => {
+    expect(exitsOf(ex, rm, "a").map((e) => [e.name, e.cross])).toEqual([["33번도로", false], ["광장", true]]);
+  });
+  it("buildingsOf: 이 구간 문만, 준비 중 꼬리·집·출구 자리는 뺀다", () => {
+    const doors = [
+      { x: 5, y: 8, interior: "x", name: "루네 센터" },
+      { x: 6, y: 9, interior: "x", name: "새싹탑(준비 중)" },
+      { x: 7, y: 9, interior: "x", name: "주민 집" },
+      { x: 29, y: 10, interior: "x", name: "동굴 입구" },
+      { x: 105, y: 5, interior: "x", name: "다른 구간 상점" },
+    ];
+    expect(buildingsOf(doors, rm, ex, "a")).toEqual([{ name: "루네 센터", x: 5, y: 8 }, { name: "새싹탑", x: 6, y: 9 }]);
+    expect(buildingsOf(undefined, rm, ex, "a")).toEqual([]);
   });
 });

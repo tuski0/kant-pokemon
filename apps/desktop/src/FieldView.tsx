@@ -15,7 +15,7 @@ import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from
 import { useUi } from "./ui";
 import { areaNameAt, bannerFor, cellDebugText } from "./worldAreas";
 import { warpAt, warpFrame, type WarpCell } from "./warp";
-import { setFieldLoc } from "./fieldLoc";
+import { setFacingSource, setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
@@ -205,6 +205,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerN = useRef(0);
   useEffect(() => () => void (bannerTimer.current && clearTimeout(bannerTimer.current)), []);
+  // 타운맵이 내 방향 화살표를 그리려고 읽는다.
+  useEffect(() => {
+    setFacingSource(() => walk.current?.facing);
+    return () => setFacingSource(null);
+  }, []);
   const res = useRef<Resources | null>(null);
   const walk = useRef<WalkState | null>(null);
   const keys = useRef({ held: [] as Dir[], run: false, bike: false });
@@ -543,7 +548,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 칸이 바뀔 때만: 타운맵용 내 위치를 알리고, 새 구간이면 이름판을 띄운다.
   const reportCell = useCallback((r: Resources, x: number, y: number) => {
     const maps = r.world.maps ?? [];
-    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics });
+    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics, doors: r.world.doors });
     const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
     lastArea.current = b.last;
     if (!b.show) return;

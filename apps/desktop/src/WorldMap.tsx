@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import { useServerUrl } from "./hooks";
-import { type ViewExit, exitLabel, tagAnchor } from "./townView";
+import { type Side, type ViewBuilding, type ViewExit, exitLabel, faceDeg, tagAnchor } from "./townView";
 
 /** 위 화면 타운맵에서 보여 줄 것: 구간 한 장 그림, 내 위치 점, 이웃 구간으로 가는 출구 이름표. */
 export type WorldFocus = {
@@ -15,6 +15,10 @@ export type WorldFocus = {
   dot: { x: number; y: number } | null;
   /** 위 띠에 덧붙일 말(예: "지금 여기", "지금 여기 · 동굴 안"). 점이 없으면 null */
   here: string | null;
+  /** 내가 바라보는 방향(점이 있을 때만 그린다) */
+  facing?: Side | null;
+  /** 건물 이름표(센터·상점·체육관 등) */
+  buildings?: ViewBuilding[];
   exits: ViewExit[];
   /** 고른 출구(깜박이며 강조). 출구가 아닌 것(지금 위치로·공중날기)을 골랐으면 null */
   selected: number | null;
@@ -71,15 +75,28 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
               return (
                 <span
                   key={`t${i}`}
-                  className={i === focus.selected ? "wm-tag sel" : "wm-tag"}
+                  className={i === focus.selected ? "wm-tag sel" : e.cross ? "wm-tag far" : "wm-tag"}
                   style={{ left, top, transform: `translate(${TX[a.x]}, ${TX[a.y]})` }}
-                  onClick={() => focus.onSelect?.(i)}
+                  onClick={() => !e.cross && focus.onSelect?.(i)}
                 >
                   {exitLabel(e)}
                 </span>
               );
             })}
-            {focus.dot && <i className="wm-mini-dot" style={{ left: pct(focus.dot.x + 0.5, w), top: pct(focus.dot.y + 0.5, h) }} />}
+            {(focus.buildings ?? []).map((b, i) => {
+              const lp = ((b.x + 0.5) / w) * 100;
+              const a = tagAnchor(null, lp, 50);
+              return (
+                <span key={`b${i}`} className="wm-bld" style={{ left: `${lp}%`, top: pct(b.y, h), transform: `translate(${TX[a.x]}, -100%)` }}>
+                  {b.name}
+                </span>
+              );
+            })}
+            {focus.dot && (
+              <i className="wm-mini-dot" style={{ left: pct(focus.dot.x + 0.5, w), top: pct(focus.dot.y + 0.5, h) }}>
+                {focus.facing && <b className="wm-face" style={{ transform: `rotate(${faceDeg(focus.facing)}deg) translate(-4px, -14px)` }} />}
+              </i>
+            )}
           </div>
         )}
       </div>

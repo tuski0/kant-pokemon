@@ -11,7 +11,7 @@ const SIDE_ORDER: Record<Side, number> = { up: 0, right: 1, down: 2, left: 3 };
 const EDGE_NEAR = 6;
 
 /** 타운맵에 적는 짧은 이름: "연두 ④ 42번도로" → "42번도로". */
-export const shortName = (name: string | undefined, fallback = ""): string => (name ?? fallback).replace(/^(연두|태초) [①-⑤] /, "");
+export const shortName = (name: string | undefined, fallback = ""): string => (name ?? fallback).replace(/^\S+ [①-⑨] /, "");
 
 /** 구간(w x h 칸) 안 출구 자리가 어느 가장자리에 가까운가. 어느 쪽도 EDGE_NEAR 칸보다 멀면 null(지도 한가운데의 동굴 입구 등). */
 export function exitSide(spot: Spot, w: number, h: number): Side | null {
@@ -35,6 +35,8 @@ export interface ViewExit {
   spots: Spot[];
   /** 이름표를 붙일 자리(spots 중 가장자리에 가장 가까운 것) */
   anchor: Spot;
+  /** 이웃이 다른 지역(지도 `region:` 값이 다름)이면 true: 이름만 보이고 넘겨 보지 않는다. */
+  cross: boolean;
 }
 
 const nearEdge = (s: Spot, side: Side | null, w: number, h: number): number =>
@@ -54,7 +56,8 @@ export function exitsOf(exits: readonly MapExit[], maps: readonly AreaMap[], map
     e.spots.forEach((s, i) => {
       if (sides[i] !== null && (sides[ai] === null || nearEdge(s, sides[i]!, self.w, self.h) < nearEdge(e.spots[ai]!, sides[ai]!, self.w, self.h))) ai = i;
     });
-    out.push({ target: e.target, name: shortName(t?.name, e.target), side: sides[ai]!, spots: e.spots, anchor: e.spots[ai]! });
+    const cross = !!self.region && !!t?.region && self.region !== t.region;
+    out.push({ target: e.target, name: shortName(t?.name, e.target), side: sides[ai]!, spots: e.spots, anchor: e.spots[ai]!, cross });
   }
   const key = (v: ViewExit) => (v.side === "up" || v.side === "down" ? v.anchor.x : v.side ? v.anchor.y : v.anchor.y * 1000 + v.anchor.x);
   return out.sort((a, b) => (a.side ? SIDE_ORDER[a.side] : 9) - (b.side ? SIDE_ORDER[b.side] : 9) || key(a) - key(b));
@@ -72,6 +75,40 @@ export function tagAnchor(side: Side | null, leftPct: number, topPct: number): {
   if (side === "right") return { x: "end", y: pick(topPct) };
   return { x: pick(leftPct), y: "center" };
 }
+
+/** 건물 이름표 하나: 구간 안 칸 좌표(문 칸)와 이름. */
+export interface ViewBuilding {
+  name: string;
+  x: number;
+  y: number;
+}
+export type WorldDoor = { x: number; y: number; interior: string; name: string };
+/** 이름표를 달지 않을 문 이름(이름만으로는 길 찾기에 도움이 안 되는 집·준비 중 방). */
+const GENERIC_DOOR = /안쪽 방|주민 집/;
+
+/**
+ * 구간 mapId 안 건물 문(지도의 `door:` 줄)의 이름표 목록. 문 이름에서 "(준비 중)" 꼬리를 떼고, 출구 자리(동굴 입구 등)와 겹치는 문은 출구 이름표가 있으니 뺀다.
+ */
+export function buildingsOf(doors: readonly WorldDoor[] | undefined, maps: readonly AreaMap[], exits: readonly MapExit[] | undefined, mapId: string): ViewBuilding[] {
+  const m = maps.find((q) => q.id === mapId);
+  if (!m || !doors) return [];
+  const spots = (exits ?? []).filter((e) => e.map === mapId).flatMap((e) => e.spots);
+  const out: ViewBuilding[] = [];
+  for (const d of doors) {
+    if (d.x < m.x || d.x >= m.x + m.w || d.y < m.y || d.y >= m.y + m.h) continue;
+    const name = d.name.replace(/\s*\(준비 중\)\s*$/, "").trim();
+    if (!name || GENERIC_DOOR.test(name)) continue;
+    const lx = d.x - m.x;
+    const ly = d.y - m.y;
+    if (spots.some((s) => lx >= s.x && lx < s.x + s.w && ly >= s.y && ly < s.y + s.h)) continue;
+    out.push({ name, x: lx, y: ly });
+  }
+  return out;
+}
+
+const FACE_DEG: Record<Side, number> = { up: 0, right: 90, down: 180, left: 270 };
+/** 바라보는 방향 화살표를 돌릴 각도. */
+export const faceDeg = (side: Side): number => FACE_DEG[side];
 
 const center = (s: Spot) => ({ x: s.x + Math.floor((s.w - 1) / 2), y: s.y + Math.floor((s.h - 1) / 2) });
 

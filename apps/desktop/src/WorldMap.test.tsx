@@ -8,8 +8,8 @@ import { WorldMapView, type WorldFocus } from "./WorldMap";
 import type { ViewExit } from "./townView";
 
 const exits: ViewExit[] = [
-  { target: "jh-4", name: "42번도로", side: "up", spots: [{ x: 17, y: 4, w: 2, h: 1 }], anchor: { x: 17, y: 4, w: 2, h: 1 } },
-  { target: "jh-2", name: "32번도로", side: "right", spots: [{ x: 43, y: 30, w: 1, h: 2 }], anchor: { x: 43, y: 30, w: 1, h: 2 } },
+  { target: "jh-4", name: "42번도로", side: "up", spots: [{ x: 17, y: 4, w: 2, h: 1 }], anchor: { x: 17, y: 4, w: 2, h: 1 }, cross: false },
+  { target: "jh-2", name: "32번도로", side: "right", spots: [{ x: 43, y: 30, w: 1, h: 2 }], anchor: { x: 43, y: 30, w: 1, h: 2 }, cross: false },
 ];
 const focus = (over: Partial<WorldFocus> = {}): WorldFocus => ({ mapId: "jh-3", title: "알프의 유적", w: 50, h: 52, dot: { x: 10, y: 20 }, here: "지금 여기", exits, selected: 0, ...over });
 
@@ -34,6 +34,17 @@ describe("WorldMapView(구간 한 장 + 출구)", () => {
     const dot = container.querySelector<HTMLElement>(".wm-mini-dot")!;
     expect(dot.style.left).toBe(`${(10.5 / 50) * 100}%`);
     expect(dot.style.top).toBe(`${(20.5 / 52) * 100}%`);
+  });
+  it("바라보는 방향 화살표, 건물 이름표, 다른 지역 출구(흐림·눌러도 무반응)", () => {
+    const onSelect = vi.fn();
+    const ex: ViewExit[] = [{ ...exits[0]!, cross: true }];
+    const { container } = render(<WorldMapView focus={focus({ facing: "right", buildings: [{ name: "도라지 센터", x: 10, y: 12 }], exits: ex, selected: null, onSelect })} />);
+    expect(container.querySelector<HTMLElement>(".wm-face")!.style.transform).toContain("rotate(90deg)");
+    expect(container.querySelector(".wm-bld")!.textContent).toBe("도라지 센터");
+    const tag = container.querySelector(".wm-tag")!;
+    expect(tag.className).toBe("wm-tag far");
+    fireEvent.click(tag);
+    expect(onSelect).not.toHaveBeenCalled();
   });
   it("넘겨 보는 중(점 없음)이면 점과 지금 여기가 없다", () => {
     const { container } = render(<WorldMapView focus={focus({ dot: null, here: null, selected: null })} />);
