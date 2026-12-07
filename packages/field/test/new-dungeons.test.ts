@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { mapToScene, parseMap, stepOnGrid, validateMap, validateWorld, type Dir, type GridMap } from "../src/gridmap.js";
+import { buildCollision } from "../src/town.js";
+
+// 새 던전과 길(2026-12-07, 앱 1.3.0 준비): 몰타르산 안(위·아래·지하)·어둠의동굴·33번도로. 원작 HGSS 그림을 바닥으로 쓴 지도(bg).
+const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
+const real: GridMap[] = readdirSync(mapsDir)
+  .filter((f) => f.endsWith(".map") && !f.startsWith("_"))
+  .map((f) => parseMap(readFileSync(join(mapsDir, f), "utf8")));
+const byId = (id: string) => real.find((m) => m.id === id)!;
+const cols = new Map<string, { col: string[]; heights?: number[][] }>();
+const colOf = (id: string) => {
+  let c = cols.get(id);
+  if (!c) {
+    const scene = mapToScene(byId(id));
+    c = { col: buildCollision(scene), heights: scene.heights };
+    cols.set(id, c);
+  }
+  return c;
+};
+const DIRS: Dir[] = ["up", "down", "left", "right"];
+const key = (id: string, x: number, y: number) => `${id}:${x},${y}`;
+
+/** 걸음과 워프로 닿는 (지도, 칸) 모음. surf 면 물 칸도 걷는다. */
+function explore(startId: string, sx: number, sy: number): Set<string> {
+  const seen = new Set<string>([key(startId, sx, sy)]);
+  const queue: [string, number, number][] = [[startId, sx, sy]];
+  while (queue.length) {
+    const [id, x, y] = queue.shift()!;
+    const { col, heights } = colOf(id);
+    for (const d of DIRS) {
+      const n = stepOnGrid(col, x, y, d, heights, true);
+      if (!n) continue;
+      const w = byId(id).warps.find((q) => q.x === n.x && q.y === n.y);
+      const next: [string, number, number] = w ? [w.target, w.to.x, w.to.y] : [id, n.x, n.y];
+      const k = key(...next);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (w) seen.add(key(id, n.x, n.y));
+      queue.push(next);
+    }
+  }
+  return seen;
+}
+
+/** 지도 묶음 안의 모든 워프는 왕복하면 같은 문·계단 앞에 선다(도착 칸이 맞은편 워프 칸 바로 옆). */
+function roundTrips(ids: string[]): void {
+  for (const id of ids) {
+    for (const w of byId(id).warps) {
+      if (!ids.includes(w.target)) continue;
+      const back = byId(w.target).warps.filter((b) => b.target === id && Math.abs(b.x - w.to.x) + Math.abs(b.y - w.to.y) === 1 && Math.abs(b.to.x - w.x) + Math.abs(b.to.y - w.y) === 1);
+      expect(back.length, `${id} (${w.x},${w.y}) -> ${w.target} (${w.to.x},${w.to.y}) 왕복`).toBe(1);
+    }
+  }
+}
+
+const MORTAR = ["jh-4-cave", "jh-4-up", "jh-4-low", "jh-4-base"];
+
+describe("몰타르산 안(위층·아래층·지하)", () => {
+  it("지도 셋이 있고 원작 그림(bg)을 바닥으로 쓴다: 위 57x41, 아래 75x67, 지하 60x59", () => {
+    const sizes = ["jh-4-up", "jh-4-low", "jh-4-base"].map((id) => [id, byId(id).rows[0]!.length, byId(id).rows.length, byId(id).section]);
+    expect(sizes).toEqual([["jh-4-up", 57, 41, "19"], ["jh-4-low", 75, 67, "19"], ["jh-4-base", 60, 59, "20"]]);
+    expect(byId("jh-4-low").bg).toEqual({ file: "maps/hgss/jh-4-low-clean.png", sx: 0, sy: 8 });
+  });
+  it("각 지도 검증과 월드 검증(시작 칸끼리·워프 짝)을 통과한다", () => {
+    for (const id of MORTAR) expect(validateMap(byId(id)), id).toEqual([]);
+    expect(validateWorld(real)).toEqual([]);
+  });
+  it("층 사이 문·계단·사다리는 왕복하면 같은 곳 앞에 선다", () => roundTrips(MORTAR));
+  it("입구 방의 위 아치와 아래 빛 넷은 안으로 이어지고, 42번도로로 나가는 문은 입구 방 세 곳뿐이다", () => {
+    const entrance = byId("jh-4-cave").warps;
+    expect(entrance.filter((w) => w.target === "jh-4").length).toBe(3);
+    expect(entrance.filter((w) => w.target === "jh-4-up").length).toBe(1);
+    expect(entrance.filter((w) => w.target === "jh-4-low").length).toBe(4);
+    for (const id of ["jh-4-up", "jh-4-low", "jh-4-base"]) expect(byId(id).warps.some((w) => w.target === "jh-4"), `${id} 에서 42번도로로 바로 나가는 문이 없다`).toBe(false);
+  });
+  it("42번도로에서 시작해 걸어서(파도타기 포함) 위·아래·지하 시작 칸에 모두 닿는다", () => {
+    const j4 = byId("jh-4");
+    const seen = explore("jh-4", j4.start.x, j4.start.y);
+    for (const id of ["jh-4-up", "jh-4-low", "jh-4-base"]) expect(seen.has(key(id, byId(id).start.x, byId(id).start.y)), id).toBe(true);
+  });
+  it("원작 아이템볼 자리는 고정 줍기(계정당 한 번)이고 이 게임에 있는 아이템이다", () => {
+    const all = ["jh-4-up", "jh-4-low", "jh-4-base"].flatMap((id) => byId(id).pickups.map((p) => ({ ...p, map: id })));
+    expect(all.length).toBe(20);
+    expect(new Set(all.map((p) => p.id)).size).toBe(20);
+    expect(all.every((p) => p.qty === 1)).toBe(true);
+  });
+});
