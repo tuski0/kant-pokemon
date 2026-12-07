@@ -16,7 +16,7 @@ const species = [
   { ...base, id: 1, nameKo: "하나", nameEn: "a", evolvesFromId: null, baseStats: stats, dex: { genus: "씨앗포켓몬", heightDm: 7, weightHg: 69, flavor: "하나의 설명" } },
   { ...base, id: 2, nameKo: "둘", nameEn: "b", evolvesFromId: 1, baseStats: stats, dex: { genus: "둘포켓몬", heightDm: 10, weightHg: 130, flavor: "둘의 설명" } },
   { ...base, id: 3, nameKo: "셋", nameEn: "c", evolvesFromId: null, baseStats: stats }, // 도감 정보가 없는 오래된 데이터
-  { ...base, id: 4, nameKo: "넷", nameEn: "d", generation: 3, evolvesFromId: null, baseStats: stats }, // 아직 열리지 않은 세대
+  { ...base, id: 4, nameKo: "넷", nameEn: "d", generation: 6, evolvesFromId: null, baseStats: stats }, // 아직 열리지 않은 세대(6세대 이후)
 ];
 const data = {
   species, experience: FAKE_EXPERIENCE, types: [{ id: 1, identifier: "t", nameKo: "노말" }], abilities: [{ id: 1, identifier: "a", nameKo: "특성" }],
@@ -43,7 +43,7 @@ beforeEach(async () => {
 });
 
 describe("도감 기록 규칙", () => {
-  it("처음에는 모두 못 본 것이고, 열린 세대(2세대까지) 종만 목록에 있다", () => {
+  it("처음에는 모두 못 본 것이고, 열린 세대(5세대까지) 종만 목록에 있다", () => {
     const d = getDex(db, data, alice);
     expect(d).toMatchObject({ total: 3, seen: 0, caught: 0 });
     expect(d.entries.map((e) => [e.id, e.status])).toEqual([[1, "unseen"], [2, "unseen"], [3, "unseen"]]);

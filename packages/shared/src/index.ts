@@ -538,6 +538,27 @@ export const SHOP_ITEMS = [
   { id: "thunder-stone", nameKo: "천둥의돌", price: 3000, hint: "특정 포켓몬을 전기의 모습으로 진화시킨다", stack: true, cat: "evo" },
   { id: "leaf-stone", nameKo: "리프의돌", price: 3000, hint: "특정 포켓몬을 풀의 모습으로 진화시킨다", stack: true, cat: "evo" },
   { id: "moon-stone", nameKo: "달의돌", price: 3000, hint: "특정 포켓몬을 달빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  // 3~5세대 진화 물건(2026-12-07, 5세대를 열며): 낮밤·친밀도·장소·교환 진화 중 이 게임에 없는 조건은 이 물건으로 바꿨다. 가격은 모두 3,000회.
+  { id: "sun-stone", nameKo: "태양의돌", price: 3000, hint: "특정 포켓몬을 햇빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "shiny-stone", nameKo: "빛의돌", price: 3000, hint: "특정 포켓몬을 눈부신 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "dusk-stone", nameKo: "어둠의돌", price: 3000, hint: "특정 포켓몬을 어둠의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "dawn-stone", nameKo: "각성의돌", price: 3000, hint: "특정 포켓몬을 각성한 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "ice-stone", nameKo: "얼음의돌", price: 3000, hint: "이브이를 얼음의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "oval-stone", nameKo: "동글동글돌", price: 3000, hint: "특정 포켓몬을 진화시키는 둥근 돌", stack: true, cat: "evo" },
+  { id: "razor-claw", nameKo: "예리한손톱", price: 3000, hint: "특정 포켓몬을 진화시키는 날카로운 손톱", stack: true, cat: "evo" },
+  { id: "razor-fang", nameKo: "예리한이빨", price: 3000, hint: "특정 포켓몬을 진화시키는 날카로운 이빨", stack: true, cat: "evo" },
+  { id: "kings-rock", nameKo: "왕의징표석", price: 3000, hint: "특정 포켓몬을 진화시키는 왕의 징표", stack: true, cat: "evo" },
+  { id: "metal-coat", nameKo: "금속코트", price: 3000, hint: "특정 포켓몬을 진화시키는 금속 막", stack: true, cat: "evo" },
+  { id: "dragon-scale", nameKo: "용의비늘", price: 3000, hint: "특정 포켓몬을 진화시키는 용의 비늘", stack: true, cat: "evo" },
+  { id: "up-grade", nameKo: "업그레이드", price: 3000, hint: "특정 포켓몬을 진화시키는 수상한 기계", stack: true, cat: "evo" },
+  { id: "dubious-disc", nameKo: "괴상한패치", price: 3000, hint: "특정 포켓몬을 진화시키는 괴상한 패치", stack: true, cat: "evo" },
+  { id: "protector", nameKo: "프로텍터", price: 3000, hint: "특정 포켓몬을 진화시키는 단단한 보호구", stack: true, cat: "evo" },
+  { id: "electirizer", nameKo: "에레키부스터", price: 3000, hint: "특정 포켓몬을 진화시키는 전기 장치", stack: true, cat: "evo" },
+  { id: "magmarizer", nameKo: "마그마부스터", price: 3000, hint: "특정 포켓몬을 진화시키는 불꽃 장치", stack: true, cat: "evo" },
+  { id: "reaper-cloth", nameKo: "영계의천", price: 3000, hint: "특정 포켓몬을 진화시키는 으스스한 천", stack: true, cat: "evo" },
+  { id: "deep-sea-tooth", nameKo: "심해의이빨", price: 3000, hint: "특정 포켓몬을 진화시키는 바다 깊은 곳의 이빨", stack: true, cat: "evo" },
+  { id: "deep-sea-scale", nameKo: "심해의비늘", price: 3000, hint: "특정 포켓몬을 진화시키는 바다 깊은 곳의 비늘", stack: true, cat: "evo" },
+  { id: "prism-scale", nameKo: "고운비늘", price: 3000, hint: "빈티나를 진화시키는 아름다운 비늘", stack: true, cat: "evo" },
 ] as const;
 export type ShopCategory = "ball" | "heal" | "status" | "evo" | "tool" | "key";
 export const SHOP_CATEGORIES: { id: ShopCategory; nameKo: string }[] = [
