@@ -25,8 +25,27 @@ warp: 40,21 -> tc-5-cave-b3 41,24 down
 warp: 47,21 -> tc-5-cave-b3 48,23 down
 legendary: 29,23 articuno 144 50
 trainer: 20,12 down tc-sf-6 trainer 보더 닉 | 이 앞은 얼음 새의 둥지다. 지나가려면 나를 넘어서라! | 졌다... 조용히 다녀와라. 새를 놀라게 하지 마.
-boulder: 18,13
-boulder: 23,15
+# 괴력 바위(원작 그림의 바위 스무 개를 그림에서 지우고 코드 바위로. 뱃지 1개 이상 + 파티에 괴력)
+boulder: 13,11
+boulder: 12,13
+boulder: 12,15
+boulder: 12,16
+boulder: 26,14
+boulder: 20,16
+boulder: 20,18
+boulder: 22,18
+boulder: 22,19
+boulder: 44,18
+boulder: 18,21
+boulder: 11,23
+boulder: 11,25
+boulder: 20,24
+boulder: 22,24
+boulder: 35,24
+boulder: 12,25
+boulder: 14,25
+boulder: 16,25
+boulder: 18,25
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRR
@@ -42,17 +61,17 @@ RRRR,,R,,,,R,,,RFFFFFFFFFFR.H..:;...:RFFFFFR,,,,,,,,,RRRRR
 RRRR,,H,,,,H,,,RiiiiiiiiiiR;FFFF..FFFR.:.;.R,,,,,,,,,RRRRR
 RRRR,,FF,,FF,,,RiiiiiiiiiiR:.;..:...;R....:R,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,RiiiiiiiiiiR...:;...:.R;.:..R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,RiiiiiiiiiiR.RFLFFFFFRR:.;..R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,Riiiiiiiiii,.RFLFFFFFRR:.;..R,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,HiiiiiiiiiiH.R..:...;RR...:;R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,FFFFF..FFFFF.R:;...:.RR.:...R,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,FFFFF,.FFFFF.R:;...:.RR.:...R,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,..:;...:..;.:H...;...HR.;..:R,,,,,,,,,RRRRR
-RRRR,,,,,RFFFFLFFFR.;....:.;FFFF..FFFR..:;.R,,,,,,,,,RRRRR
-RRRR,,,,,R,,,,,;..R...;:....:;...:..;R:....R,,,,,,,,,RRRRR
+RRRR,,,,,RFFFFLFFFR.,.,..:.;FFFF..FFFR..:;.R,,,,,,,,,RRRRR
+RRRR,,,,,R,,,,,;..R...,:....:;...:..;R:....R,,,,,,,,,RRRRR
 RRRR,,,,,R,,,,,.:;R..:..;.:....;....,R,,,,,R,,,,,,,,,RRRRR
-RRRR,,,,,R,,,,,...R;...RFFFF..FFFFFR,R,,L,,R,RFLFR...RRRRR
+RRRR,,,,,R,,,,,...,;...RFFFF..FFFFFR,R,,L,,R,RFLFR...RRRRR
 RRRR,,,,,H,,,,,..:H..;:R.iiiiiiii..R,R,,,,,R,R.:.R..:RRRRR
-RRRR,,,,,FFFF,,FFFF.:..R.iiiiiiii..R,R,,,,,R,R...R:;.RRRRR
-RRRR,,,,,,,,,,,,,,,,,,,R.iiiiiiii:.R,R,,,,,R,H;.:H...RRRRR
+RRRR,,,,,FF,F,,FFFF.:..R.iiiiiiii..R,R,,,,,R,R...R:;.RRRRR
+RRRR,,,,,,,,,,,,,,,,,,,R.iiiiiiii:.,,R,,,,,R,H;.:H...RRRRR
 RRRR,,,,,,,,,,,,,,,,,,,H.iiiiiiii.;H,H,,,,,H,F..FF.:.RRRRR
 RRRR,,,,,,,,,,,,,,,,,,,FFFFFFFFFFFFF,FF,,FFF,....:;..RRRRR
 RRRR,,,,,,,,,,,,,,,,,,,,;..:...;:...,,,,,,,,,;.:....;RRRRR
