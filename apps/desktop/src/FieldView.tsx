@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { alphPuzzleOfDoor, interiorKindOfDoor, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { alphPuzzleOfDoor, interiorKindOfDoor, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
 import { useUi } from "./ui";
@@ -23,6 +23,7 @@ import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
 import { pickupErrorText, pickupInFront, pickupSuccessText, rockErrorText, rockSuccessText, standingPickups, type PickupCell } from "./rockSmash";
 import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText, type FallRect } from "./fieldMoves";
+import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -61,6 +62,8 @@ type WorldJson = {
   bridges?: BridgeDef[];
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
   legendaries?: { id: string; species: number; level: number; x: number; y: number }[];
+  /** 필드 트레이너·말 거는 사람(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  trainers?: FieldTrainer[];
 };
 type Placement = WorldJson["objects"][number];
 type Resources = {
@@ -242,6 +245,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const legendImgs = useRef(new Map<number, HTMLImageElement | "loading">());
   const legendBusy = useRef(false);
   const legendsNow = (r: Resources) => (r.world.legendaries ?? []).filter((l) => !legendCaught.current.has(l.id));
+  // 필드 트레이너: 이긴 목록(서버 기록, 받기 전엔 시야를 쓰지 않는다)·옮겨 선 자리·보는 방향·"!"·그림(시트별)
+  const trainerDefeated = useRef<Set<string> | null>(null);
+  const trainerMoved = useRef(new Map<string, { x: number; y: number }>());
+  const trainerFace = useRef(new Map<string, Dir>());
+  const trainerExclaim = useRef<string | null>(null);
+  const trainerBusy = useRef(false);
+  const trainerTimers = useRef<number[]>([]);
+  const trainerSheets = useRef(new Map<string, HTMLImageElement | "loading">());
+  /** 지금 서 있는 필드 트레이너(걸어온 자리 반영) */
+  const trainersNow = (r: Resources): FieldTrainer[] => (r.world.trainers ?? []).map((t) => ({ ...t, ...(trainerMoved.current.get(t.id) ?? {}) }));
   // 워프(지도 사이 순간 이동): 어두워졌다 밝아지는 동안 입력을 막는다.
   const warping = useRef(false);
   const fadeRef = useRef<HTMLDivElement | null>(null);
@@ -271,7 +284,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   };
 
   // 파도타기 중에는 달리기·자전거를 쓰지 않는다(걷는 속도).
-  const input = (): WalkInput => ({ dir: currentDir(keys.current.held), run: keys.current.run && !surfing.current, bike: keys.current.bike && !surfing.current });
+  const input = (): WalkInput => ({ dir: trainerBusy.current ? null : currentDir(keys.current.held), run: keys.current.run && !surfing.current, bike: keys.current.bike && !surfing.current });
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -396,6 +409,32 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
         actors.push({ row: t.y, paint: () => ctx.drawImage(pi, t.x * T - camX, t.y * T - camY, T, T) });
       }
+    }
+    for (const t of trainersNow(r)) {
+      if (t.x * T - camX < -T * 2 || t.x * T - camX > cw + T * 2 || t.y * T - camY < -T * 2 || t.y * T - camY > ch + T * 2) continue;
+      let sheet = trainerSheets.current.get(t.sheet);
+      if (!sheet) {
+        trainerSheets.current.set(t.sheet, "loading");
+        loadImage(`${urlRef.current}/field/npc-${t.sheet}.png`).then((i) => (trainerSheets.current.set(t.sheet, i), kickRef.current(), drawRef.current())).catch(() => {});
+        continue;
+      }
+      if (sheet === "loading") continue;
+      const ts = sheet;
+      actors.push({
+        row: t.y,
+        paint: () => {
+          const { fx, fy } = sprite(ts, 0, NPC_ROW[trainerFace.current.get(t.id) ?? t.dir], t.x, t.y, 0);
+          if (trainerExclaim.current === t.id) {
+            ctx.font = "bold 22px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#e2342a";
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 3;
+            ctx.strokeText("!", fx + HERO_CELL / 2, fy + 2);
+            ctx.fillText("!", fx + HERO_CELL / 2, fy + 2);
+          }
+        },
+      });
     }
     for (const l of legendsNow(r)) {
       if (l.x * T - camX < -T * 3 || l.x * T - camX > cw + T * 3 || l.y * T - camY < -T * 3 || l.y * T - camY > ch + T * 3) continue;
@@ -626,7 +665,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r)]), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r))]), mine);
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current, bridges: r.world.bridges }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -637,7 +676,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (surfing.current && dismounts(r.world.collision, arrived.x, arrived.y)) surfing.current = false; // 땅을 밟으면 내린다
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
         if (warp) startWarp(r, warp);
-        else maybeEncounter(r, arrived.x, arrived.y);
+        else if (!trainerSight(r, arrived.x, arrived.y)) maybeEncounter(r, arrived.x, arrived.y);
       }
       draw();
       const t = performance.now();
@@ -739,7 +778,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     invoke<{ ok: true; byNameKo: string }>("field_move", { move: "strength" })
       .then((v) => {
         const others_ = [...others.current.values()].map((o) => o.w);
-        const blocked = [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...blockedCells(others_, [])];
+        const blocked = [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r)), ...blockedCells(others_, [])];
         const to = boulderPushTarget(b.at, st.facing, r.world.collision, r.heights, blocked);
         if (!to) {
           sfx("deny");
@@ -929,6 +968,87 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
+  // ---- 필드 트레이너 ----
+  const clearTrainerTimers = () => {
+    trainerTimers.current.forEach((id) => window.clearTimeout(id));
+    trainerTimers.current = [];
+  };
+  const refreshTrainerDefeated = () => {
+    invoke<GymTrainersResponse>("trainers_get")
+      .then((r) => {
+        trainerDefeated.current = new Set(r.defeated);
+      })
+      .catch(() => {});
+  };
+  /** 대사창을 띄우고 A 로 닫으면 onDone(없으면 그냥 닫는다) */
+  const sayThen = (text: string, onDone: () => void) => setScene({ art: null, artKey: `ftr-${Date.now()}`, anim: "fade", text, onAdvance: onDone });
+  const startFieldBattle = (id: string) => {
+    setScene(null);
+    invoke<WildResponse>("trainer_start", { trainerId: id })
+      .then((res) => {
+        if (!res.battle) throw new Error("no_battle");
+        trainerMoved.current.clear(); // 이긴 뒤 돌아와 보면 제자리에 서 있다
+        trainerExclaim.current = null;
+        trainerBusy.current = false;
+        keys.current = { held: [], run: false, bike: keys.current.bike };
+        setBattle(startSession(res.battle));
+      })
+      .catch((e: unknown) => {
+        trainerBusy.current = false;
+        trainerExclaim.current = null;
+        const code = String(e);
+        if (code.includes("already_defeated")) refreshTrainerDefeated();
+        sayThen(fieldTrainerError(code), () => setScene(null));
+        drawRef.current();
+      });
+  };
+  /** 시야에 걸렸다: 멈추고 "!" 를 띄운 뒤 트레이너가 앞 칸까지 걸어와 대사, 그리고 전투. 걸렸으면 true. */
+  const trainerSight = (r: Resources, x: number, y: number): boolean => {
+    if (trainerBusy.current || surfing.current || !trainerDefeated.current) return false;
+    const list = trainersNow(r);
+    const hit = sightedFieldTrainer(list, trainerDefeated.current, r.world.collision, x, y);
+    if (!hit) return false;
+    const t = hit.trainer;
+    trainerBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    if (walk.current) walk.current = { ...walk.current, facing: oppositeDir(t.dir) };
+    trainerExclaim.current = t.id;
+    sfx("select");
+    drawRef.current();
+    const later = (fn: () => void, ms: number) => trainerTimers.current.push(window.setTimeout(fn, ms));
+    later(() => {
+      trainerExclaim.current = null;
+      const path = approachCells(t, hit.distance);
+      path.forEach((p, i) =>
+        later(() => {
+          trainerMoved.current.set(t.id, p);
+          drawRef.current();
+        }, i * 140),
+      );
+      later(() => sayThen(t.line, () => startFieldBattle(t.id)), path.length * 140 + 120);
+    }, 500);
+    return true;
+  };
+  // 바로 앞이 트레이너·말 거는 사람이면 말을 건다(이기기 전이면 대사 뒤 싸움, 이긴 뒤엔 이긴 뒤 대사).
+  const trainerFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const t = trainerInFront(trainersNow(r), { x: st.x, y: st.y, facing: st.facing });
+    if (!t) return false;
+    if (trainerBusy.current) return true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    trainerFace.current.set(t.id, dirToward(t.x, t.y, st.x, st.y));
+    drawRef.current();
+    if (isTalker(t)) say(t.line);
+    else if (trainerDefeated.current?.has(t.id)) say(t.afterLine);
+    else if (!trainerDefeated.current) say("...");
+    else {
+      trainerBusy.current = true;
+      sayThen(t.line, () => startFieldBattle(t.id));
+    }
+    return true;
+  };
   // 바로 앞이 전설 포켓몬이면 서버에 전투를 건다(위치·이미 잡았는지는 서버가 확인).
   const legendFront = (): boolean => {
     const st = walk.current;
@@ -1113,6 +1233,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       .catch(() => {});
   }, [ready, battle]);
 
+  // 이긴 필드 트레이너: 필드가 준비되면, 그리고 전투가 끝날 때마다 다시 받는다(타이머는 화면을 떠날 때 정리).
+  useEffect(() => {
+    if (!ready || battle) return;
+    refreshTrainerDefeated();
+    return () => clearTrainerTimers();
+  }, [ready, battle]);
+
   // 이미 주운 줍기 아이템: 필드가 준비되면 서버 기록을 받아 둔다(주운 것은 그리지도 막지도 않는다).
   useEffect(() => {
     if (!ready) return;
@@ -1220,7 +1347,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !surfFront() && !legendFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !surfFront() && !legendFront() && !trainerFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

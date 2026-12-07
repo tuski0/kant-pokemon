@@ -299,6 +299,8 @@ function main(): void {
     }),
   );
   const pickups = members.flatMap((m) => m.pickups.map((q) => ({ id: q.id, item: q.item, qty: q.qty, ...wx(m.id, q) })));
+  /** 필드 트레이너·말 거는 사람(월드 칸 좌표). 앱이 그림을 그리고 막고 시야로 싸움을 건다 */
+  const trainers = members.flatMap((m) => m.trainers.map((t) => ({ id: t.id, dir: t.dir, sheet: t.sheet, nameKo: t.nameKo, line: t.line, afterLine: t.afterLine, ...wx(m.id, t) })));
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 앱이 그림을 그리고 막고, 서버가 전투 시작을 확인한다 */
   const legendaries = members.flatMap((m) => m.legendaries.map((l) => ({ id: l.id, species: l.species, level: l.level, ...wx(m.id, l) })));
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
@@ -347,6 +349,7 @@ function main(): void {
     pickups,
     bridges,
     legendaries,
+    trainers,
     sprites,
     objects,
   };
