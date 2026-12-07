@@ -1285,7 +1285,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     }
   });
 
-  // ---- 상점(임시) ----
+  // ---- 상점: 입력 횟수로 물건을 산다(목록은 shared SHOP_ITEMS) ----
   app.get(SHOP_PATH, async (req, reply) => {
     const account = trainerGate(req, reply);
     if (!account) return reply;

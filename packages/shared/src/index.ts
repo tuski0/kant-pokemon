@@ -505,7 +505,7 @@ export function validateTrainerName(raw: unknown): { name: string; key: string }
   return { name, key: name.toLowerCase() };
 }
 
-// ---- 상점(임시): 러닝슈즈·자전거를 입력 횟수로 산다 ----
+// ---- 상점: 볼·회복약·상태 회복·진화의 돌·도구·중요한 물건(러닝슈즈·자전거)을 입력 횟수로 산다 ----
 export const SHOP_PATH = "/shop";
 export const SHOP_BUY_PATH = "/shop/buy";
 export const SHOP_ITEMS = [
