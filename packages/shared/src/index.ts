@@ -512,7 +512,7 @@ export const SHOP_ITEMS = [
   // 중요한 물건
   { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다", stack: false, cat: "key" },
   { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다", stack: false, cat: "key" },
-  { id: "fishing-rod", nameKo: "낚싯대", price: 2000, hint: "물가를 보고 v 키로 낚시(WASD 방식은 m)", stack: false, cat: "key" },
+  { id: "fishing-rod", nameKo: "낚싯대", price: 2000, hint: "물가를 보고 v 키로 낚시(WASD 방식은 m), 입질엔 A 키(WASD 방식은 m)", stack: false, cat: "key" },
   // 볼: 원작 가격(원) × 2 = 입력 횟수
   { id: "poke-ball", nameKo: "몬스터볼", price: 400, hint: "야생 포켓몬에게 던져 잡는 볼", stack: true, cat: "ball" },
   { id: "great-ball", nameKo: "슈퍼볼", price: 1200, hint: "몬스터볼보다 잘 잡히는 볼", stack: true, cat: "ball" },
@@ -659,7 +659,7 @@ export interface BagItemInfo {
 export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
-  "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 A 를 누르자." },
+  "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 키보드 A 키(WASD 방식은 m 한 번 더)로 끌어올리자." },
   egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "전설·환상 포켓몬이 태어나는 알이다. A 키로 부화시킨다(입력 2,000회)." },
 };
 
