@@ -13,7 +13,7 @@ legend: R = seaCaveWall
 legend: H = seaCaveWallTop
 legend: F = seaCaveWallFoot
 legend: L = seaCaveLadder
-warp: 10,6 -> tc-5-cave-b1 11,8 down
+warp: 10,6 -> tc-5-cave-b1 50,20 down
 warp: 10,14 -> tc-5 45,43 down
 warp: 11,14 -> tc-5 45,43 down
 ground:

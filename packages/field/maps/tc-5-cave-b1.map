@@ -4,7 +4,8 @@ name: 쌍둥이섬 지하 1층
 region: tc
 section: 6
 indoor: yes
-start: 11,8
+start: 21,12
+bg: maps/hgss/tc-5-cave-b1-bg.png 0,0
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
 legend: ; = seaCaveFloorB
@@ -13,40 +14,41 @@ legend: R = seaCaveWall
 legend: H = seaCaveWallTop
 legend: F = seaCaveWallFoot
 legend: L = seaCaveLadder
-warp: 11,7 -> tc-5-cave-1e 10,7 down
-warp: 4,6 -> tc-5-cave-1w 11,7 down
-warp: 24,16 -> tc-5-cave-b2 21,14 down
-warp: 8,13 -> tc-5-cave-b2 12,22 down
-warp: 5,15 -> tc-5-cave-b2 18,21 down
+warp: 4,10 -> tc-5-cave-1w 11,7 down
+warp: 51,20 -> tc-5-cave-1e 10,7 down
+warp: 21,11 -> tc-5-cave-b2 21,14 down
+warp: 11,20 -> tc-5-cave-b2 12,22 down
+warp: 17,19 -> tc-5-cave-b2 18,21 down
+warp: 36,22 -> tc-5-cave-b2 37,25 down
 # 필드 트레이너(2026-12-07, 원작 HGSS 쌍둥이섬의 스키어·보더 — 팀은 서버 trainers.ts, 시야 4칸)
-trainer: 30,20 down tc-sf-1 trainer2 스키어 로잔 | 얼음 위에서 단련한 내 포켓몬들, 맛 좀 볼래? | 미끄러져 넘어졌네... 졌다.
+trainer: 30,17 down tc-sf-1 trainer2 스키어 로잔 | 얼음 위에서 단련한 내 포켓몬들, 맛 좀 볼래? | 미끄러져 넘어졌네... 졌다.
 trainer: 40,10 left tc-sf-2 trainer 보더 로널드 | 눈 위든 얼음 위든 나는 안 멈춰! 승부다! | 브레이크가 고장 난 건 내 쪽이었군.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
-RRRRRRRRRRRRRRRRRRRRRRHHHHHHHHHHHHHHHHHHHHHRRRRRRRRRRRRR
-RRRRRRRRRRRRRRHHHHHHHHFFFFFFFFFFFFFFFFFFFFFHHHHRRRRRRRRR
-RRRRHHHHHRRRRRFFFFFFFF.:...;:....:;...:..;.FFFFRRRRRRRRR
-RRRRFFFFFRRHHH.;:....:;...:..;.:....;....:.;..:RRRRRRRRR
-RRRRL....RRFFFFFFFFFFFFFR....:.;..:...;:....:;.RRRRRRRRR
-RRRR.RFFFRRL;....:.;..:.H.,,,,,,,,,,,,,,,,,,,,.RRRRRRRRR
-RRRR.R.;.RR...;:....:;..F:,,,,,,,,,,,,,,,,,,,,.RRRRRRRRR
-RRRR.H..:HHFFFFFFFFFFFF...,,,,,,,,,,,,,,,,,,,,.RRRRRRRRR
-RRRR;FF..FF;....:.;..:...;,,,,,,,,,,,,,,,,,,,,;HHHRRRRRR
-RRRR:.;o.:...;:....:;...:.,,,,,,,,,,,,,,,,,,,,.FFFRRRRRR
-RRRR.o.RFR.;;;;;;;;;;.;....:.oo.:...;:....:;...:..RRRRRR
-RRRR.:.HLH;;;;;;;;;;;...;:.,,,,o,,,,,,,,,,,,,,,,,.HHRRRR
-RRRR.;.F.F.;;;;;;;;;;..:..;,,,,,,,,,,,,,,,,,,,,,,.FFHRRR
-RRRR.L:;...;;;;;;;;;;;RFFFR,,,,,,,,,,,,,,,,,,,,,,;.:FRRR
-RRRR:,,,,,....:.;..:..H;L.H,,,,,,,,,,,,,,,,,,,,,,:.;.RRR
-RRRRR,,,,,,,,,,,,,,,,,FF,FF,,,,,,,,,,,,,,,,,,,,,,...:RRR
-RRRRR,,,,,,,,,,,,,,,,,,,,:.,,,,,,,,,,,,,,,,,,,,,,.:..RRR
-RRRRR,,,,,,,,,,,,,,,,,,,,..,,,,,,,,,,,,,,,,,,,,,,.;..RRR
-RRRRR,,,,,,,,,,,,,,,,,,,,.:,,,,,,,,,,,,,,,,,,,,,,..:RRRR
-RRRRR,,,,,,,,,,,,,,,,,,,,.;,,,,,,,,,,,,,,,,,,,,,,:..RRRR
-RRRRR,,,,,,,,,,,,,,,,,,,,..,,,,,,,,,,,,,,,,,,,,,,;..RRRR
-RRRRR,,,,,,,,,,,,,,,,,,,,:.,,,,,,,,,,,,,,,,,,,,,,.:;RRRR
-RRRRRR..:..;.:....;....:.;..:...;:....:;...:..;.:..RRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR,RRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRR,RRRRRRRRRRRRRRRRRRR,,,,,,RRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRR,,,,,R,,,,R,,,,,,,,,,RRRRRRRRRR
+RRRRRRR,,,RRRRRRRRRRRRRRR,RRRRRRRRRR,RRRRR,,R,RRRRRRRRRR
+RRRR..,,,,R,,,,,,RR,,,,,,,,,,,,,,,,,,,,,,RRRR,RRRRRRRRRR
+RRRRRR,,,RRRRR,,,RR,,.R,,,,,,,,,,,,,,,,,,R,,R,RRRRRRRRRR
+RRRRRR,,,,RRRR,,,RR,,.,,,,,,,,,,,,,,,,,,,RRRR,RRRRRRRRRR
+RRRRRRR,,,,,,RRRRRRRRRRRRRRRRRRRRRRRR,,,,RRRR,RR,RRRRRRR
+RRRRRRR,,,,,RRRRRRRRRRRRRRRRRRRRRRRRR,,,,RR,R,,RRRRRRRRR
+RRRRRRRR,,,,,RRRRR,RRRRRRRRRRRRR,,,RR,,,,R,,RR,,RRRRRRRR
+RRRRRRRRRR,,,,RR,,,,,,,RRRRRRRRR,,,,RR,,RRRR,RR,RRRRRRRR
+RRRRRRRRR,R,RRR,,,,,,R,,,,,,,,,,R,,,RR,,RR,,RRR,,RRRRRRR
+RRRRRRRRR,,,,RR,RRR,,,,,,,,,,,,,,,,,,,,,,RRR,,R,,,,RRRRR
+RRRRRRRRRR,,,,RRR.R,,,,,,,,R,,,,,R,,,,,,RR,,,RRRR,RRRRRR
+RRRRRRR,RR,.R,RRR.,,R,,,R,,,RRRRRR,,,,,RRR,R,,,RR,..RRRR
+RRRRRRRRRR,.,,,,RR,,,RRRRRRRR,,,,R,,R,,,RR,,R,R,,,RRRRRR
+RRRRRRRRRR,,,,,RR,,,,,,,,R,,,,RRRRR,.,,RR,,,,,R,,,RRRRRR
+RRRRRRRRRR,,,,,,,,,,,,,,RRRRRRRRRRR,.,RRR,,R,RRR,RRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

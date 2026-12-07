@@ -5,6 +5,7 @@ region: tc
 section: 6
 indoor: yes
 start: 10,9
+bg: maps/hgss/tc-5-cave-b4-bg.png 0,0
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
 legend: ; = seaCaveFloorB
