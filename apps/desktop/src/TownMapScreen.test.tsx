@@ -15,13 +15,20 @@ import { setControls } from "./keymap";
 
 const sp = (x: number, y: number, w = 1, h = 1) => ({ x, y, w, h });
 const maps = [
-  { id: "plaza", name: "광장", section: "none", x: 300, y: 0, w: 40, h: 30 },
-  { id: "jh-town", name: "도라지시티", section: "town", x: 0, y: 0, w: 64, h: 72 },
-  { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
-  { id: "jh-3", name: "연두 ③ 알프의 유적", section: "9", x: 100, y: 0, w: 50, h: 52 },
-  { id: "jh-4", name: "연두 ④ 42번도로", section: "10", x: 200, y: 0, w: 95, h: 24 },
+  { id: "plaza", name: "광장", region: "plaza", section: "none", x: 300, y: 0, w: 40, h: 30 },
+  { id: "jh-town", region: "yd", name: "도라지시티", section: "town", x: 0, y: 0, w: 64, h: 72 },
+  { id: "jh-2", region: "yd", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
+  { id: "jh-3", region: "yd", name: "연두 ③ 알프의 유적", section: "9", x: 100, y: 0, w: 50, h: 52 },
+  { id: "jh-4", region: "yd", name: "연두 ④ 42번도로", section: "10", x: 200, y: 0, w: 95, h: 24 },
+];
+const doors = [
+  { x: 21, y: 42, interior: "jh-town-shop", name: "도라지 상점" },
+  { x: 49, y: 55, interior: "jh-town-center", name: "도라지 센터" },
+  { x: 11, y: 38, interior: "jh-town-house-1", name: "주민 집" },
+  { x: 39, y: 12, interior: "jh-town-tower", name: "새싹탑(준비 중)" },
 ];
 const exits: MapExit[] = [
+  { map: "jh-town", target: "plaza", kind: "warp", spots: [sp(0, 10, 1, 2)] },
   { map: "jh-town", target: "jh-2", kind: "connect", spots: [sp(43, 71, 4)] },
   { map: "jh-2", target: "jh-town", kind: "connect", spots: [sp(24, 0, 4)] },
   { map: "jh-2", target: "jh-3", kind: "warp", spots: [sp(5, 7, 2)] },
@@ -37,7 +44,7 @@ function Provider({ children }: { children: ReactNode }) {
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>;
 }
 const mount = (onBack = vi.fn()) => ({ onBack, ...render(<Provider><TownMapScreen onBack={onBack} /></Provider>) });
-const at = (x: number, y: number) => act(() => setFieldLoc({ x, y, w: 400, h: 300, maps, exits }));
+const at = (x: number, y: number) => act(() => setFieldLoc({ x, y, w: 400, h: 300, maps, exits, doors }));
 const key = (k: string) => act(() => { fireEvent.keyDown(window, keyInit(k)); });
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 const rows = (c: HTMLElement) => [...c.querySelectorAll(".tm-item")].map((b) => b.textContent);
@@ -93,39 +100,59 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     key(".");
     expect(focus.mapId).toBe("jh-2");
   });
-  it("공중날기 마을을 보면 공중날기 선택지가 생기고 A 로 서버에 요청한 뒤 닫는다", async () => {
-    at(10, 10); // 도라지시티
+  it("Tab 으로 공중날기 마을 목록을 열고 방향키로 골라 A 로 서버에 요청한 뒤 닫는다", async () => {
+    at(110, 10);
     const { container, onBack } = mount();
-    expect(rows(container).at(-1)).toContain("공중날기로 이동");
-    key("ArrowDown"); // 출구(32번도로) → 공중날기
+    key("Tab");
+    expect([...container.querySelectorAll(".tm-item")].map((b) => b.textContent)).toEqual(["▶ ✈ 광장", "✈ 태초마을", "✈ 도라지시티"]);
+    key("ArrowDown");
+    key("ArrowDown");
     key("z");
     await flush();
     expect(invoke).toHaveBeenCalledWith("fly_to", { town: "jh-town" });
     expect(onBack).toHaveBeenCalled();
   });
+  it("공중날기 목록에서 B·Tab 은 목록만 닫고, 지금 있는 마을은 서버를 부르지 않고 이유를 보인다", async () => {
+    at(10, 10); // 도라지시티
+    const { container, onBack } = mount();
+    key("Tab");
+    expect(container.textContent).toContain("도라지시티 (지금 여기)");
+    expect(container.querySelector(".tm-item.on")!.textContent).toContain("광장"); // 지금 여기가 아닌 첫 마을
+    key("ArrowDown");
+    key("ArrowDown");
+    key("z");
+    await flush();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("이미 여기에 있다");
+    key("x");
+    expect(onBack).not.toHaveBeenCalled();
+    expect(container.querySelector('[aria-label="출구와 이동"]')).not.toBeNull();
+    key("Tab");
+    key("Tab");
+    expect(container.querySelector('[aria-label="출구와 이동"]')).not.toBeNull();
+  });
   it("서버가 거절하면 이유가 보이고 닫지 않는다", async () => {
     invoke.mockImplementationOnce(() => Promise.reject("no_badge"));
     at(10, 10);
     const { container, onBack } = mount();
-    key("ArrowDown");
+    key("Tab");
     key("z");
     await flush();
     expect(container.textContent).toContain("뱃지가 없어 쓸 수 없다");
     expect(onBack).not.toHaveBeenCalled();
   });
-  it("공중날기 마을이 아니면 공중날기 선택지가 없다", () => {
-    at(110, 10);
+  it("다른 지역으로 가는 출구는 이름표만 있고 목록·넘겨 보기에서 빠진다", () => {
+    at(10, 10);
     const { container } = mount();
-    expect(container.textContent).not.toContain("공중날기로 이동");
+    expect(focus.exits.map((e: any) => [e.name, e.cross])).toEqual([["32번도로", false], ["광장", true]]);
+    expect(rows(container)).toEqual(["▶ ↓ 32번도로"]);
+    expect(focus.selected).toBe(0);
   });
-  it("Tab 과 마을 버튼으로 다른 공중날기 마을 지도를 불러온다(점 없음)", () => {
-    at(110, 10);
-    const { getByText } = mount();
-    key("Tab");
-    expect(focus.mapId).toBe("plaza");
-    fireEvent.click(getByText(/도라지시티/));
-    expect(focus.mapId).toBe("jh-town");
-    expect(focus.dot).toBeNull();
+  it("건물 이름이 위 화면에 가고(집·준비 중 꼬리 정리), 다른 지역으로 넘겨 보는 마을 버튼은 없다", () => {
+    at(10, 10);
+    const { container } = mount();
+    expect(focus.buildings.map((b: any) => b.name)).toEqual(["도라지 상점", "도라지 센터", "새싹탑"]);
+    expect(container.textContent).not.toContain("태초마을");
   });
   it("위치를 모르면(필드를 아직 못 불러옴) 위 화면을 바꾸지 않는다", () => {
     const { container } = mount();

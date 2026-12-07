@@ -505,14 +505,14 @@ export function validateTrainerName(raw: unknown): { name: string; key: string }
   return { name, key: name.toLowerCase() };
 }
 
-// ---- 상점(임시): 러닝슈즈·자전거를 입력 횟수로 산다 ----
+// ---- 상점: 볼·회복약·상태 회복·진화의 돌·도구·중요한 물건(러닝슈즈·자전거)을 입력 횟수로 산다 ----
 export const SHOP_PATH = "/shop";
 export const SHOP_BUY_PATH = "/shop/buy";
 export const SHOP_ITEMS = [
   // 중요한 물건
   { id: "running-shoes", nameKo: "러닝슈즈", price: 2000, hint: "x 를 누른 채 움직이면 달린다", stack: false, cat: "key" },
   { id: "bicycle", nameKo: "자전거", price: 6000, hint: "c 로 타고 내린다", stack: false, cat: "key" },
-  { id: "fishing-rod", nameKo: "낚싯대", price: 2000, hint: "물가를 보고 v 키로 낚시(WASD 방식은 m)", stack: false, cat: "key" },
+  { id: "fishing-rod", nameKo: "낚싯대", price: 2000, hint: "물가를 보고 v 키로 낚시(WASD 방식은 m), 입질엔 A 키(WASD 방식은 m)", stack: false, cat: "key" },
   // 볼: 원작 가격(원) × 2 = 입력 횟수
   { id: "poke-ball", nameKo: "몬스터볼", price: 400, hint: "야생 포켓몬에게 던져 잡는 볼", stack: true, cat: "ball" },
   { id: "great-ball", nameKo: "슈퍼볼", price: 1200, hint: "몬스터볼보다 잘 잡히는 볼", stack: true, cat: "ball" },
@@ -538,6 +538,27 @@ export const SHOP_ITEMS = [
   { id: "thunder-stone", nameKo: "천둥의돌", price: 3000, hint: "특정 포켓몬을 전기의 모습으로 진화시킨다", stack: true, cat: "evo" },
   { id: "leaf-stone", nameKo: "리프의돌", price: 3000, hint: "특정 포켓몬을 풀의 모습으로 진화시킨다", stack: true, cat: "evo" },
   { id: "moon-stone", nameKo: "달의돌", price: 3000, hint: "특정 포켓몬을 달빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  // 3~5세대 진화 물건(2026-12-07, 5세대를 열며): 낮밤·친밀도·장소·교환 진화 중 이 게임에 없는 조건은 이 물건으로 바꿨다. 가격은 모두 3,000회.
+  { id: "sun-stone", nameKo: "태양의돌", price: 3000, hint: "특정 포켓몬을 햇빛의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "shiny-stone", nameKo: "빛의돌", price: 3000, hint: "특정 포켓몬을 눈부신 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "dusk-stone", nameKo: "어둠의돌", price: 3000, hint: "특정 포켓몬을 어둠의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "dawn-stone", nameKo: "각성의돌", price: 3000, hint: "특정 포켓몬을 각성한 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "ice-stone", nameKo: "얼음의돌", price: 3000, hint: "이브이를 얼음의 모습으로 진화시킨다", stack: true, cat: "evo" },
+  { id: "oval-stone", nameKo: "동글동글돌", price: 3000, hint: "특정 포켓몬을 진화시키는 둥근 돌", stack: true, cat: "evo" },
+  { id: "razor-claw", nameKo: "예리한손톱", price: 3000, hint: "특정 포켓몬을 진화시키는 날카로운 손톱", stack: true, cat: "evo" },
+  { id: "razor-fang", nameKo: "예리한이빨", price: 3000, hint: "특정 포켓몬을 진화시키는 날카로운 이빨", stack: true, cat: "evo" },
+  { id: "kings-rock", nameKo: "왕의징표석", price: 3000, hint: "특정 포켓몬을 진화시키는 왕의 징표", stack: true, cat: "evo" },
+  { id: "metal-coat", nameKo: "금속코트", price: 3000, hint: "특정 포켓몬을 진화시키는 금속 막", stack: true, cat: "evo" },
+  { id: "dragon-scale", nameKo: "용의비늘", price: 3000, hint: "특정 포켓몬을 진화시키는 용의 비늘", stack: true, cat: "evo" },
+  { id: "up-grade", nameKo: "업그레이드", price: 3000, hint: "특정 포켓몬을 진화시키는 수상한 기계", stack: true, cat: "evo" },
+  { id: "dubious-disc", nameKo: "괴상한패치", price: 3000, hint: "특정 포켓몬을 진화시키는 괴상한 패치", stack: true, cat: "evo" },
+  { id: "protector", nameKo: "프로텍터", price: 3000, hint: "특정 포켓몬을 진화시키는 단단한 보호구", stack: true, cat: "evo" },
+  { id: "electirizer", nameKo: "에레키부스터", price: 3000, hint: "특정 포켓몬을 진화시키는 전기 장치", stack: true, cat: "evo" },
+  { id: "magmarizer", nameKo: "마그마부스터", price: 3000, hint: "특정 포켓몬을 진화시키는 불꽃 장치", stack: true, cat: "evo" },
+  { id: "reaper-cloth", nameKo: "영계의천", price: 3000, hint: "특정 포켓몬을 진화시키는 으스스한 천", stack: true, cat: "evo" },
+  { id: "deep-sea-tooth", nameKo: "심해의이빨", price: 3000, hint: "특정 포켓몬을 진화시키는 바다 깊은 곳의 이빨", stack: true, cat: "evo" },
+  { id: "deep-sea-scale", nameKo: "심해의비늘", price: 3000, hint: "특정 포켓몬을 진화시키는 바다 깊은 곳의 비늘", stack: true, cat: "evo" },
+  { id: "prism-scale", nameKo: "고운비늘", price: 3000, hint: "빈티나를 진화시키는 아름다운 비늘", stack: true, cat: "evo" },
 ] as const;
 export type ShopCategory = "ball" | "heal" | "status" | "evo" | "tool" | "key";
 export const SHOP_CATEGORIES: { id: ShopCategory; nameKo: string }[] = [
@@ -659,7 +680,7 @@ export interface BagItemInfo {
 export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
-  "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 A 를 누르자." },
+  "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 키보드 A 키(WASD 방식은 m 한 번 더)로 끌어올리자." },
   egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "전설·환상 포켓몬이 태어나는 알이다. A 키로 부화시킨다(입력 2,000회)." },
 };
 

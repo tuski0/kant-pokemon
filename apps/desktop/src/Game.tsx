@@ -37,18 +37,17 @@ import { StarterStep } from "./StarterStep";
 import { MovesPanel } from "./MovesPanel";
 import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
-import { cdSprite, EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
+import { BOX_OPEN_COST as BOX_COST, cdSprite, EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
 import { useFly } from "./useFly";
-import { FLY_TOWNS, type FlyDetail, type FlyTownId, flyTownOfMap } from "./flyTown";
-import { getOutdoorHint, useFieldLoc } from "./fieldLoc";
+import { FLY_HERE_TEXT, FLY_TOWNS, type FlyDetail, flyTownOfMap } from "./flyTown";
+import { getFacing, getOutdoorHint, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
-import { type ViewExit, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
+import { type ViewExit, buildingsOf, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
 import "./game.css";
 
-const BOX_COST = 1000;
 const TOWN_ERROR_TEXT: Record<string, string> = {
   starter_required: "먼저 첫 포켓몬을 골라야 합니다",
   network: "서버에 연결할 수 없습니다",
@@ -224,11 +223,12 @@ function Home({ g, onGo, chatUnread, giftReady }: { g: GameData; onGo: (s: Scree
   );
 }
 
-type TmItem = { kind: "exit"; exit: ViewExit } | { kind: "here" } | { kind: "fly"; town: { id: FlyTownId; nameKo: string } };
+type TmItem = { kind: "exit"; exit: ViewExit } | { kind: "here" };
 
 /**
- * 타운맵("지금 구간 한 장 + 출구"): 위 화면은 보고 있는 구간의 필드 그림과 출구 이름표, 아래 화면은 고를 수 있는 것의 목록.
- * 방향키로 목록을 고르고 A 로 실행한다: 출구 = 그 이웃 구간으로 넘겨 보기, "지금 위치로" = 내 위치 구간으로 돌아오기, "공중날기" = 서버에 이동 요청.
+ * 타운맵: 위 화면은 지금 있는 **지역** 안 구간 한 장(필드 그림)과 내 위치·방향, 출구·건물 이름표.
+ * 방향키로 같은 지역 안 출구를 고르고 A 로 그 구간을 넘겨 본다("지금 위치로"로 복귀). 다른 지역으로 가는 출구는 이름만 보이고 넘겨 보지 않는다.
+ * Tab 은 공중날기 마을 목록: 방향키로 고르고 A 로 날아가며(조건·이동은 서버), B·Tab 은 목록을 닫는다.
  */
 export function TownMapScreen({ onBack }: { onBack: () => void }) {
   useControls();
@@ -241,21 +241,20 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   );
   const [viewMap, setViewMap] = useState<string | null>(null);
   const [sel, setSel] = useState(0);
+  const [flyOpen, setFlyOpen] = useState(false);
+  const [flySel, setFlySel] = useState(0);
   const mapId = viewMap ?? here?.mapId ?? null;
   const info = mapId ? loc?.maps.find((m) => m.id === mapId) : undefined;
   const exits = useMemo(() => (loc && mapId ? exitsOf(loc.exits ?? [], loc.maps, mapId) : []), [loc?.exits, loc?.maps, mapId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const buildings = useMemo(() => (loc && mapId ? buildingsOf(loc.doors, loc.maps, loc.exits, mapId) : []), [loc?.doors, loc?.maps, loc?.exits, mapId]); // eslint-disable-line react-hooks/exhaustive-deps
   const atHere = !!here && mapId === here.mapId;
-  const flyTown = mapId ? flyTownOfMap(mapId) : null;
   const items = useMemo<TmItem[]>(
-    () => [
-      ...exits.map((exit): TmItem => ({ kind: "exit", exit })),
-      ...(here && !atHere ? [{ kind: "here" } as TmItem] : []),
-      ...(flyTown ? [{ kind: "fly", town: flyTown } as TmItem] : []),
-    ],
-    [exits, here, atHere, flyTown],
+    () => [...exits.filter((e) => !e.cross).map((exit): TmItem => ({ kind: "exit", exit })), ...(here && !atHere ? [{ kind: "here" } as TmItem] : [])],
+    [exits, here, atHere],
   );
   const cur = items[Math.min(sel, items.length - 1)];
   const curSel = cur ? items.indexOf(cur) : 0;
+  const hereTown = here ? flyTownOfMap(here.mapId)?.id ?? null : null;
 
   const fly = useFly((r) => {
     // 필드가 어두워졌다 밝아지며 센터 앞으로 옮기고, 타운맵을 닫아 필드로 돌아간다.
@@ -265,7 +264,7 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   const go = useCallback(
     (id: string, from: string | null) => {
       setViewMap(id);
-      setSel(loc ? defaultExitIndex(exitsOf(loc.exits ?? [], loc.maps, id), from) : 0);
+      setSel(loc ? defaultExitIndex(exitsOf(loc.exits ?? [], loc.maps, id).filter((e) => !e.cross), from) : 0);
       fly.clear();
     },
     [loc, fly],
@@ -273,8 +272,19 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   const act = (it: TmItem | undefined) => {
     if (!it) return;
     if (it.kind === "exit") go(it.exit.target, mapId);
-    else if (it.kind === "here") go(here!.mapId, null);
-    else fly.fly(it.town.id, !!place || !!interior);
+    else go(here!.mapId, null);
+  };
+  const openFly = () => {
+    fly.clear();
+    const i = FLY_TOWNS.findIndex((t) => t.id !== hereTown);
+    setFlySel(i < 0 ? 0 : i);
+    setFlyOpen(true);
+  };
+  const doFly = (i: number) => {
+    const t = FLY_TOWNS[i];
+    if (!t) return;
+    if (t.id === hereTown) return fly.show(FLY_HERE_TEXT);
+    fly.fly(t.id, !!place || !!interior);
   };
 
   useEffect(() => {
@@ -288,30 +298,31 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
       h: info.h,
       dot,
       here: dot ? (indoorNow ? "동굴 안 · 표시는 입구" : "지금 여기") : null,
+      facing: dot && !indoorNow ? getFacing() ?? null : null,
+      buildings,
       exits,
-      selected: cur?.kind === "exit" ? curSel : null,
-      onSelect: (i) => setSel(i),
+      selected: cur?.kind === "exit" ? exits.indexOf(cur.exit) : null,
+      onSelect: (i) => {
+        const k = items.findIndex((it) => it.kind === "exit" && it.exit === exits[i]);
+        if (k >= 0) setSel(k);
+      },
     });
-  }, [loc, mapId, info, exits, atHere, here, cur?.kind, curSel, setWorldFocus]);
+  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, setWorldFocus]);
   useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
 
-  const keys = useRef<{ onBack: () => void; step: (d: number) => void; act: () => void; town: (back: boolean) => void }>({ onBack, step: () => {}, act: () => {}, town: () => {} });
+  const keys = useRef<{ onBack: () => void; step: (d: number) => void; act: () => void; tab: () => void }>({ onBack, step: () => {}, act: () => {}, tab: () => {} });
   keys.current = {
-    onBack,
-    step: (d) => setSel(stepIndex(curSel, items.length, d)),
-    act: () => act(cur),
-    town: (back) => {
-      const i = FLY_TOWNS.findIndex((t) => t.id === mapId);
-      const n = FLY_TOWNS[stepIndex(i < 0 ? (back ? 0 : -1) : i, FLY_TOWNS.length, back ? -1 : 1)]!;
-      go(n.id, null);
-    },
+    onBack: () => (flyOpen ? setFlyOpen(false) : onBack()),
+    step: (d) => (flyOpen ? setFlySel(stepIndex(flySel, FLY_TOWNS.length, d)) : setSel(stepIndex(curSel, items.length, d))),
+    act: () => (flyOpen ? doFly(flySel) : act(cur)),
+    tab: () => (flyOpen ? setFlyOpen(false) : openFly()),
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       const dir = dirOf(e);
       if (dir) keys.current.step(dir === "up" || dir === "left" ? -1 : 1);
-      else if (e.key === "Tab") keys.current.town(e.shiftKey);
+      else if (e.key === "Tab") keys.current.tab();
       else if (isA(e)) {
         if (!e.repeat) keys.current.act();
       } else if (isB(e)) keys.current.onBack();
@@ -322,24 +333,37 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const label = (it: TmItem) => (it.kind === "exit" ? exitLabel(it.exit) : it.kind === "here" ? "◎ 지금 위치로" : "✈ 공중날기로 이동");
+  const label = (it: TmItem) => (it.kind === "exit" ? exitLabel(it.exit) : "◎ 지금 위치로");
   const desc = !cur
-    ? loc?.exits ? "이어진 구간이 없습니다." : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
+    ? loc?.exits ? "이 지역 안에서 더 넘겨 볼 구간이 없습니다." : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
     : cur.kind === "exit"
       ? `${aLabel()} 키로 ${cur.exit.name} 지도를 넘겨 봅니다.`
-      : cur.kind === "here"
-        ? "내가 서 있는 곳의 지도로 돌아옵니다."
-        : `${cur.town.nameKo}의 포켓몬센터 앞으로 날아갑니다. (뱃지·공중날기·가 본 마을 필요)`;
+      : "내가 서 있는 곳의 지도로 돌아옵니다.";
+  if (flyOpen) {
+    const t = FLY_TOWNS[flySel];
+    return (
+      <SubScreen title="공중날기" onBack={() => setFlyOpen(false)}>
+        <div className="tm-card">
+          <p className="tm-title">갈 마을 고르기</p>
+          <ul className="tm-items" aria-label="공중날기 마을">
+            {FLY_TOWNS.map((town, i) => (
+              <li key={town.id}>
+                <button className={i === flySel ? "btn tm-item on" : "btn tm-item"} onClick={() => { setFlySel(i); doFly(i); }}>
+                  {i === flySel ? "▶ " : ""}✈ {town.nameKo}
+                  {town.id === hereTown ? " (지금 여기)" : ""}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="tm-row">{t ? `${t.nameKo}의 포켓몬센터 앞으로 날아갑니다. (뱃지·공중날기·가 본 마을 필요)` : ""}</p>
+          {fly.msg && <p className="tm-row" role="status">{fly.msg}</p>}
+        </div>
+        <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 날아가기 · Tab·{bLabel()} 닫기</p>
+      </SubScreen>
+    );
+  }
   return (
     <SubScreen title="타운맵" onBack={onBack}>
-      <div className="tm-picks" role="group" aria-label="공중날기 마을" style={{ gridTemplateColumns: `repeat(${FLY_TOWNS.length}, 1fr)` }}>
-        {FLY_TOWNS.map((t) => (
-          <button key={t.id} className={t.id === mapId ? "btn tm-pick sel" : "btn tm-pick"} onClick={() => go(t.id, null)} aria-pressed={t.id === mapId}>
-            {t.nameKo}
-            {here?.mapId === t.id && <span className="tm-dot" aria-label="지금 여기"> ●</span>}
-          </button>
-        ))}
-      </div>
       <div className="tm-card">
         <p className="tm-title">
           {info ? shortName(info.name, info.id) : "타운맵"}
@@ -358,9 +382,9 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
           </ul>
         )}
         <p className="tm-row">{desc}</p>
-        {fly.msg && <p className="tm-row" role="status">{fly.msg}</p>}
+        <button className="btn tm-flybtn" onClick={openFly}>✈ 공중날기 (Tab)</button>
       </div>
-      <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 선택 · Tab 마을 · {bLabel()} 돌아가기</p>
+      <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 선택 · Tab 공중날기 · {bLabel()} 돌아가기</p>
     </SubScreen>
   );
 }

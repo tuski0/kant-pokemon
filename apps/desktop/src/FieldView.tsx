@@ -11,11 +11,12 @@ import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
 import { alphPuzzleOfDoor, interiorKindOfDoor, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
-import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isRunCode, isRunKey } from "./keymap";
+import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel } from "./keymap";
+import { type FishingRun, startFishing } from "./fishing";
 import { useUi } from "./ui";
 import { areaNameAt, bannerFor, cellDebugText } from "./worldAreas";
 import { warpAt, warpFrame, type WarpCell } from "./warp";
-import { setFieldLoc } from "./fieldLoc";
+import { setFacingSource, setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
@@ -205,6 +206,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerN = useRef(0);
   useEffect(() => () => void (bannerTimer.current && clearTimeout(bannerTimer.current)), []);
+  // 타운맵이 내 방향 화살표를 그리려고 읽는다.
+  useEffect(() => {
+    setFacingSource(() => walk.current?.facing);
+    return () => setFacingSource(null);
+  }, []);
   const res = useRef<Resources | null>(null);
   const walk = useRef<WalkState | null>(null);
   const keys = useRef({ held: [] as Dir[], run: false, bike: false });
@@ -232,6 +238,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const surfing = useRef(false);
   const surfBusy = useRef(false);
   const fishBusy = useRef(false);
+  const fishRun = useRef<FishingRun | null>(null);
   /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
@@ -543,7 +550,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 칸이 바뀔 때만: 타운맵용 내 위치를 알리고, 새 구간이면 이름판을 띄운다.
   const reportCell = useCallback((r: Resources, x: number, y: number) => {
     const maps = r.world.maps ?? [];
-    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics });
+    setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics, doors: r.world.doors });
     const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
     lastArea.current = b.last;
     if (!b.show) return;
@@ -826,7 +833,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
-  // 낚시: 낚싯대를 들고 물가를 바라보고 v(WASD 방식 m). 던지고 1~3초 기다리다 입질이 오면 짧은 시간 안에 A 를 눌러야 걸린다(놓치면 아무것도 안 낚임).
+  // 낚시: 낚싯대를 들고 물가를 바라보고 v(WASD 방식 m). 던짐은 저절로 넘어가고, 1~3초 뒤 입질이 오면 약 2초 안에 끌어올리기 키(방향키 방식 A, WASD 방식 m)를 눌러야 걸린다(흐름은 fishing.ts).
   // 낚싯대·물 칸·위치는 서버가 확인하고, 나오는 포켓몬도 서버가 구간 낚시 표로 정한다.
   const fishFront = (): boolean => {
     const st = walk.current;
@@ -841,48 +848,38 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     keys.current = { held: [], run: false, bike: keys.current.bike };
     const finish = (text: string | null) => {
       fishBusy.current = false;
+      fishRun.current = null;
       if (text) say(text);
       else setScene(null);
     };
+    const show = (key: string, text: string) => setScene({ art: null, artKey: `${key}-${Date.now()}`, anim: "fade", text });
     sfx("pop");
-    setScene({
-      art: null,
-      artKey: `fish-${Date.now()}`,
-      anim: "fade",
-      text: "낚싯줄을 던졌다…",
-      onAdvance: () => {
-        setScene(null);
-        window.setTimeout(() => {
-          if (!fishBusy.current) return;
-          let bitten = true;
-          const bite = window.setTimeout(() => {
-            bitten = false;
-            finish("아무것도 낚이지 않았다…");
-          }, 1300);
+    // 장면에는 onAdvance 가 없어 A 버튼·Enter 로는 넘어가지 않는다. 끌어올리기는 아래 별도 키 처리(fishRun)만 받는다.
+    fishRun.current = startFishing({
+      onPhase: (p) => {
+        if (p === "cast") show("fish", "낚싯줄을 던졌다…");
+        else if (p === "wait") show("fish-wait", "찌를 가만히 지켜본다…");
+        else {
           sfx("deny");
-          setScene({
-            art: null,
-            artKey: `bite-${Date.now()}`,
-            anim: "fade",
-            text: "앗! 입질이다! 지금!",
-            onAdvance: () => {
-              if (!bitten) return;
-              window.clearTimeout(bite);
-              setScene(null);
-              invoke<WildResponse>("wild_fish", { section, x: water.x, y: water.y })
-                .then((res2) => {
-                  fishBusy.current = false;
-                  if (!res2.battle) return;
-                  keys.current = { held: [], run: false, bike: keys.current.bike };
-                  setBattle(startSession(res2.battle));
-                })
-                .catch((e: unknown) => {
-                  sfx("deny");
-                  finish(fishErrorText(e));
-                });
-            },
+          show("bite", `앗! 입질이다! ${reelLabel().toUpperCase()} 키로 끌어올려!`);
+        }
+      },
+      onEnd: (r) => {
+        if (r === "early") return finish("너무 빨랐다… 아무것도 낚이지 않았다.");
+        if (r === "missed") return finish("아무것도 낚이지 않았다…");
+        setScene(null);
+        fishRun.current = null;
+        invoke<WildResponse>("wild_fish", { section, x: water.x, y: water.y })
+          .then((res2) => {
+            fishBusy.current = false;
+            if (!res2.battle) return;
+            keys.current = { held: [], run: false, bike: keys.current.bike };
+            setBattle(startSession(res2.battle));
+          })
+          .catch((e: unknown) => {
+            sfx("deny");
+            finish(fishErrorText(e));
           });
-        }, 1000 + Math.random() * 2000);
       },
     });
     return true;
@@ -1195,11 +1192,33 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     keys.current = { held: [], run: false, bike: keys.current.bike };
   }, [visible]);
 
+  // 낚시 중 끌어올리기 키(낚시 장면이 떠 있어 필드 키 처리는 꺼져 있으므로 따로 받는다). 나머지 키는 낚시를 넘기지 않는다.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const run = fishRun.current;
+      if (!run || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (isReelKey(e)) {
+        e.preventDefault();
+        run.reel();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      fishRun.current?.cancel();
+      fishRun.current = null;
+      fishBusy.current = false;
+    };
+  }, []);
+
   // 키: 방향 이동, B 달리기(누르는 동안), 자전거 키로 타고 내리기(현재 조작 방식을 따른다). 아래 화면이 홈일 때만.
   useEffect(() => {
     const active = () => visibleRef.current && fieldKeysEnabled() && !!res.current && !blocksField(getDuel()) && !tradeBlocks();
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      // 같은 키 입력을 앞선 화면(전투 경험치 창·장면 넘김 등)이 이미 처리했다면 필드가 다시 받지 않는다.
+      // (경험치 창을 Z 로 닫으면 전투가 닫힌 뒤 같은 keydown 이 필드에 닿아 물가에서 낚시가 이어지던 원인)
+      if (e.defaultPrevented) return;
       if (e.key === "F2" && !e.repeat && visibleRef.current) {
         debugCol.current = !debugCol.current;
         e.preventDefault();

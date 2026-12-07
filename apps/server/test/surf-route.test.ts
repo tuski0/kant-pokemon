@@ -11,7 +11,7 @@ import { FIELD_MOVE_IDS } from "../src/fieldMove.js";
 import { SEA_ENCOUNTERS } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
-const species: SpeciesData[] = Array.from({ length: 151 }, (_, i) => ({
+const species: SpeciesData[] = Array.from({ length: 649 }, (_, i) => ({
   id: i + 1, nameKo: `종${i + 1}`, nameEn: `s${i + 1}`, generation: 1, isLegendary: false, isMythical: false, growth: "medium-fast" as const,
   evolvesFromId: null, evolutionChainId: i + 1, types: [1], baseStats: { hp: 45, atk: 45, def: 45, spa: 45, spd: 45, spe: 45 }, abilities: { normal: [1], hidden: null },
 }));

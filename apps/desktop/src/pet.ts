@@ -1,6 +1,7 @@
 // 대표 캐릭터: 대표 개체의 스프라이트를 보이고 입력에 반응하는 변형 애니메이션을 적용한다.
-// 갱신은 이벤트가 올 때만 한다. 입력이 없으면 타이머 하나(특수 동작 예약)만 남는다.
+// 갱신은 이벤트가 올 때만 한다.
 import { invoke } from "@tauri-apps/api/core";
+import { BOX_OPEN_COST as BOX_COST } from "@kant/shared";
 import { listen } from "@tauri-apps/api/event";
 import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
@@ -29,53 +30,7 @@ function react() {
   play(reactKeyframes(randomTilt()), REACT_MS);
 }
 
-const SPECIALS: Array<() => void> = [
-  // 점프
-  () =>
-    play(
-      [
-        { transform: "translateY(0) scale(1, 1)" },
-        { transform: "translateY(6px) scale(1.1, 0.88)", offset: 0.2 },
-        { transform: "translateY(-34px) scale(0.94, 1.08)", offset: 0.55 },
-        { transform: "translateY(0) scale(1.08, 0.92)", offset: 0.85 },
-        { transform: "translateY(0) scale(1, 1)" },
-      ],
-      700,
-    ),
-  // 좌우로 흔들기
-  () =>
-    play(
-      [
-        { transform: "rotate(0deg)" },
-        { transform: "rotate(-12deg)", offset: 0.2 },
-        { transform: "rotate(10deg)", offset: 0.45 },
-        { transform: "rotate(-7deg)", offset: 0.7 },
-        { transform: "rotate(0deg)" },
-      ],
-      800,
-    ),
-  // 한 바퀴 돌기
-  () => play([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], 650),
-];
-
-/** 20~60초 사이 무작위 간격으로 특수 동작을 한 번씩 한다. */
-function scheduleSpecial() {
-  setTimeout(() => {
-    SPECIALS[Math.floor(Math.random() * SPECIALS.length)]!();
-    scheduleSpecial();
-  }, 20_000 + Math.random() * 40_000);
-}
-
-// 두 방식 중 하나만 쓴다.
-//  "input"  : 키보드·마우스 입력에 반응해 움직인다(기본).
-//  "random" : 입력과 무관하게 무작위 간격으로 특수 동작을 한다.
-const MODE: "input" | "random" = "input";
-
-if (MODE === "input") {
-  listen("input-pulse", react);
-} else {
-  scheduleSpecial();
-}
+listen("input-pulse", react);
 
 // 서버 연결을 확인하는 동안에는 반투명으로 보여 적립이 보류됨을 알린다.
 listen<{ state: string }>("connection-state", (e) => {
@@ -116,7 +71,6 @@ document.getElementById("menu")!.addEventListener("click", () => {
 
 // ── 대표 옆 상자 ──────────────────────────────────────────────────────────────
 // 상자를 열 수 있을 때만 창을 오른쪽으로 64px 늘리고 몬스터볼을 보인다. 입력 수는 표시 값이 바뀔 때만 다시 그린다.
-const BOX_COST = 1000;
 const BOX_ERROR_SHORT: Record<string, string> = {
   not_enough_input: "입력 부족",
   no_box: "상자 없음",

@@ -74,6 +74,10 @@ export const isRunKey = (e: KeyLike): boolean => plain(e) && isRunCode(e.code);
 export const isBikeKey = (e: KeyLike): boolean => plain(e) && e.code === CODES[current].bike;
 /** 낚시 키: 방향키 방식 v, WASD 방식 m. */
 export const isFishKey = (e: KeyLike): boolean => plain(e) && e.code === CODES[current].fish;
+/** 낚시 끌어올리기 키: 방향키 방식은 키보드 A(KeyA), WASD 방식은 낚시 키(m)를 한 번 더. */
+export const isReelKey = (e: KeyLike): boolean => plain(e) && e.code === (current === "wasd" ? CODES.wasd.fish : "KeyA");
+export const fishLabel = (): string => (current === "wasd" ? "m" : "v");
+export const reelLabel = (): string => (current === "wasd" ? "m" : "a");
 export const isEnter = (e: KeyLike): boolean => plain(e) && (e.code === "Enter" || e.code === "NumpadEnter");
 
 export const aLabel = (): string => (current === "wasd" ? "." : "z");
@@ -81,6 +85,6 @@ export const bLabel = (): string => (current === "wasd" ? "/" : "x");
 export const bikeLabel = (): string => (current === "wasd" ? "," : "c");
 export const dirLabel = (): string => (current === "wasd" ? "W/A/S/D" : "방향키");
 export const controlName = (s: ControlScheme = current): string => (s === "wasd" ? "WASD" : "방향키");
-export const controlsHelp = (): string => `A = ${aLabel()} · B = ${bLabel()} · 달리기 = ${bLabel()} 누른 채 · 자전거 = ${bikeLabel()}`;
+export const controlsHelp = (): string => `A = ${aLabel()} · B = ${bLabel()} · 달리기 = ${bLabel()} 누른 채 · 자전거 = ${bikeLabel()} · 낚시 = ${fishLabel()} (끌어올리기 = ${reelLabel()})`;
 /** 현재 방식의 B 키만(Esc·Backspace 제외). */
 export const isBKey = (e: KeyLike): boolean => plain(e) && e.code === CODES[current].b;

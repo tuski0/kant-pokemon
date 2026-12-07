@@ -48,6 +48,8 @@ async function download(url: string, tries = 3): Promise<Buffer> {
   throw new Error(`${url}: ${String(last)}`);
 }
 
+/** 3~5세대 진화 물건 그림(packages/shared SHOP_ITEMS 의 진화 탭과 같은 목록) */
+const EVO_ITEM_SPRITES = ["sun-stone", "shiny-stone", "dusk-stone", "dawn-stone", "ice-stone", "oval-stone", "razor-claw", "razor-fang", "protector", "electirizer", "magmarizer", "reaper-cloth", "dubious-disc", "up-grade", "deep-sea-tooth", "deep-sea-scale", "dragon-scale", "kings-rock", "metal-coat", "prism-scale"];
 const TM_TYPES = ["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"];
 /** 기술머신 CD 그림(타입별 디스크 18종)과 비전머신 그림(풀베기·괴력=normal, 공중날기=flying, 파도타기=water). */
 const TM_DISC_SPRITES = [...TM_TYPES.map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"];
@@ -168,7 +170,7 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...TM_DISC_SPRITES]) {
+  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...EVO_ITEM_SPRITES, ...TM_DISC_SPRITES]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;

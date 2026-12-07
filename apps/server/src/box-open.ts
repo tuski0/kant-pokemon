@@ -39,7 +39,7 @@ function drawBoxReward(
   db: Database.Database,
   data: LoadedGameData,
   ownerId: string,
-  selectedTown: number,
+  _selectedTown: number,
   eggsNow: number,
   rng: RandomInt,
   nowMs: number,
@@ -51,7 +51,8 @@ function drawBoxReward(
     eggs += 1;
     reward = { kind: "egg" };
   } else {
-    const all = data.townCandidates[String(effectiveTown(data, selectedTown))] ?? [];
+    // 2026-12-07: 5세대를 열며 마을 세대 구분을 없앴다. 1~5세대 첫 단계 일반 포켓몬 전체에서 고른다.
+    const all = Object.values(data.townCandidates).flat();
     const owned = new Set(
       (db.prepare(`SELECT species_id FROM creatures WHERE account_id = ?`).all(ownerId) as { species_id: number }[]).map((r) => r.species_id),
     );

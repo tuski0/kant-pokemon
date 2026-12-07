@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aLabel, arrowOf, bLabel, dirOf, getControls, isA, isB, isBikeKey, isEnter, isRunKey, onControlsChange, setControls } from "./keymap";
+import { aLabel, arrowOf, bLabel, dirOf, getControls, isA, isB, isBikeKey, isEnter, isFishKey, isReelKey, isRunKey, reelLabel, onControlsChange, setControls } from "./keymap";
 
 const k = (code: string, extra: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ code, ...extra });
 
@@ -98,5 +98,25 @@ describe("불러오기", () => {
   it("읽기가 실패해도 방향키", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     expect(await load()).toBe("arrows");
+  });
+});
+
+describe("낚시 키", () => {
+  it("방향키 방식: 던지기 v, 끌어올리기 키보드 A", () => {
+    setControls("arrows");
+    expect(isFishKey(k("KeyV"))).toBe(true);
+    expect(isReelKey(k("KeyA"))).toBe(true);
+    expect(isReelKey(k("KeyZ"))).toBe(false);
+    expect(isReelKey(k("Enter"))).toBe(false);
+    expect(isReelKey(k("KeyA", { ctrlKey: true }))).toBe(false);
+    expect(reelLabel()).toBe("a");
+  });
+  it("WASD 방식: 던지기·끌어올리기 모두 m, A 버튼(.)은 아님", () => {
+    setControls("wasd");
+    expect(isFishKey(k("KeyM"))).toBe(true);
+    expect(isReelKey(k("KeyM"))).toBe(true);
+    expect(isReelKey(k("Period"))).toBe(false);
+    expect(isReelKey(k("KeyA"))).toBe(false);
+    expect(reelLabel()).toBe("m");
   });
 });
