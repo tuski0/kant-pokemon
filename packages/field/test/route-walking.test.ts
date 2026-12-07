@@ -5,7 +5,7 @@ import { layoutAll, mapToScene, mergeScenes, parseMap, stepOnGrid, type Dir } fr
 import { buildCollision } from "../src/town.js";
 import { advance, initialWalk, type WalkInput } from "../src/walk.js";
 
-const maps = ["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-cave", "jh-4-up", "jh-4-low", "jh-4-base", "jh-5", "jh-5-up", "jh-r28", "jh-5-top", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-town", "jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
+const maps = ["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-cave", "jh-4-up", "jh-4-low", "jh-4-base", "jh-dark-1", "jh-dark-2", "jh-5", "jh-5-up", "jh-r28", "jh-5-top", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-town", "jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
 const layout = layoutAll(maps, "tc-town");
 const merged = mergeScenes(maps.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
 const world = { collision: buildCollision(merged.scene), heights: merged.scene.heights };

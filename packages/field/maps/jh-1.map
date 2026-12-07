@@ -11,14 +11,15 @@ legend: . = grassHgss
 legend: R = route3Rock
 building: routeGate 0,12
 building: caveEntrance 51,11
-door: 52,12 -> jh-1-cave 31번도로 동굴
+door: 52,12 -> jh-dark-1 어둠의동굴
+warp: 52,12 -> jh-dark-1 7,22 up
 building: woodenSteps 37,27
 warp: 63,14 -> plaza 1,12 right
 warp: 63,15 -> plaza 1,13 right
 warp: 2,12 -> jh-town 62,52 left
 warp: 3,12 -> jh-town 62,53 left
 sign: 9,12 ← 서쪽 게이트 너머는 도라지시티. → 동쪽은 광장으로 이어진다.
-sign: 50,13 ↑ 동굴. 아직 들어갈 수 없다.
+sign: 50,13 ↑ 어둠의동굴. 안쪽 길은 아직 막혀 있다.
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTRRRRRRRRRRRRRRRRRRRR
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTRRRRRRRRRRRRRRRRRRRR

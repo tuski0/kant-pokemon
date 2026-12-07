@@ -89,3 +89,30 @@ describe("몰타르산 안(위층·아래층·지하)", () => {
     expect(all.every((p) => p.qty === 1)).toBe(true);
   });
 });
+
+const DARK = ["jh-dark-1", "jh-dark-2"];
+describe("어둠의동굴(31번도로 쪽만)", () => {
+  it("지도 둘이 있고 원작 그림(bg)을 바닥으로 쓴다: 1층 68x52, 2층 68x50", () => {
+    expect(DARK.map((id) => [id, byId(id).rows[0]!.length, byId(id).rows.length, byId(id).section])).toEqual([["jh-dark-1", 68, 52, "21"], ["jh-dark-2", 68, 50, "21"]]);
+    expect(byId("jh-dark-2").bg).toEqual({ file: "maps/hgss/jh-dark-2-clean.png", sx: 0, sy: 0 });
+  });
+  it("각 지도 검증과 월드 검증을 통과하고, 층 사이 계단은 왕복하면 같은 곳 앞에 선다", () => {
+    for (const id of ["jh-1", ...DARK]) expect(validateMap(byId(id)), id).toEqual([]);
+    expect(validateWorld(real)).toEqual([]);
+    roundTrips(["jh-1", ...DARK]);
+  });
+  it("31번도로 동굴 문(52,12) ↔ 1층 왼쪽 아래 빛(7,23). 안에서 31번도로로 나가는 곳은 이 하나뿐이다", () => {
+    expect(byId("jh-1").warps.filter((w) => w.target === "jh-dark-1")).toEqual([{ x: 52, y: 12, target: "jh-dark-1", to: { x: 7, y: 22 }, dir: "up" }]);
+    expect(byId("jh-dark-1").warps.filter((w) => w.target === "jh-1")).toEqual([{ x: 7, y: 23, target: "jh-1", to: { x: 52, y: 13 }, dir: "down" }]);
+    expect(byId("jh-dark-2").warps.every((w) => w.target === "jh-dark-1")).toBe(true);
+  });
+  it("31번도로에서 걸어서 1·2층 시작 칸에 닿는다", () => {
+    const j1 = byId("jh-1");
+    const seen = explore("jh-1", j1.start.x, j1.start.y);
+    for (const id of DARK) expect(seen.has(key(id, byId(id).start.x, byId(id).start.y)), id).toBe(true);
+  });
+  it("원작 아이템볼 자리는 고정 줍기로 바뀌었다(1층 5·2층 2)", () => {
+    expect(byId("jh-dark-1").pickups.length).toBe(5);
+    expect(byId("jh-dark-2").pickups.length).toBe(2);
+  });
+});
