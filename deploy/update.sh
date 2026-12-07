@@ -19,9 +19,10 @@ fi
 echo "[2/5] 의존성 설치"
 as_build "pnpm install --frozen-lockfile"
 echo "[3/5] 원작 게임 데이터 갱신(pnpm data:fetch, 이미 받은 파일은 건너뜀)"
-as_build "pnpm data:fetch"
+# 1~5세대 데이터를 합칠 때 Node 기본 힙(약 450MB, RAM 903MB 서버)을 넘으므로 한도를 올린다(모자란 만큼은 2GB 스왑).
+as_build "NODE_OPTIONS=--max-old-space-size=1536 pnpm data:fetch"
 echo "[3.5/5] 필드 걷기 출력물 생성(pnpm field:walk)"
-as_build "pnpm field:walk"
+as_build "NODE_OPTIONS=--max-old-space-size=1536 pnpm field:walk"
 echo "[4/5] 운영자 웹 빌드"
 as_build "pnpm --filter @kant/admin build:deploy"
 echo "[5/5] 서버 재시작(종료 시 상자 타이머가 저장된다)"
