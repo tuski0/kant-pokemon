@@ -12,7 +12,9 @@ warp: 4,38 -> jh-4 93,11 left
 warp: 5,38 -> jh-4 93,11 left
 warp: 6,38 -> jh-4 93,11 left
 warp: 12,9 -> jh-5-up 14,29 down
-warp: 0,34 -> jh-r28 53,13 left
+warp: 16,23 -> jh-5-cave-1f 55,17 left
+warp: 20,28 -> jh-5-cave-1f 51,37 left
+warp: 0,34 -> jh-r28 53,14 left
 warp: 0,35 -> jh-r28 53,14 left
 rock: 18,2
 rock: 5,23
@@ -43,12 +45,12 @@ BBB...BBB,,BB,,BBBBBB,BBB
 B.,...BBB,,BB,,BB,,BB,,BB
 B.B...BBB,,BB,,BB,,BB,,BB
 B.B...BBB,,BB,,BB,,..,,BB
-B.....BBB,,BB,,BB,,..B,BB
+B.....BBB,,BB,,B.,,..B,BB
 B..BB.BBB,,BB,,BB.,....BB
 B,,BBBBBB,,BB,,BBBBBBBBBB
 B,,,,.BBB,,BB,,BBBBBBBBBB
 B,,,..BBB,,BB,,BB,,BB..BB
-B.....BBB,,BB.,BB,,BB,,BB
+B.....BBB,,BB.,BB,,B.,,BB
 B.....BBB,,BB...B..BB..BB
 B..B.BBBB,,BB.....,BB,.BB
 B.....BBB,,BBBB..B,BB,BBB

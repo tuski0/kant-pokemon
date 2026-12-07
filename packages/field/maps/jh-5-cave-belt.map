@@ -1,0 +1,27 @@
+# HGSS 은빛산 동굴 Expert Belt 방(Mt. Silver Expert Belt chamber) 원작 그림(224x192px, 격자 시작 8,0px → 13x12칸)을 바닥으로 쓴 지도. 가운데 아이템볼 하나, 아래 가운데가 1층 아치로 나가는 곳.
+id: jh-5-cave-belt
+name: 연두 ⑤ 은빛산 동굴 작은 방
+region: yd
+section: 17
+indoor: yes
+start: 6,8
+bg: maps/hgss/jh-5-cave-belt-clean.png 8,0
+legend: . = grassHgss
+legend: B = ruinGroundBlock
+legend: N = sea
+warp: 6,10 -> jh-5-cave-1f 34,38 down
+pickup: 6,6 silver-belt-max-potion max-potion 1
+ground:
+BBBBBBBBBBBBB
+BBBBBBBBBBBBB
+BBBBBBBBBBBBB
+BBBBBBBBBBBBB
+BBBBBBBBBBBBB
+BBB,,,,,,,BBB
+BBB,,,,,,,BBB
+BBB,,,,,,,BBB
+BBB,,,,,,,BBB
+BBB,,,,,,,BBB
+B,,,,,.,,,,,B
+BBBBBBBBBBBBB
+end

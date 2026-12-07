@@ -14,6 +14,25 @@ H, W = len(cls), len(cls[0])
 assert all(len(r) == W for r in cls), "분류 격자 줄 길이가 다르다"
 assert (W, H) == (cfg["cols"], cfg["rows"]), f"격자 {W}x{H} 가 설정 {cfg['cols']}x{cfg['rows']} 와 다르다"
 
+if cfg.get("stairfill"):
+    # 돌계단('^')이 놓인 세로 줄에서, 위·아래 걷는 칸 사이 막힌 칸(계단 그림 틈)을 걷는 칸으로 메운다(최대 6칸)
+    cls = [list(r) for r in cls]
+    for y0 in range(H):
+        for x0 in range(W):
+            if cls[y0][x0] != "^":
+                continue
+            ys = []
+            for d in (-1, 1):
+                y = y0
+                while 0 <= y < H and cls[y][x0] in "^B" and abs(y - y0) < 6:
+                    y += d
+                ys.append(y)
+            top, bot = ys
+            if 0 <= top < H and 0 <= bot < H and cls[top][x0] not in "^B" and cls[bot][x0] not in "^B":
+                for y in range(top + 1, bot):
+                    cls[y][x0] = "^"
+    cls = ["".join(r) for r in cls]
+
 warp_cells = {(w["at"][0], w["at"][1]) for w in cfg.get("warps", [])}
 plain_cells = {tuple(c) for c in cfg.get("plain", [])}  # encounter 지도에서 야생 없는 맨땅으로 둘 칸(건물 문 칸 등)
 out = []
@@ -21,7 +40,7 @@ for y in range(H):
     row = []
     for x in range(W):
         c = cls[y][x]
-        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", ",": ",", "v": "v", "<": "<", ">": ">"}[c]
+        ch = {".": ".", "^": ".", "D": ".", "B": "B", "p": ".", "~": "N", "F": "N", ",": ",", "v": "v", "<": "<", ">": ">"}[c]
         edge = x in (0, W - 1) or y in (0, H - 1)
         if edge and (x, y) not in warp_cells and ch != "N":
             ch = "B"
@@ -33,10 +52,9 @@ for y in range(H):
     out.append("".join(row))
 
 if cfg.get("prune"):
-    # 시작 칸에서 걸어 닿지 않는 걷는 칸(그림 속 나무 사이 막다른 틈 등)은 막는다. 물('N')은 파도타기로 지난다.
-    sx, sy = cfg["start"]
-    seen = {(sx, sy)}
-    stack = [(sx, sy)]
+    # 시작 칸·워프 칸에서 걸어 닿지 않는 걷는 칸(그림 속 나무 사이 막다른 틈 등)은 막는다. 물('N')은 파도타기로 지난다.
+    seen = {tuple(cfg["start"])} | {(w["at"][0], w["at"][1]) for w in cfg.get("warps", [])}  # 워프 칸에서도 시작한다(층 안 여러 구역이 문으로만 이어질 때)
+    stack = list(seen)
     while stack:
         a, b = stack.pop()
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
