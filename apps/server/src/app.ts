@@ -6,7 +6,7 @@ import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
-import { alphHiddenSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
+import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
 import { DuelError, DuelManager } from "./duel.js";
@@ -255,7 +255,7 @@ const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage)\.png$/.test(name) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
@@ -991,7 +991,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return caughtLegendaries(db, account.id);
   });
   // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
-  const pickupSpots = [...loadPickups(fieldDir), ...alphHiddenSpots()];
+  const pickupSpots = [...loadPickups(fieldDir), ...alphHiddenSpots(), ...interiorSpots()];
   // 알프의 유적 퍼즐: 푼 목록 / 풀었음 기록(퍼즐은 앱에서 푼다. 다시 보내도 한 번만 기록)
   app.get(ALPH_PUZZLES_PATH, async (req, reply) => {
     const account = requireRole(db, req, reply, "player");

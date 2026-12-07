@@ -754,9 +754,9 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
   if (!def) return;
   const now = ctx.now();
   if (db.prepare(`INSERT OR IGNORE INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES (?, ?, ?)`).run(accountId, trainerId, now).changes !== 1) return;
-  const L = def.leader;
+  const L = def.leader ?? def.bonus;
   if (!L) return;
-  db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, L.badge, now);
+  if (def.leader) db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(accountId, def.leader.badge, now);
   db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(accountId, now);
   db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(L.input, accountId);
   // 비전머신은 몇 번이든 쓰는 물건이라 1개만 가진다. 기술머신 CD(tm-<번호>)는 1회용이라 가진 수에 더한다.
@@ -769,7 +769,7 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
     db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, 1) ON CONFLICT(account_id, item) DO UPDATE SET qty = 1`).run(accountId, it.item);
     return it;
   });
-  events.push({ type: "reward", badge: L.badge, input: L.input, items } satisfies TrainerRewardEvent);
+  events.push({ type: "reward", ...(def.leader ? { badge: def.leader.badge } : {}), input: L.input, items } satisfies TrainerRewardEvent);
 }
 
 export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, action: unknown): WildResponse {

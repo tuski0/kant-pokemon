@@ -595,7 +595,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       if (door.name.includes("센터")) lastCenter.current = door;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       // 센터·상점은 건물 안으로 들어가 NPC 에게 말을 건다. 아직 실내가 없는 건물은 안내만 한다.
-      const kind = interiorKindOfDoor(door.name);
+      const kind = interiorKindOfDoor(door.name, door.interior);
       if (kind) {
         invoke("send_presence_hide").catch(() => {}); // 건물 안에서는 다른 플레이어 화면에서 사라진다
         setInterior({ kind, name: door.name, door: { x: door.x, y: door.y }, puzzle: alphPuzzleOfDoor(door.interior) ?? undefined });

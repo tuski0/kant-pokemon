@@ -383,6 +383,7 @@ function main(): void {
     { id: "guide", src: gen4("NPC_073_Elder") },
     { id: "falkner", src: gen4("NPC_155_Gym_Leader_Falkner") },
     { id: "youngster", src: gen4("NPC_023_Youngster") },
+    { id: "sage", src: gen4("NPC_072_Sage") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);
