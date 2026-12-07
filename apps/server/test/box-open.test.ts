@@ -249,28 +249,30 @@ describe("POST /box/open", () => {
     expect(((await app.inject({ method: "GET", url: "/inventory", headers: auth(token) })).json() as { eggs: number }).eggs).toBe(1);
   });
 
-  it("마을 후보 중 미보유 우선, 전부 보유하면 마을 전체", async () => {
-    const { token, id } = await setup({ balance: 10_000 });
-    // 스타팅은 종 1. 마을 1 후보 [1,4,5] 에서 미보유 [4,5] 만 뽑는다.
-    const first = ((await open(token, "o1")).json() as { reward: { creature: Creature } }).reward.creature;
-    expect(first.speciesId).toBe(4);
+  it("후보는 1~5세대 전체(마을 세대 구분 없음): 미보유 우선, 전부 보유하면 전체", async () => {
+    const { token, id } = await setup({ balance: 20_000 });
+    // 스타팅은 종 1. 후보 전체 [1,4,5,7,8](1세대 [1,4,5] + 2세대 [7,8]) 에서 미보유만 뽑는다.
+    const open1 = async (rid: string) => ((await open(token, rid)).json() as { reward: { creature: Creature } }).reward.creature.speciesId;
+    expect(await open1("o1")).toBe(4); // 미보유 [4,5,7,8] 의 0번
     giveBox(id, 1000);
     pick = 1;
-    const second = ((await open(token, "o2")).json() as { reward: { creature: Creature } }).reward.creature;
-    expect(second.speciesId).toBe(5);
+    expect(await open1("o2")).toBe(7); // 미보유 [5,7,8] 의 1번(2세대 쪽 종도 나온다)
     giveBox(id, 1000);
     pick = 0;
-    const third = ((await open(token, "o3")).json() as { reward: { creature: Creature } }).reward.creature;
-    expect(third.speciesId).toBe(1); // 전부 보유: 전체에서 추첨
+    expect(await open1("o3")).toBe(5);
+    giveBox(id, 1000);
+    expect(await open1("o4")).toBe(8);
+    giveBox(id, 1000);
+    expect(await open1("o5")).toBe(1); // 전부 보유: 전체에서 추첨
   });
 
-  it("선택 마을을 바꾼 뒤 개봉하면 그 마을 후보", async () => {
+  it("선택 마을(세대)을 바꿔도 상자 후보는 달라지지 않는다(전체 후보)", async () => {
     const { token } = await setup();
     const put = await app.inject({ method: "PUT", url: "/town", headers: auth(token), payload: { generation: 2 } });
     expect(put.statusCode).toBe(200);
-    pick = 1;
+    pick = 3;
     const c = ((await open(token)).json() as { reward: { creature: Creature } }).reward.creature;
-    expect(c.speciesId).toBe(8);
+    expect(c.speciesId).toBe(8); // 미보유 [4,5,7,8] 의 3번: 1세대 종이 후보에서 빠지지 않는다
   });
 
   it("60,000 에서 개봉하면 59,000", async () => {

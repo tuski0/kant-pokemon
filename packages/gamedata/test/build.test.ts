@@ -44,10 +44,10 @@ describe("computeCandidates", () => {
 });
 
 describe("수록 범위(1~5세대)", () => {
-  it("2세대까지 열림: 스타팅 6마리(1세대 이상해씨·파이리·꼬부기, 2세대 치코리타·브케인·리아코), 마을 2곳, 모두 #251 이하", () => {
-    expect(MAX_GENERATION).toBe(2);
-    expect(STARTERS).toEqual([[1, 4, 7], [152, 155, 158]]);
-    expect(STARTERS.flat().every((id) => id <= 251)).toBe(true);
+  it("5세대까지 열림: 스타팅 15마리(세대별 풀·불·물 3마리씩), 마을(지도가 있는 지역)은 태초·연두 2곳, 모두 #649 이하", () => {
+    expect(MAX_GENERATION).toBe(5);
+    expect(STARTERS).toEqual([[1, 4, 7], [152, 155, 158], [252, 255, 258], [387, 390, 393], [495, 498, 501]]);
+    expect(STARTERS.flat().every((id) => id <= 649)).toBe(true);
     expect(TOWN_IDENTIFIERS).toEqual(["pallet-town", "new-bark-town"]);
   });
   it("6세대 이후 종은 마을·알 후보에서 빠진다", () => {

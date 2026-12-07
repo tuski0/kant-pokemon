@@ -219,9 +219,10 @@ describe("CD 가르치기", () => {
 
 describe("실제 데이터(data/generated/movedata.json)", () => {
   const p = join(__dirname, "../../../data/generated/movedata.json");
-  it.skipIf(!existsSync(p))("CD 후보 = 1~2세대 기술머신 86개(1세대 50 + 2세대 36)에 플래시 1개(알프 프테라 숨은 방용) = 87개, 비전머신 기술 없음, 웅의 바위 CD(tm-157)는 후보이자 바위 타입", () => {
+  it.skipIf(!existsSync(p))("CD 후보 = 1~5세대 본가 기술머신 기술 164개(플래시 포함: 알프 프테라 숨은 방용), 비전머신 기술 없음, 웅의 바위 CD(tm-157)는 후보이자 바위 타입, 3~5세대 기술머신도 후보", () => {
     const real = loadMoveData(p);
-    expect(real.cdMoveIds).toHaveLength(87);
+    expect(real.cdMoveIds).toHaveLength(164);
+    for (const id of [237, 355, 416, 503]) expect(real.cdMoveIds).toContain(id); // 잠재파워·날개쉬기(4세대)·기가임팩트·열탕(5세대) 같은 3~5세대 기술머신
     for (const hm of [15, 19, 57, 70]) expect(real.cdMoveIds).not.toContain(hm);
     expect(real.cdMoveIds).toContain(148); // 플래시: 이 게임에서 배울 수 있는 유일한 길이 CD 다
     expect(real.moveById.get(148)).toMatchObject({ identifier: "flash" });

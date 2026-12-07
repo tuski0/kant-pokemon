@@ -93,8 +93,15 @@ describe("알 후보", () => {
   });
 
   const real = fileURLToPath(new URL("../../../data/generated/gamedata.json", import.meta.url));
-  it.skipIf(!existsSync(real))("실제 데이터의 후보(2세대까지)는 1세대 5종(프리져·썬더·파이어·뮤츠·뮤)과 2세대 6종(라이코·앤테이·스이쿤·루기아·칠색조·세레비)", () => {
-    expect(loadGameData(real).eggCandidates).toEqual([144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251]);
+  it.skipIf(!existsSync(real))("실제 데이터의 후보(5세대까지)는 전설·환상 진화 계열 첫 단계 1~5세대 48종(6세대 이후 없음)", () => {
+    const g = loadGameData(real);
+    const c = g.eggCandidates;
+    expect(c).toHaveLength(48);
+    expect(c.every((id) => id <= 649)).toBe(true);
+    // 1세대 5종(프리져·썬더·파이어·뮤츠·뮤)과 2세대 6종(라이코·앤테이·스이쿤·루기아·칠색조·세레비)은 그대로
+    for (const id of [144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251]) expect(c).toContain(id);
+    for (const id of [377, 384, 386, 483, 487, 493, 643, 644, 646, 649]) expect(c).toContain(id); // 3~5세대 전설(레지락·레쿠쟈·테오키스·디아루가·기라티나·아르세우스·레시람·제크로무·큐레무·게노세크트)
+    expect(c.every((id) => g.speciesById.get(id)!.isLegendary || g.speciesById.get(id)!.isMythical)).toBe(true);
   });
 });
 

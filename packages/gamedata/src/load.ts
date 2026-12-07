@@ -23,10 +23,10 @@ export function loadGameData(path: string): LoadedGameData {
   if (JSON.stringify(data.starters) !== JSON.stringify(STARTERS)) throw new Error("스타팅 목록이 기준과 다르다");
   if (
     !Array.isArray(data.towns) ||
-    data.towns.length !== MAX_GENERATION ||
+    data.towns.length !== TOWN_IDENTIFIERS.length ||
     data.towns.some((x, i) => x.generation !== i + 1 || x.identifier !== TOWN_IDENTIFIERS[i] || !x.nameKo)
   )
-    throw new Error("마을은 수록 세대 수만큼이어야 한다 (pnpm data:fetch를 다시 실행)");
+    throw new Error("마을 수가 기준과 다르다 (pnpm data:fetch를 다시 실행)");
   if (
     !data.experience ||
     data.species.some((s) => !s.growth || !data.experience[s.growth] || data.experience[s.growth]!.length !== 100)
