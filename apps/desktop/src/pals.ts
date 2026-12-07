@@ -1,6 +1,7 @@
 // 친구 포켓몬 창: 창 하나가 접속 중인 친구 한 마리를 그린다. 창을 만들고 닫는 일은 Rust(pals.rs)가 맡고,
 // 이 화면은 자기 친구의 정보(닉네임·종)를 받아 그림과 닉네임으로 보인다. 끌어서 옮길 수 있다.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
@@ -16,8 +17,7 @@ let serverUrl = "";
 let info: Info | null = null;
 
 const art = card.querySelector<HTMLDivElement>("#art")!;
-/** 닉네임 줄 높이(마진 2 + 상자 20)와 좌우 최대 폭: pals.html 의 span 스타일과 같아야 한다. */
-const NAME_H = 22;
+/** 닉네임 상자 좌우 최대 폭: 닉네임은 그림 아래쪽에 겹쳐 뜨고(마우스를 올릴 때만), 그림이 좁으면 창을 이만큼까지 넓힌다. */
 const NAME_MAX_W = 188;
 const NAME_EXTRA_W = 6 * 2 + 2; // 좌우 패딩 + 테두리
 const measureCtx = document.createElement("canvas").getContext("2d");
@@ -73,11 +73,12 @@ function render() {
   if (!info || !serverUrl) return;
   const { name, speciesId, form, shiny } = info;
   nameEl.textContent = name;
-  // 평소엔 5세대 정지 그림, 친구가 치면 움직이는 그림(petSprite.ts). 창은 그림 + 닉네임에 맞춘다.
+  // 평소엔 5세대 정지 그림, 친구가 치면 움직이는 그림(petSprite.ts). 창 높이는 그림에 맞추고(닉네임은 겹쳐 뜬다),
+  // 폭은 닉네임이 들어가도록 그림보다 넓을 수 있다.
   void sprite.show(serverUrl, speciesId, form, shiny).then((size) => {
     if (!size) return;
     const w = Math.max(size.w, nameWidth(name));
-    const h = size.h + NAME_H;
+    const h = size.h;
     card.style.width = `${w}px`;
     card.style.height = `${h}px`;
     art.style.width = `${size.w}px`;
@@ -104,6 +105,14 @@ self.listen<Info>("pal-info", (e) => {
   info = e.payload;
   render();
 });
+// 서버 연결을 확인하는 동안에는 대표 창처럼 반투명으로 보인다(친구 정보가 최신이 아닐 수 있다).
+function showConnection(state: string | undefined) {
+  img.style.opacity = !state || state === "connected" ? "1" : "0.45";
+}
+listen<{ state: string }>("connection-state", (e) => showConnection(e.payload.state));
+invoke<{ state: string }>("get_connection_state")
+  .then((s) => showConnection(s.state))
+  .catch(() => {});
 invoke<string>("get_server_url").then((u) => {
   serverUrl = u;
   ballImg.src = `${u}/sprites/items/poke-ball.png`;

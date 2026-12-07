@@ -15,14 +15,14 @@
         user-select: none;
         -webkit-user-select: none;
       }
-      /* 친구 한 마리: 투명 여백을 뺀 그림 칸(가운데) + 닉네임 줄 22px. 크기는 pals.ts 가 잰 값(기본 192x214).
-         배율은 zoom 으로 적용한다. */
+      /* 친구 한 마리: 투명 여백을 뺀 그림 칸(가운데). 닉네임은 마우스를 올릴 때만 그림 아래쪽에 겹쳐 보인다.
+         크기는 pals.ts 가 잰 값(기본 192x192). 배율은 zoom 으로 적용한다. */
       #pal {
         position: absolute;
         left: 0;
         top: 0;
         width: 192px;
-        height: 214px;
+        height: 192px;
         cursor: grab;
       }
       #art {
@@ -50,11 +50,13 @@
         animation: bob 2.4s ease-in-out infinite;
       }
       #pal span {
-        display: block;
+        position: absolute;
+        left: 50%;
+        bottom: 2px;
+        transform: translateX(-50%);
         box-sizing: border-box;
-        max-width: 188px;
-        margin: 2px auto 0;
-        width: fit-content;
+        max-width: calc(100% - 4px);
+        width: max-content;
         padding: 0 6px;
         pointer-events: none;
         font-size: 13px;
@@ -66,12 +68,18 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        /* 평소엔 숨기고 마우스를 올릴 때만 보인다. 그림 위에 겹치므로 창 크기는 변하지 않는다. */
+        opacity: 0;
+        transition: opacity 0.12s ease-out;
+      }
+      #pal:hover span {
+        opacity: 1;
       }
       /* 친구가 열지 않은 상자를 가지고 있으면 그림 오른쪽 아래에 몬스터볼이 뜬다. 누르면 내 입력으로 대신 열어 준다. */
       #ball {
         position: absolute;
         right: 6px;
-        bottom: 28px;
+        bottom: 4px;
         width: 40px;
         height: 40px;
         padding: 0;
@@ -101,7 +109,7 @@
       #ballnote {
         position: absolute;
         right: 4px;
-        bottom: 72px;
+        bottom: 48px;
         padding: 0 4px;
         font-size: 11px;
         line-height: 16px;

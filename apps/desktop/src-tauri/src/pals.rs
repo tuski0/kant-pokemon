@@ -22,12 +22,11 @@ use tauri::{
 
 /// 표시하는 친구 수 상한.
 const MAX_PALS: usize = 7;
-/// 친구 칸(그림) 한 변, 그 아래 닉네임 줄 높이(논리 픽셀, 배율 100%).
+/// 친구 칸(그림) 한 변(논리 픽셀, 배율 100%). 닉네임은 그림 위에 겹쳐 뜨므로 따로 줄을 두지 않는다.
 const CELL: f64 = 192.0;
-const NAME_H: f64 = 22.0;
 
-/// 화면이 재기 전 기본 창 크기(배율 100%): 그림 칸 + 닉네임 줄.
-const DEFAULT_SIZE: (f64, f64) = (CELL, CELL + NAME_H);
+/// 화면이 재기 전 기본 창 크기(배율 100%): 그림 칸.
+const DEFAULT_SIZE: (f64, f64) = (CELL, CELL);
 
 /// 창 크기(배율 100% 기준)를 지금 배율에서의 논리 픽셀로.
 fn dims(size: (f64, f64)) -> (f64, f64) {
@@ -318,7 +317,7 @@ pub fn apply_scale(app: &AppHandle) {
     }
 }
 
-/// 친구 창이 잰 자기 창 크기(배율 100% 기준, 닉네임 줄 포함). 같은 값이면 아무것도 하지 않는다.
+/// 친구 창이 잰 자기 창 크기(배율 100% 기준). 같은 값이면 아무것도 하지 않는다.
 #[tauri::command]
 pub fn set_pal_content_size(window: WebviewWindow, w: f64, h: f64) {
     if !(w.is_finite() && h.is_finite()) {

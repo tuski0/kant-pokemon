@@ -37,7 +37,7 @@ import { StarterStep } from "./StarterStep";
 import { MovesPanel } from "./MovesPanel";
 import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
-import { cdSprite, EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
+import { BOX_OPEN_COST as BOX_COST, cdSprite, EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
 import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
@@ -48,7 +48,6 @@ import { areaMapAt } from "./worldAreas";
 import { type ViewExit, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
 import "./game.css";
 
-const BOX_COST = 1000;
 const TOWN_ERROR_TEXT: Record<string, string> = {
   starter_required: "먼저 첫 포켓몬을 골라야 합니다",
   network: "서버에 연결할 수 없습니다",
