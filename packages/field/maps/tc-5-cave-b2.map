@@ -5,6 +5,7 @@ region: tc
 section: 6
 indoor: yes
 start: 14,22
+bg: maps/hgss/tc-5-cave-b2-bg.png 0,0
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
 legend: ; = seaCaveFloorB
@@ -16,13 +17,19 @@ legend: i = seaCaveIce
 legend: B = bridgeBoardsH
 legend: L = seaCaveLadder
 legend: l = seaCaveLadderSealed
-warp: 21,13 -> tc-5-cave-b1 24,17 down
-warp: 12,21 -> tc-5-cave-b1 8,14 down
-warp: 18,20 -> tc-5-cave-b1 5,16 down
+warp: 21,13 -> tc-5-cave-b1 21,12 down
+warp: 12,21 -> tc-5-cave-b1 11,21 down
+warp: 18,20 -> tc-5-cave-b1 17,20 down
 warp: 26,14 -> tc-5-cave-b3 27,16 down
 warp: 46,15 -> tc-5-cave-b3 47,15 down
 warp: 45,21 -> tc-5-cave-b3 46,24 down
 warp: 8,23 -> tc-5-cave-b3 8,24 down
+warp: 37,24 -> tc-5-cave-b3 37,26 down
+trainer: 45,9 down tc-sf-3 trainer2 스키어 키아라 | 이 동굴은 내 연습장이야. 지나가려면 이겨야 해! | 아쉽다. 다음엔 안 질 거야.
+trainer: 8,6 right tc-sf-4 trainer 보더 태그 | 어이, 거기! 시선이 마주쳤으니 승부하자! | 내 차가운 기술이 통하지 않다니.
+# 괴력 바위(원작처럼 괴력 포켓몬으로 민다: 뱃지 1개 이상 + 파티에 괴력)
+boulder: 26,16
+boulder: 29,19
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRRRRRRRRRRRRR
@@ -48,7 +55,7 @@ RRR;,,,,,,,,,,,,,,L,,,.R;.:....;R,,,,,,,,,,,,,,,,,,:;RRR
 RRR.,,,,,,,,L,,,,,,,,,.R:.;..:..R,,,,,,,,,,,,L,,,,,..RRR
 RRRR,,,,,,,,,,,,,,,,,,:R...:;...R,,,,,,,,,,,,,,,,,,RRRRR
 RRRR,,,,L,,,,,,,,,,,,,.H.:....;.H,,,,,,,,,,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,,,,,,,,.FFFF..FFFF,,,,l,,,,,,,,,,,,,RRRRR
+RRRR,,,,,,,,,,,,,,,,,,.FFFF..FFFF,,,,L,,,,,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,,,,,,,,....:;...:.,,,,,,,,,,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,,,,,,,,;.:....;...,,,,,,,,,,,,,,,,,,RRRRR
 RRRRR..:..;.:....;....:.;..:...;:....:;...:..;.:..RRRRRR

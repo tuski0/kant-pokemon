@@ -1,10 +1,10 @@
-# 쌍둥이섬 안 1층(동쪽 동굴 1층). 원작 HGSS 쌍둥이섬 1F 방을 같은 크기로 본뜸(2026-11-23). 푸른 회색 동굴 바닥·벽(seaCave*), ',' 는 야생 바닥.
+# 쌍둥이섬 안 1층(동쪽 동굴 1층). 원작 HGSS 쌍둥이섬 1F 동쪽 방 그림(오른쪽 방)을 바닥으로 쓴 지도, 2026-12-07. 사다리 (10,8) 은 B1F 동쪽 사다리 (36,22) 와 짝. 걷는 칸은 그림을 보고 손으로 읽음. 왼쪽 위 연한 파랑은 물웅덩이.
 id: tc-5-cave-1e
 name: 쌍둥이섬 동쪽 동굴 1층
 region: tc
 section: 6
 indoor: yes
-start: 10,12
+start: 10,10
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
 legend: ; = seaCaveFloorB
@@ -13,23 +13,25 @@ legend: R = seaCaveWall
 legend: H = seaCaveWallTop
 legend: F = seaCaveWallFoot
 legend: L = seaCaveLadder
-warp: 10,6 -> tc-5-cave-b1 11,8 down
-warp: 10,14 -> tc-5 45,43 down
-warp: 11,14 -> tc-5 45,43 down
+bg: maps/hgss/tc-5-cave-1e-bg.png 0,0
+warp: 10,8 -> tc-5-cave-b1 36,23 down
+warp: 10,15 -> tc-5 45,43 down
+warp: 11,15 -> tc-5 45,43 down
 ground:
-RRHHHHHHHHHHHHHHRRRRRR
-RRFFFFFFFFFFFFFFHHRRRR
-RR:;..:.;.:..;:.FFHHRR
-RR;:...;...:;..:.;FFRR
-RR..:.;,,,,,,,,,,o..RR
-RR..~~~~,,,,,,,,,,..RR
-RR:.~~~~,,L,,,,,,,:;RR
-RR.;~~~~,,.,,,,,,,;:RR
-RR;.:..,,,,,,,,,,,..RR
-RR...:;,,,,,,,,,,,.oRR
-RRF..;:,,,,,,,,,,,:RRR
-RR.R;.o,,,,,,,,,oRRRRR
-RRRRRRRRRR,,RRRRRRRRRR
-RRRRRRRRRR..RRRRRRRRRR
-RRRRRRRRRR..RRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRR~~RR,,RRRRRRRR
+RRRRRRR~~RR,,RRRRRRRR
+RRRRRR,,,,L,,,RRRRRRR
+RRRRRR,,,,.,,,RRRRRRR
+RRRRRR,,,,,,,,,RRRRRR
+RRRRRRR,,,..,,,RRRRRR
+RRRRRRRRR,..,,RRRRRRR
+RRRRRRRRRR..RRRRRRRRR
+RRRRRRRRRR..RRRRRRRRR
+RRRRRRRRRR..RRRRRRRRR
 end

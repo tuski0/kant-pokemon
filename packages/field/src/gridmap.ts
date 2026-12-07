@@ -25,6 +25,8 @@
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
 //   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
+//   trainer: 12,34 down jh-r32-1 youngster 낚시꾼 | 대사 | 이긴 뒤 대사   필드 트레이너(x,y, 보는 방향, 서버 트레이너 id, /field/npc-<시트>.png, 이름 | 싸우기 전 대사 | 이긴 뒤 대사). 걸을 수 있는 땅 칸이어야 하고
+//                                   앱이 그 칸을 막고 보는 방향 직선 4칸 안에 서면 다가와 싸움을 건다(이긴 뒤엔 가만히 서 있고 말을 걸면 이긴 뒤 대사). 팀은 서버 trainers.ts 가 정한다.
 //   legendary: 29,22 articuno 144 50   전설 포켓몬이 선 칸(x,y), 식별자, 종 번호, 레벨. 걸을 수 있는 땅 칸이어야 한다. 앱이 그 칸에 그림을 그리고 막으며 바라보고 A 로 전투를 건다(서버가 확인). 여러 줄 가능.
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
@@ -116,6 +118,15 @@ export interface WarpDef extends Pt {
 export interface SignDef extends Pt {
   text: string;
 }
+/** 필드 트레이너(지도 `trainer:` 줄). 서버 TRAINER_DEFS 에 같은 id 가 있어야 한다. */
+export interface FieldTrainerDef extends Pt {
+  id: string;
+  dir: Dir;
+  sheet: string;
+  nameKo: string;
+  line: string;
+  afterLine: string;
+}
 export interface LegendaryDef extends Pt {
   id: string;
   species: number;
@@ -173,6 +184,8 @@ export interface GridMap {
   pickups: PickupDef[];
   /** 전설 포켓몬이 선 칸(지도 좌표) */
   legendaries: LegendaryDef[];
+  /** 필드 트레이너(`trainer:` 줄, 지도 좌표) */
+  trainers: FieldTrainerDef[];
   /** 다리(지도 좌표). 없으면 빈 배열 */
   bridges: BridgeDef[];
   /** 파도타기로 건너는 바다 지도(검증이 물 칸도 걸을 수 있는 칸으로 본다) */
@@ -243,6 +256,7 @@ export function parseMap(text: string): GridMap {
     waterfalls: [],
     pickups: [],
     legendaries: [],
+    trainers: [],
     bridges: [],
     surf: false,
     indoor: false,
@@ -325,6 +339,12 @@ export function parseMap(text: string): GridMap {
         const pm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+([a-z0-9-]+)\s+(\d+)$/.exec(val);
         if (!pm) throw new MapSyntaxError(`pickup 형식 오류: ${line}`);
         map.pickups.push({ ...pt(pm[1]!, line), id: pm[2]!, item: pm[3]!, qty: Number(pm[4]) });
+        break;
+      }
+      case "trainer": {
+        const tm = /^(-?\d+,-?\d+)\s+(up|down|left|right)\s+([a-z0-9-]+)\s+([a-z0-9]+)\s+([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(.+)$/.exec(val);
+        if (!tm) throw new MapSyntaxError(`trainer 형식 오류: ${line}`);
+        map.trainers.push({ ...pt(tm[1]!, line), dir: tm[2] as Dir, id: tm[3]!, sheet: tm[4]!, nameKo: tm[5]!, line: tm[6]!, afterLine: tm[7]! });
         break;
       }
       case "legendary": {
@@ -887,6 +907,7 @@ export function validateMap(map: GridMap): string[] {
   };
   for (const r of map.rocks) checkProp(`rock (${r.x},${r.y})`, r);
   for (const b of map.boulders) checkProp(`boulder (${b.x},${b.y})`, b);
+  for (const t of map.trainers) checkProp(`trainer ${t.id} (${t.x},${t.y})`, t);
   for (const f of map.waterfalls) {
     const label = `waterfall (${f.x0},${f.y0})-(${f.x1},${f.y1})`;
     if (f.x0 > f.x1 || f.y0 > f.y1 || f.x0 < 1 || f.y0 < 1 || f.x1 >= W - 1 || f.y1 >= H - 1) {

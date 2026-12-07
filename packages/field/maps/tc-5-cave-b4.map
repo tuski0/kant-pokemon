@@ -5,6 +5,7 @@ region: tc
 section: 6
 indoor: yes
 start: 10,9
+bg: maps/hgss/tc-5-cave-b4-bg.png 0,0
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
 legend: ; = seaCaveFloorB
@@ -23,6 +24,9 @@ warp: 14,18 -> tc-5-cave-b3 15,22 down
 warp: 40,21 -> tc-5-cave-b3 41,24 down
 warp: 47,21 -> tc-5-cave-b3 48,23 down
 legendary: 29,23 articuno 144 50
+trainer: 20,12 down tc-sf-6 trainer 보더 닉 | 이 앞은 얼음 새의 둥지다. 지나가려면 나를 넘어서라! | 졌다... 조용히 다녀와라. 새를 놀라게 하지 마.
+boulder: 18,13
+boulder: 23,15
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRR

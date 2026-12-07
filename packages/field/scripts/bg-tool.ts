@@ -282,6 +282,12 @@ if (cmd === "grid") {
         line += c;
         continue;
       }
+      if (mode === "ice") {
+        // 쌍둥이섬 동굴: 바닥 전체가 파랑이라 물 판정을 쓰지 않는다. 바깥 검정=막힘, 질감이 낮은 칸=바닥, 줄무늬 벽·수정·사다리=막힘
+        c = f.lum < 8 ? "B" : f.tex < texFlat ? "." : "B";
+        line += c;
+        continue;
+      }
       if (mode === "union") {
         // 유니온동굴: 바닥=청회색(g,b 가 r 보다 큼), 물=파랑, 평평한 베이지 단=걷는 돌바닥, 청록 덤불=막힘(p), 나머지(줄무늬 벽·바깥 검정)=막힘
         const ucell = unionCell(img, ox, oy, tx, ty);

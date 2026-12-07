@@ -14,36 +14,30 @@ legend: N = sea
 legend: u = beachHgss
 building: routeGate 15,4
 building: ruinGateSide 36,28
-building: ruinDome 22,5
-building: ruinOpenA 27,9
+building: ruinDomeShut 22,5
+building: ruinOpenAShut 27,9
 building: ruinPlainA 6,9
 building: ruinDoor 11,13
-building: ruinOpenB 22,13
-building: ruinMoss 16,19
+building: ruinOpenBShut 22,13
+building: ruinMossShut 16,19
 building: ruinDome 11,23
 building: ruinPlainB 4,30
-building: ruinOpenC 11,30
+building: ruinOpenCShut 11,30
 building: ruinDoor 22,30
 building: ruinLab 28,20
-building: ruinOpenD 27,42
+building: ruinOpenDShut 27,42
 building: ruinPlainC 22,45
-building: ruinDome 22,38
+building: ruinDomeShut 22,38
 building: ruinDome 11,38
 building: ruinMountainCave 5,22
 building: ruinMountainCave 5,38
 building: ruinMountainBig 34,39
-door: 24,9 -> jh-3-room-1 안쪽 방(준비 중)
-door: 29,13 -> jh-3-room-2 안쪽 방(준비 중)
 door: 13,17 -> jh-3-puzzle-aerodactyl 알프 퍼즐 방
-door: 24,17 -> jh-3-room-4 안쪽 방(준비 중)
-door: 19,23 -> jh-3-room-5 안쪽 방(준비 중)
-door: 13,27 -> jh-3-room-6 안쪽 방(준비 중)
-door: 13,34 -> jh-3-room-7 안쪽 방(준비 중)
+door: 13,27 -> jh-3-puzzle-hooh 알프 퍼즐 방
 door: 24,34 -> jh-3-puzzle-kabuto 알프 퍼즐 방
 door: 30,23 -> jh-3-lab 알프 연구소
-door: 29,46 -> jh-3-room-9 안쪽 방(준비 중)
-door: 24,42 -> jh-3-room-10 안쪽 방(준비 중)
-door: 13,42 -> jh-3-room-11 안쪽 방(준비 중)
+door: 13,42 -> jh-3-puzzle-omanyte 알프 퍼즐 방
+boulder: 13,43
 door: 8,27 -> jh-union-b1f 갈색 산 동굴(유니온동굴)
 warp: 8,27 -> jh-union-b1f 4,11 right
 door: 8,43 -> jh-union-b1f 갈색 산 동굴(유니온동굴)

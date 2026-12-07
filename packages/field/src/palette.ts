@@ -156,9 +156,10 @@ const RUIN_BG: [number, number, number][] = [[255, 0, 255], [255, 245, 104], [24
 /**
  * 알프의 유적 방 건물(HGSS 건물 시트). base: door(보라 문)·plain(문 없음)·dome(돔 입구)·open(기둥 입구, 양옆 날개 없음).
  * bushes: 지붕 위 이끼 덩어리(x929 y666 30x23px)를 얹을 왼쪽 위 좌표(그림 몸통 왼쪽 위 기준 1배 px).
+ * shut: 그림은 그대로인데 문 칸이 없는(들어갈 수 없는) 건물 — 원작에서 못 들어가는 유적 방.
  * 막힘 영역은 5x5(맨 위 한 줄은 지붕만 덮고 막지 않음), 문은 아래 가운데(2,5: 그림 왼쪽 위 기준). 입구 아래 끝을 막힘 영역 아래 끝(192px)에 맞춘다.
  */
-function ruinHouse(base: "door" | "plain" | "dome" | "open", bushes: [number, number][] = []): ObjectDef {
+function ruinHouse(base: "door" | "plain" | "dome" | "open", bushes: [number, number][] = [], shut = false): ObjectDef {
   const bg: [number, number, number][] = [[255, 0, 255], [255, 245, 104], [240, 91, 161]];
   const flap = (y: number, h: number, oy: number) => ({ sheet: "buildings" as SheetId, src: { x: 992, y, w: 6, h }, x: 172, y: oy });
   const bush = ([x, y]: [number, number]) => ({ sheet: "buildings" as SheetId, src: { x: 929, y: 666, w: 30, h: 23 }, x: x * 2, y: y * 2 });
@@ -173,7 +174,7 @@ function ruinHouse(base: "door" | "plain" | "dome" | "open", bushes: [number, nu
     region: { sheet: "buildings", col: 27, row: 0, cols: 4, rows: 4 },
     compose: { src: spec.src, scale: 2, dx: -12, dy: spec.dy, transparentColors: bg, overlays: [spec.fl, ...bushes.map(bush)] },
     footprint: { x: 0, y: 1, w: 5, h: 5 },
-    ...(spec.door ? { door: { x: 2, y: 5 } } : {}),
+    ...(spec.door && !shut ? { door: { x: 2, y: 5 } } : {}),
   };
 }
 
@@ -524,13 +525,19 @@ export const PALETTE = {
   // 막힘 영역은 5x5(맨 위 한 줄은 지붕만 덮고 막지 않음), 문은 아래 가운데(2,5: 그림 왼쪽 위 기준). 입구 아래 끝을 막힘 영역 아래 끝(192px)에 맞춘다.
   ruinDoor: ruinHouse("door"),
   ruinDome: ruinHouse("dome"),
+  // 들어갈 수 없는 방(원작에서 문이 안 열리는 건물, 그림은 같고 문 칸이 막힘)
+  ruinDomeShut: ruinHouse("dome", [], true),
   ruinPlainA: ruinHouse("plain", [[9, 7], [52, 34]]),
   ruinPlainB: ruinHouse("plain", [[11, 11]]),
   ruinPlainC: ruinHouse("plain", [[11, 23]]),
   ruinOpenA: ruinHouse("open", [[54, 34]]),
+  ruinOpenAShut: ruinHouse("open", [[54, 34]], true),
   ruinOpenB: ruinHouse("open", [[6, 8], [54, 35]]),
+  ruinOpenBShut: ruinHouse("open", [[6, 8], [54, 35]], true),
   ruinOpenC: ruinHouse("open", [[52, 40]]),
+  ruinOpenCShut: ruinHouse("open", [[52, 40]], true),
   ruinOpenD: ruinHouse("open", [[54, 45]]),
+  ruinOpenDShut: ruinHouse("open", [[54, 45]], true),
   ruinMoss: {
     type: "object", kind: "cave",
     region: { sheet: "buildings", col: 27, row: 16, cols: 4, rows: 4 },
@@ -539,6 +546,15 @@ export const PALETTE = {
       transparentColors: RUIN_BG,
     },
     footprint: { x: 0, y: 1, w: 6, h: 5 }, door: { x: 3, y: 5 },
+  },
+  ruinMossShut: {
+    type: "object", kind: "cave",
+    region: { sheet: "buildings", col: 27, row: 16, cols: 4, rows: 4 },
+    compose: {
+      src: { x: 891, y: 552, w: 114, h: 93 }, scale: 2, dx: -9, dy: 20,
+      transparentColors: RUIN_BG,
+    },
+    footprint: { x: 0, y: 1, w: 6, h: 5 },
   },
   // 알프의 유적 연구소(파란 지붕). 몸통 x880~943 y707~777, 오른쪽 가장자리 조각 x960~963.
   ruinLab: {
