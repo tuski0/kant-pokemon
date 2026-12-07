@@ -56,7 +56,7 @@ describe("알프 숨은 방 라우트(POST /alph/hidden/open, 줍기 재사용)"
 
     expect((await call("GET", "/alph/puzzles")).json()).toEqual({ solved: [], opened: [] });
     expect((await call("POST", "/alph/hidden/open", { puzzle: "kabuto" })).json()).toEqual({ error: "not_solved" });
-    expect((await call("POST", "/alph/hidden/open", { puzzle: "omanyte" })).statusCode).toBe(400);
+    expect((await call("POST", "/alph/hidden/open", { puzzle: "ditto" })).statusCode).toBe(400);
     await call("POST", "/alph/puzzle/solve", { puzzle: "kabuto" });
     expect((await call("POST", "/alph/hidden/open", { puzzle: "kabuto" })).json()).toEqual({ error: "no_rope" });
     // 방을 열기 전에는 볼을 못 줍는다
