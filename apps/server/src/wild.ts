@@ -463,6 +463,17 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 422, weight: 8, min: 14, max: 24 }, // 깝질무
     { id: 271, weight: 8, min: 14, max: 24 }, // 로토스
   ],
+  // 16 = 28번도로 작은 못(파도타기·낚시), 원작 28번도로 물 종(발챙이 계열·잉어킹)을 이웃 풀숲과 같은 Lv.36~44 로.
+  16: [
+    { id: 61, weight: 24, min: 36, max: 42 }, // 슈륙챙이
+    { id: 62, weight: 8, min: 40, max: 44 }, // 강챙이
+    { id: 129, weight: 20, min: 36, max: 40 }, // 잉어킹
+    { id: 130, weight: 8, min: 38, max: 44 }, // 갸라도스
+    { id: 119, weight: 10, min: 36, max: 44 }, // 왕콘치
+    { id: 340, weight: 10, min: 36, max: 44 }, // 메깅
+    { id: 536, weight: 10, min: 36, max: 42 }, // 두까비
+    { id: 271, weight: 10, min: 36, max: 42 }, // 로토스
+  ],
   // 17·18 = 은빛산 동굴 물(1층 못·폭포 아래·위), Lv.40~50. 18 은 아래에서 17 과 같은 표로 잇는다.
   17: [
     { id: 55, weight: 40, min: 40, max: 48 }, // 골덕
