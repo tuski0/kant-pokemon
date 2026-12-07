@@ -24,7 +24,7 @@ warp: 26,14 -> tc-5-cave-b3 27,16 down
 warp: 46,15 -> tc-5-cave-b3 47,15 down
 warp: 45,21 -> tc-5-cave-b3 46,24 down
 warp: 8,23 -> tc-5-cave-b3 8,24 down
-warp: 37,24 -> tc-5-cave-b1 36,23 down
+warp: 37,24 -> tc-5-cave-b3 37,26 down
 trainer: 45,9 down tc-sf-3 trainer2 스키어 키아라 | 이 동굴은 내 연습장이야. 지나가려면 이겨야 해! | 아쉽다. 다음엔 안 질 거야.
 trainer: 8,6 right tc-sf-4 trainer 보더 태그 | 어이, 거기! 시선이 마주쳤으니 승부하자! | 내 차가운 기술이 통하지 않다니.
 # 괴력 바위(원작처럼 괴력 포켓몬으로 민다: 뱃지 1개 이상 + 파티에 괴력)

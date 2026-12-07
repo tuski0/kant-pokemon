@@ -153,7 +153,7 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
         pairs++;
       }
     }
-    expect(pairs).toBe(30); // B1F 6(1층 서쪽·동쪽 입구 + B2F 사다리 4) + B2F 8(B1F 4 + B3F 구멍 4) + B3F 10(B2F 4 + B4F 6) + B4F 6
+    expect(pairs).toBe(29); // B1F 4(1층 동쪽 사다리 + B2F 사다리 3) + B2F 8(B1F 3 + B3F 구멍 4 + 열린 사다리 1) + B3F 11(B2F 5 + B4F 6) + B4F 6
   });
   it("B4F: 전설 포켓몬(아르티노) 칸이 걸을 수 있는 땅이고, 사다리 6개가 B3F 와 짝이다", () => {
     const b4 = byId("tc-5-cave-b4");
