@@ -99,10 +99,8 @@
 /* 타운맵 아래 화면 */
 .town-name { flex-direction: column; gap: 1px; }
 .tm-here { font-size: 10px; font-weight: 400; color: #b8742c; }
-.tm-picks { display: grid; gap: 4px; margin-top: 6px; }
-.tm-pick { height: 28px; font-size: 12px; padding: 0 2px; }
-.tm-pick.sel { border-color: #e88a2c; box-shadow: inset 0 0 0 1px #e88a2c; }
 .tm-dot { color: #d8a000; font-size: 9px; }
+.tm-flybtn { width: 100%; height: 26px; font-size: 12px; margin-top: 4px; }
 .tm-items { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; }
 .tm-item { width: 100%; height: 26px; font-size: 12px; text-align: left; padding: 0 8px; }
 .tm-item.on { border-color: #e88a2c; box-shadow: inset 0 0 0 1px #e88a2c; background: #fff0dc; }
