@@ -24,7 +24,7 @@ export class WildError extends Error {
 /**
  * 구간별 야생 출현(이 게임에서 새로 정한 표). 2026-12-07 5세대를 열며 모든 표(풀숲·바다·낚시)에 3~5세대 종을 환경(풀숲·동굴·물)·레벨대·진화 단계에 맞춰 섞었다:
  * 원작 출현 종과 레벨은 그대로 두고, 같은 환경의 3~5세대 종을 2~4종(드문 ★ 포함) 더했다. 전설·환상은 없고, 진화형은 진화 레벨 이상에서만 나온다(apps/server/test/wild-tables.test.ts 가 검사).
- * weight 는 상대 확률. weight 는 상대 확률. 4구간(해안)은 풀숲이 없다(바다는 SEA_ENCOUNTERS). 5구간은 섬 풀숲. */
+ * weight 는 상대 확률. 4구간(해안)은 풀숲이 없다(바다는 SEA_ENCOUNTERS). 5구간은 섬 풀숲. */
 export const ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
   // 구간마다 8~10종, ★ = 드문 출현(3~7%). 2026-11-23 출현표 다양화.
   1: [

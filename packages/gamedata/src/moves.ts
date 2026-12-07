@@ -292,6 +292,8 @@ export function buildMoveData(csv: MoveCsvTexts, maxSpeciesId: number, generatio
     } else if (trigger === 2) {
       // 교환 진화: 지닌 물건이 있으면 그 물건을 가방에서 쓰는 진화(item), 없으면 교환 없이 직접 진화(trade)
       info = held ? (skipItems.has(held) ? null : { to, kind: "item", minLevel: null, item: held }) : { to, kind: "trade", minLevel: null, item: null };
+    } else if (trigger === 4) {
+      info = { to, kind: "level", minLevel: 20, item: null }; // 토중몬이 아이스크로 진화할 때 같이 생기는 껍질몬: 빈 파티 칸 규칙이 없어 같은 레벨(20)에 고를 수 있게 한다
     } else if (trigger === 3 && r.trigger_item_id) {
       const it = itemName.get(num(r.trigger_item_id));
       if (it && !skipItems.has(it)) info = { to, kind: "item", minLevel: null, item: it };
