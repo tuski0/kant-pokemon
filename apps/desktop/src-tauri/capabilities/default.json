@@ -6,7 +6,8 @@
     "main",
     "pet",
     "pals",
-    "pal-*"
+    "pal-*",
+    "chatwin"
   ],
   "permissions": [
     "core:default",

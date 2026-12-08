@@ -5,6 +5,7 @@ mod auth;
 mod boxopen;
 mod boxtimer;
 mod chat;
+mod chatwin;
 mod connection;
 mod creature;
 mod display;
@@ -67,6 +68,9 @@ pub fn run() {
             floatscale::set_float_scale,
             pals::get_pal_info,
             chat::chat_call,
+            chatwin::toggle_chat_window,
+            chatwin::get_chat_target,
+            chatwin::close_chat_window,
             duel::duel_get,
             duel::duel_invite,
             duel::duel_accept,

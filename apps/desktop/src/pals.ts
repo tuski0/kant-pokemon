@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
+import { makeClickOrDrag } from "./floatDrag";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
 import { giftDoneShort, giftErrorShort } from "./boxGift";
@@ -88,6 +89,15 @@ function render() {
 }
 
 watchFloatScale([card]);
+
+// 끌면 창 이동, 그냥 클릭하면 이 친구와의 귓속말 작은 창(chatwin)을 연다/닫는다. 몬스터볼 클릭은 채팅을 열지 않는다.
+makeClickOrDrag(
+  card,
+  () => {
+    invoke("toggle_chat_window").catch(() => {});
+  },
+  (t) => t instanceof Element && t.closest("#ball") !== null,
+);
 
 // 친구가 입력하면(Rust 가 횟수만 넘긴다) 내 대표가 입력에 반응하는 것과 같은 동작으로 친 만큼 흔든다.
 let current: Animation | null = null;

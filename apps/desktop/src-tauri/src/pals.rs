@@ -296,6 +296,11 @@ pub fn pal_id_of_label(label: &str) -> Option<String> {
     state().lock().unwrap().wins.iter().find(|(_, w)| w.label == label).map(|(id, _)| id.clone())
 }
 
+/// 이 창이 그리는 친구의 트레이너 이름(창 라벨로 찾는다). 작은 채팅 창이 귓속말 상대를 정할 때 쓴다.
+pub fn pal_name_of_label(label: &str) -> Option<String> {
+    state().lock().unwrap().wins.values().find(|w| w.label == label).map(|w| w.pal.name.clone())
+}
+
 /// 친구 창이 자기 친구의 정보를 읽는다(창 라벨로 찾는다).
 #[tauri::command]
 pub fn get_pal_info(window: WebviewWindow) -> Option<PalInfo> {

@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
+import { makeClickOrDrag } from "./floatDrag";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 
 installKeyCounter();
@@ -62,6 +63,11 @@ invoke<string>("get_server_url").then((u) => {
   ])
     .then(([sp, form, shiny]) => showSpecies(sp, form, shiny))
     .catch(() => {});
+});
+
+// 끌면 창 이동, 그냥 클릭하면 내 전체 채팅 작은 창(chatwin)을 연다/닫는다.
+makeClickOrDrag(document.getElementById("drag")!, () => {
+  invoke("toggle_chat_window").catch(() => {});
 });
 
 // ≡ 버튼: 게임 창을 보이거나 숨긴다.

@@ -320,6 +320,9 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
         // 게임 창이 키보드를 잃는다(파티 화면이 목록을 받을 때마다 생기던 문제). 보일 때만 바꾼다.
         let shown = w.is_visible().unwrap_or(false);
         crate::pals::set_visible(app, visible);
+        if !visible {
+            crate::chatwin::hide(app);
+        }
         let _ = if visible && !shown { w.show() } else if !visible && shown { w.hide() } else { Ok(()) };
     }
 }

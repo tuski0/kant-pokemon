@@ -128,8 +128,8 @@
   </head>
   <body>
     <div id="pet">
-      <!-- data-tauri-drag-region 은 클릭된 요소 자체에 있어야 하므로 img 는 클릭을 통과시킨다 -->
-      <div id="drag" data-tauri-drag-region>
+      <!-- 끌기·클릭은 pet.ts(floatDrag)가 구분한다. img 는 클릭을 통과시킨다 -->
+      <div id="drag">
         <img alt="" draggable="false" />
       </div>
       <!-- 드래그 영역 밖에 두어 클릭이 창 이동으로 처리되지 않는다 -->
