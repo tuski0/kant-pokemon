@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.6.1",
+    date: "2026-12-08",
+    items: [
+      "Windows 에서 플로팅 창(대표·친구)을 누르면 작은 채팅 창이 안 뜨고 그 뒤로 창이 움직이지 않던 문제를 고쳤습니다.",
+      "앱을 켜면 필드가 한참 초록색으로 비어 있던 문제를 고쳤습니다. 내 주변 지도부터 먼저 받아 바로 보이고, 나머지는 걷는 동안 받습니다. 한 번 받은 지도는 다시 받지 않습니다.",
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-12-08",
     items: [
