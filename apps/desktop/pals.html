@@ -75,6 +75,27 @@
       #pal:hover span {
         opacity: 1;
       }
+      /* 안 읽은 귓속말 수 배지: 그림 오른쪽 위 모서리의 빨간 원(상자 몬스터볼은 오른쪽 아래라 겹치지 않는다). */
+      .badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        box-sizing: border-box;
+        border: 2px solid #fff;
+        border-radius: 9px;
+        background: #e53935;
+        color: #fff;
+        font: 700 11px/14px system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
+        pointer-events: none;
+        display: none;
+      }
+      .badge.on {
+        display: block;
+      }
       /* 친구가 열지 않은 상자를 가지고 있으면 그림 오른쪽 아래에 몬스터볼이 뜬다. 누르면 내 입력으로 대신 열어 준다. */
       #ball {
         position: absolute;
@@ -142,6 +163,7 @@
       <span></span>
       <button id="ball" type="button" aria-label="친구 상자 대신 열어 주기"><img alt="" draggable="false" /></button>
       <div id="ballnote"></div>
+      <div id="badge" class="badge"></div>
     </div>
     <script type="module" src="/src/pals.ts"></script>
   </body>

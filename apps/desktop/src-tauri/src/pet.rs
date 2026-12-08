@@ -324,6 +324,7 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
         if !visible {
             crate::chatwin::hide(app);
             crate::bubbles::clear_all(app);
+            crate::unread::clear(app);
         }
         let _ = if visible && !shown { w.show() } else if !visible && shown { w.hide() } else { Ok(()) };
     }

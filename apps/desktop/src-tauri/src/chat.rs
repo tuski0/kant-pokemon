@@ -21,9 +21,16 @@ pub async fn chat_call(app: AppHandle, method: String, path: String, body: Optio
     if !method_allowed(&method) || !path_allowed(&path) {
         return Err("invalid_request".to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, &method, &path, body))
+    let is_read = method == "PUT" && path.ends_with("/read");
+    let handle = app.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || crate::creature::request(&app, &method, &path, body))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    // 읽음 처리가 서버에 기록됐으니 플로팅 창 배지를 서버 값으로 다시 맞춘다(게임 채팅 화면·작은 채팅 창 공통).
+    if is_read && res.is_ok() {
+        crate::unread::refresh(&handle);
+    }
+    res
 }
 
 #[cfg(test)]

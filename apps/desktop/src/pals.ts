@@ -6,6 +6,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
 import { makeClickOrDrag } from "./floatDrag";
+import { watchUnreadBadge } from "./unreadBadge";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
 import { giftDoneShort, giftErrorShort } from "./boxGift";
@@ -89,6 +90,7 @@ function render() {
 }
 
 watchFloatScale([card]);
+watchUnreadBadge(document.getElementById("badge")!);
 
 // 끌면 창 이동, 그냥 클릭하면 이 친구와의 귓속말 작은 창(chatwin)을 연다/닫는다. 몬스터볼 클릭은 채팅을 열지 않는다.
 makeClickOrDrag(

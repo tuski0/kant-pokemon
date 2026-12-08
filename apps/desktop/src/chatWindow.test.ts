@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@kant/shared";
-import { belongsToConversation, chatTitle, conversationPath, nextZoom, olderPath, parseZoom, resolvePeerLoginId } from "./chatWindow";
+import { badgeText, belongsToConversation, buildTabs, chatTitle, sameTarget, conversationPath, nextZoom, olderPath, parseZoom, resolvePeerLoginId } from "./chatWindow";
 import { createClickDragTracker } from "./floatDrag";
 
 const msg = (over: Partial<ChatMessage>): ChatMessage => ({
@@ -85,5 +85,35 @@ describe("zoom", () => {
     expect(parseZoom("1.3")).toBe(1.3);
     expect(parseZoom(null)).toBe(1);
     expect(parseZoom("9")).toBe(1);
+  });
+});
+
+describe("badge and tabs", () => {
+  it("배지 글자", () => {
+    expect(badgeText(0)).toBeNull();
+    expect(badgeText(3)).toBe("3");
+    expect(badgeText(9)).toBe("9");
+    expect(badgeText(10)).toBe("9+");
+  });
+  const snap = {
+    global: 2,
+    dms: [
+      { login: "kim", name: "철수", unread: 1, hasWindow: true },
+      { login: "lee", name: "영희", unread: 4, hasWindow: false },
+    ],
+  };
+  it("전체로 연 창에는 전체 + 창 없는 친구 탭", () => {
+    const tabs = buildTabs({ kind: "global" }, snap);
+    expect(tabs.map((t) => [t.label, t.unread])).toEqual([["전체", 2], ["영희", 4]]);
+  });
+  it("친구 창으로 연 창이나 닫힌 창에는 탭이 없다", () => {
+    expect(buildTabs({ kind: "dm", name: "철수" }, snap)).toEqual([]);
+    expect(buildTabs(null, snap)).toEqual([]);
+  });
+  it("대화 비교", () => {
+    expect(sameTarget({ kind: "global" }, { kind: "global" })).toBe(true);
+    expect(sameTarget({ kind: "dm", name: "a" }, { kind: "dm", name: "a" })).toBe(true);
+    expect(sameTarget({ kind: "dm", name: "a" }, { kind: "dm", name: "b" })).toBe(false);
+    expect(sameTarget(null, { kind: "global" })).toBe(false);
   });
 });

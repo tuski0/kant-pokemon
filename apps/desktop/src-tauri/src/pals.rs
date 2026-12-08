@@ -195,6 +195,8 @@ fn sync(app: &AppHandle) {
     for (label, pal) in update {
         let _ = app.emit_to(label.as_str(), "pal-info", PalInfo::from(&pal));
     }
+    // 창이 늘거나 줄면 내 대표 창과 친구 창의 배지 몫이 달라진다.
+    crate::unread::publish(app);
 }
 
 /// 친구 창 하나를 만든다. 내 대표 창이 있는 모니터 안의 무작위 위치에 놓는다.
@@ -283,6 +285,11 @@ pub fn shake(app: &AppHandle, pal_id: &str, n: u64) {
     if let Some(label) = label {
         let _ = app.emit_to(label.as_str(), "pal-keys", n.min(MAX_SHAKE_COUNT));
     }
+}
+
+/// 지금 화면에 있는 친구 창들의 (라벨, 트레이너 이름).
+pub fn window_list() -> Vec<(String, String)> {
+    state().lock().unwrap().wins.values().map(|w| (w.label.clone(), w.pal.name.clone())).collect()
 }
 
 /// 계정 id 의 친구 창 라벨(창이 없으면 None). 말풍선이 보낸 사람 창을 찾을 때 쓴다.

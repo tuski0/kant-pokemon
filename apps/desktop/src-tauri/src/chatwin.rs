@@ -5,7 +5,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const LABEL: &str = "chatwin";
@@ -19,7 +19,7 @@ const MAX_SIZE: (f64, f64) = (720.0, 900.0);
 const GAP: i32 = 4;
 
 /// 어느 대화를 보이는지. 친구는 서버가 창에 알려 주는 트레이너 이름(서버에서 유일)으로 가리킨다.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatTarget {
     Global,
@@ -35,6 +35,13 @@ fn clamp_size(w: f64, h: f64) -> (f64, f64) {
     (w.clamp(MIN_SIZE.0, MAX_SIZE.0), h.clamp(MIN_SIZE.1, MAX_SIZE.1))
 }
 
+/// 플로팅 창을 클릭해서 연 대화(탭을 바꿔도 그대로). 같은 창을 다시 클릭하면 닫는 기준이다.
+fn base() -> &'static Mutex<Option<ChatTarget>> {
+    static S: OnceLock<Mutex<Option<ChatTarget>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(None))
+}
+
+/// 지금 보이는 대화(탭을 바꾸면 달라진다). 말풍선·안 읽은 수가 이 대화를 "열려 있는 대화"로 본다.
 fn current() -> &'static Mutex<Option<ChatTarget>> {
     static S: OnceLock<Mutex<Option<ChatTarget>>> = OnceLock::new();
     S.get_or_init(|| Mutex::new(None))
@@ -91,6 +98,7 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 /// 채팅 창을 닫는다(숨김). 열려 있던 대화는 잊고, 창에는 대화 없음(null)을 알린다.
 pub fn hide(app: &AppHandle) {
     *current().lock().unwrap() = None;
+    *base().lock().unwrap() = None;
     if let Some(w) = app.get_webview_window(LABEL) {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
@@ -106,7 +114,7 @@ pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
     let Some(target) = target_for_label(window.label()) else { return };
     let existing = app.get_webview_window(LABEL);
     let shown = existing.as_ref().is_some_and(|w| w.is_visible().unwrap_or(false));
-    if shown && current().lock().unwrap().as_ref() == Some(&target) {
+    if shown && base().lock().unwrap().as_ref() == Some(&target) {
         hide(&app);
         return;
     }
@@ -118,6 +126,7 @@ pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
         let (px, py) = place((x, y, w, h), (cw as i32, ch as i32), &crate::display::screens(&window));
         crate::display::set_logical(&chat, px, py);
     }
+    *base().lock().unwrap() = Some(target.clone());
     *current().lock().unwrap() = Some(target.clone());
     let _ = app.emit_to(LABEL, "chat-target", Some(&target));
     if !shown {
@@ -140,6 +149,14 @@ pub fn open_conversation(app: &AppHandle) -> crate::bubbles::Open {
 #[tauri::command]
 pub fn get_chat_target() -> Option<ChatTarget> {
     current().lock().unwrap().clone()
+}
+
+/// 작은 창 안에서 탭을 바꿨다: 지금 보이는 대화를 알린다(말풍선·안 읽은 수가 이 대화를 열려 있는 것으로 본다).
+#[tauri::command]
+pub fn set_chat_target(window: WebviewWindow, target: Option<ChatTarget>) {
+    if window.label() == LABEL {
+        *current().lock().unwrap() = target;
+    }
 }
 
 /// 오른쪽 아래 손잡이로 크기를 바꾼다(왼쪽 위 모서리는 그대로). 범위를 넘으면 자른다.

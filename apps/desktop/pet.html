@@ -53,6 +53,27 @@
       body:hover #menu {
         display: block;
       }
+      /* 안 읽은 채팅 수 배지: 그림 오른쪽 위 모서리의 빨간 원. 클릭은 통과시킨다(상자 몬스터볼은 오른쪽 아래라 겹치지 않는다). */
+      .badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        box-sizing: border-box;
+        border: 2px solid #fff;
+        border-radius: 9px;
+        background: #e53935;
+        color: #fff;
+        font: 700 11px/14px system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
+        pointer-events: none;
+        display: none;
+      }
+      .badge.on {
+        display: block;
+      }
       /* 그림 전체(원본×2)를 그려진 부분이 칸 안에 오도록 옮긴다. 위치·크기는 pet.ts 가 정한다. */
       #drag img {
         position: absolute;
@@ -132,6 +153,7 @@
       <div id="drag">
         <img alt="" draggable="false" />
       </div>
+      <div id="badge" class="badge"></div>
       <!-- 드래그 영역 밖에 두어 클릭이 창 이동으로 처리되지 않는다 -->
       <button id="menu" type="button" aria-label="게임 창 열기/숨기기">≡</button>
     </div>

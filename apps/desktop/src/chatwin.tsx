@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChatListResponse, ChatMessage, ChatPlayersResponse, ChatSendResponse } from "@kant/shared";
 import { buildChatRows, chatErrorText, clampBody, isMine, mergeMessages, prepareBody, shouldSendOnEnter } from "./chat";
 import {
-  type ChatTarget, belongsToConversation, chatPlaceholder, chatTitle, conversationPath, latestPath, nextZoom, olderPath, parseZoom, resolvePeerLoginId,
+  type ChatTarget, badgeText, belongsToConversation, buildTabs, chatPlaceholder, chatTitle, sameTarget, type UnreadSnapshot, conversationPath, latestPath, nextZoom, olderPath, parseZoom, resolvePeerLoginId,
 } from "./chatWindow";
 import { installKeyCounter } from "./keycount";
 import "./chatwin.css";
@@ -73,7 +73,9 @@ function startResize(e: React.PointerEvent<HTMLDivElement>) {
 
 function ChatWindow() {
   const [me, setMe] = useState("");
-  const [target, setTarget] = useState<ChatTarget | null>(null);
+  const [base, setBase] = useState<ChatTarget | null>(null); // 플로팅 창을 눌러 연 대화
+  const [target, setTarget] = useState<ChatTarget | null>(null); // 지금 보이는 대화(탭을 바꾸면 달라진다)
+  const [snap, setSnap] = useState<UnreadSnapshot>({ global: 0, dms: [] });
   const [status, setStatus] = useState<Status>("idle");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -109,9 +111,22 @@ function ChatWindow() {
 
   useEffect(() => {
     invoke<{ loginId?: string }>("get_auth_state").then((s) => setMe(s.loginId ?? "")).catch(() => {});
-    invoke<ChatTarget | null>("get_chat_target").then((t) => t && setTarget(t)).catch(() => {});
-    const un = listen<ChatTarget | null>("chat-target", (e) => setTarget(e.payload));
-    return () => void un.then((f) => f());
+    invoke<ChatTarget | null>("get_chat_target").then((t) => {
+      if (t) {
+        setBase(t);
+        setTarget(t);
+      }
+    }).catch(() => {});
+    invoke<UnreadSnapshot>("get_unread_snapshot").then(setSnap).catch(() => {});
+    const un = listen<ChatTarget | null>("chat-target", (e) => {
+      setBase(e.payload);
+      setTarget(e.payload);
+    });
+    const unUnread = listen<UnreadSnapshot>("unread-changed", (e) => setSnap(e.payload));
+    return () => {
+      void un.then((f) => f());
+      void unUnread.then((f) => f());
+    };
   }, []);
 
   // 대화가 바뀌면(또는 닫히면) 처음부터 다시 불러온다. 닫히면 글 내용도 비운다.
@@ -258,6 +273,13 @@ function ChatWindow() {
     }
   };
 
+  const selectTab = (t: ChatTarget) => {
+    if (sameTarget(t, targetRef.current)) return;
+    setTarget(t);
+    // 말풍선·안 읽은 수가 이 대화를 "열려 있는 대화"로 보도록 Rust 에 알린다.
+    invoke("set_chat_target", { target: t }).catch(() => {});
+  };
+  const tabs = buildTabs(base, snap);
   const dm = target?.kind === "dm";
   const rows = target ? buildChatRows(messages, dm, Date.now()) : [];
   return (
@@ -266,6 +288,19 @@ function ChatWindow() {
         <span className="cw-title">{target ? chatTitle(target) : ""}</span>
         <button className="cw-close" type="button" aria-label="닫기" onClick={() => invoke("close_chat_window").catch(() => {})}>✕</button>
       </div>
+      {tabs.length > 0 && (
+        <div className="cw-tabs">
+          {tabs.map((t) => {
+            const n = badgeText(t.unread);
+            return (
+              <button key={t.target.kind === "dm" ? `dm:${t.target.name}` : "global"} type="button" className={sameTarget(t.target, target) ? "cw-tab on" : "cw-tab"} onClick={() => selectTab(t.target)}>
+                {t.label}
+                {n && <span className="cw-tabbadge">{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="cw-body" ref={bodyRef} onScroll={onScroll}>
         {status === "loading" && <p className="cw-note">불러오는 중...</p>}
         {status === "error" && <p className="cw-note">불러오지 못했습니다</p>}

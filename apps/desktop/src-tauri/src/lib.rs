@@ -22,6 +22,7 @@ mod presence;
 mod town;
 mod updater;
 mod tray;
+mod unread;
 mod ws;
 #[cfg(windows)]
 mod win;
@@ -75,6 +76,9 @@ pub fn run() {
             chatwin::resize_chat_window,
             bubbles::bubble_ready,
             bubbles::bubble_empty,
+            chatwin::set_chat_target,
+            unread::get_unread_badge,
+            unread::get_unread_snapshot,
             duel::duel_get,
             duel::duel_invite,
             duel::duel_accept,

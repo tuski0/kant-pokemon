@@ -7,6 +7,7 @@ import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
 import { makeClickOrDrag } from "./floatDrag";
+import { watchUnreadBadge } from "./unreadBadge";
 import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 
 installKeyCounter();
@@ -69,6 +70,8 @@ invoke<string>("get_server_url").then((u) => {
 makeClickOrDrag(document.getElementById("drag")!, () => {
   invoke("toggle_chat_window").catch(() => {});
 });
+
+watchUnreadBadge(document.getElementById("badge")!);
 
 // ≡ 버튼: 게임 창을 보이거나 숨긴다.
 document.getElementById("menu")!.addEventListener("click", () => {

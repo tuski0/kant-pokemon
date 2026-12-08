@@ -56,3 +56,31 @@ export const parseZoom = (raw: string | null): number => {
   const n = Number(raw);
   return Number.isFinite(n) && n >= ZOOM_MIN && n <= ZOOM_MAX ? n : 1;
 };
+
+// ---- 안 읽은 수 배지·탭 ----
+/** Rust(unread.rs)가 알려 주는 값. */
+export interface UnreadSnapshot {
+  global: number;
+  dms: { login: string; name: string; unread: number; hasWindow: boolean }[];
+}
+
+/** 배지 글자: 9 를 넘으면 "9+", 0 이하면 숨김(null). */
+export const badgeText = (n: number): string | null => (n <= 0 ? null : n > 9 ? "9+" : String(n));
+
+export interface ChatTab {
+  target: ChatTarget;
+  label: string;
+  unread: number;
+}
+
+/** 내 대표 창(전체)을 눌러 연 작은 창의 탭: "전체" + 플로팅 창이 화면에 없는 친구들의 귓속말. 친구 창으로 연 창에는 탭이 없다. */
+export function buildTabs(base: ChatTarget | null, snap: UnreadSnapshot): ChatTab[] {
+  if (base?.kind !== "global") return [];
+  return [
+    { target: { kind: "global" }, label: "전체", unread: snap.global },
+    ...snap.dms.filter((d) => !d.hasWindow).map((d): ChatTab => ({ target: { kind: "dm", name: d.name }, label: d.name, unread: d.unread })),
+  ];
+}
+
+export const sameTarget = (a: ChatTarget | null, b: ChatTarget | null): boolean =>
+  a === b || (a !== null && b !== null && a.kind === b.kind && (a.kind === "global" || (b.kind === "dm" && a.name === b.name)));
