@@ -382,7 +382,16 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return { error: "not_found" };
     }
     // 인증 없는 공개 정적 파일이라 CORS 를 열어 둔다(앱 웹뷰가 world.json 을 fetch 로 받는다. 운영은 전체 CORS 가 꺼져 있다).
-    reply.header("content-type", type!).header("cache-control", "no-cache").header("access-control-allow-origin", "*");
+    // no-cache = 쓸 때마다 서버에 확인. ETag(크기·수정 시각)가 같으면 304 로 본문 없이 답해 앱이 받아 둔 것을 그대로 쓴다
+    // (2026-12-08: 바닥 그림 70조각 145MB 를 앱을 켤 때마다 다시 받아 필드가 한참 초록색이었다).
+    const st = fs.statSync(file);
+    const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    reply.header("content-type", type!).header("cache-control", "no-cache").header("etag", etag).header("access-control-allow-origin", "*");
+    const inm = req.headers["if-none-match"];
+    if (typeof inm === "string" && inm.split(",").some((t) => t.trim() === etag)) {
+      reply.code(304);
+      return reply.send();
+    }
     return fs.readFileSync(file);
   });
   app.get("/sprites/items/:file", async (req, reply) => {
