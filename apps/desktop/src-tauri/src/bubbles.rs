@@ -5,7 +5,12 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock},
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Mutex, OnceLock,
+    },
     thread,
 };
 
@@ -18,6 +23,69 @@ const W: f64 = 260.0;
 const H: f64 = 230.0;
 /// 말풍선 창 바닥이 포켓몬 창 위쪽 가장자리보다 이만큼 안쪽(아래)에 오게 한다(꼬리가 그림 머리에 닿도록).
 const OVERLAP: i32 = 24;
+
+// ── 말풍선 크기 배율 ──────────────────────────────────────────────────────────
+// 설정에서 50~150%(10% 단위)를 고른다. 이 기기에만 앱 설정 폴더의 `bubble-scale.json` 에 저장한다.
+// 말풍선 글자·여백·테두리는 화면(bubble.ts)이 같은 비율로 키우고, 말풍선 창 크기는 여기서 맞춘다.
+const SCALE_DEFAULT: u32 = 100;
+static SCALE: AtomicU32 = AtomicU32::new(SCALE_DEFAULT);
+
+fn valid_scale(p: u32) -> bool {
+    (50..=150).contains(&p) && p % 10 == 0
+}
+
+fn parse_scale(text: &str) -> Option<u32> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let p = v["percent"].as_u64()? as u32;
+    valid_scale(p).then_some(p)
+}
+
+fn scale_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("bubble-scale.json"))
+}
+
+/// 시작할 때 저장된 배율을 읽는다.
+pub fn init(app: &AppHandle) {
+    let p = scale_file(app).and_then(|f| fs::read_to_string(f).ok()).and_then(|t| parse_scale(&t)).unwrap_or(SCALE_DEFAULT);
+    SCALE.store(p, Ordering::Relaxed);
+}
+
+/// 지금 배율에서의 말풍선 창 크기(논리 픽셀).
+fn size() -> (f64, f64) {
+    let f = SCALE.load(Ordering::Relaxed) as f64 / 100.0;
+    ((W * f).round(), (H * f).round())
+}
+
+#[tauri::command]
+pub fn get_bubble_scale() -> u32 {
+    SCALE.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn set_bubble_scale(app: AppHandle, percent: u32) -> Result<(), String> {
+    if !valid_scale(percent) {
+        return Err("invalid_scale".into());
+    }
+    if SCALE.swap(percent, Ordering::Relaxed) == percent {
+        return Ok(());
+    }
+    if let Some(path) = scale_file(&app) {
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(path, format!(r#"{{"percent":{percent}}}"#));
+    }
+    // 떠 있는 말풍선에도 바로 적용: 창 크기를 바꾸고 포켓몬 창 위치에 다시 맞춘다. 화면 확대는 이벤트로 알린다.
+    let (w, h) = size();
+    for (label, win) in app.webview_windows() {
+        if let Some(float) = label.strip_prefix("bub-") {
+            let _ = win.set_size(tauri::LogicalSize::new(w, h));
+            follow(&app, float);
+        }
+    }
+    let _ = app.emit("bubble-scale-changed", percent);
+    Ok(())
+}
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
 pub struct Bubble {
@@ -81,9 +149,9 @@ fn bubble_label(float_label: &str) -> String {
 }
 
 /// 말풍선 창의 왼쪽 위 좌표: 포켓몬 창 가로 가운데, 바닥을 포켓몬 창 위쪽 가장자리 근처에. 모니터 안으로 맞춘다.
-fn place(anchor: (i32, i32, i32, i32), ts: &[crate::display::Target]) -> (i32, i32) {
+fn place(anchor: (i32, i32, i32, i32), size: (f64, f64), ts: &[crate::display::Target]) -> (i32, i32) {
     let (ax, ay, aw, _) = anchor;
-    let (w, h) = (W as i32, H as i32);
+    let (w, h) = (size.0 as i32, size.1 as i32);
     crate::display::fit_rect(ax + aw / 2 - w / 2, ay + OVERLAP - h, w, h, ts)
 }
 
@@ -103,7 +171,7 @@ fn state() -> &'static Mutex<State> {
 fn create(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("bubble.html".into()))
         .title("말풍선")
-        .inner_size(W, H)
+        .inner_size(size().0, size().1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -133,7 +201,7 @@ pub fn follow(app: &AppHandle, float_label: &str) {
         return;
     }
     if let (Some((x, y)), Some((w, h))) = (crate::display::window_logical_position(&float), crate::display::window_logical_size(&float)) {
-        let (px, py) = place((x, y, w, h), &crate::display::screens(&float));
+        let (px, py) = place((x, y, w, h), size(), &crate::display::screens(&float));
         crate::display::set_logical(&bub, px, py);
     }
 }
@@ -148,8 +216,9 @@ fn show(app: &AppHandle, d: Decision) {
             Err(_) => return,
         },
     };
+    let _ = win.set_size(tauri::LogicalSize::new(size().0, size().1));
     if let (Some((x, y)), Some((w, h))) = (crate::display::window_logical_position(&float), crate::display::window_logical_size(&float)) {
-        let (px, py) = place((x, y, w, h), &crate::display::screens(&float));
+        let (px, py) = place((x, y, w, h), size(), &crate::display::screens(&float));
         crate::display::set_logical(&win, px, py);
     }
     {
@@ -268,8 +337,18 @@ mod tests {
     #[test]
     fn bubble_window_sits_centered_above_the_pet() {
         let screen = logical_rect((0, 0), (1920, 1080), 1.0);
-        let (x, y) = place((600, 700, 192, 192), &[screen]);
+        let (x, y) = place((600, 700, 192, 192), (W, H), &[screen]);
         assert_eq!(x, 600 + 96 - 130);
         assert_eq!(y, 700 + OVERLAP - 230);
+    }
+
+    #[test]
+    fn scale_accepts_only_ten_percent_steps_in_range() {
+        assert_eq!(parse_scale(r#"{"percent":120}"#), Some(120));
+        assert_eq!(parse_scale(r#"{"percent":50}"#), Some(50));
+        assert_eq!(parse_scale(r#"{"percent":155}"#), None);
+        assert_eq!(parse_scale(r#"{"percent":40}"#), None);
+        assert_eq!(parse_scale(r#"{"percent":160}"#), None);
+        assert_eq!(parse_scale("x"), None);
     }
 }

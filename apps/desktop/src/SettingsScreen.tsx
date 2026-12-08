@@ -8,6 +8,7 @@ import { controlName, getControls, setControls, useControls, bLabel } from "./ke
 import { quitApp } from "./quitApp";
 import { getSound, onSoundChange, setSound } from "./sound";
 import { useFloatScale } from "./useFloatScale";
+import { useBubbleScale } from "./useBubbleScale";
 import { useUpdater } from "./useUpdater";
 
 type Props = {
@@ -25,6 +26,7 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
   useEffect(() => onSoundChange(() => setSnd({ ...getSound() })), []);
   const scheme = useControls();
   const float = useFloatScale();
+  const bubble = useBubbleScale();
   const upd = useUpdater();
   // 채팅 알림(귓속말 배너 + 읽지 않은 수 표시). 이 기기에만 저장되며 Rust 가 판정한다.
   const [notify, setNotify] = useState(true);
@@ -78,6 +80,7 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
     },
     { kind: "choice", id: "notify", label: "채팅 알림", value: notify ? "켜기" : "끄기", step: toggleNotify },
     { kind: "choice", id: "float", label: "플로팅 크기", value: `${float.percent}%`, step: float.step },
+    { kind: "choice", id: "bubble", label: "말풍선 크기", value: `${bubble.percent}%`, step: bubble.step },
     { kind: "action", id: "update", label: upd.label, note: upd.note, run: upd.run, disabled: upd.disabled },
     { kind: "action", id: "changelog", label: "업데이트 내역", run: () => setShowLog(true) },
     { kind: "action", id: "sync", label: syncing ? "동기화 중..." : "입력 동기화", note: input?.lastStatus, run: syncNow, disabled: syncing || !input },

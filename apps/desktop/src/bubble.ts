@@ -1,9 +1,12 @@
 // 말풍선 창: Rust(bubbles.rs)가 보낸 새 말풍선을 쌓아 그리고, 때가 되면 지운다. 다 사라지면 창을 숨기라고 알린다.
 import { invoke } from "@tauri-apps/api/core";
+import { watchBubbleScale } from "./bubbleScale";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { type BubbleItem, nextExpiry, pruneBubbles, pushBubble } from "./bubbleLogic";
 
 const stack = document.getElementById("stack")!;
+// 설정의 말풍선 크기에 맞춰 글자·여백·테두리를 같은 비율로 키우거나 줄인다(창 크기는 Rust 가 맞춘다).
+watchBubbleScale(stack);
 let list: BubbleItem[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
