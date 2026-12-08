@@ -74,6 +74,12 @@ pub fn run() {
             chatwin::get_chat_target,
             chatwin::close_chat_window,
             chatwin::resize_chat_window,
+            chatwin::chat_drag_start,
+            chatwin::chat_drag_move,
+            chatwin::chat_geometry_commit,
+            chatwin::reset_chat_window,
+            chatwin::get_chat_pinned,
+            chatwin::set_chat_pinned,
             bubbles::bubble_ready,
             bubbles::bubble_empty,
             bubbles::get_bubble_scale,
@@ -154,6 +160,7 @@ pub fn run() {
             display::init(app.handle());
             floatscale::init(app.handle());
             bubbles::init(app.handle());
+            chatwin::init(app.handle());
             pet::create(app.handle())?;
             pals::create(app.handle())?;
             tray::create(app.handle())?;

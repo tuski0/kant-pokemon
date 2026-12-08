@@ -62,6 +62,7 @@ function startResize(e: React.PointerEvent<HTMLDivElement>) {
     if (first) requestAnimationFrame(flush);
   };
   const up = () => {
+    invoke("chat_geometry_commit", { moved: false }).catch(() => {}); // 조절한 크기를 저장
     grip.removeEventListener("pointermove", move);
     grip.removeEventListener("pointerup", up);
     grip.removeEventListener("pointercancel", up);
@@ -69,6 +70,40 @@ function startResize(e: React.PointerEvent<HTMLDivElement>) {
   grip.addEventListener("pointermove", move);
   grip.addEventListener("pointerup", up);
   grip.addEventListener("pointercancel", up);
+}
+
+/** 제목 줄을 끌어 창을 옮긴다. 놓으면 그 자리·크기를 저장한다(다음부터 늘 그 자리로 열린다). 갱신은 프레임당 한 번. */
+function startMove(e: React.PointerEvent<HTMLDivElement>) {
+  if (e.button !== 0 || (e.target instanceof Element && e.target.closest("button"))) return;
+  e.preventDefault();
+  const head = e.currentTarget;
+  head.setPointerCapture(e.pointerId);
+  const sx = e.screenX, sy = e.screenY;
+  let pending: { dx: number; dy: number } | null = null;
+  let moved = false;
+  invoke("chat_drag_start").catch(() => {});
+  const flush = () => {
+    if (pending) invoke("chat_drag_move", pending).catch(() => {});
+    pending = null;
+  };
+  const move = (ev: PointerEvent) => {
+    const dx = ev.screenX - sx, dy = ev.screenY - sy;
+    if (!moved && Math.hypot(dx, dy) < 3) return; // 그냥 클릭은 옮긴 것으로 치지 않는다
+    moved = true;
+    const first = pending === null;
+    pending = { dx, dy };
+    if (first) requestAnimationFrame(flush);
+  };
+  const up = () => {
+    head.removeEventListener("pointermove", move);
+    head.removeEventListener("pointerup", up);
+    head.removeEventListener("pointercancel", up);
+    flush();
+    invoke("chat_geometry_commit", { moved }).catch(() => {});
+  };
+  head.addEventListener("pointermove", move);
+  head.addEventListener("pointerup", up);
+  head.addEventListener("pointercancel", up);
 }
 
 function ChatWindow() {
@@ -284,7 +319,7 @@ function ChatWindow() {
   const rows = target ? buildChatRows(messages, dm, Date.now()) : [];
   return (
     <div className="cw">
-      <div className="cw-head">
+      <div className="cw-head" onPointerDown={startMove}>
         <span className="cw-title">{target ? chatTitle(target) : ""}</span>
         <button className="cw-close" type="button" aria-label="닫기" onClick={() => invoke("close_chat_window").catch(() => {})}>✕</button>
       </div>

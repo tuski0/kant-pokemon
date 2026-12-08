@@ -2,7 +2,7 @@
 html, body, #root { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
 body { font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
 .cw { position: relative; box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; color: #e6eef8; background: #18213a; border: 2px solid #20222c; border-radius: 8px; overflow: hidden; }
-.cw-head { flex: 0 0 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 8px; background: #3a6ea8; font-size: 13px; user-select: none; -webkit-user-select: none; }
+.cw-head { flex: 0 0 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 8px; background: #3a6ea8; font-size: 13px; user-select: none; -webkit-user-select: none; cursor: grab; touch-action: none; }
 .cw-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cw-close { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: #e6eef8; font-size: 13px; line-height: 1; cursor: pointer; }
 .cw-close:hover { background: rgba(255, 255, 255, 0.2); }
