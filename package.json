@@ -12,6 +12,7 @@
     "dev:grant": "pnpm --filter @kant/server dev-grant --",
     "dev:shiny": "pnpm --filter @kant/server dev-shiny --",
     "dev:unown": "pnpm --filter @kant/server dev-unown --",
+    "box:pick": "pnpm --filter @kant/server box-pick --",
     "dev:admin": "pnpm --filter @kant/admin dev",
     "dev:desktop": "KANT_DEV_DISPLAY=builtin pnpm --filter @kant/desktop tauri dev",
     "typecheck": "pnpm -r --if-present typecheck",

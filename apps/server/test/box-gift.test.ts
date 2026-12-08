@@ -151,3 +151,40 @@ describe("roster 의 상자 보유 표시", () => {
     expect(r.map((p) => [p.name, p.hasBox]).sort()).toEqual([["opener", false], ["owner", true]]);
   });
 });
+
+describe("운영자가 정해 둔 다음 상자(box_picks)", () => {
+  const pick = (id: string, ids: unknown) =>
+    db.prepare(`INSERT INTO box_picks (account_id, species_ids, created_at_ms) VALUES (?, ?, 0)`).run(id, JSON.stringify(ids));
+  const picks = () => (db.prepare(`SELECT COUNT(*) AS n FROM box_picks`).get() as { n: number }).n;
+
+  it("정해 둔 후보에서 나오고(마을 후보 밖이어도), 알 확률에 걸려도 포켓몬이 나오며, 한 번 열리면 지워진다", () => {
+    pick(owner, [9]);
+    setPlayer(owner, 0, true);
+    setPlayer(opener, 1000, false);
+    const r = openBoxFor(db, data, opener, owner, eggRng, 1000);
+    expect(r.reward.kind).toBe("creature");
+    if (r.reward.kind === "creature") expect(r.reward.creature.speciesId).toBe(9);
+    expect(player(owner).eggs).toBe(0);
+    expect(picks()).toBe(0);
+  });
+  it("후보 중 아직 없는 종을 먼저 고른다", () => {
+    pick(owner, [7, 8]);
+    db.prepare(
+      `INSERT INTO creatures (id, account_id, species_id, nature_id, ability_id, ability_hidden, iv_hp, iv_atk, iv_def, iv_spa, iv_spd, iv_spe, acquired_via, created_at_ms)
+       VALUES ('x', ?, 7, 1, 1, 0, 1, 1, 1, 1, 1, 1, 'starter', 0)`,
+    ).run(owner);
+    setPlayer(owner, 0, true);
+    setPlayer(opener, 1000, false);
+    const r = openBoxFor(db, data, opener, owner, creatureRng, 1000);
+    if (r.reward.kind === "creature") expect(r.reward.creature.speciesId).toBe(8);
+    else throw new Error("포켓몬이 나와야 한다");
+  });
+  it("모르는 종만 적혀 있으면 평소처럼 마을 후보에서 고르고 행은 지운다", () => {
+    pick(owner, [999]);
+    setPlayer(owner, 0, true);
+    setPlayer(opener, 1000, false);
+    const r = openBoxFor(db, data, opener, owner, creatureRng, 1000);
+    if (r.reward.kind === "creature") expect([1, 2, 3]).toContain(r.reward.creature.speciesId);
+    expect(picks()).toBe(0);
+  });
+});
