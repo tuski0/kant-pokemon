@@ -32,6 +32,25 @@ export function getEggs(db: Database.Database, accountId: string): number {
 }
 
 /**
+ * 운영자가 정해 둔 다음 상자 후보를 꺼내고 지운다(트랜잭션 안에서 부른다). 없거나 아는 종이 하나도 없으면 null.
+ * 아는 종이 없는 행도 지워서, 잘못 넣은 값이 상자를 계속 막지 않게 한다.
+ */
+function takeBoxPick(db: Database.Database, data: Pick<LoadedGameData, "speciesById">, ownerId: string): number[] | null {
+  const row = db.prepare(`SELECT species_ids FROM box_picks WHERE account_id = ?`).get(ownerId) as { species_ids: string } | undefined;
+  if (!row) return null;
+  db.prepare(`DELETE FROM box_picks WHERE account_id = ?`).run(ownerId);
+  let ids: unknown;
+  try {
+    ids = JSON.parse(row.species_ids);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(ids)) return null;
+  const known = ids.filter((id): id is number => Number.isInteger(id) && data.speciesById.has(id));
+  return known.length > 0 ? known : null;
+}
+
+/**
  * 상자 보상 추첨(트랜잭션 안에서 부른다): 알 5% 또는 일반 포켓몬 95%(상자 주인의 마을 후보, 아직 없는 종 우선)에 더해 CD 25%.
  * 일반 포켓몬이면 주인의 보유 목록에 바로 넣는다. 알이면 새 알 수(eggs)를 돌려주고, 저장은 호출한 쪽이 한다.
  */
@@ -47,12 +66,14 @@ function drawBoxReward(
 ): { reward: BoxReward; eggs: number } {
   let eggs = eggsNow;
   let reward: BoxReward;
-  if (rng(100) < EGG_REWARD_PERCENT) {
+  const picked = takeBoxPick(db, data, ownerId);
+  if (!picked && rng(100) < EGG_REWARD_PERCENT) {
     eggs += 1;
     reward = { kind: "egg" };
   } else {
     // 2026-12-07: 5세대를 열며 마을 세대 구분을 없앴다. 1~5세대 첫 단계 일반 포켓몬 전체에서 고른다.
-    const all = Object.values(data.townCandidates).flat();
+    // 운영자가 정해 둔 후보(box_picks)가 있으면 그 후보에서만 고른다.
+    const all = picked ?? Object.values(data.townCandidates).flat();
     const owned = new Set(
       (db.prepare(`SELECT species_id FROM creatures WHERE account_id = ?`).all(ownerId) as { species_id: number }[]).map((r) => r.species_id),
     );

@@ -13,7 +13,8 @@
     "dev-bot": "tsx --env-file-if-exists=.env src/dev-bot.ts",
     "dev-grant": "tsx --env-file-if-exists=.env src/dev-grant.ts",
     "dev-shiny": "tsx --env-file-if-exists=.env src/dev-shiny.ts",
-    "dev-unown": "tsx --env-file-if-exists=.env src/dev-unown.ts"
+    "dev-unown": "tsx --env-file-if-exists=.env src/dev-unown.ts",
+    "box-pick": "tsx --env-file-if-exists=.env src/box-pick.ts"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.7",

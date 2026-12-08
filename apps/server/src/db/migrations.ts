@@ -571,4 +571,17 @@ export const migrations: Migration[] = [
         ON CONFLICT(account_id, item) DO NOTHING`);
     },
   },
+  {
+    version: 38,
+    name: "box_picks",
+    up(db) {
+      // 운영자가 정해 둔 "다음 상자 포켓몬"(2026-12-08, 서버 명령 box:pick). species_ids 는 후보 도감번호 JSON 배열.
+      // 그 계정의 상자가 다음에 한 번 열릴 때 후보 중 하나가 나오고(알 대신), 행은 지워진다.
+      db.exec(`CREATE TABLE IF NOT EXISTS box_picks (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        species_ids TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL
+      )`);
+    },
+  },
 ];
