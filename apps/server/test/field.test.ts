@@ -27,6 +27,24 @@ describe("/field", () => {
     expect(p.headers["content-type"]).toBe("image/png");
     expect(p.rawPayload.length).toBe(3);
   });
+  it("ETag 를 붙이고, 같은 ETag 로 다시 물으면 본문 없이 304, 파일이 바뀌면 새로 내려준다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    const f = path.join(dir, "world-base-0-0.png");
+    fs.writeFileSync(f, Buffer.from([1, 2, 3]));
+    const app = mk(dir);
+    const a = await app.inject({ method: "GET", url: "/field/world-base-0-0.png" });
+    expect(a.statusCode).toBe(200);
+    const etag = a.headers["etag"] as string;
+    expect(etag).toMatch(/^W\/"/);
+    const b = await app.inject({ method: "GET", url: "/field/world-base-0-0.png", headers: { "if-none-match": etag } });
+    expect(b.statusCode).toBe(304);
+    expect(b.rawPayload.length).toBe(0);
+    expect(b.headers["access-control-allow-origin"]).toBe("*");
+    fs.writeFileSync(f, Buffer.from([1, 2, 3, 4]));
+    const c = await app.inject({ method: "GET", url: "/field/world-base-0-0.png", headers: { "if-none-match": etag } });
+    expect(c.statusCode).toBe(200);
+    expect(c.rawPayload.length).toBe(4);
+  });
   it("타운맵용 축소 지도(world-mini.png)도 내려준다", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
     fs.writeFileSync(path.join(dir, "world-mini.png"), Buffer.from([9, 8]));

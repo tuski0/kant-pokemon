@@ -214,9 +214,11 @@ pub fn hide(app: &AppHandle) {
 }
 
 /// 플로팅 창을 클릭했다: 그 창의 대화로 작은 채팅 창을 연다. 이미 그 대화가 열려 있으면 닫는다.
-/// (동기 명령 = 메인 스레드에서 실행되므로 창을 안전하게 만들 수 있다.)
+/// 반드시 async 명령이어야 한다: Windows 에서 동기 명령(WebView2 메시지 처리 안) 속에서 새 창을 만들면 창 생성이 끝나지 않고
+/// 그 플로팅 창의 명령이 모두 막힌다(1.5.0~1.6.0: 클릭해도 채팅 창이 안 뜨고 창이 안 움직임). Tauri 문서의 알려진 문제.
+/// 창 조작은 Tauri 가 메인 스레드로 넘기고, macOS NSWindow 조작은 `macos_overlay`·`mac_level` 이 메인 스레드에서 한다.
 #[tauri::command]
-pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
+pub async fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
     let Some(target) = target_for_label(window.label()) else { return };
     let shown = app.get_webview_window(LABEL).is_some_and(|w| w.is_visible().unwrap_or(false));
     if shown && base().lock().unwrap().as_ref() == Some(&target) {
@@ -228,8 +230,9 @@ pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
 
 /// 말풍선을 클릭했다: 그 대화로 작은 창을 열고(이미 열려 있으면 대화만 바꾸고) 입력칸에 커서를 둔다. 닫지는 않는다.
 /// 보낸 사람 친구의 플로팅 창이 없는 귓속말은 내 대표 창을 눌러 연 것처럼 "전체" 탭 묶음 안에서 그 친구 탭을 보여 준다.
+/// (창을 만들 수 있으므로 async — `toggle_chat_window` 설명 참고.)
 #[tauri::command]
-pub fn open_chat_from_bubble(app: AppHandle, window: WebviewWindow, target: ChatTarget) {
+pub async fn open_chat_from_bubble(app: AppHandle, window: WebviewWindow, target: ChatTarget) {
     if !window.label().starts_with("bub-") {
         return;
     }

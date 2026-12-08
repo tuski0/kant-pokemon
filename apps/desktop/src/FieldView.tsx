@@ -26,6 +26,7 @@ import { pickupErrorText, pickupInFront, pickupSuccessText, rockErrorText, rockS
 import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText, type FallRect } from "./fieldMoves";
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
+import { nearTiles, nextTile } from "./baseTiles";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -72,8 +73,11 @@ type Placement = WorldJson["objects"][number];
 type Resources = {
   world: WorldJson;
   heights: number[][];
-  /** 바닥 그림 조각 [줄][열]. 옛 서버면 한 장짜리를 1x1 조각으로 담는다. tileCells = 조각 한 변(칸), 한 장짜리는 0 */
-  base: HTMLImageElement[][];
+  /** 바닥 그림 조각 [줄][열]. 옛 서버면 한 장짜리를 1x1 조각으로 담는다. tileCells = 조각 한 변(칸), 한 장짜리는 0.
+   * 조각은 주인공 둘레부터 받고 나머지는 뒤에서 받으므로, 아직 안 받은 조각은 null(그 자리는 바탕색으로 그린다). */
+  base: (HTMLImageElement | null)[][];
+  /** 바닥 그림 조각 주소 [줄][열] */
+  baseSrc: string[][];
   tileCells: number;
   objs: HTMLImageElement;
   heroes: Record<MoveMode, HTMLImageElement>;
@@ -168,7 +172,9 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const bt = world.baseTiles;
   const baseNames = bt ? Array.from({ length: bt.rows }, (_, ty) => Array.from({ length: bt.cols }, (_, tx) => `world-base-${tx}-${ty}`)) : [["world-base"]];
   const [objs, walk] = await Promise.all(["world-objects", `hero-${trainer}-walk`].map((n) => loadImage(`${url}/field/${n}.png`)));
-  const base = await Promise.all(baseNames.map((row) => Promise.all(row.map((n) => loadImage(`${url}/field/${n}.png`)))));
+  const baseSrc = baseNames.map((row) => row.map((n) => `${url}/field/${n}.png`));
+  // 조각으로 나뉜 지도는 여기서 받지 않는다(시작 칸을 안 뒤 둘레부터 받는다, baseTiles.ts). 옛 서버의 한 장짜리만 바로 받는다.
+  const base: (HTMLImageElement | null)[][] = bt ? baseSrc.map((row) => row.map(() => null)) : [[await loadImage(baseSrc[0]![0]!)]];
   // 달리기·자전거 그림이 없는 주인공(레드)은 걷기 그림으로 대신한다.
   const [run, bike] = await Promise.all(
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
@@ -181,7 +187,7 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const deckImg = world.bridges && world.bridges.length > 0 ? await loadImage(`${url}/field/bridge-deck.png`).catch(() => null) : null;
   const deckCells = (world.bridges ?? []).flatMap((b) => bridgeCells(b).filter((c) => c.kind === "deck").map((c) => ({ x: c.x, y: c.y, axis: b.axis })));
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, rockImg, pickupImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, deckImg, deckCells, rows, floor };
+  return { world, rockImg, pickupImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, baseSrc, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, deckImg, deckCells, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -329,13 +335,20 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#1c3a1c";
     ctx.fillRect(0, 0, cw, ch);
-    if (r.tileCells === 0) ctx.drawImage(r.base[0]![0]!, -camX, -camY);
+    if (r.tileCells === 0) {
+      const one = r.base[0]?.[0];
+      if (one) ctx.drawImage(one, -camX, -camY);
+    }
     else {
       // 바닥 그림 조각 중 화면에 걸리는 것만 그린다(조각 한 변 = tileCells 칸).
       const tp = r.tileCells * T;
       const tx0 = Math.max(0, Math.floor(camX / tp)), tx1 = Math.min((r.base[0]?.length ?? 1) - 1, Math.floor((camX + cw) / tp));
       const ty0 = Math.max(0, Math.floor(camY / tp)), ty1 = Math.min(r.base.length - 1, Math.floor((camY + ch) / tp));
-      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) ctx.drawImage(r.base[ty]![tx]!, tx * tp - camX, ty * tp - camY);
+      for (let ty = ty0; ty <= ty1; ty++)
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const img = r.base[ty]?.[tx];
+          if (img) ctx.drawImage(img, tx * tp - camX, ty * tp - camY);
+        }
     }
 
     const nowMs = performance.now();
@@ -1156,6 +1169,33 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     };
   }, []);
 
+  /** 남은 바닥 그림 조각을 지금 주인공에서 가까운 것부터 뒤에서 받는다(동시에 3개). 받을 때마다 다시 그린다. 실패한 조각은 한 번 더 시도한다. */
+  const loadRestTiles = async (r: Resources, isDead: () => boolean) => {
+    const pending: [number, number][] = [];
+    r.base.forEach((row, ty) => row.forEach((img, tx) => void (img ? null : pending.push([tx, ty]))));
+    const tries = new Map<string, number>();
+    const worker = async () => {
+      for (;;) {
+        if (isDead()) return;
+        const here = walk.current ? renderPos(walk.current) : { x: 0, y: 0 };
+        const t = nextTile(pending, here.x, here.y, r.tileCells);
+        if (!t) return;
+        pending.splice(pending.indexOf(t), 1);
+        const [tx, ty] = t;
+        try {
+          r.base[ty]![tx] = await loadImage(r.baseSrc[ty]![tx]!);
+          if (!isDead()) drawRef.current();
+        } catch {
+          const k = `${tx},${ty}`;
+          const n = (tries.get(k) ?? 0) + 1;
+          tries.set(k, n);
+          if (n < 2) pending.push(t);
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  };
+
   // 그림·지도 받기
   useEffect(() => {
     if (!url || !trainer) return;
@@ -1176,6 +1216,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (onWater && saved) {
           surfing.current = true;
           invoke("field_move", { move: "surf", x: saved.x, y: saved.y }).catch(() => (surfing.current = false));
+        }
+        if (r.tileCells > 0) {
+          // 첫 화면에 걸리는 둘레 조각만 기다린다. 못 받은 조각은 비워 두고 아래 뒤 받기에서 다시 시도한다.
+          const rows = r.base.length, cols = r.base[0]?.length ?? 0;
+          await Promise.all(
+            nearTiles(spot.x, spot.y, r.tileCells, cols, rows).map(([tx, ty]) =>
+              loadImage(r.baseSrc[ty]![tx]!).then((img) => void (r.base[ty]![tx] = img)).catch(() => {}),
+            ),
+          );
+          if (dead) return;
+          void loadRestTiles(r, () => dead);
         }
         setReady(true);
       })
