@@ -1,9 +1,10 @@
 //! 채팅 알림: 귓속말 OS 배너 + 읽지 않은 수 표시(Mac Dock 숫자 배지, Windows 작업표시줄 overlay 그림).
 //!
-//! 규칙(2026-11-24 결정, 요구사항 "채팅 알림"):
-//! - 설정에서 끄면 배너도 숫자도 없다(기본 켜짐). 내가 보낸 글은 세지 않는다. 게임 창이 보이고 포커스를 잡고 있으면 세지도 알리지도 않는다.
-//! - 전체 채팅 + 귓속말을 모두 센다. 배너는 귓속말만(보낸 사람 + 내용 앞부분).
-//! - 채팅 화면이 열려 있는 동안 게임 창이 포커스를 얻으면 0 으로 돌아간다. 채팅 화면을 열 때도 0.
+//! 규칙(요구사항 "채팅 알림"): **안 읽은 수는 `unread.rs` 의 `Counts` 한 곳에서만 센다**(서버 읽음 기록이 기준).
+//! 여기서는 그 합계를 Dock·작업표시줄에 *표시*하고(`update_dock`), 귓속말 배너를 띄운다.
+//! - 설정에서 끄면 배너도 Dock·작업표시줄 숫자도 없다(기본 켜짐, 플로팅 배지는 계속). 게임 창이 보이고 포커스를 잡고 있으면 숫자도 배너도 보이지 않는다(세는 것은 같다).
+//! - Dock 숫자 = 전체 채팅 + 모든 귓속말의 안 읽은 수. 배너는 귓속말만(보낸 사람 + 내용 앞부분).
+//! - 어디서 읽든(플로팅 작은 창·게임 채팅 화면) 서버 읽음 기록이 바뀌면 같은 수에서 빠진다.
 //! 글 내용은 배너로만 보내고 저장·로그하지 않는다. 서버 연결 스레드에서 처리한다(웹뷰가 멈춰 있어도 동작).
 
 use std::{
@@ -11,6 +12,9 @@ use std::{
     path::PathBuf,
     sync::atomic::{AtomicBool, AtomicU32, Ordering},
 };
+
+/// 지금 Dock·작업표시줄에 보이는 수(같은 값을 다시 칠하지 않으려고).
+static SHOWN: AtomicU32 = AtomicU32::new(0);
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -48,7 +52,7 @@ pub fn get_chat_notify() -> bool {
     enabled()
 }
 
-/// 끄면 배너를 안 띄우고 읽지 않은 수 표시도 바로 지운다.
+/// 끄면 배너를 안 띄우고 Dock·작업표시줄 숫자도 바로 지운다.
 #[tauri::command]
 pub fn set_chat_notify(app: AppHandle, enabled: bool) {
     if ENABLED.swap(enabled, Ordering::SeqCst) == enabled {
@@ -60,34 +64,17 @@ pub fn set_chat_notify(app: AppHandle, enabled: bool) {
         }
         let _ = fs::write(path, serde_json::json!({ "enabled": enabled }).to_string());
     }
-    if !enabled {
-        clear(&app);
-    }
+    // 끄면 Dock·작업표시줄 숫자가 지워지고, 켜면 지금 안 읽은 수가 다시 보인다(플로팅 배지는 어느 쪽이든 그대로).
+    crate::unread::publish(&app);
 }
 
-/// 읽지 않은 채팅 수와 "채팅 화면이 열려 있는가". 앱 전체에서 하나(`app.manage`).
+/// "채팅 화면이 열려 있는가". 앱 전체에서 하나(`app.manage`). (안 읽은 수는 `unread.rs` 가 센다.)
 #[derive(Default)]
 pub struct Unread {
-    count: AtomicU32,
     chat_open: AtomicBool,
 }
 
 impl Unread {
-    /// 글 한 개가 왔을 때 세야 하는가.
-    pub fn should_count(enabled: bool, mine: bool, window_active: bool) -> bool {
-        enabled && !mine && !window_active
-    }
-
-    /// 하나 올리고 새 값을 돌려준다.
-    pub fn add(&self) -> u32 {
-        self.count.fetch_add(1, Ordering::SeqCst).saturating_add(1)
-    }
-
-    /// 0 으로 비운다. 값이 바뀌었으면 true.
-    pub fn clear(&self) -> bool {
-        self.count.swap(0, Ordering::SeqCst) != 0
-    }
-
     pub fn set_chat_open(&self, open: bool) {
         self.chat_open.store(open, Ordering::SeqCst);
     }
@@ -95,6 +82,16 @@ impl Unread {
     pub fn chat_open(&self) -> bool {
         self.chat_open.load(Ordering::SeqCst)
     }
+}
+
+/// Dock·작업표시줄에 보일 수: 알림이 켜져 있고 게임 창을 보고 있지 않을 때만 합계, 아니면 0(숨김). 세는 것은 같고 표시만 다르다.
+pub fn dock_number(total: u32, enabled: bool, window_active: bool) -> u32 {
+    if enabled && !window_active { total } else { 0 }
+}
+
+/// 귓속말 배너를 띄울 때인가: 알림 켬 + 내가 보낸 글 아님 + 게임 창을 안 봄 + 작은 채팅 창에 그 대화가 열려 있지 않음.
+pub fn banner_wanted(enabled: bool, mine: bool, window_active: bool, conversation_open: bool) -> bool {
+    enabled && !mine && !window_active && !conversation_open
 }
 
 /// 숫자 표시 문구: 1~9 는 그대로, 9 초과는 "9+".
@@ -190,6 +187,14 @@ pub(crate) fn window_active(app: &AppHandle) -> bool {
     })
 }
 
+/// 안 읽은 합계 `total` 을 Dock·작업표시줄에 맞춰 보인다(`unread::publish` 가 값이 바뀔 때마다 부른다).
+pub fn update_dock(app: &AppHandle, total: u32) {
+    let n = dock_number(total, enabled(), window_active(app));
+    if SHOWN.swap(n, Ordering::SeqCst) != n {
+        show_count(app, n);
+    }
+}
+
 /// Dock 배지(Mac)·overlay 그림(Windows)을 `n` 으로 맞춘다. 0 이면 지운다. 그 밖의 OS 는 아무것도 안 한다.
 fn show_count(app: &AppHandle, n: u32) {
     let Some(w) = app.get_webview_window(MAIN) else { return };
@@ -232,20 +237,19 @@ pub fn sent_by_me(me: Option<&str>, ev: &Value) -> bool {
     }
 }
 
-/// 연결 스레드가 채팅 이벤트(`chat_global`·`chat_dm` JSON)를 받을 때마다 부른다.
+/// 연결 스레드가 채팅 이벤트(`chat_global`·`chat_dm` JSON)를 받을 때마다 부른다. 귓속말 배너만 맡는다(수는 unread.rs).
 pub fn on_chat_event(app: &AppHandle, me: Option<&str>, ev: &Value) {
-    let Some(state) = app.try_state::<Unread>() else { return };
-    let msg = &ev["message"];
-    let sender = msg["senderLoginId"].as_str().unwrap_or("");
-    let mine = sent_by_me(me, ev);
-    if !Unread::should_count(enabled(), mine, window_active(app)) {
+    if ev["type"] != "chat_dm" {
         return;
     }
-    show_count(app, state.add());
-    if ev["type"] == "chat_dm" {
-        let name = msg["senderName"].as_str().filter(|s| !s.is_empty()).unwrap_or(sender);
-        banner(app, name, &preview(msg["body"].as_str().unwrap_or("")));
+    let msg = &ev["message"];
+    let sender = msg["senderLoginId"].as_str().unwrap_or("");
+    let name = msg["senderName"].as_str().filter(|s| !s.is_empty()).unwrap_or(sender);
+    let open = crate::chatwin::open_conversation(app) == crate::bubbles::Open::Dm(name.to_string());
+    if !banner_wanted(enabled(), sent_by_me(me, ev), window_active(app), open) {
+        return;
     }
+    banner(app, name, &preview(msg["body"].as_str().unwrap_or("")));
 }
 
 /// 친구가 내 상자를 대신 열어 줬을 때(`box_gift`)의 배너 내용.
@@ -267,30 +271,20 @@ pub fn on_box_gift(app: &AppHandle, ev: &Value) {
     banner(app, "상자 선물", &gift_body(ev));
 }
 
-/// 읽음 처리: 수를 0 으로 하고 표시를 지운다.
-pub fn clear(app: &AppHandle) {
-    if let Some(state) = app.try_state::<Unread>() {
-        if state.clear() {
-            show_count(app, 0);
-        }
+/// 게임 창이 포커스를 얻거나 잃었을 때(창 이벤트에서 호출): 숨김/표시를 맞추고, 채팅 화면이 열려 있으면 서버 값으로 다시 맞춘다
+/// (채팅 화면이 읽음 기록을 보내면 어차피 따라 바뀐다. 이것은 놓친 경우를 막는 보험).
+pub fn on_main_focus_changed(app: &AppHandle, focused: bool) {
+    if focused && app.try_state::<Unread>().is_some_and(|s| s.chat_open()) {
+        crate::unread::refresh(app);
     }
+    crate::unread::publish(app);
 }
 
-/// 게임 창이 포커스를 얻었을 때(창 이벤트에서 호출): 채팅 화면이 열려 있으면 읽은 것으로 본다.
-pub fn on_main_focused(app: &AppHandle) {
-    if app.try_state::<Unread>().is_some_and(|s| s.chat_open()) {
-        clear(app);
-    }
-}
-
-/// 채팅 화면이 열리고 닫힐 때 화면이 알린다. 열면 바로 0 으로 돌아간다.
+/// 채팅 화면이 열리고 닫힐 때 화면이 알린다. 읽음은 화면이 보는 탭의 읽음 기록(서버)으로 처리되므로 여기서 수를 지우지 않는다.
 #[tauri::command]
 pub fn set_chat_open(app: AppHandle, open: bool) {
     if let Some(state) = app.try_state::<Unread>() {
         state.set_chat_open(open);
-    }
-    if open {
-        clear(&app);
     }
 }
 
@@ -299,11 +293,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn counts_only_others_while_window_not_active() {
-        assert!(Unread::should_count(true, false, false));
-        assert!(!Unread::should_count(true, true, false), "내 글은 세지 않는다");
-        assert!(!Unread::should_count(true, false, true), "게임 창을 보는 중이면 세지 않는다");
-        assert!(!Unread::should_count(false, false, false), "알림을 끄면 세지도 알리지도 않는다");
+    fn dock_shows_the_total_only_when_enabled_and_game_window_not_active() {
+        assert_eq!(dock_number(7, true, false), 7);
+        assert_eq!(dock_number(7, true, true), 0, "게임 창을 보는 중이면 숨긴다(수는 그대로 센다)");
+        assert_eq!(dock_number(7, false, false), 0, "알림을 끄면 숨긴다");
+    }
+
+    #[test]
+    fn banner_only_for_others_dm_not_open_and_window_not_active() {
+        assert!(banner_wanted(true, false, false, false));
+        assert!(!banner_wanted(true, true, false, false), "내 글은 알리지 않는다");
+        assert!(!banner_wanted(true, false, true, false), "게임 창을 보는 중이면 알리지 않는다");
+        assert!(!banner_wanted(true, false, false, true), "작은 창에 열려 있는 대화는 알리지 않는다");
+        assert!(!banner_wanted(false, false, false, false), "알림을 끄면 알리지 않는다");
     }
 
     #[test]
@@ -320,16 +322,6 @@ mod tests {
         assert_eq!(parse_enabled(r#"{"enabled":true}"#), Some(true));
         assert_eq!(parse_enabled("x"), None);
         assert_eq!(parse_enabled(r#"{"enabled":1}"#), None);
-    }
-
-    #[test]
-    fn add_and_clear() {
-        let u = Unread::default();
-        assert_eq!(u.add(), 1);
-        assert_eq!(u.add(), 2);
-        assert!(u.clear());
-        assert!(!u.clear(), "이미 0 이면 바뀐 게 없다");
-        assert_eq!(u.add(), 1);
     }
 
     #[test]

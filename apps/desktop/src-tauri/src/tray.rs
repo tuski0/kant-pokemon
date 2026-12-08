@@ -59,8 +59,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                     api.prevent_close();
                     crate::mainwin::close(&window);
                 }
-                // 채팅 화면이 열린 채 게임 창이 앞으로 오면 읽은 것으로 본다.
-                WindowEvent::Focused(true) => crate::notify::on_main_focused(&app_for_focus),
+                // 게임 창이 앞으로 오면 Dock 숫자를 숨기고(뒤로 가면 다시 보이고), 채팅 화면이 열려 있으면 서버 값으로 맞춘다.
+                WindowEvent::Focused(f) => crate::notify::on_main_focus_changed(&app_for_focus, *f),
                 _ => {}
             }
         });
