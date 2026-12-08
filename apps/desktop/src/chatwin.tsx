@@ -117,6 +117,7 @@ function ChatWindow() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pinned, setPinned] = useState(true); // 맨 위 고정(기본 켜짐 = 늘 다른 앱 위)
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // 최신 값을 이벤트 핸들러에서 읽기 위한 ref
@@ -152,6 +153,7 @@ function ChatWindow() {
         setTarget(t);
       }
     }).catch(() => {});
+    invoke<boolean>("get_chat_pinned").then(setPinned).catch(() => {});
     invoke<UnreadSnapshot>("get_unread_snapshot").then(setSnap).catch(() => {});
     const un = listen<ChatTarget | null>("chat-target", (e) => {
       setBase(e.payload);
@@ -314,6 +316,11 @@ function ChatWindow() {
     // 말풍선·안 읽은 수가 이 대화를 "열려 있는 대화"로 보도록 Rust 에 알린다.
     invoke("set_chat_target", { target: t }).catch(() => {});
   };
+  const togglePin = () => {
+    const next = !pinned;
+    setPinned(next);
+    invoke("set_chat_pinned", { pinned: next }).catch(() => setPinned(!next));
+  };
   const tabs = buildTabs(base, snap);
   const dm = target?.kind === "dm";
   const rows = target ? buildChatRows(messages, dm, Date.now()) : [];
@@ -321,6 +328,7 @@ function ChatWindow() {
     <div className="cw">
       <div className="cw-head" onPointerDown={startMove}>
         <span className="cw-title">{target ? chatTitle(target) : ""}</span>
+        <button className={pinned ? "cw-pin on" : "cw-pin"} type="button" aria-label="맨 위 고정" aria-pressed={pinned} title={pinned ? "맨 위 고정 끄기" : "맨 위에 고정"} onClick={togglePin}>📌</button>
         <button className="cw-close" type="button" aria-label="닫기" onClick={() => invoke("close_chat_window").catch(() => {})}>✕</button>
       </div>
       {tabs.length > 0 && (
