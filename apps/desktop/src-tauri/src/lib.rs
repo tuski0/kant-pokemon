@@ -83,6 +83,8 @@ pub fn run() {
             bubbles::bubble_ready,
             bubbles::bubble_empty,
             bubbles::bubble_hover,
+            bubbles::get_bubble_mute,
+            bubbles::toggle_bubble_mute,
             chatwin::open_chat_from_bubble,
             bubbles::get_bubble_scale,
             bubbles::set_bubble_scale,

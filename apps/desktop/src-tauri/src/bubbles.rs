@@ -8,11 +8,11 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         Mutex, OnceLock,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde::Serialize;
@@ -49,6 +49,15 @@ fn scale_file(app: &AppHandle) -> Option<PathBuf> {
 pub fn init(app: &AppHandle) {
     let p = scale_file(app).and_then(|f| fs::read_to_string(f).ok()).and_then(|t| parse_scale(&t)).unwrap_or(SCALE_DEFAULT);
     SCALE.store(p, Ordering::Relaxed);
+    // 저장된 "말풍선 끄기" 이어가기(남은 시간이 있을 때만).
+    let now = now_ms();
+    let until = mute_file(app).and_then(|f| fs::read_to_string(f).ok()).map(|t| parse_mute(&t, now)).unwrap_or(0);
+    if remaining_ms(until, now) > 0 {
+        MUTE_UNTIL.store(until, Ordering::Relaxed);
+        arm_mute_timer(app, until);
+    } else if until != 0 {
+        save_mute(app, 0);
+    }
 }
 
 /// 지금 배율에서의 말풍선 창 크기(논리 픽셀).
@@ -86,6 +95,112 @@ pub fn set_bubble_scale(app: AppHandle, percent: u32) -> Result<(), String> {
     }
     let _ = app.emit("bubble-scale-changed", percent);
     Ok(())
+}
+
+// ── 말풍선 잠시 끄기 ──────────────────────────────────────────────────────────
+// 설정과 트레이 메뉴의 "말풍선 1시간 끄기". 끝나는 시각(epoch ms)을 앱 설정 폴더의 `bubble-mute.json` 에 저장해
+// 앱을 다시 켜도 남은 시간 동안 유지한다. 꺼져 있어도 안 읽은 수 배지는 센다(unread.rs 는 이 값을 보지 않는다).
+// 말풍선이 안 뜨니 흔들기도 함께 꺼진다(흔들기는 말풍선을 띄울 때 보낸다).
+const MUTE_MS: u64 = 60 * 60 * 1000;
+/// 끝나는 시각(epoch ms). 0 = 켜져 있음.
+static MUTE_UNTIL: AtomicU64 = AtomicU64::new(0);
+/// 끝날 때 다시 켜는 타이머의 세대(새로 끄거나 켜면 이전 타이머는 버려진다).
+static MUTE_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// 끝나는 시각까지 남은 ms(이미 지났거나 꺼짐이 아니면 0).
+fn remaining_ms(until: u64, now: u64) -> u64 {
+    until.saturating_sub(now)
+}
+
+/// 저장 파일 내용에서 끝나는 시각을 읽는다. 이상하면 0. 지금보다 한 시간을 넘게 먼 값은 파일이 망가진 것으로 보고 0.
+fn parse_mute(text: &str, now: u64) -> u64 {
+    let until = serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v["until"].as_u64()).unwrap_or(0);
+    if remaining_ms(until, now) > MUTE_MS {
+        0
+    } else {
+        until
+    }
+}
+
+fn mute_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("bubble-mute.json"))
+}
+
+fn save_mute(app: &AppHandle, until: u64) {
+    if let Some(path) = mute_file(app) {
+        if until == 0 {
+            let _ = fs::remove_file(path);
+            return;
+        }
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(path, format!(r#"{{"until":{until}}}"#));
+    }
+}
+
+/// 지금 말풍선이 꺼져 있는가.
+pub fn is_muted() -> bool {
+    remaining_ms(MUTE_UNTIL.load(Ordering::Relaxed), now_ms()) > 0
+}
+
+/// 설정 화면이 읽는 끝나는 시각(꺼져 있지 않으면 0).
+#[tauri::command]
+pub fn get_bubble_mute() -> u64 {
+    let until = MUTE_UNTIL.load(Ordering::Relaxed);
+    if remaining_ms(until, now_ms()) > 0 { until } else { 0 }
+}
+
+/// 화면·트레이에 바뀐 상태를 알린다.
+fn announce(app: &AppHandle) {
+    let until = get_bubble_mute();
+    crate::tray::set_bubble_mute_label(until > 0);
+    let _ = app.emit("bubble-mute-changed", until);
+}
+
+/// 끝나는 시각에 저절로 다시 켠다(표시만 갱신: 켜짐 판정은 시각으로 하므로 이 타이머가 늦어도 말풍선은 제때 돌아온다).
+fn arm_mute_timer(app: &AppHandle, until: u64) {
+    let gen = MUTE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    thread::spawn(move || {
+        loop {
+            let left = remaining_ms(until, now_ms());
+            if left == 0 || MUTE_GEN.load(Ordering::SeqCst) != gen {
+                break;
+            }
+            // 절전 등으로 시계가 건너뛸 수 있어 길게 자지 않고 자주 시각을 다시 본다.
+            thread::sleep(Duration::from_millis(left.min(30_000)));
+        }
+        if MUTE_GEN.load(Ordering::SeqCst) == gen {
+            MUTE_UNTIL.store(0, Ordering::Relaxed);
+            save_mute(&app, 0);
+            announce(&app);
+        }
+    });
+}
+
+/// 끄기(1시간) ↔ 다시 켜기. 새 상태의 끝나는 시각(켜짐이면 0)을 돌려준다. 끄면 떠 있던 말풍선도 치운다.
+pub fn toggle_mute(app: &AppHandle) -> u64 {
+    let until = if is_muted() { 0 } else { now_ms() + MUTE_MS };
+    MUTE_UNTIL.store(until, Ordering::Relaxed);
+    save_mute(app, until);
+    if until > 0 {
+        arm_mute_timer(app, until);
+        clear_all(app);
+    } else {
+        MUTE_GEN.fetch_add(1, Ordering::SeqCst); // 남은 타이머를 버린다
+    }
+    announce(app);
+    until
+}
+
+#[tauri::command]
+pub fn toggle_bubble_mute(app: AppHandle) -> u64 {
+    toggle_mute(&app)
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
@@ -248,6 +363,10 @@ fn show(app: &AppHandle, d: Decision) {
 
 /// 연결 스레드가 채팅 이벤트를 받을 때마다 부른다. 창 만들기는 연결 스레드를 막지 않게 따로 돌린다.
 pub fn on_chat_event(app: &AppHandle, me: Option<&str>, ev: &Value) {
+    // 말풍선 끄기 중: 말풍선도 흔들기도 없다(안 읽은 수는 unread.rs 가 따로 센다).
+    if is_muted() {
+        return;
+    }
     let open = crate::chatwin::open_conversation(app);
     let main_front = crate::notify::window_active(app);
     let Some(d) = decide(ev, me, &open, main_front, crate::pals::label_of_account) else { return };
@@ -439,6 +558,18 @@ mod tests {
         let (x, y) = place((600, 700, 192, 192), (W, H), &[screen]);
         assert_eq!(x, 600 + 96 - 130);
         assert_eq!(y, 700 + OVERLAP - 230);
+    }
+
+    #[test]
+    fn mute_remaining_and_parse() {
+        assert_eq!(remaining_ms(5_000, 2_000), 3_000);
+        assert_eq!(remaining_ms(1_000, 2_000), 0); // 지났으면 0(저절로 켜짐)
+        let now = 1_000_000;
+        assert_eq!(parse_mute(&format!(r#"{{"until":{}}}"#, now + 600_000), now), now + 600_000);
+        assert_eq!(parse_mute(&format!(r#"{{"until":{}}}"#, now - 5), now), now - 5); // 지난 값은 그대로 읽고, 남은 시간 0 으로 걸러진다
+        assert_eq!(parse_mute(&format!(r#"{{"until":{}}}"#, now + MUTE_MS + 1), now), 0); // 1시간보다 먼 값은 버린다
+        assert_eq!(parse_mute("깨짐", now), 0);
+        assert_eq!(parse_mute("{}", now), 0);
     }
 
     #[test]
