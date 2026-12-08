@@ -224,12 +224,20 @@ fn banner(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+/// 이 채팅 글을 내가 보냈는가. `me` 는 **계정 id**(`auth::current_session().0`)이므로 로그인 ID 가 아니라 `senderId` 와 비교한다.
+pub fn sent_by_me(me: Option<&str>, ev: &Value) -> bool {
+    match (me, ev["message"]["senderId"].as_str()) {
+        (Some(m), Some(sender)) => m == sender,
+        _ => false,
+    }
+}
+
 /// 연결 스레드가 채팅 이벤트(`chat_global`·`chat_dm` JSON)를 받을 때마다 부른다.
 pub fn on_chat_event(app: &AppHandle, me: Option<&str>, ev: &Value) {
     let Some(state) = app.try_state::<Unread>() else { return };
     let msg = &ev["message"];
     let sender = msg["senderLoginId"].as_str().unwrap_or("");
-    let mine = me.is_some_and(|m| m == sender);
+    let mine = sent_by_me(me, ev);
     if !Unread::should_count(enabled(), mine, window_active(app)) {
         return;
     }
@@ -340,6 +348,15 @@ mod tests {
         let p = preview(&long);
         assert_eq!(p.chars().count(), PREVIEW_CHARS + 1);
         assert!(p.ends_with('…'));
+    }
+
+    #[test]
+    fn my_own_messages_are_recognised_by_account_id_not_login_id() {
+        let ev = serde_json::json!({"type":"chat_global","message":{"id":1,"senderId":"acc-me","senderLoginId":"mylogin","body":"x"}});
+        assert!(sent_by_me(Some("acc-me"), &ev));
+        assert!(!sent_by_me(Some("mylogin"), &ev)); // 로그인 ID 와 같아도 내 글이 아니다(계정 id 가 기준)
+        assert!(!sent_by_me(Some("acc-other"), &ev));
+        assert!(!sent_by_me(None, &ev));
     }
 
     #[test]

@@ -244,7 +244,7 @@ pub fn decide(
     };
     let m = &ev["message"];
     let login = m["senderLoginId"].as_str().unwrap_or("");
-    if main_front || me.is_some_and(|x| x == login) {
+    if main_front || crate::notify::sent_by_me(me, ev) {
         return None;
     }
     let name = m["senderName"].as_str().filter(|s| !s.is_empty()).unwrap_or(login);
@@ -537,8 +537,10 @@ mod tests {
 
     #[test]
     fn nothing_for_my_own_messages_or_when_game_window_is_in_front() {
-        assert!(decide(&ev("chat_global", "me-id", "me", "나", "x"), Some("me"), &Open::None, false, labels).is_none());
-        assert!(decide(&ev("chat_dm", "acc1", "kim", "철수", "x"), Some("me"), &Open::None, true, labels).is_none());
+        assert!(decide(&ev("chat_global", "me-id", "me", "나", "x"), Some("me-id"), &Open::None, false, labels).is_none());
+        // 내가 보낸 귓속말도 없다
+        assert!(decide(&ev("chat_dm", "me-id", "me", "나", "x"), Some("me-id"), &Open::None, false, labels).is_none());
+        assert!(decide(&ev("chat_dm", "acc1", "kim", "철수", "x"), Some("me-id"), &Open::None, true, labels).is_none());
     }
 
     #[test]

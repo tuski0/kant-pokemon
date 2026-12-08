@@ -65,7 +65,7 @@ pub fn parse_dms(v: &Value) -> Option<Counts> {
 pub fn apply_event(c: &mut Counts, me: Option<&str>, ev: &Value, open: &Open) -> bool {
     let m = &ev["message"];
     let sender = m["senderLoginId"].as_str().unwrap_or("");
-    let mine = me.is_some_and(|x| x == sender);
+    let mine = crate::notify::sent_by_me(me, ev);
     match ev["type"].as_str() {
         Some("chat_global") => {
             if mine || *open == Open::Global {
@@ -188,10 +188,10 @@ mod tests {
     use serde_json::json;
 
     fn dm_ev(from: &str, name: &str, to: &str, to_name: &str) -> Value {
-        json!({"type":"chat_dm","message":{"id":1,"senderLoginId":from,"senderName":name,"recipientLoginId":to,"recipientName":to_name,"body":"x"}})
+        json!({"type":"chat_dm","message":{"id":1,"senderId":from,"senderLoginId":from,"senderName":name,"recipientLoginId":to,"recipientName":to_name,"body":"x"}})
     }
     fn global_ev(from: &str) -> Value {
-        json!({"type":"chat_global","message":{"id":1,"senderLoginId":from,"senderName":from,"body":"x"}})
+        json!({"type":"chat_global","message":{"id":1,"senderId":from,"senderLoginId":from,"senderName":from,"body":"x"}})
     }
 
     #[test]
