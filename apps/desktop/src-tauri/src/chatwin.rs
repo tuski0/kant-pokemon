@@ -68,9 +68,11 @@ fn place(anchor: (i32, i32, i32, i32), size: (i32, i32), ts: &[crate::display::T
 }
 
 fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    // 같은 뮤텍스를 한 식에서 두 번 잠그면 스스로 막힌다(메인 스레드가 멈춘다). 한 번만 읽는다.
+    let (w0, h0) = *size().lock().unwrap();
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("chatwin.html".into()))
         .title("채팅")
-        .inner_size(size().lock().unwrap().0, size().lock().unwrap().1)
+        .inner_size(w0, h0)
         .decorations(false)
         .transparent(true)
         .shadow(false)
