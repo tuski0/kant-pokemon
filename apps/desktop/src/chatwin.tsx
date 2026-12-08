@@ -62,6 +62,7 @@ function startResize(e: React.PointerEvent<HTMLDivElement>) {
     if (first) requestAnimationFrame(flush);
   };
   const up = () => {
+    invoke("chat_geometry_commit", { moved: false }).catch(() => {}); // 조절한 크기를 저장
     grip.removeEventListener("pointermove", move);
     grip.removeEventListener("pointerup", up);
     grip.removeEventListener("pointercancel", up);
@@ -69,6 +70,40 @@ function startResize(e: React.PointerEvent<HTMLDivElement>) {
   grip.addEventListener("pointermove", move);
   grip.addEventListener("pointerup", up);
   grip.addEventListener("pointercancel", up);
+}
+
+/** 제목 줄을 끌어 창을 옮긴다. 놓으면 그 자리·크기를 저장한다(다음부터 늘 그 자리로 열린다). 갱신은 프레임당 한 번. */
+function startMove(e: React.PointerEvent<HTMLDivElement>) {
+  if (e.button !== 0 || (e.target instanceof Element && e.target.closest("button"))) return;
+  e.preventDefault();
+  const head = e.currentTarget;
+  head.setPointerCapture(e.pointerId);
+  const sx = e.screenX, sy = e.screenY;
+  let pending: { dx: number; dy: number } | null = null;
+  let moved = false;
+  invoke("chat_drag_start").catch(() => {});
+  const flush = () => {
+    if (pending) invoke("chat_drag_move", pending).catch(() => {});
+    pending = null;
+  };
+  const move = (ev: PointerEvent) => {
+    const dx = ev.screenX - sx, dy = ev.screenY - sy;
+    if (!moved && Math.hypot(dx, dy) < 3) return; // 그냥 클릭은 옮긴 것으로 치지 않는다
+    moved = true;
+    const first = pending === null;
+    pending = { dx, dy };
+    if (first) requestAnimationFrame(flush);
+  };
+  const up = () => {
+    head.removeEventListener("pointermove", move);
+    head.removeEventListener("pointerup", up);
+    head.removeEventListener("pointercancel", up);
+    flush();
+    invoke("chat_geometry_commit", { moved }).catch(() => {});
+  };
+  head.addEventListener("pointermove", move);
+  head.addEventListener("pointerup", up);
+  head.addEventListener("pointercancel", up);
 }
 
 function ChatWindow() {
@@ -82,6 +117,7 @@ function ChatWindow() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pinned, setPinned] = useState(true); // 맨 위 고정(기본 켜짐 = 늘 다른 앱 위)
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // 최신 값을 이벤트 핸들러에서 읽기 위한 ref
@@ -95,6 +131,15 @@ function ChatWindow() {
   messagesRef.current = messages;
   const hasMoreRef = useRef(hasMore);
   hasMoreRef.current = hasMore;
+  // 말풍선을 눌러 열었을 때 입력칸에 커서를 둔다: 대화를 불러오는 동안은 입력칸이 잠겨 있어 준비되면 한 번 더 시도한다.
+  // 대화가 다시 불러와지며 입력칸이 잠겼다 풀리므로, 보류는 몇 초 동안 유지한다(focusTimer).
+  const wantFocus = useRef(false);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const focusInput = useCallback(() => {
+    const el = inputRef.current;
+    if (!el || el.disabled) return;
+    el.focus();
+  }, []);
   const seq = useRef(0); // 대화가 바뀔 때마다 올려, 늦게 온 응답을 버린다
   const pathRef = useRef("/chat/global");
   const peerRef = useRef<string | null>(null);
@@ -117,17 +162,39 @@ function ChatWindow() {
         setTarget(t);
       }
     }).catch(() => {});
+    invoke<boolean>("get_chat_pinned").then(setPinned).catch(() => {});
     invoke<UnreadSnapshot>("get_unread_snapshot").then(setSnap).catch(() => {});
     const un = listen<ChatTarget | null>("chat-target", (e) => {
       setBase(e.payload);
       setTarget(e.payload);
     });
     const unUnread = listen<UnreadSnapshot>("unread-changed", (e) => setSnap(e.payload));
+    // 말풍선을 눌러 열었다: 같은 탭 묶음 안에서 그 대화로 바꾼다.
+    const unSelect = listen<ChatTarget>("chat-select", (e) => setTarget(e.payload));
+    const unFocus = listen("chat-focus", () => {
+      wantFocus.current = true;
+      clearTimeout(focusTimer.current);
+      focusTimer.current = setTimeout(() => (wantFocus.current = false), 3000);
+      focusInput();
+    });
+    const onWinFocus = () => {
+      if (wantFocus.current) focusInput();
+    };
+    window.addEventListener("focus", onWinFocus);
     return () => {
       void un.then((f) => f());
       void unUnread.then((f) => f());
+      void unSelect.then((f) => f());
+      void unFocus.then((f) => f());
+      window.removeEventListener("focus", onWinFocus);
+      clearTimeout(focusTimer.current);
     };
-  }, []);
+  }, [focusInput]);
+
+  // 대화가 준비되면(입력칸이 풀리면) 보류해 둔 커서 이동을 한다.
+  useEffect(() => {
+    if (status === "ready" && wantFocus.current) focusInput();
+  }, [status, focusInput]);
 
   // 대화가 바뀌면(또는 닫히면) 처음부터 다시 불러온다. 닫히면 글 내용도 비운다.
   useEffect(() => {
@@ -279,13 +346,19 @@ function ChatWindow() {
     // 말풍선·안 읽은 수가 이 대화를 "열려 있는 대화"로 보도록 Rust 에 알린다.
     invoke("set_chat_target", { target: t }).catch(() => {});
   };
+  const togglePin = () => {
+    const next = !pinned;
+    setPinned(next);
+    invoke("set_chat_pinned", { pinned: next }).catch(() => setPinned(!next));
+  };
   const tabs = buildTabs(base, snap);
   const dm = target?.kind === "dm";
   const rows = target ? buildChatRows(messages, dm, Date.now()) : [];
   return (
     <div className="cw">
-      <div className="cw-head">
+      <div className="cw-head" onPointerDown={startMove}>
         <span className="cw-title">{target ? chatTitle(target) : ""}</span>
+        <button className={pinned ? "cw-pin on" : "cw-pin"} type="button" aria-label="맨 위 고정" aria-pressed={pinned} title={pinned ? "맨 위 고정 끄기" : "맨 위에 고정"} onClick={togglePin}>📌</button>
         <button className="cw-close" type="button" aria-label="닫기" onClick={() => invoke("close_chat_window").catch(() => {})}>✕</button>
       </div>
       {tabs.length > 0 && (

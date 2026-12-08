@@ -9,6 +9,7 @@ import { quitApp } from "./quitApp";
 import { getSound, onSoundChange, setSound } from "./sound";
 import { useFloatScale } from "./useFloatScale";
 import { useBubbleScale } from "./useBubbleScale";
+import { useBubbleMute } from "./bubbleMute";
 import { useUpdater } from "./useUpdater";
 
 type Props = {
@@ -27,6 +28,7 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
   const scheme = useControls();
   const float = useFloatScale();
   const bubble = useBubbleScale();
+  const mute = useBubbleMute();
   const upd = useUpdater();
   // 채팅 알림(귓속말 배너 + 읽지 않은 수 표시). 이 기기에만 저장되며 Rust 가 판정한다.
   const [notify, setNotify] = useState(true);
@@ -37,6 +39,12 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
     const next = !notify;
     setNotify(next);
     invoke("set_chat_notify", { enabled: next }).catch(() => {});
+  };
+  // 작은 채팅 창 위치·크기 초기화(저장한 자리를 지워 다시 내 대표 옆에서 열리게 한다).
+  const [chatReset, setChatReset] = useState(false);
+  const resetChatWindow = () => {
+    invoke("reset_chat_window").catch(() => {});
+    setChatReset(true);
   };
   // 업데이트 내역은 설정 안의 하위 화면이다. B 로 돌아오면 커서가 그 줄에 남는다.
   const [showLog, setShowLogRaw] = useState(false);
@@ -81,6 +89,8 @@ export function SettingsScreen({ conn, input, loginId, onLogout, loggingOut, onB
     { kind: "choice", id: "notify", label: "채팅 알림", value: notify ? "켜기" : "끄기", step: toggleNotify },
     { kind: "choice", id: "float", label: "플로팅 크기", value: `${float.percent}%`, step: float.step },
     { kind: "choice", id: "bubble", label: "말풍선 크기", value: `${bubble.percent}%`, step: bubble.step },
+    { kind: "action", id: "bubblemute", label: mute.label, note: mute.note, run: mute.toggle },
+    { kind: "action", id: "chatreset", label: "채팅 창 위치 초기화", note: chatReset ? "처음 상태로 되돌렸습니다" : undefined, run: resetChatWindow },
     { kind: "action", id: "update", label: upd.label, note: upd.note, run: upd.run, disabled: upd.disabled },
     { kind: "action", id: "changelog", label: "업데이트 내역", run: () => setShowLog(true) },
     { kind: "action", id: "sync", label: syncing ? "동기화 중..." : "입력 동기화", note: input?.lastStatus, run: syncNow, disabled: syncing || !input },

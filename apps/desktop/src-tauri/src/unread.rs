@@ -65,7 +65,7 @@ pub fn parse_dms(v: &Value) -> Option<Counts> {
 pub fn apply_event(c: &mut Counts, me: Option<&str>, ev: &Value, open: &Open) -> bool {
     let m = &ev["message"];
     let sender = m["senderLoginId"].as_str().unwrap_or("");
-    let mine = me.is_some_and(|x| x == sender);
+    let mine = crate::notify::sent_by_me(me, ev);
     match ev["type"].as_str() {
         Some("chat_global") => {
             if mine || *open == Open::Global {
@@ -125,9 +125,15 @@ fn counts() -> &'static Mutex<Counts> {
     S.get_or_init(|| Mutex::new(Counts::default()))
 }
 
-/// 모든 플로팅 창 배지와 작은 채팅 창 탭에 지금 값을 알린다.
+/// 안 읽은 전체 합(전체 채팅 + 모든 귓속말). Dock·작업표시줄 숫자가 이 값이다.
+pub fn total(c: &Counts) -> u32 {
+    c.global + c.dms.iter().map(|d| d.unread).sum::<u32>()
+}
+
+/// 모든 플로팅 창 배지와 작은 채팅 창 탭, Dock·작업표시줄 숫자에 지금 값을 알린다.
 pub fn publish(app: &AppHandle) {
     let c = counts().lock().unwrap().clone();
+    crate::notify::update_dock(app, total(&c));
     let wins = crate::pals::window_list();
     let has = |name: &str| wins.iter().any(|(_, n)| n == name);
     let _ = app.emit_to("chatwin", "unread-changed", snapshot(&c, has));
@@ -188,10 +194,10 @@ mod tests {
     use serde_json::json;
 
     fn dm_ev(from: &str, name: &str, to: &str, to_name: &str) -> Value {
-        json!({"type":"chat_dm","message":{"id":1,"senderLoginId":from,"senderName":name,"recipientLoginId":to,"recipientName":to_name,"body":"x"}})
+        json!({"type":"chat_dm","message":{"id":1,"senderId":from,"senderLoginId":from,"senderName":name,"recipientLoginId":to,"recipientName":to_name,"body":"x"}})
     }
     fn global_ev(from: &str) -> Value {
-        json!({"type":"chat_global","message":{"id":1,"senderLoginId":from,"senderName":from,"body":"x"}})
+        json!({"type":"chat_global","message":{"id":1,"senderId":from,"senderLoginId":from,"senderName":from,"body":"x"}})
     }
 
     #[test]
@@ -230,6 +236,40 @@ mod tests {
         apply_event(&mut c, Some("me"), &dm_ev("me", "나", "kim", "철수"), &Open::None);
         assert_eq!(c.dms[0], Dm { login: "kim".into(), name: "철수".into(), unread: 0 });
         assert_eq!(c.dms.len(), 2);
+    }
+
+    #[test]
+    fn dock_total_is_everything_unread_regardless_of_friend_windows() {
+        let c = Counts {
+            global: 2,
+            dms: vec![
+                Dm { login: "kim".into(), name: "철수".into(), unread: 3 },
+                Dm { login: "lee".into(), name: "영희".into(), unread: 4 },
+            ],
+        };
+        assert_eq!(total(&c), 9);
+        assert_eq!(total(&Counts::default()), 0);
+    }
+
+    #[test]
+    fn reading_in_the_floating_window_or_the_game_chat_screen_lowers_the_same_total() {
+        // 서버 읽음 기록이 바뀌면(어느 화면에서든 PUT .../read) /chat/dms 를 다시 읽어 Counts 를 맞춘다 → 합계·플로팅 배지가 같이 줄어든다.
+        let before = parse_dms(&json!({"globalUnread":2,"conversations":[
+            {"peerLoginId":"kim","peerName":"철수","unread":3,"last":{}},
+            {"peerLoginId":"lee","peerName":"영희","unread":4,"last":{}}]})).unwrap();
+        assert_eq!(total(&before), 9);
+        // 작은 창에서 철수 대화를 읽음
+        let after_float = parse_dms(&json!({"globalUnread":2,"conversations":[
+            {"peerLoginId":"kim","peerName":"철수","unread":0,"last":{}},
+            {"peerLoginId":"lee","peerName":"영희","unread":4,"last":{}}]})).unwrap();
+        assert_eq!(total(&after_float), 6);
+        assert_eq!(pal_badge(&after_float, "철수"), 0);
+        // 게임 채팅 화면에서 전체 탭을 읽음 → 내 대표 배지(전체 몫)도 0, 합계도 준다
+        let after_main = parse_dms(&json!({"globalUnread":0,"conversations":[
+            {"peerLoginId":"kim","peerName":"철수","unread":0,"last":{}},
+            {"peerLoginId":"lee","peerName":"영희","unread":4,"last":{}}]})).unwrap();
+        assert_eq!(total(&after_main), 4);
+        assert_eq!(pet_badge(&after_main, |n| n == "철수"), 4); // 영희는 창이 없어 대표 몫
     }
 
     #[test]

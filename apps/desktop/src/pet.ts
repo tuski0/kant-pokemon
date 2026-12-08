@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { BOX_OPEN_COST as BOX_COST } from "@kant/shared";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { installKeyCounter } from "./keycount";
 import { watchFloatScale } from "./floatScale";
 import { createPetSprite } from "./petSprite";
@@ -33,6 +34,8 @@ function react() {
 }
 
 listen("input-pulse", react);
+// 말풍선이 내 대표 위에 뜰 때(Rust 가 이 창 앞으로만 보낸다) 입력 반응과 같은 동작으로 한 번 흔든다.
+getCurrentWebviewWindow().listen("bubble-shake", react);
 
 // 서버 연결을 확인하는 동안에는 반투명으로 보여 적립이 보류됨을 알린다.
 listen<{ state: string }>("connection-state", (e) => {
