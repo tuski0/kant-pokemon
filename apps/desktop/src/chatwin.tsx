@@ -7,18 +7,69 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChatListResponse, ChatMessage, ChatPlayersResponse, ChatSendResponse } from "@kant/shared";
 import { buildChatRows, chatErrorText, clampBody, isMine, mergeMessages, prepareBody, shouldSendOnEnter } from "./chat";
 import {
-  type ChatTarget, belongsToConversation, chatPlaceholder, chatTitle, conversationPath, latestPath, olderPath, resolvePeerLoginId,
+  type ChatTarget, belongsToConversation, chatPlaceholder, chatTitle, conversationPath, latestPath, nextZoom, olderPath, parseZoom, resolvePeerLoginId,
 } from "./chatWindow";
 import { installKeyCounter } from "./keycount";
 import "./chatwin.css";
 
 installKeyCounter();
 
+// 글자 크기: Cmd(Mac)/Ctrl(Windows) + + / - / 0. 이 기기에만 기억한다.
+const ZOOM_KEY = "kant-chatwin-zoom";
+let zoom = 1;
+try {
+  zoom = parseZoom(localStorage.getItem(ZOOM_KEY));
+} catch {
+  /* 저장소를 못 쓰면 기본 배율 */
+}
+const applyZoom = () => document.documentElement.style.setProperty("--cw-zoom", String(zoom));
+applyZoom();
+window.addEventListener("keydown", (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.isComposing) return;
+  const next = nextZoom(zoom, e.key);
+  if (next === null) return;
+  e.preventDefault();
+  zoom = next;
+  applyZoom();
+  try {
+    localStorage.setItem(ZOOM_KEY, String(zoom));
+  } catch {
+    /* 저장 실패는 무시 */
+  }
+});
+
 const call = <T,>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) =>
   invoke<T>("chat_call", { method, path, body: body ?? null });
 
 type Status = "idle" | "loading" | "ready" | "error" | "nopeer";
 type ChatEvent = { type: "chat_global" | "chat_dm"; message: ChatMessage };
+
+/** 오른쪽 아래 손잡이를 끌어 창 크기를 바꾼다(macOS 는 테두리 없는 창의 기본 크기 조절이 없어 직접 한다). 갱신은 프레임당 한 번. */
+function startResize(e: React.PointerEvent<HTMLDivElement>) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const grip = e.currentTarget;
+  grip.setPointerCapture(e.pointerId);
+  const sx = e.screenX, sy = e.screenY, w0 = window.innerWidth, h0 = window.innerHeight;
+  let pending: { w: number; h: number } | null = null;
+  const flush = () => {
+    if (pending) invoke("resize_chat_window", pending).catch(() => {});
+    pending = null;
+  };
+  const move = (ev: PointerEvent) => {
+    const first = pending === null;
+    pending = { w: w0 + ev.screenX - sx, h: h0 + ev.screenY - sy };
+    if (first) requestAnimationFrame(flush);
+  };
+  const up = () => {
+    grip.removeEventListener("pointermove", move);
+    grip.removeEventListener("pointerup", up);
+    grip.removeEventListener("pointercancel", up);
+  };
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", up);
+  grip.addEventListener("pointercancel", up);
+}
 
 function ChatWindow() {
   const [me, setMe] = useState("");
@@ -268,6 +319,7 @@ function ChatWindow() {
         />
         <p className="cw-error">{error ?? ""}</p>
       </div>
+      <div className="cw-grip" onPointerDown={startResize} />
     </div>
   );
 }

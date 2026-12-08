@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@kant/shared";
-import { belongsToConversation, chatTitle, conversationPath, olderPath, resolvePeerLoginId } from "./chatWindow";
+import { belongsToConversation, chatTitle, conversationPath, nextZoom, olderPath, parseZoom, resolvePeerLoginId } from "./chatWindow";
 import { createClickDragTracker } from "./floatDrag";
 
 const msg = (over: Partial<ChatMessage>): ChatMessage => ({
@@ -68,5 +68,22 @@ describe("click/drag tracker", () => {
     t.press(0, 0);
     expect(t.move(30, 0, 0)).toBeNull();
     expect(t.release()).toBeNull();
+  });
+});
+
+describe("zoom", () => {
+  it("+ - 0 로 바꾸고 범위를 지킨다", () => {
+    expect(nextZoom(1, "+")).toBe(1.1);
+    expect(nextZoom(1, "=")).toBe(1.1);
+    expect(nextZoom(1, "-")).toBe(0.9);
+    expect(nextZoom(1.4, "0")).toBe(1);
+    expect(nextZoom(2, "+")).toBe(2);
+    expect(nextZoom(0.8, "-")).toBe(0.8);
+    expect(nextZoom(1, "a")).toBeNull();
+  });
+  it("저장값 해석", () => {
+    expect(parseZoom("1.3")).toBe(1.3);
+    expect(parseZoom(null)).toBe(1);
+    expect(parseZoom("9")).toBe(1);
   });
 });

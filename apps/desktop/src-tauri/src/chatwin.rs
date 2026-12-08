@@ -9,9 +9,12 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const LABEL: &str = "chatwin";
-/// 창 크기(논리 픽셀).
-const W: f64 = 280.0;
-const H: f64 = 360.0;
+/// 기본 창 크기(논리 픽셀). 손잡이로 조절하면 그 크기를 기억한다(앱을 끌 때까지).
+const W: f64 = 320.0;
+const H: f64 = 400.0;
+/// 조절 가능한 크기 범위.
+const MIN_SIZE: (f64, f64) = (240.0, 220.0);
+const MAX_SIZE: (f64, f64) = (720.0, 900.0);
 /// 포켓몬 창과 채팅 창 사이 간격.
 const GAP: i32 = 4;
 
@@ -21,6 +24,15 @@ const GAP: i32 = 4;
 pub enum ChatTarget {
     Global,
     Dm { name: String },
+}
+
+fn size() -> &'static Mutex<(f64, f64)> {
+    static S: OnceLock<Mutex<(f64, f64)>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new((W, H)))
+}
+
+fn clamp_size(w: f64, h: f64) -> (f64, f64) {
+    (w.clamp(MIN_SIZE.0, MAX_SIZE.0), h.clamp(MIN_SIZE.1, MAX_SIZE.1))
 }
 
 fn current() -> &'static Mutex<Option<ChatTarget>> {
@@ -58,7 +70,7 @@ fn place(anchor: (i32, i32, i32, i32), size: (i32, i32), ts: &[crate::display::T
 fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("chatwin.html".into()))
         .title("채팅")
-        .inner_size(W, H)
+        .inner_size(size().lock().unwrap().0, size().lock().unwrap().1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -100,7 +112,8 @@ pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
     if let (Some((x, y)), Some((w, h))) =
         (crate::display::window_logical_position(&window), crate::display::window_logical_size(&window))
     {
-        let (px, py) = place((x, y, w, h), (W as i32, H as i32), &crate::display::screens(&window));
+        let (cw, ch) = *size().lock().unwrap();
+        let (px, py) = place((x, y, w, h), (cw as i32, ch as i32), &crate::display::screens(&window));
         crate::display::set_logical(&chat, px, py);
     }
     *current().lock().unwrap() = Some(target.clone());
@@ -115,6 +128,17 @@ pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
 #[tauri::command]
 pub fn get_chat_target() -> Option<ChatTarget> {
     current().lock().unwrap().clone()
+}
+
+/// 오른쪽 아래 손잡이로 크기를 바꾼다(왼쪽 위 모서리는 그대로). 범위를 넘으면 자른다.
+#[tauri::command]
+pub fn resize_chat_window(window: WebviewWindow, w: f64, h: f64) {
+    if window.label() != LABEL || !(w.is_finite() && h.is_finite()) {
+        return;
+    }
+    let (w, h) = clamp_size(w, h);
+    *size().lock().unwrap() = (w, h);
+    let _ = window.set_size(tauri::LogicalSize::new(w, h));
 }
 
 /// ✕ 버튼·Esc.
@@ -134,21 +158,28 @@ mod tests {
 
     #[test]
     fn opens_to_the_right_with_bottoms_aligned() {
-        let p = place((100, 500, 192, 192), (280, 360), &[screen()]);
-        assert_eq!(p, (100 + 192 + GAP, 500 + 192 - 360));
+        let p = place((100, 500, 192, 192), (320, 400), &[screen()]);
+        assert_eq!(p, (100 + 192 + GAP, 500 + 192 - 400));
     }
 
     #[test]
     fn flips_to_the_left_when_right_is_full() {
-        let p = place((1700, 600, 192, 192), (280, 360), &[screen()]);
-        assert_eq!(p.0, 1700 - GAP - 280);
+        let p = place((1700, 600, 192, 192), (320, 400), &[screen()]);
+        assert_eq!(p.0, 1700 - GAP - 320);
     }
 
     #[test]
     fn is_clamped_into_the_monitor_vertically() {
         // 위쪽에 붙은 포켓몬이면 바닥 맞춤이 화면 위로 나가므로 위쪽 끝으로 맞춘다
-        let p = place((100, 20, 192, 192), (280, 360), &[screen()]);
+        let p = place((100, 20, 192, 192), (320, 400), &[screen()]);
         assert_eq!(p.1, 0);
+    }
+
+    #[test]
+    fn size_is_clamped() {
+        assert_eq!(clamp_size(10.0, 10.0), MIN_SIZE);
+        assert_eq!(clamp_size(5000.0, 5000.0), MAX_SIZE);
+        assert_eq!(clamp_size(400.0, 500.0), (400.0, 500.0));
     }
 
     #[test]

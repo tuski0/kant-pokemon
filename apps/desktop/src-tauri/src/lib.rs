@@ -71,6 +71,7 @@ pub fn run() {
             chatwin::toggle_chat_window,
             chatwin::get_chat_target,
             chatwin::close_chat_window,
+            chatwin::resize_chat_window,
             duel::duel_get,
             duel::duel_invite,
             duel::duel_accept,

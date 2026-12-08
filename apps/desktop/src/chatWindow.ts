@@ -36,3 +36,23 @@ export function belongsToConversation(
 
 export const chatTitle = (t: ChatTarget): string => (t.kind === "global" ? "전체 채팅" : `${t.name}와(과)의 귓속말`);
 export const chatPlaceholder = (t: ChatTarget): string => (t.kind === "global" ? "전체에게 보내기" : `${t.name}에게 귓속말`);
+
+/** 글자 크기 배율(Cmd/Ctrl + + / - / 0). */
+export const ZOOM_MIN = 0.8;
+export const ZOOM_MAX = 2;
+export const ZOOM_STEP = 0.1;
+
+/** 단축키 키 값에서 다음 배율. 해당 키가 아니면 null. */
+export function nextZoom(current: number, key: string): number | null {
+  const round = (n: number) => Math.round(n * 10) / 10;
+  if (key === "+" || key === "=") return Math.min(ZOOM_MAX, round(current + ZOOM_STEP));
+  if (key === "-" || key === "_") return Math.max(ZOOM_MIN, round(current - ZOOM_STEP));
+  if (key === "0") return 1;
+  return null;
+}
+
+/** 저장된 값을 배율로. 이상한 값은 1. */
+export const parseZoom = (raw: string | null): number => {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= ZOOM_MIN && n <= ZOOM_MAX ? n : 1;
+};
