@@ -213,29 +213,55 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-/// 플로팅 창을 클릭했다: 그 창의 대화로 작은 채팅 창을 그 옆에 연다. 이미 그 대화가 열려 있으면 닫는다.
+/// 플로팅 창을 클릭했다: 그 창의 대화로 작은 채팅 창을 연다. 이미 그 대화가 열려 있으면 닫는다.
 /// (동기 명령 = 메인 스레드에서 실행되므로 창을 안전하게 만들 수 있다.)
 #[tauri::command]
 pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
     let Some(target) = target_for_label(window.label()) else { return };
-    let existing = app.get_webview_window(LABEL);
-    let shown = existing.as_ref().is_some_and(|w| w.is_visible().unwrap_or(false));
+    let shown = app.get_webview_window(LABEL).is_some_and(|w| w.is_visible().unwrap_or(false));
     if shown && base().lock().unwrap().as_ref() == Some(&target) {
         hide(&app);
         return;
     }
-    let Some(chat) = existing.or_else(|| create(&app).ok()) else { return };
+    open_with(&app, target.clone(), target, &window);
+}
+
+/// 말풍선을 클릭했다: 그 대화로 작은 창을 열고(이미 열려 있으면 대화만 바꾸고) 입력칸에 커서를 둔다. 닫지는 않는다.
+/// 보낸 사람 친구의 플로팅 창이 없는 귓속말은 내 대표 창을 눌러 연 것처럼 "전체" 탭 묶음 안에서 그 친구 탭을 보여 준다.
+#[tauri::command]
+pub fn open_chat_from_bubble(app: AppHandle, window: WebviewWindow, target: ChatTarget) {
+    if !window.label().starts_with("bub-") {
+        return;
+    }
+    let base_target = match &target {
+        ChatTarget::Dm { name } if !crate::pals::window_list().iter().any(|(_, n)| n == name) => ChatTarget::Global,
+        t => t.clone(),
+    };
+    // 자리를 못 정할 때(저장한 자리도 대표도 없을 때) 쓸 창: 말풍선이 붙은 플로팅 창, 없으면 말풍선 창 자신.
+    let float = window.label().strip_prefix("bub-").and_then(|l| app.get_webview_window(l)).unwrap_or_else(|| window.clone());
+    open_with(&app, base_target, target, &float);
+}
+
+/// 작은 창을 `base_target` 탭 묶음으로 열어 `cur` 대화를 보인다. 입력칸에 커서를 두라고 알린다.
+fn open_with(app: &AppHandle, base_target: ChatTarget, cur: ChatTarget, fallback: &WebviewWindow) {
+    let existing = app.get_webview_window(LABEL);
+    let shown = existing.as_ref().is_some_and(|w| w.is_visible().unwrap_or(false));
+    let Some(chat) = existing.or_else(|| create(app).ok()) else { return };
     // 열려 있는 창은 옮기지 않는다(대화만 바뀐다). 새로 열 때만 저장한 자리, 없거나 화면 밖이면 내 대표 옆.
     if !shown {
-        position_on_open(&app, &chat, &window);
+        position_on_open(app, &chat, fallback);
     }
-    *base().lock().unwrap() = Some(target.clone());
-    *current().lock().unwrap() = Some(target.clone());
-    let _ = app.emit_to(LABEL, "chat-target", Some(&target));
+    *base().lock().unwrap() = Some(base_target.clone());
+    *current().lock().unwrap() = Some(cur.clone());
+    let _ = app.emit_to(LABEL, "chat-target", Some(&base_target));
+    if cur != base_target {
+        let _ = app.emit_to(LABEL, "chat-select", Some(&cur));
+    }
     if !shown {
         let _ = chat.show();
     }
     let _ = chat.set_focus();
+    let _ = app.emit_to(LABEL, "chat-focus", ());
 }
 
 /// 새로 여는 창의 자리: 저장한 자리(화면 안일 때), 아니면 내 대표 창 옆. `fallback` 은 내 대표 창이 없을 때 쓸 클릭한 창.

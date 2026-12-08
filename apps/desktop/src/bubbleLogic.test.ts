@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BUBBLE_MAX, BUBBLE_MS, nextExpiry, pruneBubbles, pushBubble } from "./bubbleLogic";
+import { BUBBLE_MAX, BUBBLE_MS, nextExpiry, pruneBubbles, pushBubble, removeConversation } from "./bubbleLogic";
 
-const b = (id: number) => ({ id, text: `t${id}`, dashed: false });
+const b = (id: number, name?: string) => ({ id, text: `t${id}`, dashed: !name, target: name ? ({ kind: "dm", name } as const) : ({ kind: "global" } as const) });
 
 describe("bubble stack", () => {
   it("새 글은 맨 아래(끝)에 붙고 최대 5개, 6번째가 오면 맨 위가 사라진다", () => {
@@ -25,6 +25,14 @@ describe("bubble stack", () => {
     expect(nextExpiry([], 0)).toBeNull();
   });
   it("점선 표시를 유지한다", () => {
-    expect(pushBubble([], { id: 1, text: "x", dashed: true }, 0)[0]!.dashed).toBe(true);
+    expect(pushBubble([], b(1), 0)[0]!.dashed).toBe(true);
+  });
+  it("대화를 열면 그 대화의 말풍선만 빠진다", () => {
+    let l = pushBubble([], b(1, "철수"), 0);
+    l = pushBubble(l, b(2), 0);
+    l = pushBubble(l, b(3, "철수"), 0);
+    l = pushBubble(l, b(4, "영희"), 0);
+    expect(removeConversation(l, { kind: "dm", name: "철수" }).map((x) => x.id)).toEqual([2, 4]);
+    expect(removeConversation(l, { kind: "global" }).map((x) => x.id)).toEqual([1, 3, 4]);
   });
 });

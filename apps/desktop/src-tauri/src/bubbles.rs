@@ -8,10 +8,11 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         Mutex, OnceLock,
     },
     thread,
+    time::Duration,
 };
 
 use serde::Serialize;
@@ -93,6 +94,8 @@ pub struct Bubble {
     pub text: String,
     /// 전체 채팅 말풍선은 테두리를 점선으로 그린다.
     pub dashed: bool,
+    /// 말풍선을 누르면 열 대화(귓속말이면 보낸 친구, 전체면 전체).
+    pub target: crate::chatwin::ChatTarget,
 }
 
 /// 어느 창 위에 어떤 말풍선을 띄울지.
@@ -141,7 +144,8 @@ pub fn decide(
         Some(label) => (label, body.to_string()),
         None => ("pet".to_string(), format!("{name}: {body}")),
     };
-    Some(Decision { label, bubble: Bubble { id, text, dashed: global } })
+    let target = if global { crate::chatwin::ChatTarget::Global } else { crate::chatwin::ChatTarget::Dm { name: name.to_string() } };
+    Some(Decision { label, bubble: Bubble { id, text, dashed: global, target } })
 }
 
 fn bubble_label(float_label: &str) -> String {
@@ -232,8 +236,12 @@ fn show(app: &AppHandle, d: Decision) {
         }
     }
     if !win.is_visible().unwrap_or(false) {
+        // 평소엔 클릭이 포켓몬 창으로 통과한다. 마우스가 말풍선 위에 올라갈 때만 poll_cursor 가 받게 바꾼다.
+        over().lock().unwrap().remove(&label);
+        let _ = win.set_ignore_cursor_events(true);
         let _ = win.show();
     }
+    ensure_poller(app);
     // 말풍선이 뜨는 순간 보낸 사람 포켓몬(내 대표 위에 뜨면 내 대표)이 한 번 흔들린다. 그 창 앞으로만 보낸다.
     let _ = app.emit_to(d_label.as_str(), "bubble-shake", ());
 }
@@ -264,12 +272,96 @@ pub fn bubble_ready(app: AppHandle, window: WebviewWindow) {
 /// 말풍선이 모두 사라졌다: 창을 숨긴다.
 #[tauri::command]
 pub fn bubble_empty(window: WebviewWindow) {
+    over().lock().unwrap().remove(window.label());
+    let _ = window.set_ignore_cursor_events(true);
     let _ = window.hide();
+}
+
+// ── 말풍선 클릭 ───────────────────────────────────────────────────────────────
+// 말풍선 창은 평소 클릭이 통과해 포켓몬 창을 가리지 않는다. 통과 중인 창은 마우스 이벤트를 아예 못 받으므로,
+// 말풍선이 떠 있는 동안만 Rust 가 마우스 위치를 짧은 간격(POLL)으로 보고 창 안에 있을 때 그 좌표를 화면(bubble.ts)에 알린다.
+// 화면은 그 좌표에 말풍선이 있는지 `elementFromPoint` 로 확인해 `bubble_hover` 로 답하고(확대·여백 계산을 브라우저에 맡긴다),
+// 말풍선 위에 있으면 Rust 가 통과를 끄고 클릭을 받게 한다. 마우스가 창을 벗어나면 다시 통과.
+
+const POLL: Duration = Duration::from_millis(60);
+
+/// 지금 클릭을 받는 중(통과를 끈) 말풍선 창들.
+fn over() -> &'static Mutex<HashSet<String>> {
+    static S: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+static POLLING: AtomicBool = AtomicBool::new(false);
+
+fn visible_bubble_windows(app: &AppHandle) -> Vec<(String, WebviewWindow)> {
+    app.webview_windows()
+        .into_iter()
+        .filter(|(l, w)| l.starts_with("bub-") && w.is_visible().unwrap_or(false))
+        .collect()
+}
+
+/// 마우스 위치 확인 스레드를 켠다(이미 있으면 그대로). 보이는 말풍선 창이 없어지면 스스로 끝난다.
+fn ensure_poller(app: &AppHandle) {
+    if POLLING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let mut last: HashMap<String, (i32, i32)> = HashMap::new();
+        loop {
+            thread::sleep(POLL);
+            let wins = visible_bubble_windows(&app);
+            if wins.is_empty() {
+                POLLING.store(false, Ordering::SeqCst);
+                // 끄는 사이에 새 말풍선이 떴다면 다시 켠다.
+                if visible_bubble_windows(&app).is_empty() || POLLING.swap(true, Ordering::SeqCst) {
+                    break;
+                }
+                continue;
+            }
+            let Ok(cur) = app.cursor_position() else { continue };
+            last.retain(|l, _| wins.iter().any(|(w, _)| w == l));
+            for (label, win) in wins {
+                let (Ok(p), Ok(sz), Ok(scale)) = (win.outer_position(), win.outer_size(), win.scale_factor()) else { continue };
+                let inside = cur.x >= p.x as f64 && cur.y >= p.y as f64 && cur.x < (p.x + sz.width as i32) as f64 && cur.y < (p.y + sz.height as i32) as f64;
+                if inside {
+                    let s = if scale > 0.0 { scale } else { 1.0 };
+                    let pos = (((cur.x - p.x as f64) / s).round() as i32, ((cur.y - p.y as f64) / s).round() as i32);
+                    if last.get(&label) != Some(&pos) {
+                        last.insert(label.clone(), pos);
+                        let _ = app.emit_to(label.as_str(), "bubble-cursor", serde_json::json!({"x": pos.0, "y": pos.1}));
+                    }
+                } else {
+                    last.remove(&label);
+                    if over().lock().unwrap().remove(&label) {
+                        let _ = win.set_ignore_cursor_events(true);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// 화면이 알린다: 마우스가 말풍선 위에 있다(true)/없다(false). 위에 있을 때만 클릭을 받는다.
+#[tauri::command]
+pub fn bubble_hover(window: WebviewWindow, over_bubble: bool) {
+    let label = window.label().to_string();
+    if !label.starts_with("bub-") {
+        return;
+    }
+    let changed = {
+        let mut o = over().lock().unwrap();
+        if over_bubble { o.insert(label) } else { o.remove(&label) }
+    };
+    if changed {
+        let _ = window.set_ignore_cursor_events(!over_bubble);
+    }
 }
 
 /// 그 플로팅 창의 말풍선 창을 없앤다(친구 창이 닫힐 때).
 pub fn destroy_for(app: &AppHandle, float_label: &str) {
     let label = bubble_label(float_label);
+    over().lock().unwrap().remove(&label);
     {
         let mut st = state().lock().unwrap();
         st.ready.remove(&label);
@@ -309,7 +401,10 @@ mod tests {
     fn dm_from_a_friend_with_a_window_goes_above_that_window() {
         let d = decide(&ev("chat_dm", "acc1", "kim", "철수", "안녕"), Some("me"), &Open::None, false, labels).unwrap();
         assert_eq!(d.label, "pal-1");
-        assert_eq!(d.bubble, Bubble { id: 7, text: "안녕".into(), dashed: false });
+        assert_eq!(
+            d.bubble,
+            Bubble { id: 7, text: "안녕".into(), dashed: false, target: crate::chatwin::ChatTarget::Dm { name: "철수".into() } }
+        );
     }
 
     #[test]
@@ -318,6 +413,7 @@ mod tests {
         assert_eq!(d.label, "pet");
         assert_eq!(d.bubble.text, "영희: hi");
         assert!(d.bubble.dashed); // 전체 채팅은 점선
+        assert_eq!(d.bubble.target, crate::chatwin::ChatTarget::Global);
     }
 
     #[test]

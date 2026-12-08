@@ -131,6 +131,15 @@ function ChatWindow() {
   messagesRef.current = messages;
   const hasMoreRef = useRef(hasMore);
   hasMoreRef.current = hasMore;
+  // 말풍선을 눌러 열었을 때 입력칸에 커서를 둔다: 대화를 불러오는 동안은 입력칸이 잠겨 있어 준비되면 한 번 더 시도한다.
+  // 대화가 다시 불러와지며 입력칸이 잠겼다 풀리므로, 보류는 몇 초 동안 유지한다(focusTimer).
+  const wantFocus = useRef(false);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const focusInput = useCallback(() => {
+    const el = inputRef.current;
+    if (!el || el.disabled) return;
+    el.focus();
+  }, []);
   const seq = useRef(0); // 대화가 바뀔 때마다 올려, 늦게 온 응답을 버린다
   const pathRef = useRef("/chat/global");
   const peerRef = useRef<string | null>(null);
@@ -160,11 +169,32 @@ function ChatWindow() {
       setTarget(e.payload);
     });
     const unUnread = listen<UnreadSnapshot>("unread-changed", (e) => setSnap(e.payload));
+    // 말풍선을 눌러 열었다: 같은 탭 묶음 안에서 그 대화로 바꾼다.
+    const unSelect = listen<ChatTarget>("chat-select", (e) => setTarget(e.payload));
+    const unFocus = listen("chat-focus", () => {
+      wantFocus.current = true;
+      clearTimeout(focusTimer.current);
+      focusTimer.current = setTimeout(() => (wantFocus.current = false), 3000);
+      focusInput();
+    });
+    const onWinFocus = () => {
+      if (wantFocus.current) focusInput();
+    };
+    window.addEventListener("focus", onWinFocus);
     return () => {
       void un.then((f) => f());
       void unUnread.then((f) => f());
+      void unSelect.then((f) => f());
+      void unFocus.then((f) => f());
+      window.removeEventListener("focus", onWinFocus);
+      clearTimeout(focusTimer.current);
     };
-  }, []);
+  }, [focusInput]);
+
+  // 대화가 준비되면(입력칸이 풀리면) 보류해 둔 커서 이동을 한다.
+  useEffect(() => {
+    if (status === "ready" && wantFocus.current) focusInput();
+  }, [status, focusInput]);
 
   // 대화가 바뀌면(또는 닫히면) 처음부터 다시 불러온다. 닫히면 글 내용도 비운다.
   useEffect(() => {

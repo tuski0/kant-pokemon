@@ -82,6 +82,8 @@ pub fn run() {
             chatwin::set_chat_pinned,
             bubbles::bubble_ready,
             bubbles::bubble_empty,
+            bubbles::bubble_hover,
+            chatwin::open_chat_from_bubble,
             bubbles::get_bubble_scale,
             bubbles::set_bubble_scale,
             chatwin::set_chat_target,
