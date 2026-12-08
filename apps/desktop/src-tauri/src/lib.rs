@@ -4,6 +4,7 @@ mod active_time;
 mod auth;
 mod boxopen;
 mod boxtimer;
+mod bubbles;
 mod chat;
 mod chatwin;
 mod connection;
@@ -72,6 +73,8 @@ pub fn run() {
             chatwin::get_chat_target,
             chatwin::close_chat_window,
             chatwin::resize_chat_window,
+            bubbles::bubble_ready,
+            bubbles::bubble_empty,
             duel::duel_get,
             duel::duel_invite,
             duel::duel_accept,

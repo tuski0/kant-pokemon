@@ -16,6 +16,7 @@ export default defineConfig({
         pet: resolve(import.meta.dirname, "pet.html"),
         pals: resolve(import.meta.dirname, "pals.html"),
         chatwin: resolve(import.meta.dirname, "chatwin.html"),
+        bubble: resolve(import.meta.dirname, "bubble.html"),
       },
     },
   },

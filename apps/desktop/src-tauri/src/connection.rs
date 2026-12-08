@@ -180,6 +180,7 @@ pub fn start(app: &AppHandle) {
                         for ev in c.take_chat() {
                             let me = crate::auth::current_session(&app).map(|s| s.0);
                             crate::notify::on_chat_event(&app, me.as_deref(), &ev);
+                            crate::bubbles::on_chat_event(&app, me.as_deref(), &ev);
                             let _ = app.emit("chat-event", ev);
                         }
                         for ev in c.take_duel() {

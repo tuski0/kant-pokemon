@@ -185,6 +185,7 @@ fn sync(app: &AppHandle) {
         if let Some(w) = app.get_webview_window(&label) {
             let _ = w.destroy();
         }
+        crate::bubbles::destroy_for(app, &label);
     }
     for (label, pal) in open {
         if create_window(app, &label, visible).is_err() {
@@ -228,6 +229,7 @@ fn create_window(app: &AppHandle, label: &str, visible: bool) -> tauri::Result<(
     let label = label.to_string();
     window.on_window_event(move |event| {
         if let WindowEvent::Moved(_) = event {
+            crate::bubbles::follow(&handle, &label);
             let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
             let (generation, handle, label) = (Arc::clone(&generation), handle.clone(), label.clone());
             thread::spawn(move || {
@@ -281,6 +283,11 @@ pub fn shake(app: &AppHandle, pal_id: &str, n: u64) {
     if let Some(label) = label {
         let _ = app.emit_to(label.as_str(), "pal-keys", n.min(MAX_SHAKE_COUNT));
     }
+}
+
+/// 계정 id 의 친구 창 라벨(창이 없으면 None). 말풍선이 보낸 사람 창을 찾을 때 쓴다.
+pub fn label_of_account(pal_id: &str) -> Option<String> {
+    label_of(&state().lock().unwrap().wins, pal_id)
 }
 
 /// 친구 id 의 창 라벨.

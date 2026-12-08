@@ -159,6 +159,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 .and_then(|w| w.scale_factor().ok())
                 .unwrap_or(1.0);
             let (lx, ly) = crate::display::to_logical((p.x, p.y), scale);
+            crate::bubbles::follow(&handle, LABEL);
             let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
             let (generation, handle, pos) = (
                 Arc::clone(&generation),
@@ -322,6 +323,7 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
         crate::pals::set_visible(app, visible);
         if !visible {
             crate::chatwin::hide(app);
+            crate::bubbles::clear_all(app);
         }
         let _ = if visible && !shown { w.show() } else if !visible && shown { w.hide() } else { Ok(()) };
     }

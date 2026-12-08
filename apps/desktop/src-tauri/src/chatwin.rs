@@ -124,6 +124,16 @@ pub fn toggle_chat_window(app: AppHandle, window: WebviewWindow) {
     let _ = chat.set_focus();
 }
 
+/// 지금 작은 채팅 창에 보이는 대화(말풍선을 띄울지 정할 때 쓴다). 숨겨져 있으면 None.
+pub fn open_conversation(app: &AppHandle) -> crate::bubbles::Open {
+    let shown = app.get_webview_window(LABEL).is_some_and(|w| w.is_visible().unwrap_or(false));
+    match (shown, current().lock().unwrap().clone()) {
+        (true, Some(ChatTarget::Global)) => crate::bubbles::Open::Global,
+        (true, Some(ChatTarget::Dm { name })) => crate::bubbles::Open::Dm(name),
+        _ => crate::bubbles::Open::None,
+    }
+}
+
 /// 채팅 창이 시작할 때(또는 이벤트를 놓쳤을 때) 지금 대화를 읽는다.
 #[tauri::command]
 pub fn get_chat_target() -> Option<ChatTarget> {
