@@ -207,6 +207,7 @@ pub fn follow(app: &AppHandle, float_label: &str) {
 }
 
 fn show(app: &AppHandle, d: Decision) {
+    let d_label = d.label.clone();
     let label = bubble_label(&d.label);
     let Some(float) = app.get_webview_window(&d.label) else { return };
     let win = match app.get_webview_window(&label) {
@@ -233,6 +234,8 @@ fn show(app: &AppHandle, d: Decision) {
     if !win.is_visible().unwrap_or(false) {
         let _ = win.show();
     }
+    // 말풍선이 뜨는 순간 보낸 사람 포켓몬(내 대표 위에 뜨면 내 대표)이 한 번 흔들린다. 그 창 앞으로만 보낸다.
+    let _ = app.emit_to(d_label.as_str(), "bubble-shake", ());
 }
 
 /// 연결 스레드가 채팅 이벤트를 받을 때마다 부른다. 창 만들기는 연결 스레드를 막지 않게 따로 돌린다.

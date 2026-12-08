@@ -113,6 +113,8 @@ const shake = createShaker(() => {
 // 이 창 앞으로 온 것만 받는다(Rust 는 창 라벨로 emit_to 한다).
 const self = getCurrentWebviewWindow();
 self.listen<number>("pal-keys", (e) => shake(e.payload));
+// 이 친구가 보낸 말풍선이 뜰 때 한 번 흔든다(Rust 가 이 창 앞으로만 보낸다).
+self.listen("bubble-shake", () => shake(1));
 self.listen<Info>("pal-info", (e) => {
   info = e.payload;
   render();
