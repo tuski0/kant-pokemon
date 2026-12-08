@@ -138,6 +138,7 @@ pub fn start(app: &AppHandle) {
                                     healthy = true;
                                     // 화면이 빠진 글을 다시 받도록 알린다.
                                     let _ = app.emit("chat-connected", ());
+                                    crate::unread::refresh(&app);
                                     let _ = app.emit("presence-connected", ());
                                     let _ = app.emit("duel-connected", ());
                                     let _ = app.emit("trade-connected", ());
@@ -180,6 +181,8 @@ pub fn start(app: &AppHandle) {
                         for ev in c.take_chat() {
                             let me = crate::auth::current_session(&app).map(|s| s.0);
                             crate::notify::on_chat_event(&app, me.as_deref(), &ev);
+                            crate::bubbles::on_chat_event(&app, me.as_deref(), &ev);
+                            crate::unread::on_chat_event(&app, me.as_deref(), &ev);
                             let _ = app.emit("chat-event", ev);
                         }
                         for ev in c.take_duel() {

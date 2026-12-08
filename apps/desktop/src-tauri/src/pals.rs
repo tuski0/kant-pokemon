@@ -185,6 +185,7 @@ fn sync(app: &AppHandle) {
         if let Some(w) = app.get_webview_window(&label) {
             let _ = w.destroy();
         }
+        crate::bubbles::destroy_for(app, &label);
     }
     for (label, pal) in open {
         if create_window(app, &label, visible).is_err() {
@@ -194,6 +195,8 @@ fn sync(app: &AppHandle) {
     for (label, pal) in update {
         let _ = app.emit_to(label.as_str(), "pal-info", PalInfo::from(&pal));
     }
+    // 창이 늘거나 줄면 내 대표 창과 친구 창의 배지 몫이 달라진다.
+    crate::unread::publish(app);
 }
 
 /// 친구 창 하나를 만든다. 내 대표 창이 있는 모니터 안의 무작위 위치에 놓는다.
@@ -228,6 +231,7 @@ fn create_window(app: &AppHandle, label: &str, visible: bool) -> tauri::Result<(
     let label = label.to_string();
     window.on_window_event(move |event| {
         if let WindowEvent::Moved(_) = event {
+            crate::bubbles::follow(&handle, &label);
             let id = generation.fetch_add(1, Ordering::SeqCst) + 1;
             let (generation, handle, label) = (Arc::clone(&generation), handle.clone(), label.clone());
             thread::spawn(move || {
@@ -283,6 +287,16 @@ pub fn shake(app: &AppHandle, pal_id: &str, n: u64) {
     }
 }
 
+/// 지금 화면에 있는 친구 창들의 (라벨, 트레이너 이름).
+pub fn window_list() -> Vec<(String, String)> {
+    state().lock().unwrap().wins.values().map(|w| (w.label.clone(), w.pal.name.clone())).collect()
+}
+
+/// 계정 id 의 친구 창 라벨(창이 없으면 None). 말풍선이 보낸 사람 창을 찾을 때 쓴다.
+pub fn label_of_account(pal_id: &str) -> Option<String> {
+    label_of(&state().lock().unwrap().wins, pal_id)
+}
+
 /// 친구 id 의 창 라벨.
 fn label_of(wins: &HashMap<String, Win>, pal_id: &str) -> Option<String> {
     wins.get(pal_id).map(|w| w.label.clone())
@@ -294,6 +308,11 @@ const MAX_SHAKE_COUNT: u64 = 20;
 /// 이 창이 그리는 친구의 서버 계정 id(창 라벨로 찾는다). 화면에는 id 를 보내지 않고, 대신 열기 명령이 이 값을 쓴다.
 pub fn pal_id_of_label(label: &str) -> Option<String> {
     state().lock().unwrap().wins.iter().find(|(_, w)| w.label == label).map(|(id, _)| id.clone())
+}
+
+/// 이 창이 그리는 친구의 트레이너 이름(창 라벨로 찾는다). 작은 채팅 창이 귓속말 상대를 정할 때 쓴다.
+pub fn pal_name_of_label(label: &str) -> Option<String> {
+    state().lock().unwrap().wins.values().find(|w| w.label == label).map(|w| w.pal.name.clone())
 }
 
 /// 친구 창이 자기 친구의 정보를 읽는다(창 라벨로 찾는다).

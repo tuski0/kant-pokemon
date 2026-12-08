@@ -182,7 +182,7 @@ pub fn overlay_rgba(text: &str) -> Vec<u8> {
 // ---- 창·OS 연결 ----
 
 /// 게임 창이 보이고 포커스를 잡고 있는가(최소화·숨김이면 아님).
-fn window_active(app: &AppHandle) -> bool {
+pub(crate) fn window_active(app: &AppHandle) -> bool {
     app.get_webview_window(MAIN).is_some_and(|w| {
         w.is_visible().unwrap_or(false)
             && !w.is_minimized().unwrap_or(false)

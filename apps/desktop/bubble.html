@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>말풍선</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+      /* 바닥에 붙여 위로 쌓는다: 새 말풍선이 맨 아래, 오래된 것이 위. */
+      #stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 8px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+      .b { position: relative; box-sizing: border-box; max-width: 100%; padding: 4px 10px; border: 2px solid #20222c; border-radius: 10px; background: #fffdf5; color: #20222c;
+        font: 13px/1.35 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; word-break: break-all;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; animation: pop 0.14s ease-out; }
+      .b.dashed { border-style: dashed; }
+      @keyframes pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="stack"></div>
+    <script type="module" src="/src/bubble.ts"></script>
+  </body>
+</html>

@@ -4,7 +4,9 @@ mod active_time;
 mod auth;
 mod boxopen;
 mod boxtimer;
+mod bubbles;
 mod chat;
+mod chatwin;
 mod connection;
 mod creature;
 mod display;
@@ -20,6 +22,7 @@ mod presence;
 mod town;
 mod updater;
 mod tray;
+mod unread;
 mod ws;
 #[cfg(windows)]
 mod win;
@@ -67,6 +70,17 @@ pub fn run() {
             floatscale::set_float_scale,
             pals::get_pal_info,
             chat::chat_call,
+            chatwin::toggle_chat_window,
+            chatwin::get_chat_target,
+            chatwin::close_chat_window,
+            chatwin::resize_chat_window,
+            bubbles::bubble_ready,
+            bubbles::bubble_empty,
+            bubbles::get_bubble_scale,
+            bubbles::set_bubble_scale,
+            chatwin::set_chat_target,
+            unread::get_unread_badge,
+            unread::get_unread_snapshot,
             duel::duel_get,
             duel::duel_invite,
             duel::duel_accept,
@@ -139,6 +153,7 @@ pub fn run() {
             app.manage(std::sync::Arc::new(presence::PresenceOut::default()));
             display::init(app.handle());
             floatscale::init(app.handle());
+            bubbles::init(app.handle());
             pet::create(app.handle())?;
             pals::create(app.handle())?;
             tray::create(app.handle())?;
