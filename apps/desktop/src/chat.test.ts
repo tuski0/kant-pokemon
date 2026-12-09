@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@kant/shared";
 import {
-  GLOBAL_TAB, applyDms, applyIncoming, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
+  GLOBAL_TAB, applyDms, applyIncoming, applyUnreadSnapshot, applyList, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
   escapeGoesBack, mergeMessages, peerDisplayName, peerOf, prepareBody, shouldSendOnEnter, tabOrder, dmUnread, tabBadge,
   isMine, canOpenQuickChat, buildChatRows, formatChatDay, formatChatTime,
 } from "./chat";
@@ -24,25 +24,43 @@ describe("mergeMessages", () => {
 });
 
 describe("applyIncoming", () => {
-  it("남이 보낸 전체 글은 다른 탭을 보는 동안 읽지 않음이 오른다", () => {
+  it("글을 탭에 합치되 안 읽은 수는 올리지 않는다(기준은 Rust 값)", () => {
     const s = applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", dmTab("bob"));
-    expect(s.unread[GLOBAL_TAB]).toBe(1);
     expect(s.messages[GLOBAL_TAB]).toHaveLength(1);
+    expect(s.unread[GLOBAL_TAB] ?? 0).toBe(0);
   });
-  it("열린 탭이거나 내가 보낸 글이면 오르지 않는다", () => {
-    expect(dmUnread(applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", GLOBAL_TAB))).toBe(0);
-    expect(dmUnread(applyIncoming(emptyChat(), "global", msg(1, "me"), "me", null))).toBe(0);
-  });
-  it("같은 글(WebSocket + 응답)이 두 번 와도 한 번만 센다", () => {
+  it("같은 글(WebSocket + 응답)이 두 번 와도 한 번만 담는다", () => {
     let s = applyIncoming(emptyChat(), "dm", msg(5, "bob", "me"), "me", null);
     s = applyIncoming(s, "dm", msg(5, "bob", "me"), "me", null);
-    expect(s.unread[dmTab("bob")]).toBe(1);
+    expect(dmUnread(s)).toBe(0);
     expect(s.messages[dmTab("bob")]).toHaveLength(1);
   });
   it("내가 보낸 귓속말은 상대 탭에 붙고 읽지 않음은 없다", () => {
     const s = applyIncoming(emptyChat(), "dm", msg(7, "me", "bob"), "me", null);
     expect(s.messages[dmTab("bob")]).toHaveLength(1);
     expect(dmUnread(s)).toBe(0);
+  });
+});
+
+describe("applyUnreadSnapshot (Rust 값 따르기)", () => {
+  const snap = { global: 2, dms: [{ login: "bob", unread: 3 }, { login: "cy", unread: 1 }] };
+  it("스냅샷이 오면 홈 배지·탭 배지가 그 값으로 바뀐다", () => {
+    const s = applyUnreadSnapshot(emptyChat(), snap, null);
+    expect(dmUnread(s)).toBe(4);
+    expect(tabBadge(s, dmTab("bob"))).toBe(3);
+    expect(tabBadge(s, dmTab("cy"))).toBe(1);
+  });
+  it("작은 채팅 창에서 읽어 값이 줄면 같이 줄고, 목록에서 빠진 탭은 0", () => {
+    let s = applyUnreadSnapshot(emptyChat(), snap, null);
+    s = applyUnreadSnapshot(s, { global: 2, dms: [{ login: "bob", unread: 0 }] }, null);
+    expect(tabBadge(s, dmTab("bob"))).toBe(0);
+    expect(tabBadge(s, dmTab("cy"))).toBe(0);
+    expect(dmUnread(s)).toBe(0);
+  });
+  it("게임 창이 열어 둔 탭은 0 으로 보인다", () => {
+    const s = applyUnreadSnapshot(emptyChat(), snap, dmTab("bob"));
+    expect(tabBadge(s, dmTab("bob"))).toBe(0);
+    expect(dmUnread(s)).toBe(1);
   });
 });
 
@@ -106,15 +124,13 @@ describe("peerDisplayName", () => {
 
 describe("귓속말 배지", () => {
   it("전체 채팅의 읽지 않음은 배지(dmUnread)에 넣지 않는다", () => {
-    const s = applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", null);
+    const s = applyUnreadSnapshot(emptyChat(), { global: 1, dms: [] }, null);
     expect(s.unread[GLOBAL_TAB]).toBe(1);
     expect(dmUnread(s)).toBe(0);
     expect(tabBadge(s, GLOBAL_TAB)).toBe(0);
   });
   it("귓속말 탭만 합산한다", () => {
-    let s = applyIncoming(emptyChat(), "global", msg(1, "bob"), "me", null);
-    s = applyIncoming(s, "dm", msg(2, "bob", "me"), "me", null);
-    s = applyIncoming(s, "dm", msg(3, "cy", "me"), "me", null);
+    const s = applyUnreadSnapshot(emptyChat(), { global: 1, dms: [{ login: "bob", unread: 1 }, { login: "cy", unread: 1 }] }, null);
     expect(dmUnread(s)).toBe(2);
     expect(tabBadge(s, dmTab("bob"))).toBe(1);
   });

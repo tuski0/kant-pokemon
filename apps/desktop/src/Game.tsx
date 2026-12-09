@@ -28,6 +28,7 @@ import { type EvoTarget, pickEvolutionTargets } from "./evoTargets";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
 import { DexScreen } from "./DexScreen";
+import { hasClaimable } from "./dexGen";
 import { sfx } from "./sound";
 import { SettingsScreen } from "./SettingsScreen";
 import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
@@ -35,7 +36,7 @@ import { BattleScreen, startSession, TYPE_COLOR, TYPE_KO } from "./BattleScreen"
 import { PlaceScreen } from "./PlaceScreen";
 import { StarterStep } from "./StarterStep";
 import { MovesPanel } from "./MovesPanel";
-import type { CdListResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
+import type { CdListResponse, DexResponse, EvolutionOption, EvolutionsResponse, WildBattleView } from "@kant/shared";
 import { BAG_COLOR, BagArt } from "./BagTop";
 import { BOX_OPEN_COST as BOX_COST, cdSprite, EGG_HATCH_COST, HM_ITEMS, KEY_ITEM_INFO, SHOP_ITEMS } from "@kant/shared";
 import { GLOBAL_TAB, canOpenQuickChat, dmUnread } from "./chat";
@@ -171,7 +172,7 @@ function InteriorHint({ name }: { name: string }) {
   );
 }
 
-function Home({ g, onGo, chatUnread, giftReady }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number; giftReady: boolean }) {
+function Home({ g, onGo, chatUnread, giftReady, dexReward }: { g: GameData; onGo: (s: Screen) => void; chatUnread: number; giftReady: boolean; dexReward: boolean }) {
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
   return (
@@ -215,6 +216,7 @@ function Home({ g, onGo, chatUnread, giftReady }: { g: GameData; onGo: (s: Scree
             <span className="menu-num">{i + 1}</span>
             {m.svg}
             <span>{m.label}</span>
+            {m.key === "dex" && dexReward && <span className="menu-dot" role="img" aria-label="받을 도감 보상이 있다" />}
             {m.key === "chat" && chatUnread > 0 && <span className="badge menu-badge">{chatUnread > 99 ? "99+" : chatUnread}</span>}
           </button>
         ))}
@@ -931,6 +933,16 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
 export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLogout: () => void; loggingOut: boolean }) {
   const [screen, setScreen] = useState<Screen>("home");
   const [version, setVersion] = useState(0);
+  const [dexReward, setDexReward] = useState(false);
+  // 홈 도감 버튼의 작은 점: 받을 세대 보상이 있을 때. 홈이 보일 때(게임 데이터가 바뀌었을 때도) 도감을 다시 읽어 맞춘다.
+  useEffect(() => {
+    if (screen !== "home") return;
+    let alive = true;
+    invoke<DexResponse>("get_pokedex").then((r) => alive && setDexReward(hasClaimable(r.rewards))).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [screen, version]);
   const ui = useUi();
   const towns = useTowns();
   const gift = useGift();
@@ -1074,6 +1086,6 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     case "settings":
       return <SettingsScreen conn={conn} input={input} loginId={loginId} onLogout={onLogout} loggingOut={loggingOut} onBack={home} />;
     default:
-      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} giftReady={gift.state?.status === "available"} />;
+      return <Home g={g} onGo={setScreen} chatUnread={dmUnread(chat.state)} dexReward={dexReward} giftReady={gift.state?.status === "available"} />;
   }
 }

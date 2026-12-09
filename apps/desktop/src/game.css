@@ -123,6 +123,7 @@
   background: #b3261e; color: #fff; font-size: 10px; line-height: 14px; text-align: center;
 }
 .menu-badge { position: absolute; right: 4px; top: 3px; margin: 0; }
+.menu-dot { position: absolute; right: 6px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: #b3261e; border: 1px solid #fff; }
 .chat { display: flex; flex-direction: column; gap: 6px; }
 .chat .sub-head { margin-bottom: 0; }
 .chat-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }

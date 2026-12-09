@@ -62,14 +62,27 @@ export function applyDms(s: ChatState, r: ChatDmsResponse): ChatState {
   return { messages, unread };
 }
 
-/** 실시간으로 받은(또는 내가 보낸) 글 하나. 지금 열린 탭이 아니고 남이 보낸 글이면 읽지 않음을 올린다. */
+/** 실시간으로 받은(또는 내가 보낸) 글 하나를 탭에 합친다(읽지 않은 수는 건드리지 않는다). */
 export function applyIncoming(s: ChatState, kind: "global" | "dm", m: ChatMessage, me: string, openTab: TabKey | null): ChatState {
   const tab = kind === "global" ? GLOBAL_TAB : dmTab(peerOf(m, me));
   if (kind === "dm" && !peerOf(m, me)) return s;
-  const known = (s.messages[tab] ?? []).some((x) => x.id === m.id);
-  const next = applyList(s, tab, [m]);
-  if (known || m.senderLoginId === me || openTab === tab) return next;
-  return { ...next, unread: { ...next.unread, [tab]: (next.unread[tab] ?? 0) + 1 } };
+  void openTab;
+  // 안 읽은 수는 여기서 올리지 않는다: 기준은 Rust(unread.rs)이고 `applyUnreadSnapshot` 으로만 맞춘다(게임 창은 표시만).
+  return applyList(s, tab, [m]);
+}
+
+/** Rust(unread.rs)가 알려 주는 안 읽은 수(`unread-changed`·`get_unread_snapshot`). */
+export interface UnreadSnapshotLike {
+  global: number;
+  dms: { login: string; unread: number }[];
+}
+
+/** 안 읽은 수를 Rust 값으로 맞춘다. 지금 열어 둔 탭은 0 으로 보인다(보고 있으니 읽은 것). */
+export function applyUnreadSnapshot(s: ChatState, snap: UnreadSnapshotLike, openTab: TabKey | null): ChatState {
+  const unread: Record<TabKey, number> = { [GLOBAL_TAB]: snap.global };
+  for (const d of snap.dms) unread[dmTab(d.login)] = d.unread;
+  if (openTab) unread[openTab] = 0;
+  return { ...s, unread };
 }
 
 export function clearUnread(s: ChatState, tab: TabKey): ChatState {
