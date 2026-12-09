@@ -231,10 +231,10 @@ function Home({ g, onGo, chatUnread, giftReady, dexReward }: { g: GameData; onGo
 }
 
 /** 홈 아래 빈 곳의 전자시계: 게임 시각(1분 = 실제 1초)과 시간대. 시계를 못 받으면(옛 서버) 시간대만 보인다. */
-function DigitalClock({ period, clock }: { period: TimePeriod; clock: string | null }) {
-  const [hh, mm] = clock ? clock.split(":") : ["--", "--"];
+function DigitalClock({ period, clock }: { period: TimePeriod; clock: string }) {
+  const [hh, mm] = clock.split(":");
   return (
-    <div className={`digi digi-${period}`} role="timer" aria-label={`게임 시각 ${clock ?? "알 수 없음"}, ${PERIOD_LABEL[period].name}`}>
+    <div className={`digi digi-${period}`} role="timer" aria-label={`게임 시각 ${clock}, ${PERIOD_LABEL[period].name}`}>
       <span className="digi-period">{PERIOD_LABEL[period].icon} {PERIOD_LABEL[period].name}</span>
       <span className="digi-time">
         {hh}
