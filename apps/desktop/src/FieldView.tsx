@@ -27,6 +27,9 @@ import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fa
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
+import { tintFor, useTimePeriod } from "./timePeriod";
+import { useFieldLoc } from "./fieldLoc";
+import { areaMapAt } from "./worldAreas";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -199,6 +202,15 @@ function isTyping(t: EventTarget | null): boolean {
  * 위 화면의 필드: 주인공이 화면 가운데에서 걷는다. 움직이는 동안만 requestAnimationFrame 으로 다시 그린다.
  * visible 이 false 면(상자 결과·강점 보기 등이 위 화면을 쓰는 중) 숨기고 키도 받지 않는다. 상태는 그대로 둔다.
  */
+/** 시간대 색 덧씌움(아침 주황·밤 푸른 어둠). 바깥 지도에만, 동굴 같은 안쪽 지도는 그대로. 바뀔 때 3초에 걸쳐 부드럽게. 자기 안에서만 다시 그린다. */
+function TimeTint({ url }: { url: string }) {
+  const period = useTimePeriod(url);
+  const loc = useFieldLoc();
+  const indoor = !!loc && !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
+  const t = tintFor(period, indoor);
+  return <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />;
+}
+
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
   const url = useServerUrl();
   const urlRef = useRef(url);
@@ -1459,6 +1471,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
+      <TimeTint url={url} />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
       <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}
