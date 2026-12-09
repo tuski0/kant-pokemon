@@ -22,7 +22,9 @@ try {
 } catch {
   moveData = null;
 }
-const app = buildApp(db, { gameData, moveData, boxIntervalMs: config.boxIntervalMs, trustProxy: config.trustProxy, corsOrigin: config.corsOrigin, updatesDir: config.updatesPath, updatesBaseUrl: config.updatesBaseUrl, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites-bw"), iconsDir: path.join(path.dirname(config.gamedataPath), "icons"), trainersDir: path.join(path.dirname(config.gamedataPath), "trainers"), followDir: path.join(path.dirname(config.gamedataPath), "follow"), audioDir: path.join(path.dirname(config.gamedataPath), "audio"), fieldDir: path.join(path.dirname(config.gamedataPath), "walk") });
+const forced = process.env.KANT_FORCE_PERIOD;
+const periodOverride = forced === "morning" || forced === "day" || forced === "night" ? forced : undefined;
+const app = buildApp(db, { periodOverride, gameData, moveData, boxIntervalMs: config.boxIntervalMs, trustProxy: config.trustProxy, corsOrigin: config.corsOrigin, updatesDir: config.updatesPath, updatesBaseUrl: config.updatesBaseUrl, spritesDir: path.join(path.dirname(config.gamedataPath), "sprites-bw"), iconsDir: path.join(path.dirname(config.gamedataPath), "icons"), trainersDir: path.join(path.dirname(config.gamedataPath), "trainers"), followDir: path.join(path.dirname(config.gamedataPath), "follow"), audioDir: path.join(path.dirname(config.gamedataPath), "audio"), fieldDir: path.join(path.dirname(config.gamedataPath), "walk") });
 if (!gameData) app.log.warn({ gamedataPath: config.gamedataPath }, "게임 데이터가 없습니다. pnpm data:fetch를 실행하세요");
 
 app.log.info({ dbPath: config.dbPath, migrationsApplied: ran, dexPrevoBackfilled: dexFixed, dexPrevoBackfilledGen2: dexFixedGen2 }, "database ready");

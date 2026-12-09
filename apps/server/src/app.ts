@@ -144,6 +144,10 @@ import {
   type TrainerOption,
   type TrainerResponse,
   type TrainerSetRequest,
+  TIME_PATH,
+  timePeriodAt,
+  type TimePeriod,
+  type TimeResponse,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
@@ -228,6 +232,8 @@ export interface BuildAppOptions {
   trustProxy?: boolean;
   /** CORS 허용 출처. 기본 "*"(개발용), null 이면 CORS 헤더를 보내지 않는다. */
   corsOrigin?: string | null;
+  /** 시간대를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_PERIOD). 기본은 서버 한국 시간. */
+  periodOverride?: TimePeriod;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -729,8 +735,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
 
   // ---- 야생 전투 ----
+  const currentPeriod = (): TimePeriod => opts.periodOverride ?? timePeriodAt(chatClock.now());
+  // 시간대: 서버 한국 시간 기준 하나(인증 없는 가벼운 응답). 앱은 시작할 때와 1분마다 한 번씩만 묻는다.
+  app.get(TIME_PATH, async (): Promise<TimeResponse> => ({ period: currentPeriod(), serverMs: chatClock.now() }));
   const wildCtx = (): WildCtx | null =>
-    gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now() } : null;
+    gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now(), period: currentPeriod } : null;
   const wildGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return null;
