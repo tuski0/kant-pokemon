@@ -27,7 +27,7 @@ import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fa
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
-import { PERIOD_LABEL, tintFor, useGameClock } from "./timePeriod";
+import { tintFor, useGameClock } from "./timePeriod";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
@@ -206,16 +206,11 @@ function isTyping(t: EventTarget | null): boolean {
  */
 /** 시간대 색 덧씌움(아침 주황·밤 푸른 어둠). 바깥 지도에만, 동굴 같은 안쪽 지도는 그대로. 바뀔 때 3초에 걸쳐 부드럽게. 자기 안에서만 다시 그린다. */
 function TimeTint({ url }: { url: string }) {
-  const { period, clock } = useGameClock(url);
+  const { period } = useGameClock(url);
   const loc = useFieldLoc();
   const indoor = !!loc && !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
   const t = tintFor(period, indoor);
-  return (
-    <>
-      <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />
-      {clock && <div className="time-clock">{PERIOD_LABEL[period].icon} {clock}</div>}
-    </>
-  );
+  return <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />;
 }
 
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {

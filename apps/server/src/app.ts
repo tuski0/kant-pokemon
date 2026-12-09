@@ -1006,7 +1006,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
         throw e;
       }
-      const table = fishingTable(body.section);
+      const table = fishingTable(body.section, currentPeriod());
       if (!table) return reply.code(400).send({ error: "nothing_here" });
       return startWild(db, g.ctx, g.account.id, 0, false, undefined, table);
     } catch (e) {

@@ -605,6 +605,33 @@ export const TIME_ENCOUNTERS: Record<number, { morning?: EncRow[]; night?: EncRo
   },
 };
 
+/**
+ * 물 표(파도타기 바다·낚시) 전부의 시간대 전용 종(2026-12-09, 동굴 물 포함). 원작은 물 종에 시간 차이가 거의 없어 이 게임에서 정한 값이다:
+ * 밤에는 불 밝히는 초라기(진화 Lv.27 부터는 랜턴파), 아침에는 총어(진화 Lv.25 부터는 대포무노). 레벨은 그 표의 레벨 범위를 따르고, 낮은 기본 표 그대로다.
+ */
+export function waterTimeExtra(base: EncRow[], period: TimePeriod): EncRow[] {
+  if (period === "day" || base.length === 0) return [];
+  const [basic, evolved, evoLevel] = period === "night" ? [170, 171, 27] : [223, 224, 25];
+  const lo = Math.min(...base.map((e) => e.min));
+  const hi = Math.max(...base.map((e) => e.max));
+  const weight = Math.max(6, Math.round(base.reduce((t, e) => t + e.weight, 0) * 0.1));
+  const out: EncRow[] = [];
+  if (lo < evoLevel) out.push({ id: basic, weight, min: lo, max: Math.min(hi, evoLevel - 1) });
+  if (hi >= evoLevel) out.push({ id: evolved, weight: Math.max(4, Math.round(weight * 0.7)), min: Math.max(lo, evoLevel), max: hi });
+  return out;
+}
+
+const withWater = (base: EncRow[], period: TimePeriod): EncRow[] => {
+  const extra = waterTimeExtra(base, period);
+  return extra.length ? [...base, ...extra] : base;
+};
+
+/** 바다(파도타기) 표 + 그 시간대 전용 종. 표가 없으면 undefined. */
+export function seaTable(section: number, period: TimePeriod): EncRow[] | undefined {
+  const base = SEA_ENCOUNTERS[section];
+  return base ? withWater(base, period) : undefined;
+}
+
 /** 풀숲 표 + 그 시간대 전용 종(낮은 기본 표 그대로). 표가 없는 구간이면 undefined. */
 export function encounterTable(section: number, period: TimePeriod): EncRow[] | undefined {
   const base = ENCOUNTERS[section];
@@ -702,7 +729,7 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false, 
 }
 
 function pickEncounter(rng: Rng, section: number, sea = false, period: TimePeriod = "day") {
-  const table = sea ? SEA_ENCOUNTERS[section] : encounterTable(section, period);
+  const table = sea ? seaTable(section, period) : encounterTable(section, period);
   if (!table) throw new WildError(400, "invalid_section");
   return pickFrom(rng, table);
 }
@@ -929,11 +956,11 @@ FISHING_ENCOUNTERS[14] = [
 FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
 
 /** 이 구간 이름의 낚시 표(없으면 null: 그 구간에는 낚시로 나오는 포켓몬이 없다). */
-export function fishingTable(section: unknown): { id: number; weight: number; min: number; max: number }[] | null {
+export function fishingTable(section: unknown, period: TimePeriod = "day"): { id: number; weight: number; min: number; max: number }[] | null {
   if (typeof section !== "string") return null;
-  if (FISHING_ENCOUNTERS[section]) return FISHING_ENCOUNTERS[section]!;
+  if (FISHING_ENCOUNTERS[section]) return withWater(FISHING_ENCOUNTERS[section]!, period);
   const n = Number(section);
-  return Number.isInteger(n) ? (SEA_ENCOUNTERS[n] ?? null) : null;
+  return Number.isInteger(n) ? (seaTable(n, period) ?? null) : null;
 }
 
 /** 쓰러뜨린 포켓몬의 경험치(원작 9세대식 보정 공식, 이 게임은 파티 전원에게 1배). */
