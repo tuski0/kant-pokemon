@@ -14,7 +14,8 @@ const dex = {
     return { id, status: "unseen" };
   }),
 };
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string) => (cmd === "get_pokedex" ? Promise.resolve(dex) : cmd === "get_server_url" ? Promise.resolve("http://x") : Promise.reject("other")) }));
+const current = { d: dex as unknown };
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string) => (cmd === "get_pokedex" ? Promise.resolve(current.d) : cmd === "get_server_url" ? Promise.resolve("http://x") : Promise.reject("other")) }));
 
 import { DexScreen } from "./DexScreen";
 import { DexTop } from "./DexTop";
@@ -74,6 +75,44 @@ describe("도감 아래 화면(목록)", () => {
     expect(onBack).not.toHaveBeenCalled();
     await key("x");
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("도감 세대 탭", () => {
+  const big = {
+    total: 251, seen: 0, caught: 0,
+    entries: Array.from({ length: 251 }, (_, i) => ({ id: i + 1, status: i + 1 === 152 ? "caught" : "unseen", nameKo: "x" })),
+  };
+  beforeEach(() => { current.d = big; });
+  afterEach(() => { current.d = dex; });
+
+  it("탭이 보이고 Tab/Shift+Tab 으로 돌며, 커서는 그 세대 첫 칸, 머리줄은 그 세대 기준", async () => {
+    render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
+    await flush();
+    expect([...document.querySelectorAll(".dexbw-tab")].map((t) => t.textContent)).toEqual(["전체", "1세대", "2세대"]);
+    expect(document.querySelectorAll(".dexbw-row")).toHaveLength(251);
+    await key("ArrowRight");
+    await key("Tab");
+    expect(document.querySelectorAll(".dexbw-row")).toHaveLength(151);
+    expect(top?.entry?.id).toBe(1);
+    await key("Tab");
+    expect(document.querySelectorAll(".dexbw-row")).toHaveLength(100);
+    expect(top?.entry?.id).toBe(152);
+    expect(top?.caught).toBe(1);
+    expect(top?.total).toBe(100);
+    for (let i = 0; i < 11; i++) await key("ArrowRight");
+    expect(top?.entry?.id).toBe(251);
+    await key("Tab");
+    expect(document.querySelectorAll(".dexbw-row")).toHaveLength(251);
+    await act(async () => { fireEvent.keyDown(window, { ...keyInit("Tab"), shiftKey: true }); await Promise.resolve(); });
+    expect(document.querySelectorAll(".dexbw-row")).toHaveLength(100);
+  });
+
+  it("탭을 클릭해도 바뀐다", async () => {
+    render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
+    await flush();
+    await act(async () => { fireEvent.click(document.querySelectorAll(".dexbw-tab")[2]!); });
+    expect(document.querySelectorAll(".dexbw-row")).toHaveLength(100);
   });
 });
 
