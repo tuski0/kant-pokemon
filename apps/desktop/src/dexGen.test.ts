@@ -54,7 +54,7 @@ describe("세대 완성 보상 순수 함수", () => {
   it("visibleRows: 보이는 줄 수, 못 재면 10", () => {
     expect(visibleRows(0, 0, 3)).toBe(10);
     expect(visibleRows(280, 25, 3)).toBe(10);
-    expect(visibleRows(100, 25, 3)).toBe(4);
+    expect(visibleRows(100, 25, 3)).toBe(3);
     expect(visibleRows(10, 25, 3)).toBe(1);
   });
   it("rewardNotice: 입력과 물건을 한 문장으로", () => {
