@@ -136,7 +136,10 @@ pub fn publish(app: &AppHandle) {
     crate::notify::update_dock(app, total(&c));
     let wins = crate::pals::window_list();
     let has = |name: &str| wins.iter().any(|(_, n)| n == name);
-    let _ = app.emit_to("chatwin", "unread-changed", snapshot(&c, has));
+    // 작은 채팅 창 탭과 게임 창(홈 채팅 버튼·채팅 화면 탭 배지)이 같은 값을 따른다.
+    let snap = snapshot(&c, has);
+    let _ = app.emit_to("chatwin", "unread-changed", snap.clone());
+    let _ = app.emit_to("main", "unread-changed", snap);
     let _ = app.emit_to("pet", "unread-badge", pet_badge(&c, has));
     for (label, name) in &wins {
         let _ = app.emit_to(label.as_str(), "unread-badge", pal_badge(&c, name));
