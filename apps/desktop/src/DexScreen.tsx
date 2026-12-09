@@ -4,17 +4,25 @@ import type { DexResponse, DexRewardResponse } from "@kant/shared";
 import { arrowOf, bLabel, isB, useControls } from "./keymap";
 import { isTyping } from "./typing";
 import { useUi } from "./ui";
-import { claimableStages, countGen, cycleTab, filterGen, genTabs, rewardNotice, rewardOfTab, stageText, tabLabel } from "./dexGen";
+import { claimableStages, countGen, cycleTab, filterGen, genTabs, rewardNotice, rewardOfTab, tabLabel, visibleRows } from "./dexGen";
 
 const pad = (n: number) => String(n).padStart(3, "0");
 const PAGE = 10;
 
-/** 번호순 목록을 한 번에 몇 칸씩 건너뛸지(좌우 키). */
+/** 목록 화면에 실제로 보이는 줄 수. 크기를 못 재면 PAGE. */
+function pageOf(list: HTMLUListElement | null): number {
+  const li = list?.querySelector("li");
+  if (!list || !li) return PAGE;
+  const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+  return visibleRows(list.clientHeight, li.getBoundingClientRect().height, gap, PAGE);
+}
+
+/** 번호순 목록에서 delta 칸 옮긴 위치(끝에서 멈춘다). */
 export function stepDex(sel: number, count: number, delta: number): number {
   return Math.min(count - 1, Math.max(0, sel + delta));
 }
 
-/** 도감: 아래 화면은 번호순 목록, 위 화면은 고른 포켓몬의 상세(설명 문장까지 항상 보인다). ▲▼ 고르기, ◀▶ 10칸, B 뒤로. */
+/** 도감: 아래 화면은 번호순 목록, 위 화면은 고른 포켓몬의 상세(설명 문장까지 항상 보인다). ▲▼ 고르기, ◀▶ 한 화면씩, B 뒤로. */
 export function DexScreen({ version, onBack }: { version: number; onBack: () => void }) {
   useControls();
   const { setDexView } = useUi();
@@ -25,6 +33,7 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const claiming = useRef(false);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -96,7 +105,7 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
         setSel(stepDex(k.cur, k.count, ak === "ArrowDown" ? 1 : -1));
       } else if (ak === "ArrowLeft" || ak === "ArrowRight") {
         e.preventDefault();
-        setSel(stepDex(k.cur, k.count, ak === "ArrowRight" ? PAGE : -PAGE));
+        setSel(stepDex(k.cur, k.count, ak === "ArrowRight" ? pageOf(listRef.current) : -pageOf(listRef.current)));
       } else if (isB(e) && !e.repeat) {
         e.preventDefault();
         e.stopPropagation();
@@ -118,10 +127,10 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
         <span>본 {counts.seen} / 잡은 {counts.caught}{counts.shinyCaught ? ` / ★ ${counts.shinyCaught}` : ""}</span>
         <span className="dexbw-total">전체 {counts.total}</span>
       </div>
-      {reward && (
+      {reward && stages.length > 0 && (
         <div className="dexbw-reward">
-          <span>{reward.caught}/{reward.total} · {stageText(reward)}</span>
-          {stages.length > 0 && <button className="dexbw-claim" onClick={() => void claim()}>보상 받기 (R)</button>}
+          <span>{reward.caught}/{reward.total} · 받을 보상이 있다</span>
+          <button className="dexbw-claim" onClick={() => void claim()}>보상 받기 (R)</button>
         </div>
       )}
       {notice && <p className="dexbw-notice" role="status">{notice}</p>}
@@ -135,7 +144,7 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
         </div>
       )}
       {failed && !data && <p className="dexbw-empty">도감을 불러오지 못했습니다</p>}
-      <ul className="dexbw-list">
+      <ul className="dexbw-list" ref={listRef}>
         {entries.map((e, i) => (
           <li key={e.id} ref={i === cur ? curRef : undefined}>
             <button
@@ -150,7 +159,7 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
         ))}
       </ul>
       <div className="dexbw-foot">
-        <span>▲▼ 고르기 · ◀▶ 10칸 · Tab 세대 · {bLabel()} 뒤로</span>
+        <span>▲▼ 고르기 · ◀▶ 한 화면 · Tab 세대 · {bLabel()} 뒤로</span>
         <button className="dexbw-back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
     </div>

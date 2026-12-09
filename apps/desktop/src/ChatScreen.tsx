@@ -4,9 +4,10 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChatListResponse, ChatMessage, ChatPlayerItem, ChatPlayersResponse, ChatSendResponse, ChatDmsResponse } from "@kant/shared";
 import {
   GLOBAL_TAB, type ChatState, type TabKey,
-  applyDms, applyIncoming, applyList, buildChatRows, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
+  applyDms, applyIncoming, applyUnreadSnapshot, applyList, buildChatRows, chatErrorText, clampBody, clearUnread, dmTab, emptyChat,
   escapeGoesBack, isMine, peerDisplayName, peerOfTab, prepareBody, shouldSendOnEnter, tabBadge, tabOrder,
 } from "./chat";
+import type { UnreadSnapshot } from "./chatWindow";
 import { pushRecentChat } from "./chatOverlay";
 import { useUi } from "./ui";
 
@@ -76,6 +77,13 @@ export function useChat(me: string) {
     let disposed = false;
     const unlistens: (() => void)[] = [];
     void loadDms();
+    // 안 읽은 수는 Rust(unread.rs)가 세는 값을 그대로 따른다: 작은 채팅 창에서 읽은 것도 홈 배지·탭 배지가 같이 준다.
+    const onSnap = (snap: UnreadSnapshot) => {
+      stateRef.current = applyUnreadSnapshot(stateRef.current, snap, openRef.current);
+      setState(stateRef.current);
+    };
+    invoke<UnreadSnapshot>("get_unread_snapshot").then((snap) => !disposed && onSnap(snap)).catch(() => {});
+    listen<UnreadSnapshot>("unread-changed", (e) => onSnap(e.payload)).then((fn) => (disposed ? fn() : unlistens.push(fn)));
     listen<{ type: "chat_global" | "chat_dm"; message: ChatMessage }>("chat-event", (e) => {
       const { type, message } = e.payload;
       const kind = type === "chat_global" ? "global" : "dm";

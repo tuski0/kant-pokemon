@@ -3,7 +3,7 @@ import { markSeen } from "./dex.js";
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TimePeriod, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
@@ -521,6 +521,98 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
 };
 SEA_ENCOUNTERS[18] = SEA_ENCOUNTERS[17]!;
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
+type EncRow = { id: number; weight: number; min: number; max: number };
+/**
+ * 시간대 전용 출현(2026-12-09): 바깥 풀숲 표에 그 시간대에만 더해지는 종. 원작 HGSS 에서 시간대별로 나오는 종 기준 —
+ * 밤(부우부·페이검·고오스·우파·뚜벅쵸·호호치쿠·아리아도스), 아침(레디바·꼬리선·메리프·레디안). 낮은 기본 표 그대로다.
+ * 동굴·바다·낚시 표는 시간과 상관없다(원작과 같음). 3(산기슭·동굴)·4·6·11·13~15·17~20 도 동굴·바다 쪽이라 넣지 않았다.
+ * 전설·환상 없음, 진화형은 진화 레벨 이상(apps/server/test/wild-tables.test.ts 가 기본 표와 합친 표를 검사한다).
+ */
+export const TIME_ENCOUNTERS: Record<number, { morning?: EncRow[]; night?: EncRow[] }> = {
+  1: {
+    morning: [
+      { id: 165, weight: 10, min: 3, max: 6 }, // 레디바
+      { id: 161, weight: 8, min: 3, max: 6 }, // 꼬리선
+    ],
+    night: [
+      { id: 163, weight: 12, min: 3, max: 6 }, // 부우부
+      { id: 167, weight: 10, min: 3, max: 6 }, // 페이검
+    ],
+  },
+  2: {
+    morning: [
+      { id: 165, weight: 10, min: 8, max: 12 }, // 레디바
+      { id: 161, weight: 8, min: 8, max: 12 }, // 꼬리선
+    ],
+    night: [
+      { id: 163, weight: 12, min: 8, max: 12 }, // 부우부
+      { id: 167, weight: 10, min: 8, max: 12 }, // 페이검
+      { id: 92, weight: 8, min: 9, max: 13 }, // 고오스
+    ],
+  },
+  5: {
+    morning: [{ id: 166, weight: 10, min: 35, max: 41 }], // 레디안
+    night: [
+      { id: 164, weight: 12, min: 35, max: 42 }, // 노고치
+      { id: 168, weight: 10, min: 35, max: 42 }, // 아리아도스
+    ],
+  },
+  7: {
+    morning: [{ id: 179, weight: 10, min: 4, max: 7 }], // 메리프
+    night: [
+      { id: 194, weight: 10, min: 4, max: 7 }, // 우파
+      { id: 43, weight: 8, min: 4, max: 7 }, // 뚜벅쵸
+    ],
+  },
+  8: {
+    morning: [
+      { id: 165, weight: 10, min: 8, max: 12 }, // 레디바
+      { id: 161, weight: 8, min: 8, max: 12 }, // 꼬리선
+    ],
+    night: [
+      { id: 163, weight: 12, min: 8, max: 12 }, // 부우부
+      { id: 167, weight: 10, min: 8, max: 12 }, // 페이검
+      { id: 92, weight: 8, min: 9, max: 13 }, // 고오스
+      { id: 43, weight: 8, min: 8, max: 12 }, // 뚜벅쵸
+    ],
+  },
+  9: {
+    morning: [{ id: 165, weight: 10, min: 12, max: 17 }], // 레디바
+    night: [
+      { id: 163, weight: 12, min: 12, max: 17 }, // 부우부
+      { id: 167, weight: 10, min: 12, max: 17 }, // 페이검
+      { id: 92, weight: 8, min: 13, max: 18 }, // 고오스
+    ],
+  },
+  10: {
+    morning: [
+      { id: 165, weight: 10, min: 16, max: 20 }, // 레디바
+      { id: 166, weight: 8, min: 18, max: 22 }, // 레디안
+    ],
+    night: [
+      { id: 164, weight: 12, min: 20, max: 22 }, // 노고치
+      { id: 167, weight: 10, min: 16, max: 21 }, // 페이검
+      { id: 92, weight: 8, min: 16, max: 21 }, // 고오스
+    ],
+  },
+  12: {
+    morning: [{ id: 166, weight: 10, min: 34, max: 40 }], // 레디안
+    night: [
+      { id: 164, weight: 12, min: 34, max: 40 }, // 노고치
+      { id: 168, weight: 10, min: 34, max: 40 }, // 아리아도스
+      { id: 93, weight: 8, min: 34, max: 40 }, // 고우스트
+    ],
+  },
+};
+
+/** 풀숲 표 + 그 시간대 전용 종(낮은 기본 표 그대로). 표가 없는 구간이면 undefined. */
+export function encounterTable(section: number, period: TimePeriod): EncRow[] | undefined {
+  const base = ENCOUNTERS[section];
+  if (!base) return undefined;
+  const extra = period === "morning" ? TIME_ENCOUNTERS[section]?.morning : period === "night" ? TIME_ENCOUNTERS[section]?.night : undefined;
+  return extra ? [...base, ...extra] : base;
+}
+
 export const MIN_ENCOUNTER_GAP_MS = 3000;
 /** 야생·트레이너·관장 전투 경험치 배율. 원작 그대로 1배(2026-11-25: 3배가 시간 경험치(1/8 로 낮춤)·대전(1배)보다 너무 빨라 낮췄다). */
 const EXP_MULT = 1;
@@ -530,6 +622,8 @@ export interface WildCtx {
   moves: LoadedMoveData;
   rng: Rng;
   now: () => number;
+  /** 지금 시간대(서버 KST 기준). 없으면 낮(시간대 전용 종 없음). */
+  period?: () => TimePeriod;
 }
 
 interface Meta {
@@ -607,8 +701,8 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false, 
   });
 }
 
-function pickEncounter(rng: Rng, section: number, sea = false) {
-  const table = (sea ? SEA_ENCOUNTERS : ENCOUNTERS)[section];
+function pickEncounter(rng: Rng, section: number, sea = false, period: TimePeriod = "day") {
+  const table = sea ? SEA_ENCOUNTERS[section] : encounterTable(section, period);
   if (!table) throw new WildError(400, "invalid_section");
   return pickFrom(rng, table);
 }
@@ -698,7 +792,7 @@ export function startWild(db: Database.Database, ctx: WildCtx, accountId: string
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
-    const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea));
+    const enc = fixed ?? (fishTable ? pickFrom(ctx.rng, fishTable) : pickEncounter(ctx.rng, section as number, sea, ctx.period?.() ?? "day"));
     const st = newBattle(mons, [enemyMon(ctx, enc.id, enc.level, true, fixed?.form)]);
     const saved: Saved = { state: st, meta: { section: fishTable ? 0 : (section as number), creatureIds: ids, attempts: 0, ...(fixed?.legendary ? { legendary: fixed.legendary } : {}) } };
     lastStart.set(accountId, now);

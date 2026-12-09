@@ -954,3 +954,19 @@ export interface FlyResponse {
   byNameKo: string;
 }
 /** 오류 코드: invalid_town(400), battle_active·duel_active·trade_active(409), no_badge·no_fly_pokemon·not_visited(403), town_not_found(404). */
+
+// ---- 시간대(2026-12-09): 서버 한국 시간(KST) 기준 아침 04~10·낮 10~20·밤 20~04 ----
+export type TimePeriod = "morning" | "day" | "night";
+export const TIME_PATH = "/time";
+export interface TimeResponse {
+  period: TimePeriod;
+  /** 서버가 이 시간대를 쟀을 때의 서버 시각(ms). 앱은 이 값을 쓰지 않고 period 만 쓴다(시계가 달라도 모두 같게 보이게). */
+  serverMs: number;
+}
+/** 한국 시간(UTC+9) 시각 → 시간대. 기준은 서버 하나라 앱은 직접 계산하지 않고 TIME_PATH 로 받는다. */
+export function timePeriodAt(ms: number): TimePeriod {
+  const hour = Math.floor((((ms + 9 * 3600_000) % 86_400_000) + 86_400_000) % 86_400_000 / 3600_000);
+  if (hour >= 4 && hour < 10) return "morning";
+  if (hour >= 10 && hour < 20) return "day";
+  return "night";
+}

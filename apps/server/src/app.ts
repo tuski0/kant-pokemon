@@ -144,6 +144,10 @@ import {
   type TrainerOption,
   type TrainerResponse,
   type TrainerSetRequest,
+  TIME_PATH,
+  timePeriodAt,
+  type TimePeriod,
+  type TimeResponse,
 } from "@kant/shared";
 import { schemaVersion } from "./db/index.js";
 import { authenticate, authenticateToken, login, logout, readBearer, requireRole } from "./accounts.js";
@@ -228,6 +232,8 @@ export interface BuildAppOptions {
   trustProxy?: boolean;
   /** CORS 허용 출처. 기본 "*"(개발용), null 이면 CORS 헤더를 보내지 않는다. */
   corsOrigin?: string | null;
+  /** 시간대를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_PERIOD). 기본은 서버 한국 시간. */
+  periodOverride?: TimePeriod;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -476,6 +482,23 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
 
+  // 걷기 시트(필드에서 따라오는 포켓몬): 128x64(큰 포켓몬은 256x128) 한 장 = 열 아래·위·왼쪽·오른쪽, 줄 서 있음·걸음. 이로치는 walk-shiny.
+  const followWalk = (kind: "walk" | "walk-shiny") => async (req: { params: unknown }, reply: FastifyReply) => {
+    const m = /^(\d{1,3})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = followDir && id >= 1 && id <= 493 ? path.join(followDir, kind, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply
+      .header("content-type", "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
+    return fs.readFileSync(file);
+  };
+  app.get("/sprites/follow/walk/:file", followWalk("walk"));
+  app.get("/sprites/follow/walk-shiny/:file", followWalk("walk-shiny"));
   app.get("/sprites/follow/:file", async (req, reply) => {
     const m = /^(\d{1,3})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;
@@ -729,8 +752,11 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const trainerGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => requireRole(db, req, reply, "player");
 
   // ---- 야생 전투 ----
+  const currentPeriod = (): TimePeriod => opts.periodOverride ?? timePeriodAt(chatClock.now());
+  // 시간대: 서버 한국 시간 기준 하나(인증 없는 가벼운 응답). 앱은 시작할 때와 1분마다 한 번씩만 묻는다.
+  app.get(TIME_PATH, async (): Promise<TimeResponse> => ({ period: currentPeriod(), serverMs: chatClock.now() }));
   const wildCtx = (): WildCtx | null =>
-    gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now() } : null;
+    gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now(), period: currentPeriod } : null;
   const wildGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
     const account = requireRole(db, req, reply, "player");
     if (!account) return null;

@@ -53,9 +53,15 @@ export function claimableStages(r: DexGenReward | null): DexRewardStage[] {
   return out;
 }
 
-/** 맨 위 줄의 단계 표시: 받은 단계만 "✓", 못 받은 단계는 표시 없이 이름만. 예 "절반 ✓ / 완성". */
-export function stageText(r: DexGenReward): string {
-  return `절반${r.half.claimed ? " ✓" : ""} / 완성${r.full.claimed ? " ✓" : ""}`;
+/** 받을 수 있는 보상이 어느 세대에든 하나라도 있는가(홈 도감 버튼의 작은 점). */
+export function hasClaimable(rewards: DexGenReward[] | undefined): boolean {
+  return (rewards ?? []).some((r) => claimableStages(r).length > 0);
+}
+
+/** 목록 화면에 보이는 줄 수(◀▶ 로 한 번에 옮길 칸 수). 크기를 못 재면(0) fallback. */
+export function visibleRows(listHeight: number, rowHeight: number, gap: number, fallback = 10): number {
+  if (!(listHeight > 0) || !(rowHeight > 0)) return fallback;
+  return Math.max(1, Math.floor((listHeight + gap) / (rowHeight + gap)));
 }
 
 /** 받은 뒤 안내 문장. */

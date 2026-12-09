@@ -13,6 +13,8 @@ import { startSession } from "./BattleScreen";
 import { pickedBallIndexes } from "./alphHidden";
 import { drawPickupBall, pickedCellIndexes } from "./interiorPickups";
 import { pickupErrorText, pickupSuccessText } from "./rockSmash";
+import { canFollow, followCell, followRect, followStep, lostOwner, placeFollower } from "./follower";
+import { type OtherWalker } from "@kant/field";
 
 /** 트레이너 시작 오류 코드를 짧은 안내로 */
 export function trainerStartError(code: string): string {
@@ -50,6 +52,11 @@ export function InteriorView({ visible }: { visible: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const walk = useRef<WalkState | null>(null);
+  // 데리고 걷기(건물 안에서도 따라온다): 내 대표(종·이로치)·따라오는 모습·걷기 시트
+  const myRep = useRef<{ speciesId: number | null; shiny: boolean }>({ speciesId: null, shiny: false });
+  const follower = useRef<OtherWalker | null>(null);
+  const followKey = useRef("");
+  const followSheet = useRef<{ key: string; img: HTMLImageElement | null | "none" }>({ key: "", img: null });
   const held = useRef<Dir[]>([]);
   const npcFacing = useRef<Record<string, Dir>>({});
   const bgImg = useRef<HTMLImageElement | null>(null);
@@ -118,6 +125,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
     if (!interior || !def || !url || !trainer) return;
     walk.current = initialWalk((interior.arrive ?? def.spawn).x, (interior.arrive ?? def.spawn).y, "up");
     held.current = [];
+    follower.current = null;
+    followKey.current = "";
     npcFacing.current = Object.fromEntries(def.npcs.map((n) => [npcKey(n), n.facing]));
     phase.current = "idle";
     starting.current = false;
@@ -148,6 +157,28 @@ export function InteriorView({ visible }: { visible: boolean }) {
       timers.current = [];
     };
   }, [interior?.kind, interior?.door.x, interior?.door.y, url, trainer]);
+
+  // 내 대표 포켓몬(종·이로치): 처음 한 번 읽고 바뀌면 알림을 받는다.
+  useEffect(() => {
+    let dead = false;
+    Promise.all([invoke<number | null>("get_representative"), invoke<boolean>("get_representative_shiny").catch(() => false)])
+      .then(([sp, sh]) => {
+        if (!dead) myRep.current = { speciesId: sp ?? null, shiny: sh === true };
+      })
+      .catch(() => {});
+    let off: (() => void) | null = null;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) => listen<{ speciesId: number | null; shiny?: boolean }>("representative-changed", (e) => {
+        myRep.current = { speciesId: e.payload.speciesId ?? null, shiny: e.payload.shiny === true };
+        follower.current = null;
+      }))
+      .then((f) => (dead ? f() : (off = f)))
+      .catch(() => {});
+    return () => {
+      dead = true;
+      off?.();
+    };
+  }, []);
 
   const draw = () => {
     const canvas = canvasRef.current;
@@ -215,6 +246,35 @@ export function InteriorView({ visible }: { visible: boolean }) {
       const p = npcPos.current[npcKey(n)] ?? n;
       return sh ? [{ y: p.y, paint: () => sprite(sh, 0, DIR_ROW[npcFacing.current[npcKey(n)] ?? n.facing], p.x, p.y) }] : [];
     });
+    {
+      const rep = myRep.current;
+      if (canFollow(rep.speciesId)) {
+        const nowMs = performance.now();
+        // 건물 안은 칸이 좁아 뒤 칸이 막혔는지 따지지 않고 주인공 칸에서 시작해 겹친 채 따라나선다.
+        if (!follower.current || lostOwner(follower.current, st.x, st.y)) follower.current = placeFollower(st.x, st.y, st.move?.dir ?? st.facing, nowMs, () => false);
+        const key = `${rep.shiny ? "s" : "n"}${rep.speciesId}`;
+        if (followSheet.current.key !== key) {
+          followSheet.current = { key, img: null };
+          loadImage(`${url}/sprites/follow/walk${rep.shiny ? "-shiny" : ""}/${rep.speciesId}.png`)
+            .then((img) => {
+              if (followSheet.current.key === key) followSheet.current.img = img;
+              kickRef.current();
+              draw();
+            })
+            .catch(() => {
+              if (followSheet.current.key === key) followSheet.current.img = "none";
+            });
+        }
+        const fimg = followSheet.current.img;
+        if (fimg && fimg !== "none") {
+          const fw = follower.current;
+          const fc = followCell(fw, nowMs);
+          const cell = Math.round(fimg.width / 4);
+          const rect = followRect(fc.x, fc.y, T, cell);
+          actors.push({ y: Math.round(fc.y) - 0.01, paint: () => ctx.drawImage(fimg, fc.col * cell, fc.row * cell, cell, cell, rect.dx, rect.dy, rect.size, rect.size) });
+        }
+      } else follower.current = null;
+    }
     if (sheets.current.hero) {
       const hero = sheets.current.hero;
       const cell = heroCell(st);
@@ -248,6 +308,13 @@ export function InteriorView({ visible }: { visible: boolean }) {
       last.current = now;
       const n = advance(st, { collision: interiorCollisionNow(d, roomState()), heights: d.rows.map((r) => r.split("").map(() => 0)) }, { dir: live.current.place || phase.current !== "idle" ? null : currentDir(held.current), run: false, bike: false }, dt);
       walk.current = n;
+      if (n.move) {
+        const mk = `${n.move.fromX},${n.move.fromY},${n.move.toX},${n.move.toY}`;
+        if (mk !== followKey.current) {
+          followKey.current = mk;
+          if (follower.current) follower.current = followStep(follower.current, { x: n.move.fromX, y: n.move.fromY }, n.move.duration, performance.now(), n.move.mode);
+        }
+      } else followKey.current = "";
       draw();
       // 체육관: 멈춰 선 자리가 이기지 않은 트레이너의 시야 안이면 싸움이 시작된다
       if (!n.move && hasTrainers(d.kind) && phase.current === "idle" && defeated.current && !live.current.place) {

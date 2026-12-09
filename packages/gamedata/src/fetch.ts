@@ -364,6 +364,15 @@ async function main() {
   for (const f of readdirSync(followSrc)) {
     if (/^\d+\.png$/.test(f)) copyFileSync(new URL(f, followSrc), join(followDir, f));
   }
+  // 걷기 시트(네 방향·걸음 자세를 한 장에 합친 것, 이로치는 walk-shiny): 필드에서 따라오는 포켓몬
+  for (const sub of ["walk", "walk-shiny"]) {
+    const from = new URL(`${sub}/`, followSrc);
+    const to = join(followDir, sub);
+    mkdirSync(to, { recursive: true });
+    for (const f of readdirSync(from)) {
+      if (/^\d+\.png$/.test(f)) copyFileSync(new URL(f, from), join(to, f));
+    }
+  }
   // 파티 패널용 작은 메뉴 아이콘(1~5세대). 7세대 아이콘이 없으면 8세대로 대신한다.
   const iconDir = join(outDir, "icons");
   mkdirSync(iconDir, { recursive: true });

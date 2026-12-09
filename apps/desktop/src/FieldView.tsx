@@ -27,6 +27,10 @@ import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fa
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
+import { tintFor, useTimePeriod } from "./timePeriod";
+import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
+import { useFieldLoc } from "./fieldLoc";
+import { areaMapAt } from "./worldAreas";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -100,10 +104,11 @@ type Resources = {
   floor: Placement[];
 };
 
-type Other = { name: string; trainer: string | null; w: OtherWalker };
+type Other = { name: string; trainer: string | null; w: OtherWalker; /** 이 사람 대표 포켓몬이 따라오는 모습(화면에서만 계산) */ follow?: OtherWalker };
 type PresenceEvent =
   | { type: "presence"; id: string; name: string; trainer: string | null; x: number; y: number; dir: Dir; mode: MoveMode; ms: number }
   | { type: "presence_leave"; id: string }
+  | { type: "roster"; players: { id: string; speciesId: number; shiny?: boolean }[] }
   | { type: "box_gift"; byName: string; reward: { kind: string; creature?: { nameKo: string }; cd?: { nameKo: string } } }
   | { type: "time_levelup"; ups: { nameKo: string; level: number; evolve: boolean }[] };
 type Sheets = Record<MoveMode, HTMLImageElement>;
@@ -199,6 +204,15 @@ function isTyping(t: EventTarget | null): boolean {
  * 위 화면의 필드: 주인공이 화면 가운데에서 걷는다. 움직이는 동안만 requestAnimationFrame 으로 다시 그린다.
  * visible 이 false 면(상자 결과·강점 보기 등이 위 화면을 쓰는 중) 숨기고 키도 받지 않는다. 상태는 그대로 둔다.
  */
+/** 시간대 색 덧씌움(아침 주황·밤 푸른 어둠). 바깥 지도에만, 동굴 같은 안쪽 지도는 그대로. 바뀔 때 3초에 걸쳐 부드럽게. 자기 안에서만 다시 그린다. */
+function TimeTint({ url }: { url: string }) {
+  const period = useTimePeriod(url);
+  const loc = useFieldLoc();
+  const indoor = !!loc && !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
+  const t = tintFor(period, indoor);
+  return <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />;
+}
+
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
   const url = useServerUrl();
   const urlRef = useRef(url);
@@ -228,6 +242,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const raf = useRef(0);
   const last = useRef(0);
   const others = useRef(new Map<string, Other>());
+  // 데리고 걷기: 내 대표(종·이로치)와 그 모습, 접속자별 대표(roster), 걷기 시트 캐시("n|s" + 종 번호, 없는 그림은 "none")
+  const myRep = useRef<{ speciesId: number | null; shiny: boolean }>({ speciesId: null, shiny: false });
+  const follower = useRef<OtherWalker | null>(null);
+  const followMoveKey = useRef("");
+  const rosterRep = useRef(new Map<string, { speciesId: number; shiny: boolean }>());
+  const followSheets = useRef(new Map<string, HTMLImageElement | "loading" | "none">());
+  const followBusy = useRef(false);
   const sheetCache = useRef(new Map<string, Sheets | "loading">());
   const sentKey = useRef("");
   // 말풍선: 보낸 사람(내 것은 "me", 남은 계정 id)별 마지막 전체 채팅
@@ -301,6 +322,26 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           kickRef.current();
         })
         .catch(() => sheetCache.current.set(trainer, "loading"));
+    }
+    return null;
+  };
+
+  // 따라오는 포켓몬의 걷기 시트(서버 /sprites/follow/walk[-shiny]/<번호>.png). 받는 동안·옛 서버(404)면 null → 그리지 않는다.
+  const followSheet = (speciesId: number, shiny: boolean): HTMLImageElement | null => {
+    const url = urlRef.current;
+    if (!url) return null;
+    const key = `${shiny ? "s" : "n"}${speciesId}`;
+    const hit = followSheets.current.get(key);
+    if (hit && hit !== "loading" && hit !== "none") return hit;
+    if (!hit) {
+      followSheets.current.set(key, "loading");
+      loadImage(`${url}/sprites/follow/walk${shiny ? "-shiny" : ""}/${speciesId}.png`)
+        .then((img) => {
+          followSheets.current.set(key, img);
+          kickRef.current();
+          drawRef.current();
+        })
+        .catch(() => followSheets.current.set(key, "none"));
     }
     return null;
   };
@@ -388,7 +429,46 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         },
       },
     ];
-    for (const o of others.current.values()) {
+    // 데리고 걷기: 내 대표 포켓몬이 한 칸 뒤를 따라온다. 자전거·파도타기 중엔 숨고(다시 내리면 주인공 뒤에 다시 선다), 5세대 대표는 따라오지 않는다.
+    const paintFollower = (sheet: HTMLImageElement, w: OtherWalker): Actor => {
+      const fc = followCell(w, nowMs);
+      const cell = Math.round(sheet.width / 4);
+      const rect = followRect(fc.x, fc.y, T, cell);
+      return {
+        row: Math.round(fc.y),
+        paint: () => {
+          ctx.fillStyle = "rgba(0,0,0,0.2)";
+          ctx.beginPath();
+          ctx.ellipse((fc.x + 0.5) * T - camX, (fc.y + 1) * T - 3 - camY, Math.min(10, rect.size * 0.18), 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(sheet, fc.col * cell, fc.row * cell, cell, cell, rect.dx - camX, rect.dy - camY, rect.size, rect.size);
+        },
+      };
+    };
+    {
+      const rep = myRep.current;
+      const hidden = surfing.current || keys.current.bike || !canFollow(rep.speciesId);
+      if (hidden) follower.current = null;
+      else {
+        const free = (x: number, y: number) => walkable(r.world, x, y);
+        if (!follower.current || lostOwner(follower.current, st.x, st.y)) follower.current = placeFollower(st.x, st.y, st.move?.dir ?? st.facing, nowMs, free);
+        const sheet = followSheet(rep.speciesId!, rep.shiny);
+        if (sheet) {
+          const a = paintFollower(sheet, follower.current);
+          a.above = renderLayer(st) === 1;
+          actors.unshift(a); // 같은 줄이면 주인공이 위에 그려진다
+        }
+      }
+    }
+    for (const [oid, o] of others.current) {
+      const rep = rosterRep.current.get(oid);
+      if (o.follow && rep && canFollow(rep.speciesId) && o.w.mode !== "bike" && o.w.mode !== "surf") {
+        const fsheet = followSheet(rep.speciesId, rep.shiny);
+        if (fsheet) {
+          const fr = followCell(o.follow, nowMs);
+          if (!(fr.x * T - camX < -96 || fr.x * T - camX > cw + 96 || fr.y * T - camY < -96 || fr.y * T - camY > ch + 96)) actors.push(paintFollower(fsheet, o.follow));
+        }
+      }
       const sheets = sheetFor(o.trainer);
       if (!sheets) continue;
       const rr = otherRender(o.w, nowMs);
@@ -698,6 +778,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current, bridges: r.world.bridges }, inp, dt);
       const n = walk.current;
       announce(n, inp);
+      // 데리고 걷기: 내가 한 칸 걸음을 시작하면 포켓몬은 내가 있던 칸으로 같은 시간 동안 걸어간다.
+      if (n.move) {
+        const mk = `${n.move.fromX},${n.move.fromY},${n.move.toX},${n.move.toY}`;
+        if (mk !== followMoveKey.current) {
+          followMoveKey.current = mk;
+          if (follower.current) follower.current = followStep(follower.current, { x: n.move.fromX, y: n.move.fromY }, n.move.duration, performance.now(), n.move.mode);
+        }
+      } else followMoveKey.current = "";
       // 풀숲 칸에 막 도착했으면 일정 확률로 야생 포켓몬을 만난다(서버가 상대와 레벨을 정한다).
       const arrived = st.move && (!n.move || n.move.toX !== st.move.toX || n.move.toY !== st.move.toY) ? { x: st.move.toX, y: st.move.toY } : null;
       if (arrived) {
@@ -712,7 +800,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       draw();
       const t = performance.now();
       const othersMoving = [...others.current.values()].some((o) => o.w.ms > 0 && t - o.w.t0 < o.w.ms + 50);
-      if (n.move || inp.dir || n.turn > 0 || othersMoving) raf.current = requestAnimationFrame(tick);
+      const fw = follower.current;
+      const followerMoving = !!fw && fw.ms > 0 && t - fw.t0 < fw.ms + 50;
+      if (n.move || inp.dir || n.turn > 0 || othersMoving || followerMoving) raf.current = requestAnimationFrame(tick);
     },
     [draw, announce, reportCell, startWarp],
   );
@@ -1099,6 +1189,26 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return true;
   };
   // 앞 칸에 다른 플레이어가 있으면 대전·교환 선택 창을 연다(풀베기 나무·파도·전설이 먼저다). 서버는 방향을 보지 않으므로 앞 칸 판정은 여기서 한다.
+  // 바라보는 칸에 내 포켓몬이 서 있으면(주인공이 뒤를 돌아본 때) 짧은 반응 문장을 보여 준다. 이름은 서버의 내 포켓몬 목록에서 읽는다.
+  const followFront = (): boolean => {
+    const st = walk.current;
+    const f = follower.current;
+    if (!st || st.move || !f || f.ms > 0 && performance.now() - f.t0 < f.ms) return false;
+    const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[st.facing];
+    if (f.toX !== st.x + d[0]! || f.toY !== st.y + d[1]!) return false;
+    if (followBusy.current) return true;
+    followBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    const pick = Math.random();
+    invoke<{ representativeId: string | null; creatures: { id: string; nameKo: string }[] }>("get_creatures")
+      .then((c) => c.creatures.find((x) => x.id === c.representativeId)?.nameKo ?? "포켓몬")
+      .catch(() => "포켓몬")
+      .then((name) => say(followReaction(name, pick)))
+      .finally(() => {
+        followBusy.current = false;
+      });
+    return true;
+  };
   const talkFront = () => {
     const st = walk.current;
     if (!st || st.move || !res.current) return;
@@ -1134,6 +1244,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           window.dispatchEvent(new CustomEvent("kant:toast", { detail: giftToastLines(ev) }));
         } else if (ev.type === "presence_leave") {
           others.current.delete(ev.id);
+        } else if (ev.type === "roster") {
+          // 접속 중인 사람들의 대표 포켓몬(종·이로치): 그 사람 뒤를 따라다니는 모습에 쓴다(서버는 DB 에 쓰지 않고 이미 보내던 목록이다).
+          const m = new Map<string, { speciesId: number; shiny: boolean }>();
+          for (const p of ev.players ?? []) if (p && typeof p.id === "string" && typeof p.speciesId === "number") m.set(p.id, { speciesId: p.speciesId, shiny: p.shiny === true });
+          rosterRep.current = m;
+        } else if (ev.type !== "presence") {
+          // 모르는 알림(앞으로 서버가 더할 수 있는 것)은 무시한다
         } else {
           const prev = others.current.get(ev.id);
           const now = performance.now();
@@ -1142,9 +1259,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           // 멈출 때는 남은 거리를 짧게 미끄러져 간다. 시작점은 지금 그려지는 위치다.
           const dist = cur ? Math.hypot(cur.x - ev.x, cur.y - ev.y) : 0;
           const ms = ev.ms > 0 ? Math.round(ev.ms * 1.25) : dist > 0.01 ? Math.max(60, Math.round(dist * 150)) : 0;
+          // 데리고 걷기: 그 사람이 걸음을 시작하면 포켓몬이 그 사람이 있던 칸으로 걸어간다. 자전거·파도타기 중이거나 멀리 순간이동했으면 뒤 칸에 다시 세운다.
+          const follow = followOther(prev?.follow, prev ? { toX: prev.w.toX, toY: prev.w.toY, mode: prev.w.mode } : undefined, ev, ms, now);
           others.current.set(ev.id, {
             name: ev.name,
             trainer: ev.trainer,
+            follow,
             w: {
               fromX: ms > 0 && cur ? cur.x : ev.x,
               fromY: ms > 0 && cur ? cur.y : ev.y,
@@ -1163,6 +1283,24 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }),
     );
     add(listen("presence-connected", () => others.current.clear()));
+    // 내 대표 포켓몬(종·이로치): 처음 한 번 읽고, 바뀌면 알림을 받는다. 포켓몬 이름은 바라보고 A 를 눌렀을 때만 따로 묻는다.
+    Promise.all([invoke<number | null>("get_representative"), invoke<boolean>("get_representative_shiny").catch(() => false)])
+      .then(([sp, sh]) => {
+        if (!dead) {
+          myRep.current = { speciesId: sp ?? null, shiny: sh === true };
+          follower.current = null;
+          kickRef.current();
+          drawRef.current();
+        }
+      })
+      .catch(() => {});
+    add(
+      listen<{ speciesId: number | null; shiny?: boolean }>("representative-changed", (e) => {
+        myRep.current = { speciesId: e.payload.speciesId ?? null, shiny: e.payload.shiny === true };
+        follower.current = null;
+        drawRef.current();
+      }),
+    );
     return () => {
       dead = true;
       offs.forEach((f) => f());
@@ -1428,7 +1566,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !surfFront() && !legendFront() && !trainerFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {
@@ -1459,6 +1597,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
+      <TimeTint url={url} />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
       <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}

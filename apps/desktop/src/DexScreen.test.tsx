@@ -58,7 +58,7 @@ describe("도감 아래 화면(목록)", () => {
     expect(document.querySelector(".dexbw-head")!.textContent).toContain("본 2 / 잡은 1");
   });
 
-  it("▲▼ 로 고르면 위 화면 항목이 바뀌고, 맨 끝에서 멈추며, ◀▶ 는 10칸씩 건너뛴다", async () => {
+  it("▲▼ 로 고르면 위 화면 항목이 바뀌고, 맨 끝에서 멈추며, ◀▶ 는 한 화면(크기를 못 재면 10칸)씩 건너뛴다", async () => {
     render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
     await flush();
     expect(top?.entry?.id).toBe(1);
@@ -169,16 +169,16 @@ describe("세대 완성 보상 줄", () => {
     await flush();
     expect(document.querySelector(".dexbw-reward")).toBeNull();
     await key("Tab");
-    expect(document.querySelector(".dexbw-reward")!.textContent).toContain("절반 / 완성");
+    expect(document.querySelector(".dexbw-reward")!.textContent).toContain("받을 보상이 있다");
     expect(document.querySelector(".dexbw-claim")).not.toBeNull();
   });
 
-  it("받은 단계는 ✓ 로 보이고 버튼은 없다", async () => {
+  it("받을 보상이 없으면(이미 받음) 보상 줄이 아예 없다", async () => {
     current.d = withRewards({ claimed: true, claimable: false });
     render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
     await flush();
     await key("Tab");
-    expect(document.querySelector(".dexbw-reward")!.textContent).toContain("절반 ✓ / 완성");
+    expect(document.querySelector(".dexbw-reward")).toBeNull();
     expect(document.querySelector(".dexbw-claim")).toBeNull();
   });
 
