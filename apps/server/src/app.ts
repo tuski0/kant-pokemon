@@ -753,7 +753,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
 
   // ---- 야생 전투 ----
   const currentPeriod = (): TimePeriod => opts.periodOverride ?? timePeriodAt(chatClock.now());
-  // 시간대: 서버 한국 시간 기준 하나(인증 없는 가벼운 응답). 앱은 시작할 때와 1분마다 한 번씩만 묻는다.
+  // 시간대: 서버 시계 기준 하나, 하루 24분(인증 없는 가벼운 응답). 앱은 시작할 때와 15초마다 한 번씩만 묻는다.
   app.get(TIME_PATH, async (): Promise<TimeResponse> => ({ period: currentPeriod(), serverMs: chatClock.now() }));
   const wildCtx = (): WildCtx | null =>
     gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now(), period: currentPeriod } : null;

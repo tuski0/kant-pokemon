@@ -622,7 +622,7 @@ export interface WildCtx {
   moves: LoadedMoveData;
   rng: Rng;
   now: () => number;
-  /** 지금 시간대(서버 KST 기준). 없으면 낮(시간대 전용 종 없음). */
+  /** 지금 시간대(서버 시계 기준, 하루 24분). 없으면 낮(시간대 전용 종 없음). */
   period?: () => TimePeriod;
 }
 
