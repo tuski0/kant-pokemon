@@ -584,4 +584,18 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 39,
+    name: "dex_rewards",
+    up(db) {
+      // 도감 세대 완성 보상 받음 기록(2026-12-09). 기본 키가 같은 단계를 두 번 받지 못하게 한다. stage 는 'half'(절반)·'full'(완성).
+      db.exec(`CREATE TABLE IF NOT EXISTS dex_rewards (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        generation INTEGER NOT NULL,
+        stage TEXT NOT NULL,
+        claimed_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, generation, stage)
+      )`);
+    },
+  },
 ];

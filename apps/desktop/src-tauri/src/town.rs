@@ -197,6 +197,17 @@ pub async fn get_pokedex(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "GET", "/pokedex", None).await
 }
 
+/// 도감 세대 완성 보상 받기(서버가 잡은 수를 다시 세어 판정). 입력 횟수 잔액을 서버 값으로 맞춘다.
+#[tauri::command]
+pub async fn claim_dex_reward(app: AppHandle, generation: u32, stage: String) -> Result<Value, String> {
+    if stage != "half" && stage != "full" {
+        return Err("invalid_request".into());
+    }
+    let resp = crate::creature::call(app.clone(), "POST", "/pokedex/reward", Some(serde_json::json!({ "generation": generation, "stage": stage }))).await?;
+    sync_balance(&app, &resp);
+    Ok(resp)
+}
+
 #[tauri::command]
 pub async fn get_evolutions(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "GET", "/evolutions", None).await

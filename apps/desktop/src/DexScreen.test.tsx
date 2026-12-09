@@ -15,7 +15,18 @@ const dex = {
   }),
 };
 const current = { d: dex as unknown };
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string) => (cmd === "get_pokedex" ? Promise.resolve(current.d) : cmd === "get_server_url" ? Promise.resolve("http://x") : Promise.reject("other")) }));
+const claims: { generation: number; stage: string }[] = [];
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (cmd: string, args?: { generation: number; stage: string }) => {
+    if (cmd === "get_pokedex") return Promise.resolve(current.d);
+    if (cmd === "get_server_url") return Promise.resolve("http://x");
+    if (cmd === "claim_dex_reward") {
+      claims.push(args!);
+      return Promise.resolve({ generation: args!.generation, stage: args!.stage, alreadyClaimed: false, input: args!.stage === "half" ? 2000 : 10000, items: [], balance: 0 });
+    }
+    return Promise.reject("other");
+  },
+}));
 
 import { DexScreen } from "./DexScreen";
 import { DexTop } from "./DexTop";
@@ -142,5 +153,51 @@ describe("도감 위 화면(상세)", () => {
     expect(document.querySelector(".dex-name")!.textContent).toBe("???");
     expect(document.querySelector(".dex-art img")).toBeNull();
     expect(document.body.textContent).toContain("No.003");
+  });
+});
+
+describe("세대 완성 보상 줄", () => {
+  const withRewards = (half: { claimed: boolean; claimable: boolean }) => ({
+    ...dex,
+    rewards: [{ generation: 1, total: 25, caught: 14, half, full: { claimed: false, claimable: false } }],
+  });
+  beforeEach(() => { claims.length = 0; });
+
+  it("전체 탭에는 안 보이고, 세대 탭에서 받을 수 있을 때만 '보상 받기'가 뜬다", async () => {
+    current.d = withRewards({ claimed: false, claimable: true });
+    render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
+    await flush();
+    expect(document.querySelector(".dexbw-reward")).toBeNull();
+    await key("Tab");
+    expect(document.querySelector(".dexbw-reward")!.textContent).toContain("절반 / 완성");
+    expect(document.querySelector(".dexbw-claim")).not.toBeNull();
+  });
+
+  it("받은 단계는 ✓ 로 보이고 버튼은 없다", async () => {
+    current.d = withRewards({ claimed: true, claimable: false });
+    render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
+    await flush();
+    await key("Tab");
+    expect(document.querySelector(".dexbw-reward")!.textContent).toContain("절반 ✓ / 완성");
+    expect(document.querySelector(".dexbw-claim")).toBeNull();
+  });
+
+  it("버튼을 누르면 받고 안내를 띄우며, R 키도 같다(받을 게 없으면 R 은 아무 일도 안 한다)", async () => {
+    current.d = withRewards({ claimed: false, claimable: true });
+    render(<Provider><DexScreen version={0} onBack={() => {}} /></Provider>);
+    await flush();
+    await key("R");
+    expect(claims).toEqual([]); // 전체 탭에서는 받을 수 없다
+    await key("Tab");
+    current.d = withRewards({ claimed: true, claimable: false }); // 받은 뒤 새로 불러오면 받은 상태로 온다
+    await act(async () => { fireEvent.click(document.querySelector(".dexbw-claim")!); await Promise.resolve(); await Promise.resolve(); });
+    expect(claims).toEqual([{ generation: 1, stage: "half" }]);
+    await flush();
+    expect(document.querySelector(".dexbw-notice")!.textContent).toContain("입력 2,000회");
+    await flush();
+    expect(document.querySelector(".dexbw-claim")).toBeNull();
+    claims.length = 0;
+    await key("R");
+    expect(claims).toEqual([]);
   });
 });

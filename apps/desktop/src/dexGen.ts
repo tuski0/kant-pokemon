@@ -1,4 +1,4 @@
-import type { DexEntry } from "@kant/shared";
+import type { DexEntry, DexGenReward, DexRewardResponse, DexRewardStage } from "@kant/shared";
 
 /** 세대별 마지막 전국도감 번호(1세대 #1~151, 2세대 #152~251, …). */
 export const GEN_LAST = [151, 251, 386, 493, 649];
@@ -38,3 +38,29 @@ export function cycleTab(tab: number, count: number, dir: 1 | -1): number {
 }
 
 export const tabLabel = (tab: number) => (tab === 0 ? "전체" : `${tab}세대`);
+
+/** 세대 탭(1~N)의 보상 상태. 전체 탭(0)이거나 서버가 안 보냈으면 null. */
+export function rewardOfTab(rewards: DexGenReward[] | undefined, tab: number): DexGenReward | null {
+  return tab === 0 ? null : (rewards ?? []).find((r) => r.generation === tab) ?? null;
+}
+
+/** 지금 받을 수 있는 단계들(절반 → 완성 순). */
+export function claimableStages(r: DexGenReward | null): DexRewardStage[] {
+  if (!r) return [];
+  const out: DexRewardStage[] = [];
+  if (r.half.claimable) out.push("half");
+  if (r.full.claimable) out.push("full");
+  return out;
+}
+
+/** 맨 위 줄의 단계 표시: 받은 단계만 "✓", 못 받은 단계는 표시 없이 이름만. 예 "절반 ✓ / 완성". */
+export function stageText(r: DexGenReward): string {
+  return `절반${r.half.claimed ? " ✓" : ""} / 완성${r.full.claimed ? " ✓" : ""}`;
+}
+
+/** 받은 뒤 안내 문장. */
+export function rewardNotice(r: DexRewardResponse): string {
+  const name = r.stage === "half" ? "절반" : "완성";
+  const parts = [`입력 ${r.input.toLocaleString("ko-KR")}회`, ...r.items.map((i) => `${i.nameKo} ${i.qty}개`)];
+  return `${r.generation}세대 ${name} 보상: ${parts.join(", ")}을(를) 받았다!`;
+}

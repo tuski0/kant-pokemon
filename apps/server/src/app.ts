@@ -17,7 +17,7 @@ import { CenterError, healParty } from "./center.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
-import { DEX_PATH, getDex } from "./dex.js";
+import { claimDexReward, DEX_PATH, DEX_REWARD_PATH, DexRewardError, getDex } from "./dex.js";
 import { EvolveError, evolveCreature, listEvolutions, optionsFor } from "./evolution.js";
 import { MovesError, cdTargets, getMoves, hmTargets, learnMove, listCds, teachCd, teachHm } from "./moves.js";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
@@ -1247,6 +1247,16 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const g = wildGate(req, reply);
     if (!g) return reply;
     return getDex(db, g.ctx.data, g.account.id);
+  });
+  app.post(DEX_REWARD_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    try {
+      return claimDexReward(db, g.ctx.data, g.account.id, req.body);
+    } catch (e) {
+      if (e instanceof DexRewardError) return reply.code(e.status).send({ error: e.code });
+      throw e;
+    }
   });
 
   // ---- 진화 ----

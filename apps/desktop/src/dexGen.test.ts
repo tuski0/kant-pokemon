@@ -27,3 +27,32 @@ describe("세대 나누기", () => {
     expect(cycleTab(0, 3, -1)).toBe(2);
   });
 });
+
+import { claimableStages, rewardNotice, rewardOfTab, stageText } from "./dexGen";
+import type { DexGenReward } from "@kant/shared";
+
+const rw = (g: number, o: Partial<DexGenReward> = {}): DexGenReward => ({ generation: g, total: 10, caught: 5, half: { claimed: false, claimable: true }, full: { claimed: false, claimable: false }, ...o });
+
+describe("세대 완성 보상 순수 함수", () => {
+  it("rewardOfTab: 전체 탭이나 서버가 안 보낸 경우는 null, 세대 탭은 그 세대", () => {
+    expect(rewardOfTab([rw(1), rw(2)], 0)).toBeNull();
+    expect(rewardOfTab(undefined, 1)).toBeNull();
+    expect(rewardOfTab([rw(1), rw(2)], 2)?.generation).toBe(2);
+    expect(rewardOfTab([rw(1)], 3)).toBeNull();
+  });
+  it("claimableStages: 받을 수 있는 단계만 절반 → 완성 순", () => {
+    expect(claimableStages(null)).toEqual([]);
+    expect(claimableStages(rw(1))).toEqual(["half"]);
+    expect(claimableStages(rw(1, { full: { claimed: false, claimable: true } }))).toEqual(["half", "full"]);
+    expect(claimableStages(rw(1, { half: { claimed: true, claimable: false } }))).toEqual([]);
+  });
+  it("stageText: 받은 단계에만 ✓", () => {
+    expect(stageText(rw(1))).toBe("절반 / 완성");
+    expect(stageText(rw(1, { half: { claimed: true, claimable: false } }))).toBe("절반 ✓ / 완성");
+    expect(stageText(rw(1, { half: { claimed: true, claimable: false }, full: { claimed: true, claimable: false } }))).toBe("절반 ✓ / 완성 ✓");
+  });
+  it("rewardNotice: 입력과 물건을 한 문장으로", () => {
+    expect(rewardNotice({ generation: 2, stage: "half", alreadyClaimed: false, input: 2000, items: [], balance: 0 })).toBe("2세대 절반 보상: 입력 2,000회을(를) 받았다!");
+    expect(rewardNotice({ generation: 1, stage: "full", alreadyClaimed: false, input: 10000, items: [{ item: "ultra-ball", nameKo: "하이퍼볼", qty: 10 }], balance: 0 })).toContain("하이퍼볼 10개");
+  });
+});
