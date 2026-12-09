@@ -83,6 +83,8 @@ export interface ComposeDef {
   blank?: boolean;
   /** true 면 합성 원본(src, 지우기·투명 처리 뒤)을 시계 방향으로 90도 돌린 뒤 키운다(overlays 는 돌린 그림 위에 얹는다). */
   rotate90?: boolean;
+  /** true 면 회전(rotate90) 뒤의 그림을 좌우로 뒤집는다(통로 줄 위치는 그대로, 계단 쪽만 반대가 된다). */
+  flipX?: boolean;
   /** 겹쳐 저장된 그림의 일부에 다른 원본 조각의 투명 모양을 적용한다. */
   alphaMask?: { sheet: SheetId; src: Rect; x: number; y: number };
   /** 덧붙일 조각: 다른 시트의 사각형(px)을 scale 배로 키워 합성 그림의 (x,y)(키운 크기 기준 px)에 얹는다 */
@@ -304,6 +306,13 @@ export const PALETTE = {
     type: "object", kind: "gate",
     region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 8, rotate90: true },
+    footprint: { x: 0, y: 0, w: 8, h: 7 }, passage: { x: 0, y: 2, w: 8, h: 2 },
+  },
+  // 31번도로·32번도로 서쪽 게이트: ruinGateSide 를 좌우로 뒤집어 계단이 동쪽(길이 들어오는 쪽)에 오고 통로가 동서로 뚫린다. 크기·통로는 ruinGateSide 와 같다(8x7, 통로 y2~3).
+  gateSideEast: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 8, rotate90: true, flipX: true },
     footprint: { x: 0, y: 0, w: 8, h: 7 }, passage: { x: 0, y: 2, w: 8, h: 2 },
   },
   forestSteps: {
