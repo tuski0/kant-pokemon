@@ -48,6 +48,7 @@ import { getFacing, getOutdoorHint, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
 import { type ViewExit, buildingsOf, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
 import { PERIOD_LABEL, useGameClock } from "./timePeriod";
+import type { TimePeriod } from "@kant/shared";
 import "./game.css";
 
 const TOWN_ERROR_TEXT: Record<string, string> = {
@@ -207,11 +208,6 @@ function Home({ g, onGo, chatUnread, giftReady, dexReward }: { g: GameData; onGo
           <span className="cell-label">7</span>
           <strong>설정</strong>
         </button>
-        <div className="cell cell-time" aria-label={`지금 시간대 ${PERIOD_LABEL[period].name}`}>
-          <span className="cell-label">시간</span>
-          <strong>{PERIOD_LABEL[period].icon} {PERIOD_LABEL[period].name}</strong>
-          {clock && <span className="cell-label">{clock}</span>}
-        </div>
       </div>
       {giftReady && (
         <button className="btn gift-btn" onClick={() => onGo("gift")}>
@@ -229,6 +225,22 @@ function Home({ g, onGo, chatUnread, giftReady, dexReward }: { g: GameData; onGo
           </button>
         ))}
       </div>
+      <DigitalClock period={period} clock={clock} />
+    </div>
+  );
+}
+
+/** 홈 아래 빈 곳의 전자시계: 게임 시각(1분 = 실제 1초)과 시간대. 시계를 못 받으면(옛 서버) 시간대만 보인다. */
+function DigitalClock({ period, clock }: { period: TimePeriod; clock: string | null }) {
+  const [hh, mm] = clock ? clock.split(":") : ["--", "--"];
+  return (
+    <div className={`digi digi-${period}`} role="timer" aria-label={`게임 시각 ${clock ?? "알 수 없음"}, ${PERIOD_LABEL[period].name}`}>
+      <span className="digi-period">{PERIOD_LABEL[period].icon} {PERIOD_LABEL[period].name}</span>
+      <span className="digi-time">
+        {hh}
+        <span className="digi-colon">:</span>
+        {mm}
+      </span>
     </div>
   );
 }
