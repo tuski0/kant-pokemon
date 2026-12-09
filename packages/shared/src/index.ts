@@ -612,6 +612,39 @@ export interface DexResponse {
   /** 이로치로 잡아 본 종 수 */
   shinyCaught: number;
   entries: DexEntry[];
+  /** 세대별 완성 보상 상태(열린 세대마다 하나). 옛 서버는 보내지 않는다. */
+  rewards?: DexGenReward[];
+}
+/** 도감 세대 완성 보상 단계: 절반(대상의 50% 이상 잡음)·완성(대상 전부 잡음). */
+export type DexRewardStage = "half" | "full";
+export interface DexStageState {
+  /** 이미 받았나 */
+  claimed: boolean;
+  /** 지금 받을 수 있나(조건을 채웠고 아직 안 받음) */
+  claimable: boolean;
+}
+/** 한 세대의 보상 상태. 대상은 그 세대 종에서 환상 종을 뺀 것. */
+export interface DexGenReward {
+  generation: number;
+  total: number;
+  caught: number;
+  half: DexStageState;
+  full: DexStageState;
+}
+/** POST /pokedex/reward 본문. 오류: invalid_request(400), not_eligible(409). */
+export interface DexRewardRequest {
+  generation: number;
+  stage: DexRewardStage;
+}
+export interface DexRewardResponse {
+  generation: number;
+  stage: DexRewardStage;
+  /** 이번에 처음 받았으면 false, 이미 받았던 것을 다시 요청했으면 true(아무것도 더 주지 않음) */
+  alreadyClaimed: boolean;
+  input: number;
+  items: { item: string; nameKo: string; qty: number }[];
+  /** 지급 뒤 입력 횟수 잔액 */
+  balance: number;
 }
 /** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
 export interface EvolveRequest {

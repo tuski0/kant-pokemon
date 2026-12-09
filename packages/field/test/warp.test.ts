@@ -108,7 +108,7 @@ describe("월드 배치(layoutAll)", () => {
 describe("태초 동굴 연결", () => {
   it("전체 월드 검증이 통과한다(워프 연결성 포함)", () => {
     expect(validateWorld(real)).toEqual([]);
-  });
+  }, 30_000); // 월드 전체 검사라 느리다(지도가 늘어 기본 5초를 넘김)
   it("워프 짝: ③ 동굴 입구 -> 동굴, 동굴 입구 칸 3개 -> ③, 동굴 출구 3칸 -> ④ 쪽 길, 그 길 끝 -> 동굴 출구", () => {
     expect(byId("tc-3").warps.filter((w) => w.target === "tc-cave-1")).toEqual([{ x: 90, y: 5, target: "tc-cave-1", to: { x: 7, y: 42 }, dir: "up" }]);
     const cave = byId("tc-cave-1");

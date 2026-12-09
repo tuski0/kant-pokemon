@@ -1,8 +1,81 @@
 import type Database from "better-sqlite3";
 import { MAX_GENERATION, type LoadedGameData } from "@kant/gamedata";
-import type { DexEntry, DexResponse } from "@kant/shared";
+import { SHOP_ITEMS, type DexEntry, type DexGenReward, type DexResponse, type DexRewardResponse, type DexRewardStage } from "@kant/shared";
 
 export const DEX_PATH = "/pokedex";
+export const DEX_REWARD_PATH = "/pokedex/reward";
+
+/** 세대 완성 보상. 완성의 물건은 마스터볼 1개이고, 게임에 마스터볼이 없으면 상점에서 파는 가장 비싼 볼 10개다. */
+export const DEX_REWARD_INPUT: Record<DexRewardStage, number> = { half: 2000, full: 10000 };
+export function dexFullItems(): { item: string; nameKo: string; qty: number }[] {
+  const master = (SHOP_ITEMS as readonly { id: string; nameKo: string }[]).find((i) => i.id === "master-ball");
+  if (master) return [{ item: master.id, nameKo: master.nameKo, qty: 1 }];
+  const balls = SHOP_ITEMS.filter((i) => i.cat === "ball");
+  const best = balls.reduce((a, b) => (b.price > a.price ? b : a));
+  return [{ item: best.id, nameKo: best.nameKo, qty: 10 }];
+}
+
+export class DexRewardError extends Error {
+  constructor(public status: number, public code: string) {
+    super(code);
+  }
+}
+
+/** 열린 세대의 보상 대상 종 id: 그 세대 종에서 환상 종을 뺀 것. */
+function rewardTargets(data: LoadedGameData, generation: number): number[] {
+  return data.species.filter((s) => s.generation === generation && !s.isMythical).map((s) => s.id);
+}
+const stageMet = (stage: DexRewardStage, caught: number, total: number) => total > 0 && (stage === "half" ? caught * 2 >= total : caught === total);
+
+function claimedStages(db: Database.Database, accountId: string, generation: number): Set<string> {
+  return new Set((db.prepare(`SELECT stage FROM dex_rewards WHERE account_id = ? AND generation = ?`).all(accountId, generation) as { stage: string }[]).map((r) => r.stage));
+}
+function caughtOf(db: Database.Database, accountId: string, targets: number[]): number {
+  const set = new Set(targets);
+  const rows = db.prepare(`SELECT species_id FROM pokedex WHERE account_id = ? AND caught_at_ms IS NOT NULL`).all(accountId) as { species_id: number }[];
+  return rows.filter((r) => set.has(r.species_id)).length;
+}
+
+/** 세대별 보상 상태(열린 세대 전부). */
+export function dexRewards(db: Database.Database, data: LoadedGameData, accountId: string): DexGenReward[] {
+  const out: DexGenReward[] = [];
+  for (let g = 1; g <= MAX_GENERATION; g++) {
+    const targets = rewardTargets(data, g);
+    if (targets.length === 0) continue;
+    const caught = caughtOf(db, accountId, targets);
+    const done = claimedStages(db, accountId, g);
+    const st = (stage: DexRewardStage) => ({ claimed: done.has(stage), claimable: !done.has(stage) && stageMet(stage, caught, targets.length) });
+    out.push({ generation: g, total: targets.length, caught, half: st("half"), full: st("full") });
+  }
+  return out;
+}
+
+/**
+ * 보상 받기. 서버가 잡은 수를 다시 세어 판정하고, 입력·물건 지급과 받음 기록을 한 트랜잭션에 넣는다.
+ * 이미 받은 단계면 아무것도 더 주지 않고 같은 내용(alreadyClaimed)을 돌려준다.
+ */
+export function claimDexReward(db: Database.Database, data: LoadedGameData, accountId: string, body: unknown, nowMs: number = Date.now()): DexRewardResponse {
+  const b = (body ?? {}) as { generation?: unknown; stage?: unknown };
+  const g = b.generation;
+  const stage = b.stage;
+  if (typeof g !== "number" || !Number.isInteger(g) || g < 1 || g > MAX_GENERATION || (stage !== "half" && stage !== "full")) throw new DexRewardError(400, "invalid_request");
+  return db.transaction((): DexRewardResponse => {
+    const items = stage === "full" ? dexFullItems() : [];
+    const input = DEX_REWARD_INPUT[stage];
+    const balanceOf = () => (db.prepare(`SELECT input_balance AS b FROM players WHERE id = ?`).get(accountId) as { b: number } | undefined)?.b ?? 0;
+    const already = db.prepare(`SELECT 1 FROM dex_rewards WHERE account_id = ? AND generation = ? AND stage = ?`).get(accountId, g, stage);
+    if (already) return { generation: g, stage, alreadyClaimed: true, input, items, balance: balanceOf() };
+    const targets = rewardTargets(data, g);
+    if (!stageMet(stage, caughtOf(db, accountId, targets), targets.length)) throw new DexRewardError(409, "not_eligible");
+    db.prepare(`INSERT INTO dex_rewards (account_id, generation, stage, claimed_at_ms) VALUES (?, ?, ?, ?)`).run(accountId, g, stage, nowMs);
+    db.prepare(`INSERT OR IGNORE INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, ?)`).run(accountId, nowMs);
+    db.prepare(`UPDATE players SET input_balance = input_balance + ? WHERE id = ?`).run(input, accountId);
+    for (const it of items) {
+      db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, ?) ON CONFLICT(account_id, item) DO UPDATE SET qty = qty + excluded.qty`).run(accountId, it.item, it.qty);
+    }
+    return { generation: g, stage, alreadyClaimed: false, input, items, balance: balanceOf() };
+  })();
+}
 
 /** 이 계정이 종을 "봤다"고 기록한다(이미 있으면 그대로). 야생·트레이너·관장·대전 상대를 만났을 때. */
 export function markSeen(db: Database.Database, accountId: string, speciesId: number, nowMs: number = Date.now()): void {
@@ -50,7 +123,7 @@ export function getDex(db: Database.Database, data: LoadedGameData, accountId: s
       entries.push({ ...base, ...(shinySet.has(sp.id) ? { shinyCaught: true } : {}), genus: sp.dex?.genus ?? "", heightDm: sp.dex?.heightDm ?? 0, weightHg: sp.dex?.weightHg ?? 0, flavor: sp.dex?.flavor ?? "" });
     } else entries.push(base);
   }
-  return { total: entries.length, seen, caught, shinyCaught, entries };
+  return { total: entries.length, seen, caught, shinyCaught, entries, rewards: dexRewards(db, data, accountId) };
 }
 
 export const DEX_PREVO_FIX = "dex-prevo-backfill";

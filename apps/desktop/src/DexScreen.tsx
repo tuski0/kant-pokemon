@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { DexResponse } from "@kant/shared";
+import type { DexResponse, DexRewardResponse } from "@kant/shared";
 import { arrowOf, bLabel, isB, useControls } from "./keymap";
 import { isTyping } from "./typing";
 import { useUi } from "./ui";
+import { claimableStages, countGen, cycleTab, filterGen, genTabs, rewardNotice, rewardOfTab, stageText, tabLabel } from "./dexGen";
 
 const pad = (n: number) => String(n).padStart(3, "0");
 const PAGE = 10;
@@ -20,6 +21,10 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
   const [data, setData] = useState<DexResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [sel, setSel] = useState(0);
+  const [tab, setTab] = useState(0);
+  const [reload, setReload] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const claiming = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -30,26 +35,63 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
     return () => {
       alive = false;
     };
-  }, [version]);
+  }, [version, reload]);
 
-  const entries = data?.entries ?? [];
+  const all = data?.entries ?? [];
+  const tabs = genTabs(all);
+  const curTab = Math.min(tab, tabs.length - 1);
+  const entries = filterGen(all, curTab);
+  const counts = countGen(entries);
+  const pickTab = (t: number) => {
+    setTab(t);
+    setSel(0);
+  };
+  const reward = rewardOfTab(data?.rewards, curTab);
+  const stages = claimableStages(reward);
+  /** 받을 수 있는 보상을 전부 받고(절반 → 완성), 안내를 띄운 뒤 도감을 새로 불러온다. */
+  const claim = async () => {
+    if (!reward || claiming.current) return;
+    claiming.current = true;
+    try {
+      const got: DexRewardResponse[] = [];
+      for (const stage of claimableStages(reward)) got.push(await invoke<DexRewardResponse>("claim_dex_reward", { generation: reward.generation, stage }));
+      setNotice(got.map(rewardNotice).join(" "));
+    } catch {
+      setNotice("보상을 받지 못했다. 잠시 뒤 다시 시도해 줘.");
+    } finally {
+      claiming.current = false;
+      setReload((n) => n + 1);
+    }
+  };
   const cur = Math.min(sel, Math.max(0, entries.length - 1));
   const entry = entries[cur] ?? null;
 
   // 위 화면 맞추기. 화면을 나가면 필드로 돌아간다.
   useEffect(() => {
-    setDexView(data ? { entry, seen: data.seen, caught: data.caught, shinyCaught: data.shinyCaught, total: data.total } : null);
-  }, [data, entry, setDexView]);
+    setDexView(data ? { entry, seen: counts.seen, caught: counts.caught, shinyCaught: counts.shinyCaught, total: counts.total } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, entry, curTab, setDexView]);
   useEffect(() => () => setDexView(null), [setDexView]);
 
-  const keys = useRef({ cur, count: entries.length, onBack });
-  keys.current = { cur, count: entries.length, onBack };
+  const keys = useRef({ cur, count: entries.length, onBack, tab: curTab, tabCount: tabs.length, pickTab, canClaim: stages.length > 0, claim });
+  keys.current = { cur, count: entries.length, onBack, tab: curTab, tabCount: tabs.length, pickTab, canClaim: stages.length > 0, claim };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       const k = keys.current;
       const ak = arrowOf(e);
-      if (ak === "ArrowUp" || ak === "ArrowDown") {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (k.tabCount > 1) k.pickTab(cycleTab(k.tab, k.tabCount, e.shiftKey ? -1 : 1));
+      } else if (e.code === "KeyR" && !e.repeat) {
+        // 보상 받기 단축키: R (방향키·WASD 두 방식 모두 안 쓰는 키)
+        if (k.canClaim) {
+          e.preventDefault();
+          e.stopPropagation();
+          void k.claim();
+        }
+      } else if (ak === "ArrowUp" || ak === "ArrowDown") {
         e.preventDefault();
         setSel(stepDex(k.cur, k.count, ak === "ArrowDown" ? 1 : -1));
       } else if (ak === "ArrowLeft" || ak === "ArrowRight") {
@@ -73,9 +115,25 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
   return (
     <div className="dexbw">
       <div className="dexbw-head">
-        <span>본 {data?.seen ?? 0} / 잡은 {data?.caught ?? 0}{data?.shinyCaught ? ` / ★ ${data.shinyCaught}` : ""}</span>
-        <span className="dexbw-total">전체 {data?.total ?? 0}</span>
+        <span>본 {counts.seen} / 잡은 {counts.caught}{counts.shinyCaught ? ` / ★ ${counts.shinyCaught}` : ""}</span>
+        <span className="dexbw-total">전체 {counts.total}</span>
       </div>
+      {reward && (
+        <div className="dexbw-reward">
+          <span>{reward.caught}/{reward.total} · {stageText(reward)}</span>
+          {stages.length > 0 && <button className="dexbw-claim" onClick={() => void claim()}>보상 받기 (R)</button>}
+        </div>
+      )}
+      {notice && <p className="dexbw-notice" role="status">{notice}</p>}
+      {tabs.length > 1 && (
+        <div className="dexbw-tabs" role="tablist">
+          {tabs.map((t) => (
+            <button key={t} role="tab" aria-selected={t === curTab} className={t === curTab ? "dexbw-tab on" : "dexbw-tab"} onClick={() => pickTab(t)}>
+              {tabLabel(t)}
+            </button>
+          ))}
+        </div>
+      )}
       {failed && !data && <p className="dexbw-empty">도감을 불러오지 못했습니다</p>}
       <ul className="dexbw-list">
         {entries.map((e, i) => (
@@ -92,7 +150,7 @@ export function DexScreen({ version, onBack }: { version: number; onBack: () => 
         ))}
       </ul>
       <div className="dexbw-foot">
-        <span>▲▼ 고르기 · ◀▶ 10칸 · {bLabel()} 뒤로</span>
+        <span>▲▼ 고르기 · ◀▶ 10칸 · Tab 세대 · {bLabel()} 뒤로</span>
         <button className="dexbw-back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
       </div>
     </div>

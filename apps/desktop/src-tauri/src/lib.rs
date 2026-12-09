@@ -124,6 +124,7 @@ pub fn run() {
             town::field_move,
             town::get_evolutions,
             town::get_pokedex,
+            town::claim_dex_reward,
             town::get_last_position,
             town::evolve_creature,
             town::use_bag_item,

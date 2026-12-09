@@ -256,3 +256,9 @@
 @keyframes shiny-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(30deg); } }
 /* 2세대 열기 선물 버튼(받을 선물이 있을 때만 홈 맨 위에 뜬다) */
 .gift-btn { width: 100%; padding: 10px; font-weight: 700; background: #ffd040; color: #26324a; border: 2px solid #26324a; border-radius: 6px; }
+.dexbw-reward { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 8px; font-size: 12px; color: #ffe08a; background: rgba(0,0,0,0.3); }
+.dexbw-claim { font: inherit; font-size: 12px; color: #1a1a1a; background: #ffd34d; border: 2px solid #fff3b0; border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+.dexbw-notice { margin: 0; padding: 4px 8px; font-size: 12px; color: #fff; background: rgba(40, 120, 60, 0.85); }
+.dexbw-tabs { display: flex; gap: 4px; padding: 4px 8px; background: rgba(0,0,0,0.3); flex-wrap: wrap; }
+.dexbw-tab { font: inherit; font-size: 12px; color: #b9c6e0; background: rgba(20, 24, 34, 0.7); border: 2px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+.dexbw-tab.on { color: #fff; border-color: #fff; background: rgba(20, 24, 34, 0.95); }
