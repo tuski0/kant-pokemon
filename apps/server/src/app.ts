@@ -482,6 +482,23 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return fs.readFileSync(file);
   });
 
+  // 걷기 시트(필드에서 따라오는 포켓몬): 128x64(큰 포켓몬은 256x128) 한 장 = 열 아래·위·왼쪽·오른쪽, 줄 서 있음·걸음. 이로치는 walk-shiny.
+  const followWalk = (kind: "walk" | "walk-shiny") => async (req: { params: unknown }, reply: FastifyReply) => {
+    const m = /^(\d{1,3})\.png$/.exec((req.params as { file: string }).file);
+    const id = m ? Number(m[1]) : 0;
+    const file = followDir && id >= 1 && id <= 493 ? path.join(followDir, kind, `${id}.png`) : null;
+    if (!file || !fs.existsSync(file)) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    reply
+      .header("content-type", "image/png")
+      .header("cache-control", "public, max-age=86400")
+      .header("access-control-allow-origin", "*");
+    return fs.readFileSync(file);
+  };
+  app.get("/sprites/follow/walk/:file", followWalk("walk"));
+  app.get("/sprites/follow/walk-shiny/:file", followWalk("walk-shiny"));
   app.get("/sprites/follow/:file", async (req, reply) => {
     const m = /^(\d{1,3})\.png$/.exec((req.params as { file: string }).file);
     const id = m ? Number(m[1]) : 0;
