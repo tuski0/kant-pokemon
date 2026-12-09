@@ -266,3 +266,5 @@
 .dexbw-tabs { display: flex; gap: 4px; padding: 4px 8px; background: rgba(0,0,0,0.3); flex-wrap: wrap; }
 .dexbw-tab { font: inherit; font-size: 12px; color: #b9c6e0; background: rgba(20, 24, 34, 0.7); border: 2px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
 .dexbw-tab.on { color: #fff; border-color: #fff; background: rgba(20, 24, 34, 0.95); }
+
+.time-clock { position: absolute; right: 6px; top: 6px; z-index: 5; padding: 2px 8px; background: rgba(20, 28, 48, 0.7); border: 1px solid #fff; border-radius: 4px; color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; font-variant-numeric: tabular-nums; }

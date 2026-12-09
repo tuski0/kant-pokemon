@@ -47,7 +47,7 @@ import { FLY_HERE_TEXT, FLY_TOWNS, type FlyDetail, flyTownOfMap } from "./flyTow
 import { getFacing, getOutdoorHint, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
 import { type ViewExit, buildingsOf, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
-import { PERIOD_LABEL, useTimePeriod } from "./timePeriod";
+import { PERIOD_LABEL, useGameClock } from "./timePeriod";
 import "./game.css";
 
 const TOWN_ERROR_TEXT: Record<string, string> = {
@@ -177,7 +177,7 @@ function Home({ g, onGo, chatUnread, giftReady, dexReward }: { g: GameData; onGo
   const { conn, input, box, remaining, stopReason } = g;
   const canOpen = !!box?.hasBox && !!input && input.count >= BOX_COST;
   const url = useServerUrl();
-  const period = useTimePeriod(url);
+  const { period, clock } = useGameClock(url);
   return (
     <div className="home">
       {conn && conn.state !== "connected" && (
@@ -210,6 +210,7 @@ function Home({ g, onGo, chatUnread, giftReady, dexReward }: { g: GameData; onGo
         <div className="cell cell-time" aria-label={`지금 시간대 ${PERIOD_LABEL[period].name}`}>
           <span className="cell-label">시간</span>
           <strong>{PERIOD_LABEL[period].icon} {PERIOD_LABEL[period].name}</strong>
+          {clock && <span className="cell-label">{clock}</span>}
         </div>
       </div>
       {giftReady && (
