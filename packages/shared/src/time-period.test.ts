@@ -1,21 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { timePeriodAt } from "./index.js";
+import { GAME_DAY_MS, gameHourAt, timePeriodAt } from "./index.js";
 
-// KST = UTC+9. 2026-12-09 00:00 KST = 2026-12-08T15:00Z
-const kst = (h: number, m = 0) => Date.UTC(2026, 11, 8, 15, 0) + (h * 60 + m) * 60_000;
+// 하루 = 실제 24분, 게임 1시간 = 실제 1분
+const at = (h: number, m = 0) => (h * 60 + m) * 1000 + 5 * GAME_DAY_MS;
 
-describe("시간대(KST)", () => {
-  it("경계: 04:00 아침 시작, 10:00 낮, 20:00 밤, 03:59 밤", () => {
-    expect(timePeriodAt(kst(3, 59))).toBe("night");
-    expect(timePeriodAt(kst(4))).toBe("morning");
-    expect(timePeriodAt(kst(9, 59))).toBe("morning");
-    expect(timePeriodAt(kst(10))).toBe("day");
-    expect(timePeriodAt(kst(19, 59))).toBe("day");
-    expect(timePeriodAt(kst(20))).toBe("night");
-    expect(timePeriodAt(kst(0))).toBe("night");
+describe("시간대(하루 24분)", () => {
+  it("하루는 24분, 게임 1시간은 실제 1분", () => {
+    expect(GAME_DAY_MS).toBe(24 * 60_000);
+    expect(gameHourAt(at(7))).toBe(7);
+    expect(gameHourAt(at(23, 59))).toBe(23);
   });
-  it("UTC 가 아니라 한국 시간 기준(UTC 01:00 = KST 10:00 낮)", () => {
-    expect(timePeriodAt(Date.UTC(2026, 11, 9, 1, 0))).toBe("day");
-    expect(timePeriodAt(Date.UTC(2026, 11, 9, 19, 0))).toBe("morning"); // KST 04:00
+  it("경계: 4시 아침 시작, 10시 낮, 20시 밤, 3시 59분 밤", () => {
+    expect(timePeriodAt(at(3, 59))).toBe("night");
+    expect(timePeriodAt(at(4))).toBe("morning");
+    expect(timePeriodAt(at(9, 59))).toBe("morning");
+    expect(timePeriodAt(at(10))).toBe("day");
+    expect(timePeriodAt(at(19, 59))).toBe("day");
+    expect(timePeriodAt(at(20))).toBe("night");
+    expect(timePeriodAt(at(0))).toBe("night");
+  });
+  it("실제 길이: 아침 6분·낮 10분·밤 8분", () => {
+    let n = { morning: 0, day: 0, night: 0 };
+    for (let s = 0; s < 24 * 60; s++) n[timePeriodAt(s * 1000)]++;
+    expect(n).toEqual({ morning: 360, day: 600, night: 480 });
   });
 });

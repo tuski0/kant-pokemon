@@ -955,17 +955,23 @@ export interface FlyResponse {
 }
 /** 오류 코드: invalid_town(400), battle_active·duel_active·trade_active(409), no_badge·no_fly_pokemon·not_visited(403), town_not_found(404). */
 
-// ---- 시간대(2026-12-09): 서버 한국 시간(KST) 기준 아침 04~10·낮 10~20·밤 20~04 ----
+// ---- 시간대(2026-12-09): 하루 = 실제 24분(게임 1시간 = 실제 1분). 서버 시계 하나로 모두 같다. 아침 4~10시·낮 10~20시·밤 20~4시(게임 시각) ----
 export type TimePeriod = "morning" | "day" | "night";
 export const TIME_PATH = "/time";
+/** 게임 하루의 실제 길이(ms): 24분. 게임 1시간 = 실제 1분. */
+export const GAME_DAY_MS = 24 * 60_000;
 export interface TimeResponse {
   period: TimePeriod;
-  /** 서버가 이 시간대를 쟀을 때의 서버 시각(ms). 앱은 이 값을 쓰지 않고 period 만 쓴다(시계가 달라도 모두 같게 보이게). */
+  /** 서버가 이 시간대를 쟀을 때의 서버 시각(ms). */
   serverMs: number;
 }
-/** 한국 시간(UTC+9) 시각 → 시간대. 기준은 서버 하나라 앱은 직접 계산하지 않고 TIME_PATH 로 받는다. */
+/** 서버 시각(ms) → 게임 시각(0~23). 기준은 유닉스 시각 0 = 게임 0시라서 서버·시험이 같은 값을 얻는다. */
+export function gameHourAt(ms: number): number {
+  return Math.floor((((ms % GAME_DAY_MS) + GAME_DAY_MS) % GAME_DAY_MS) / 60_000);
+}
+/** 서버 시각 → 시간대. 앱은 직접 계산하지 않고 TIME_PATH 로 받는다. */
 export function timePeriodAt(ms: number): TimePeriod {
-  const hour = Math.floor((((ms + 9 * 3600_000) % 86_400_000) + 86_400_000) % 86_400_000 / 3600_000);
+  const hour = gameHourAt(ms);
   if (hour >= 4 && hour < 10) return "morning";
   if (hour >= 10 && hour < 20) return "day";
   return "night";

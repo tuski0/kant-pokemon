@@ -8,8 +8,8 @@ export const PERIOD_LABEL: Record<TimePeriod, { icon: string; name: string }> = 
   night: { icon: "☾", name: "밤" },
 };
 
-/** 서버에 시간대를 다시 묻는 간격(ms). 입력·걸음마다가 아니라 1분에 한 번이다. */
-export const TIME_POLL_MS = 60_000;
+/** 서버에 시간대를 다시 묻는 간격(ms). 입력·걸음마다가 아니라 15초에 한 번이다(하루가 24분이라 시간대가 몇 분마다 바뀐다). */
+export const TIME_POLL_MS = 15_000;
 
 /**
  * 필드 색 덧씌움: 아침 주황빛 약 18%, 낮은 없음, 밤 푸른 어둠 약 45%. 건물 안은 FieldView 에 안 뜨고,
@@ -20,7 +20,7 @@ export function tintFor(period: TimePeriod, indoor: boolean): { color: string; o
   return period === "morning" ? { color: "#ff9a3c", opacity: 0.18 } : { color: "#0a1450", opacity: 0.45 };
 }
 
-/** 서버 시간대를 받아 둔다(시작할 때와 1분마다). 못 받거나 옛 서버(/time 없음)면 낮으로 둔다. */
+/** 서버 시간대를 받아 둔다(시작할 때와 15초마다). 못 받거나 옛 서버(/time 없음)면 낮으로 둔다. */
 export function useTimePeriod(url: string): TimePeriod {
   const [period, setPeriod] = useState<TimePeriod>("day");
   useEffect(() => {
