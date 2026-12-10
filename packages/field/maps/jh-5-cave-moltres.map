@@ -11,6 +11,14 @@ legend: B = ruinGroundBlock
 legend: N = sea
 warp: 11,21 -> jh-5-cave-1f 15,8 down
 legendary: 11,16 moltres 146 50
+rockclimb: 4,12-4,12
+rockclimb: 5,13-6,13
+rockclimb: 7,14-7,14
+rockclimb: 8,15-9,15
+rockclimb: 18,12-18,12
+rockclimb: 16,13-17,13
+rockclimb: 15,14-15,14
+rockclimb: 13,15-14,15
 ground:
 BBBBBBBBBBBBBBBBBBBBBBB
 BBBBBBBBBBBBBBBBBBBBBBB

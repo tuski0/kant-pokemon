@@ -145,6 +145,33 @@ export type RockDef = Pt;
 export type BoulderDef = Pt;
 /** 암벽오르기 암벽 직사각형(지도 좌표, 양 끝 칸 포함). 모양은 폭포와 같다. */
 export type RockClimbDef = WaterfallDef;
+
+/**
+ * 암벽오르기 암벽 직사각형들을 서로 닿는(변·모서리) 것끼리 한 암벽으로 묶고, 암벽마다 둘레(암벽 칸과 위·아래·옆으로 닿는) 걸을 수 있는 칸 묶음을 돌려준다.
+ * 대각선 암벽은 작은 직사각형 여럿으로 적으면 한 암벽이 된다. 기술(암벽오르기)이 생기기 전에는 도달 검사에서만 이 묶음을 한 덩어리로 본다.
+ */
+export function rockClimbRings(rects: RockClimbDef[], walkable: (x: number, y: number) => boolean): Set<string>[] {
+  const parent = rects.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  for (let i = 0; i < rects.length; i++)
+    for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i]!;
+      const b = rects[j]!;
+      if (a.x0 <= b.x1 + 1 && b.x0 <= a.x1 + 1 && a.y0 <= b.y1 + 1 && b.y0 <= a.y1 + 1) parent[find(i)] = find(j);
+    }
+  const rings = new Map<number, Set<string>>();
+  rects.forEach((f, i) => {
+    const ring = rings.get(find(i)) ?? new Set<string>();
+    rings.set(find(i), ring);
+    for (let y = f.y0 - 1; y <= f.y1 + 1; y++)
+      for (let x = f.x0 - 1; x <= f.x1 + 1; x++) {
+        const inside = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
+        const side = (x >= f.x0 && x <= f.x1) || (y >= f.y0 && y <= f.y1);
+        if (!inside && side && walkable(x, y)) ring.add(`${x},${y}`);
+      }
+  });
+  return [...rings.values()];
+}
 /** 폭포 칸 직사각형(지도 좌표, 양 끝 칸 포함). */
 export interface WaterfallDef {
   x0: number;
@@ -1069,16 +1096,7 @@ export function validateMap(map: GridMap): string[] {
     }
 
   // 암벽오르기 암벽(rockclimb: 줄)마다 둘레의 걸을 수 있는 칸 묶음(기술이 생기기 전 표시용: 도달 검사만 이 묶음을 한 덩어리로 본다)
-  const rockRings: Set<string>[] = map.rockClimbs.map((f) => {
-    const ring = new Set<string>();
-    for (let y = f.y0 - 1; y <= f.y1 + 1; y++)
-      for (let x = f.x0 - 1; x <= f.x1 + 1; x++) {
-        const inside = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
-        const side = (x >= f.x0 && x <= f.x1) || (y >= f.y0 && y <= f.y1);
-        if (!inside && side && walkS(x, y)) ring.add(cellOf(x, y));
-      }
-    return ring;
-  });
+  const rockRings = rockClimbRings(map.rockClimbs, (x, y) => walkS(x, y));
 
   // 도달 가능성(BFS, 턱은 한 방향으로만 통과): 시작 칸과 각 연결 입구에서 모든 출구·문·연결 칸에 갈 수 있어야 한다
   const reach = (from: Pt): Set<string> => {
@@ -1502,6 +1520,7 @@ export function validateWarps(maps: GridMap[]): string[] {
       seen.add(k);
       queue.push({ id, x, y });
     };
+    const rockRingCache = new Map<string, Set<string>[]>();
     for (let qi = 0; qi < queue.length; qi++) {
       const cur = queue[qi]!;
       const m = byId.get(cur.id)!;
@@ -1515,16 +1534,23 @@ export function validateWarps(maps: GridMap[]): string[] {
           if (to !== null) push(cur.id, cur.x, to); // 폭포오르기: 폭포 위·아래 물 줄
         }
       // 암벽오르기(표시용): 암벽 둘레의 걸을 수 있는 칸끼리 이어진 것으로 본다
-      for (const f of m.rockClimbs) {
-        const onRing = (x: number, y: number) => {
-          const inside = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
-          const side = (x >= f.x0 && x <= f.x1) || (y >= f.y0 && y <= f.y1);
-          if (inside || !side || x < f.x0 - 1 || x > f.x1 + 1 || y < f.y0 - 1 || y > f.y1 + 1) return false;
-          const ch = col[y]?.[x];
-          return ch !== undefined && (WALKABLE.has(ch) || (m.surf === true && ch === "~"));
-        };
-        if (!onRing(cur.x, cur.y)) continue;
-        for (let y = f.y0 - 1; y <= f.y1 + 1; y++) for (let x = f.x0 - 1; x <= f.x1 + 1; x++) if (onRing(x, y)) push(cur.id, x, y);
+      if (m.rockClimbs.length > 0) {
+        let rings = rockRingCache.get(m.id);
+        if (!rings) {
+          const walkHere = (x: number, y: number) => {
+            const ch = col[y]?.[x];
+            return ch !== undefined && (WALKABLE.has(ch) || (m.surf === true && ch === "~"));
+          };
+          rings = rockClimbRings(m.rockClimbs, walkHere);
+          rockRingCache.set(m.id, rings);
+        }
+        for (const ring of rings) {
+          if (!ring.has(`${cur.x},${cur.y}`)) continue;
+          for (const k of ring) {
+            const [rx, ry] = k.split(",").map(Number) as [number, number];
+            push(cur.id, rx, ry);
+          }
+        }
       }
       for (const d of ["right", "left", "down", "up"] as const) {
         const n = stepOnGrid(col, cur.x, cur.y, d, undefined, m.surf);
