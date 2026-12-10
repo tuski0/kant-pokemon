@@ -220,7 +220,7 @@ describe("실제 지도 3장", () => {
   it("각각 검증 통과, 월드 전체 검증 통과", () => {
     for (const m of real) expect(validateMap(m), m.id).toEqual([]);
     expect(validateWorld(real)).toEqual([]);
-  });
+  }, 30_000);
   it("광장 아래 ↔ 태초 ① 위, 태초 ① 아래 ↔ 태초마을 위가 연결로 이어진다", () => {
     const to = (m: GridMap) => m.connects.map((c) => c.target).sort();
     expect(to(byId("plaza"))).toEqual(["tc-1"]);

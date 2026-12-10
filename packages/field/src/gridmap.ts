@@ -1054,6 +1054,16 @@ export function validateMap(map: GridMap): string[] {
     const queue: (Pt & { layer: Layer })[] = [{ ...from, layer: 0 }];
     while (queue.length > 0) {
       const c = queue.shift()!;
+      // 폭포오르기: 파도타기 중 폭포 위·아래 물 줄은 서로 이어진 것으로 본다(런타임 fieldMove waterfall)
+      if (map.surf)
+        for (const f of map.waterfalls) {
+          if (c.x < f.x0 || c.x > f.x1) continue;
+          const to = c.y === f.y0 - 1 ? f.y1 + 1 : c.y === f.y1 + 1 ? f.y0 - 1 : null;
+          if (to === null || seenState.has(`${c.x},${to},0`)) continue;
+          seenState.add(`${c.x},${to},0`);
+          seen.add(cellOf(c.x, to));
+          queue.push({ x: c.x, y: to, layer: 0 });
+        }
       for (const d of ["right", "left", "down", "up"] as const) {
         const n = stepOnBridge(col, c.x, c.y, c.layer, d, scene.heights, map.surf, map.bridges);
         if (!n) continue;
@@ -1077,10 +1087,13 @@ export function validateMap(map: GridMap): string[] {
     const first = connectionCells(c, W, H).find((p) => walkS(p.x, p.y));
     if (first) sources.push({ p: first, name: `연결(${c.dir} ${c.from}-${c.to}) 입구 (${first.x},${first.y})` });
   }
+  // 워프로 들어오는 땅(사다리 방처럼 다른 지도에서만 들어가는 곳)은 그 워프 칸에서 닿는 것도 닿는 것으로 본다
+  const viaWarp = new Set<string>();
+  for (const w of map.warps) if (walk(w.x, w.y)) for (const k of reach({ x: w.x, y: w.y })) viaWarp.add(k);
   for (const s of sources) {
     if (!walkS(s.p.x, s.p.y)) continue;
     const seen = reach(s.p);
-    for (const t of targets) if (!seen.has(cellOf(t.p.x, t.p.y))) err(`${s.name} 에서 ${t.what} 에 갈 수 없다`);
+    for (const t of targets) if (!seen.has(cellOf(t.p.x, t.p.y)) && !viaWarp.has(cellOf(t.p.x, t.p.y))) err(`${s.name} 에서 ${t.what} 에 갈 수 없다`);
   }
   return errors;
 }
@@ -1451,6 +1464,12 @@ export function validateWarps(maps: GridMap[]): string[] {
       const col = colOf(m);
       if (!col) continue;
       const { w, h } = sizeOf(m);
+      if (m.surf)
+        for (const f of m.waterfalls) {
+          if (cur.x < f.x0 || cur.x > f.x1) continue;
+          const to = cur.y === f.y0 - 1 ? f.y1 + 1 : cur.y === f.y1 + 1 ? f.y0 - 1 : null;
+          if (to !== null) push(cur.id, cur.x, to); // 폭포오르기: 폭포 위·아래 물 줄
+        }
       for (const d of ["right", "left", "down", "up"] as const) {
         const n = stepOnGrid(col, cur.x, cur.y, d, undefined, m.surf);
         if (n) {

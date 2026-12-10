@@ -31,6 +31,12 @@ function explore(startId: string, sx: number, sy: number): Set<string> {
   while (queue.length) {
     const [id, x, y] = queue.shift()!;
     const { col, heights } = colOf(id);
+    // 폭포오르기: 파도타기 중 폭포 위·아래 물 줄은 이어진다
+    for (const f of byId(id).waterfalls) {
+      if (x < f.x0 || x > f.x1) continue;
+      const to = y === f.y0 - 1 ? f.y1 + 1 : y === f.y1 + 1 ? f.y0 - 1 : null;
+      if (to !== null && !seen.has(key(id, x, to))) { seen.add(key(id, x, to)); queue.push([id, x, to]); }
+    }
     for (const d of DIRS) {
       const n = stepOnGrid(col, x, y, d, heights, true);
       if (!n) continue;
