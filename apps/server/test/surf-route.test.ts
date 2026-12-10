@@ -8,7 +8,10 @@ import { buildApp, type BuiltApp } from "../src/app.js";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { FIELD_MOVE_IDS } from "../src/fieldMove.js";
-import { SEA_ENCOUNTERS } from "../src/wild.js";
+import { seaTable } from "../src/wild.js";
+
+// 바다 표는 실제 시각의 시간대(아침·밤)에 따라 종이 더해진다. 시험이 언제 돌든 맞도록 세 시간대 표를 합쳐 본다.
+const anyPeriodSea = (section: number) => (["morning", "day", "night"] as const).flatMap((p) => seaTable(section, p) ?? []);
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 649 }, (_, i) => ({
@@ -81,7 +84,7 @@ describe("파도타기 라우트: POST /field-move surf, POST /wild/start sea", 
     const r = await call("POST", "/wild/start", { section: 4, sea: true });
     expect(r.statusCode).toBe(200);
     const enemy = (r.json() as { battle: { enemy: { speciesId: number; level: number } } }).battle.enemy;
-    expect(SEA_ENCOUNTERS[4]!.some((e) => e.id === enemy.speciesId && enemy.level >= e.min && enemy.level <= e.max)).toBe(true);
+    expect(anyPeriodSea(4).some((e) => e.id === enemy.speciesId && enemy.level >= e.min && enemy.level <= e.max)).toBe(true);
     // 땅을 밟으면 내린다
     db.prepare(`DELETE FROM wild_battles WHERE account_id = ?`).run(acc);
     await pos(1);

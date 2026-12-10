@@ -8,7 +8,10 @@ import { buildApp, type BuiltApp } from "../src/app.js";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { FIELD_MOVE_IDS } from "../src/fieldMove.js";
-import { FISHING_ENCOUNTERS, SEA_ENCOUNTERS } from "../src/wild.js";
+import { fishingTable } from "../src/wild.js";
+
+// 낚시 표는 실제 시각의 시간대(아침·밤)에 따라 종이 더해진다. 시험이 언제 돌든 맞도록 세 시간대 표를 합쳐 본다.
+const anyPeriod = (section: string) => (["morning", "day", "night"] as const).flatMap((p) => fishingTable(section, p) ?? []);
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 649 }, (_, i) => ({
@@ -85,7 +88,7 @@ describe("낚시 라우트: POST /wild/fish", () => {
     const r = await call("/wild/fish", { section: "none", x: 2, y: 0 });
     expect(r.statusCode).toBe(200);
     const enemy = (r.json() as { battle: { enemy: { speciesId: number; level: number } } }).battle.enemy;
-    expect(FISHING_ENCOUNTERS.none!.some((e) => e.id === enemy.speciesId && enemy.level >= e.min && enemy.level <= e.max)).toBe(true);
+    expect(anyPeriod("none").some((e) => e.id === enemy.speciesId && enemy.level >= e.min && enemy.level <= e.max)).toBe(true);
     // 전투 중에는 다시 못 건다
     expect((await call("/wild/fish", { section: "none", x: 2, y: 0 })).json()).toMatchObject({ error: "battle_active" });
     // ④ 는 바다 표를 그대로 쓴다
@@ -94,7 +97,7 @@ describe("낚시 라우트: POST /wild/fish", () => {
     const r4 = await call("/wild/fish", { section: "4", x: 2, y: 0 });
     expect(r4.statusCode).toBe(200);
     const e4 = (r4.json() as { battle: { enemy: { speciesId: number } } }).battle.enemy;
-    expect(SEA_ENCOUNTERS[4]!.some((e) => e.id === e4.speciesId)).toBe(true);
+    expect(anyPeriod("4").some((e) => e.id === e4.speciesId)).toBe(true);
     ws.close();
   }, 15_000);
 });
