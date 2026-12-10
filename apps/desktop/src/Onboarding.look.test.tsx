@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => new Promise(() => 
 
 import { StrictMode, useState, type ReactNode } from "react";
 import { LookStep, OnboardTop } from "./Onboarding";
-import { UiContext } from "./ui";
+import { UiContext, useUi } from "./ui";
 
 function Provider({ children }: { children: ReactNode }) {
   const [scene, setScene] = useState<any>(null);
@@ -37,5 +37,25 @@ describe("주인공 고르기", () => {
     await act(async () => {});
     await act(async () => { fireEvent.click(getByLabelText("빛나")); });
     expect(container.querySelector(".top img")?.getAttribute("src")).toContain("/sprites/trainers/dawn.png");
+  });
+});
+
+describe("예/아니오 장면(onCancel)", () => {
+  it("다 찍힌 뒤 A 는 onAdvance, B 는 onCancel 을 부른다", async () => {
+    const onAdvance = vi.fn();
+    const onCancel = vi.fn();
+    function Show() {
+      const { setScene } = useUi();
+      return <button onClick={() => setScene({ art: null, artKey: "k", anim: "fade", text: "ab", onAdvance, onCancel })}>go</button>;
+    }
+    const { getByText, container } = render(<Provider><div className="top"><OnboardTop /></div><Show /></Provider>);
+    await act(async () => { fireEvent.click(getByText("go")); });
+    expect(container.querySelector(".dialog")).not.toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape", code: "Escape" }); });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onAdvance).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(window, { key: "z", code: "KeyZ" }); });
+    expect(onAdvance).toHaveBeenCalledTimes(1);
   });
 });

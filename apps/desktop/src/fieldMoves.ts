@@ -1,5 +1,5 @@
-// 괴력 바위(밀기)와 폭포오르기(폭포 오르내리기)의 필드 판정. 순수 함수(상태는 FieldView 가 메모리에만 둔다: 앱을 다시 켜면 바위는 제자리).
-import type { Dir } from "@kant/field";
+// 괴력 바위(밀기)·폭포오르기(폭포 오르내리기)·암벽오르기(암벽 줄 오르내리기)의 필드 판정. 순수 함수(상태는 FieldView 가 메모리에만 둔다: 앱을 다시 켜면 바위는 제자리).
+import { rockClimbMove, type Dir } from "@kant/field";
 import type { TreeCell } from "./cutTree";
 
 const STEP: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -40,6 +40,14 @@ export function boulderPushTarget(
   return { x: nx, y: ny };
 }
 
+/**
+ * 암벽 앞에서 A 를 눌렀을 때의 이동(암벽오르기). 암벽 줄의 반대쪽 끝 칸으로 간다(계산은 @kant/field 의 rockClimbMove).
+ * collision 은 world.json 의 충돌 격자(걸을 수 있는 칸은 '.'·'g').
+ */
+export function climbMove(rects: readonly FallRect[] | undefined, collision: readonly string[], me: { x: number; y: number; facing: Dir }) {
+  return rockClimbMove(rects, (x, y) => ".g".includes(collision[y]?.[x] ?? "#"), me);
+}
+
 export type FallRect = { x0: number; y0: number; x1: number; y1: number };
 
 /**
@@ -58,6 +66,15 @@ export function fallMove(
   return null;
 }
 
+const CLIMB_ERRORS: Record<string, string> = {
+  no_badge: "가파른 바위벽이다. 아직 뱃지가 없어 오를 수 없다.",
+  no_move_pokemon: "가파른 바위벽이다. 암벽오르기를 쓸 수 있는 포켓몬이 있으면 오를 수 있을 것 같다.",
+  battle_active: "지금은 쓸 수 없다.",
+  duel_active: "지금은 쓸 수 없다.",
+  trade_active: "지금은 쓸 수 없다.",
+  too_far: "지금은 쓸 수 없다.",
+  no_position: "지금은 쓸 수 없다.",
+};
 const STRENGTH_ERRORS: Record<string, string> = {
   no_badge: "큰 바위다. 아직 뱃지가 없어 밀 수 없다.",
   no_move_pokemon: "큰 바위다. 괴력을 쓸 수 있는 포켓몬이 있으면 밀 수 있을 것 같다.",
@@ -73,6 +90,10 @@ const FALL_ERRORS: Record<string, string> = {
   trade_active: "지금은 쓸 수 없다.",
 };
 
+export const climbErrorText = (e: unknown): string => CLIMB_ERRORS[String(e)] ?? "서버에 연결할 수 없습니다";
+/** 조건이 맞을 때 묻는 문장(A 예, B 아니오) */
+export const climbAskText = (byNameKo: string): string => `가파른 바위벽이다. ${byNameKo}의 암벽오르기를 쓸까?`;
+export const climbSuccessText = (byNameKo: string): string => `${byNameKo}의 암벽오르기!`;
 export const strengthErrorText = (e: unknown): string => STRENGTH_ERRORS[String(e)] ?? "서버에 연결할 수 없습니다";
 export const fallErrorText = (e: unknown): string => FALL_ERRORS[String(e)] ?? "서버에 연결할 수 없습니다";
 export const strengthSuccessText = (byNameKo: string): string => `${byNameKo}의 괴력!`;

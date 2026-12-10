@@ -301,7 +301,7 @@ function main(): void {
       return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
     }),
   );
-  // 암벽오르기 암벽 직사각형(월드 칸 좌표, 칸 자체는 충돌 격자에서 막혀 있다). 기술은 아직 없고 다음 작업에서 앱·서버가 쓴다.
+  // 암벽오르기 암벽 직사각형(월드 칸 좌표, 칸 자체는 충돌 격자에서 막혀 있다). 앱이 암벽오르기로 줄을 따라 오르내리는 데 쓰고, 서버가 위치를 확인하는 데도 쓴다.
   const rockClimbs = members.flatMap((m) =>
     m.rockClimbs.map((f) => {
       const a = wx(m.id, { x: f.x0, y: f.y0 });

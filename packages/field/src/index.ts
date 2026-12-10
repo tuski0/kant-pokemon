@@ -6,3 +6,4 @@ export * from "./walk.js";
 export * from "./maplinks.js";
 export * from "./lights.js";
 export * from "./berry-colors.js";
+export * from "./rockclimb.js";
