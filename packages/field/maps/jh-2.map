@@ -44,6 +44,8 @@ trainer: 23,59 down npc-r32-angler guide 낚시 구경꾼 | 이 부두 끝까지
 trainer: 19,108 down npc-r32-center youngster 센터 앞 소년 | 센터는 바로 저기야. 포켓몬이 지쳤으면 꼭 쉬게 해 줘! | 포켓몬을 쉬게 하는 것도 트레이너의 실력이야.
 pickup: 32,36 jh2-great-ball great-ball 1
 pickup: 3,2 jh2-potion potion 1
+berry: 16,17 pecha-berry
+berry: 23,26 chesto-berry
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTT....TTTTTT
 TTTTTTTTTTTTTTTTTTTTTTTT....TTTTTT

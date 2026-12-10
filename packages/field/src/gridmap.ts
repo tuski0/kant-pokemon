@@ -36,6 +36,7 @@
 //                                  뱃지 1개+파티의 괴력으로 바라보고 A 를 누르면 한 칸 민다. 앱을 다시 켜면 제자리). 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   waterfall: 33,21-47,26        폭포 칸 직사각형(x0,y0-x1,y1). 칸 글자는 막힌 칸(fallBody·fallFoam)이어야 하고 위·아래 줄은 모두 물이어야 한다.
 //                                  파도타기 중 아래 물에서 위를 보고 A → 폭포오르기(뱃지+기술)로 위 물 칸으로 오르고, 위에서 아래를 보고 A 로 내려간다. 도달 검사는 폭포를 건너지 않는다.
+//   berry: 41,18 oran-berry  열매나무(칸 x,y, 열매 id). 바라보고 A 로 나무마다 계정당 한국 시간 하루에 한 번 열매 1~3개(서버 기록). 열매 id 는 shared BERRY_IDS.
 //   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
 //                                  걸을 수 있는 땅 글자여야 하고 막는 칸으로 취급한다(줍기 전 앱이 그 칸을 막는다). 여러 줄 가능.
 //   bg: maps/hgss/X.png 5,8       (선택) 원작 지도 그림을 바닥 그림으로 그대로 쓴다. 경로는 data/assets/ 기준 PNG, 5,8 은 그 그림에서 이 지도 (0,0) 칸의 왼쪽 위 픽셀(16px 칸).
@@ -71,6 +72,7 @@
 //   <  턱(왼쪽으로만) / >  턱(오른쪽으로만): 세로 줄(3칸 이상). 그 방향으로 들어가면 한 칸 건너 내려선다
 //   o  바위   f  울타리(이웃에 따라 가로·세로)   S  표지판   *  분홍 꽃   +  흰 꽃   '  풀 조각   "  진한 풀 조각
 // 건물·출구·문은 글자가 아니라 위 목록으로 놓는다. 건물 칸의 바닥 글자는 '.' 이어야 한다.
+import { BERRY_COLORS } from "./berry-tree.js";
 import { PALETTE, type LedgeDef, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, heightAt, type Placed, type StretchPlaced, type TownScene } from "./town.js";
 
@@ -146,6 +148,10 @@ export interface WaterfallDef {
   y1: number;
 }
 /** 고정 위치 줍기 아이템(지도 좌표). 계정당 한 번만 주울 수 있다. */
+export interface BerryDef extends Pt {
+  /** 열매 id(shared BERRY_IDS) */
+  item: string;
+}
 export interface PickupDef extends Pt {
   id: string;
   item: string;
@@ -182,6 +188,8 @@ export interface GridMap {
   boulders: BoulderDef[];
   waterfalls: WaterfallDef[];
   pickups: PickupDef[];
+  /** 열매나무(`berry:` 줄, 지도 좌표) */
+  berries: BerryDef[];
   /** 전설 포켓몬이 선 칸(지도 좌표) */
   legendaries: LegendaryDef[];
   /** 필드 트레이너(`trainer:` 줄, 지도 좌표) */
@@ -255,6 +263,7 @@ export function parseMap(text: string): GridMap {
     boulders: [],
     waterfalls: [],
     pickups: [],
+    berries: [],
     legendaries: [],
     trainers: [],
     bridges: [],
@@ -339,6 +348,12 @@ export function parseMap(text: string): GridMap {
         const pm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)\s+([a-z0-9-]+)\s+(\d+)$/.exec(val);
         if (!pm) throw new MapSyntaxError(`pickup 형식 오류: ${line}`);
         map.pickups.push({ ...pt(pm[1]!, line), id: pm[2]!, item: pm[3]!, qty: Number(pm[4]) });
+        break;
+      }
+      case "berry": {
+        const bm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)$/.exec(val.trim());
+        if (!bm) throw new MapSyntaxError(`berry 형식 오류: ${line}`);
+        map.berries.push({ ...pt(bm[1]!, line), item: bm[2]! });
         break;
       }
       case "trainer": {
@@ -927,6 +942,10 @@ export function validateMap(map: GridMap): string[] {
     if (pickupIds.has(q.id)) err(`pickup ${q.id}: 식별자가 같은 지도 안에서 겹친다`);
     pickupIds.add(q.id);
     if (!Number.isInteger(q.qty) || q.qty < 1 || q.qty > 99) err(`pickup ${q.id}: 개수는 1~99 여야 한다`);
+  }
+  for (const b of map.berries) {
+    checkProp(`berry (${b.x},${b.y})`, b);
+    if (!(b.item in BERRY_COLORS)) err(`berry (${b.x},${b.y}): 모르는 열매 '${b.item}'`);
   }
   // 다리: 가로·세로 한 줄(가운데 칸 1칸 이상), 지도 안, 서로 겹치지 않고, 끝 칸 바깥은 걸을 수 있고, 가운데 칸 밑은 막힌 칸이 아니고, 높이가 같다
   const bridgeSeen = new Set<string>();

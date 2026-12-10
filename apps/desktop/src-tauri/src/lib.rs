@@ -135,6 +135,8 @@ pub fn run() {
             town::legendary_start,
             town::pickups_get,
             town::pickup_take,
+            town::berries_get,
+            town::berry_pick,
             town::alph_puzzles_get,
             town::alph_puzzle_solve,
             town::alph_hidden_open,

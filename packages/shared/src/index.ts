@@ -530,6 +530,12 @@ export const SHOP_ITEMS = [
   { id: "burn-heal", nameKo: "화상치료제", price: 500, hint: "화상 상태를 낫게 한다", stack: true, cat: "status", cures: ["brn"] },
   { id: "ice-heal", nameKo: "얼음상태치료제", price: 500, hint: "얼음 상태를 녹인다", stack: true, cat: "status", cures: ["frz"] },
   { id: "full-heal", nameKo: "만병통치제", price: 1200, hint: "모든 상태이상을 낫게 한다", stack: true, cat: "status", cures: "all" },
+  // 열매(2026-12-10): 열매나무에서만 얻는다(noShop = 상점 목록·구매에서 뺀다). 회복약·상태 회복과 같은 주머니에서 쓴다. 원작 2세대 효과.
+  { id: "oran-berry", nameKo: "오렌열매", price: 0, hint: "포켓몬의 체력을 10 회복한다", stack: true, cat: "heal", heal: 10, noShop: true },
+  { id: "sitrus-berry", nameKo: "시트러스열매", price: 0, hint: "포켓몬의 체력을 30 회복한다", stack: true, cat: "heal", heal: 30, noShop: true },
+  { id: "cheri-berry", nameKo: "버치열매", price: 0, hint: "마비 상태를 낫게 한다", stack: true, cat: "status", cures: ["par"], noShop: true },
+  { id: "pecha-berry", nameKo: "복슝열매", price: 0, hint: "독 상태를 낫게 한다", stack: true, cat: "status", cures: ["psn", "tox"], noShop: true },
+  { id: "chesto-berry", nameKo: "유루열매", price: 0, hint: "잠든 상태를 깨운다", stack: true, cat: "status", cures: ["slp"], noShop: true },
   // 도구(2026-12-01): 동굴탈출로프는 원작 가격 550 × 2. 지금은 알프 퍼즐 방 벽 글씨 앞에서만 쓴다(가방에서는 못 쓴다).
   { id: "escape-rope", nameKo: "동굴탈출로프", price: 1100, hint: "동굴이나 유적 안에서 쓰는 밧줄. 쓸 곳에서만 쓸 수 있다", stack: true, cat: "tool" },
   // 진화의 돌: 진화 물건은 모두 3,000회(원작 가격 3,000원과 같은 숫자)
@@ -921,6 +927,31 @@ export interface PickupTakeResponse {
   qty: number;
 }
 /** 오류 코드: not_found(404), already_taken(409), too_far(400), battle_active·duel_active·trade_active(409). */
+
+// ---- 열매나무(2026-12-10): 나무마다 계정당 실제 한국 시간(KST) 하루에 한 번 열매 1~3개 ----
+export const BERRIES_PATH = "/berries";
+export const BERRY_PICK_PATH = "/berry/pick";
+/** 열매 종류(world.json·지도 `berry:` 줄의 열매 id). */
+export const BERRY_IDS = ["oran-berry", "sitrus-berry", "cheri-berry", "pecha-berry", "chesto-berry"] as const;
+export const BERRY_MIN = 1;
+export const BERRY_MAX = 3;
+/** 한국 시간(UTC+9) 기준 날짜 번호(1970-01-01 KST 부터 센 날수). 하루에 한 번 따기의 기준. */
+export const kstDay = (ms: number): number => Math.floor((ms + 9 * 3600 * 1000) / 86400000);
+export interface BerriesResponse {
+  /** 오늘(KST) 이미 딴 나무 id 목록 */
+  picked: string[];
+  day: number;
+}
+export interface BerryPickRequest {
+  id: string;
+}
+export interface BerryPickResponse {
+  ok: true;
+  item: string;
+  nameKo: string;
+  qty: number;
+}
+/** 오류 코드: not_found(404), already_picked(409), too_far(400), battle_active·duel_active·trade_active(409). */
 
 // ---- 필드 기술(풀베기 등: 필드의 장애물을 치운다) ----
 export const FIELD_MOVE_PATH = "/field-move";
