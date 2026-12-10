@@ -1,15 +1,8 @@
 // 열매나무 그림(24x24 칸, 코드로 그린다). 시트: 열매 종류마다 한 칸(열매가 달린 나무) + 맨 끝 한 칸(딴 뒤의 빈 나무). walk-export 가 berry-tree.png 로 내보낸다.
 import { makeImg, type Img } from "./png.js";
 
-type Rgb = readonly [number, number, number];
-/** 열매 id → 열매 색. 객체 키 순서가 시트 칸 순서이고 shared BERRY_IDS 와 같아야 한다. */
-export const BERRY_COLORS: Record<string, Rgb> = {
-  "oran-berry": [64, 112, 232],
-  "sitrus-berry": [248, 208, 48],
-  "cheri-berry": [224, 48, 56],
-  "pecha-berry": [248, 160, 176],
-  "chesto-berry": [152, 80, 200],
-};
+import { BERRY_COLORS, type Rgb } from "./berry-colors.js";
+export { BERRY_COLORS };
 export const BERRY_TILE = 24;
 const OUT: Rgb = [32, 72, 40];
 const LEAF: Rgb = [72, 160, 72];
