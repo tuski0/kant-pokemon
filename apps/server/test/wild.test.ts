@@ -271,9 +271,9 @@ describe("경험치 공식", () => {
 describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
   const within = (t: { id: number; weight: number; min: number; max: number }[], lo: number, hi: number) =>
     t.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= lo && e.max <= hi && e.min <= e.max);
-  it("④ 는 바다 표만 있고(해변 풀숲 없음) Lv.28~38", () => {
+  it("④ 는 바다 표만 있고(해변 풀숲 없음) Lv.34~40(2026-12-10 상향)", () => {
     expect(ENCOUNTERS[4]).toBeUndefined();
-    expect(within(SEA_ENCOUNTERS[4]!, 28, 38)).toBe(true);
+    expect(within(SEA_ENCOUNTERS[4]!, 34, 40)).toBe(true);
   });
   it("⑤ 는 바다 표와 섬 풀숲 표가 따로 있고 Lv.35~45", () => {
     expect(within(SEA_ENCOUNTERS[5]!, 35, 45)).toBe(true);
@@ -288,11 +288,11 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
       expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
       expect(within(t, 1, 100)).toBe(true);
     }
-    expect(within(ENCOUNTERS[1]!, 3, 6)).toBe(true);
-    expect(within(ENCOUNTERS[2]!, 8, 14)).toBe(true);
+    expect(within(ENCOUNTERS[1]!, 10, 14)).toBe(true);
+    expect(within(ENCOUNTERS[2]!, 16, 22)).toBe(true);
   });
   it("연두 ④ 42번도로(10)·몰타르산 입구 방(11)·⑤ 은빛산(12): 8종 이상, 종 겹침 없음, 649번 이하, 레벨 범위, 바다·낚시 표", () => {
-    const ranges: Record<string, [number, number]> = { "10": [16, 23], "11": [18, 28], "12": [34, 44] };
+    const ranges: Record<string, [number, number]> = { "10": [26, 32], "11": [28, 34], "12": [34, 44] };
     for (const k of ["10", "11", "12"]) {
       const t = ENCOUNTERS[Number(k)]!;
       expect(t.length, k).toBeGreaterThanOrEqual(8);
@@ -309,19 +309,19 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(within(ENCOUNTERS[6]!, 35, 45)).toBe(true);
     expect(within(SEA_ENCOUNTERS[6]!, 35, 45)).toBe(true);
   });
-  it("연두 ① 31번도로(구간 7)는 입구 수준 Lv.3~7이고 2세대 종이 섞여 나온다(649번 이하)", () => {
+  it("연두 ① 31번도로(구간 7)는 입구 수준 Lv.10~14(2026-12-10 상향)이고 2세대 종이 섞여 나온다(649번 이하)", () => {
     const t = ENCOUNTERS[7]!;
     expect(t.length).toBeGreaterThanOrEqual(8);
     expect(new Set(t.map((e) => e.id)).size).toBe(t.length);
-    expect(t.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= 3 && e.max <= 7 && e.min <= e.max)).toBe(true);
+    expect(t.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= 10 && e.max <= 14 && e.min <= e.max)).toBe(true);
     expect(t.filter((e) => e.id > 151).length).toBeGreaterThanOrEqual(3);
     expect(SEA_ENCOUNTERS[7]).toBeUndefined();
   });
-  it("연두 ② 32번도로(구간 8)는 원작 HGSS 종 그대로: 풀숲 Lv.8~14, 바다 왕눈해·누오·독파리, 낚시 잉어킹·왕눈해·침바루", () => {
+  it("연두 ② 32번도로(구간 8)는 원작 HGSS 종 그대로: 풀숲 Lv.16~22(2026-12-10 상향), 바다 왕눈해·누오·독파리, 낚시 잉어킹·왕눈해·침바루", () => {
     const g = ENCOUNTERS[8]!;
     expect(new Set(g.map((e) => e.id)).size).toBe(g.length);
     expect(g.map((e) => e.id)).toEqual(expect.arrayContaining([19, 23, 41, 69, 179, 187, 194])); // 원작 종은 유지(3~5세대 종이 더해졌다)
-    expect(g.every((e) => e.weight > 0 && e.min >= 8 && e.max <= 14 && e.min <= e.max)).toBe(true);
+    expect(g.every((e) => e.weight > 0 && e.min >= 16 && e.max <= 22 && e.min <= e.max)).toBe(true);
     const sea = SEA_ENCOUNTERS[8]!;
     expect(sea.map((e) => e.id)).toEqual(expect.arrayContaining([72, 73, 195]));
     expect(sea.every((e) => e.weight > 0 && e.min <= e.max)).toBe(true);
@@ -329,12 +329,12 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     expect(fish.map((e) => e.id)).toEqual(expect.arrayContaining([72, 129, 211]));
     expect(fish).not.toBe(sea); // 낚시는 파도타기 표가 아니라 따로 둔 원작 낚시 표
   });
-  it("연두 ③ 알프의 유적(구간 9)은 원작 네이티·스메그르·우파·누오를 주력으로 8~10종으로 다양화했고 ②(Lv.8~14)와 이어지는 Lv.12~25다", () => {
+  it("연두 ③ 알프의 유적(구간 9)은 원작 네이티·스메그르·우파·누오를 주력으로 8~10종으로 다양화했고 ②(Lv.16~22)와 이어지는 Lv.20~32다(2026-12-10 상향)", () => {
     const g = ENCOUNTERS[9]!;
     expect(g.length).toBeGreaterThanOrEqual(8);
     expect(g.length).toBeLessThanOrEqual(15);
     expect(new Set(g.map((e) => e.id)).size).toBe(g.length);
-    expect(g.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= 12 && e.max <= 20 && e.min <= e.max)).toBe(true);
+    expect(g.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= 22 && e.max <= 28 && e.min <= e.max)).toBe(true);
     const total = g.reduce((a, e) => a + e.weight, 0);
     const natu = g.find((e) => e.id === 177)!;
     expect(natu.weight / total).toBeGreaterThan(0.25); // 원작 풀숲 주력
@@ -342,7 +342,7 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     const sea = SEA_ENCOUNTERS[9]!;
     expect(sea.length).toBeGreaterThanOrEqual(8);
     expect(new Set(sea.map((e) => e.id)).size).toBe(sea.length);
-    expect(sea.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= 12 && e.max <= 25 && e.min <= e.max)).toBe(true);
+    expect(sea.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= 22 && e.max <= 32 && e.min <= e.max)).toBe(true);
     const wooper = sea.find((e) => e.id === 194)!;
     const quag = sea.find((e) => e.id === 195)!;
     expect(wooper.weight).toBeGreaterThan(quag.weight);
@@ -350,15 +350,15 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     const fish = fishingTable("9")!;
     expect(fish).not.toBe(sea);
     expect(fish.map((e) => e.id)).toEqual(expect.arrayContaining([60, 129]));
-    expect(fish.every((e) => e.weight > 0 && e.min >= 10 && e.max <= 20 && e.min <= e.max)).toBe(true);
+    expect(fish.every((e) => e.weight > 0 && e.min >= 20 && e.max <= 28 && e.min <= e.max)).toBe(true);
   });
-  it("연두 유니온동굴 1층·지하 1층(13)·지하 2층(14): 원작 종 6종 이상, 649번 이하, 겹침 없음, Lv.10~16 / 14~24, 바다·낚시 표", () => {
+  it("연두 유니온동굴 1층·지하 1층(13)·지하 2층(14): 원작 종 6종 이상, 649번 이하, 겹침 없음, Lv.18~24 / 24~30(2026-12-10 상향), 바다·낚시 표", () => {
     const ok = (t: { id: number; weight: number; min: number; max: number }[], lo: number, hi: number) =>
       new Set(t.map((e) => e.id)).size === t.length && t.every((e) => e.id >= 1 && e.id <= 649 && e.weight > 0 && e.min >= lo && e.max <= hi && e.min <= e.max);
     expect(ENCOUNTERS[13]!.length).toBeGreaterThanOrEqual(6);
     expect(ENCOUNTERS[14]!.length).toBeGreaterThanOrEqual(6);
-    expect(ok(ENCOUNTERS[13]!, 10, 16)).toBe(true);
-    expect(ok(ENCOUNTERS[14]!, 14, 24)).toBe(true);
+    expect(ok(ENCOUNTERS[13]!, 18, 24)).toBe(true);
+    expect(ok(ENCOUNTERS[14]!, 24, 30)).toBe(true);
     // 원작 종: 1층·지하 1층에 모래두지·꼬마돌·주뱃·우파·깨비참·롱스톤, 지하 2층에 롱스톤·골뱃도 나온다
     expect(ENCOUNTERS[13]!.map((e) => e.id)).toEqual(expect.arrayContaining([21, 27, 41, 74, 95, 194]));
     expect(ENCOUNTERS[14]!.map((e) => e.id)).toEqual(expect.arrayContaining([41, 42, 74, 95, 194]));
@@ -367,8 +367,8 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     // 골뱃은 진화 레벨(22) 이상에서만
     expect(ENCOUNTERS[14]!.find((e) => e.id === 42)!.min).toBeGreaterThanOrEqual(22);
     // 바다: 우파·왕눈해·셀러·잉어킹, 지하 2층은 누오(진화 레벨 20 이상)도
-    expect(ok(SEA_ENCOUNTERS[13]!, 10, 16)).toBe(true);
-    expect(ok(SEA_ENCOUNTERS[14]!, 14, 24)).toBe(true);
+    expect(ok(SEA_ENCOUNTERS[13]!, 18, 24)).toBe(true);
+    expect(ok(SEA_ENCOUNTERS[14]!, 24, 30)).toBe(true);
     expect(SEA_ENCOUNTERS[13]!.map((e) => e.id)).toEqual(expect.arrayContaining([72, 90, 129, 194]));
     expect(SEA_ENCOUNTERS[14]!.find((e) => e.id === 195)!.min).toBeGreaterThanOrEqual(20);
     for (const k of ["13", "14"]) {

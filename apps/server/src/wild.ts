@@ -24,54 +24,56 @@ export class WildError extends Error {
 /**
  * 구간별 야생 출현(이 게임에서 새로 정한 표). 2026-12-07 5세대를 열며 모든 표(풀숲·바다·낚시)에 3~5세대 종을 환경(풀숲·동굴·물)·레벨대·진화 단계에 맞춰 섞었다:
  * 원작 출현 종과 레벨은 그대로 두고, 같은 환경의 3~5세대 종을 2~4종(드문 ★ 포함) 더했다. 전설·환상은 없고, 진화형은 진화 레벨 이상에서만 나온다(apps/server/test/wild-tables.test.ts 가 검사).
- * weight 는 상대 확률. 4구간(해안)은 풀숲이 없다(바다는 SEA_ENCOUNTERS). 5구간은 섬 풀숲. */
+ * weight 는 상대 확률. 4구간(해안)은 풀숲이 없다(바다는 SEA_ENCOUNTERS). 5구간은 섬 풀숲.
+ * 2026-12-10 초반 상향(사용자 결정): 지금 Lv.5~30 대였던 구간(1·2·3·7·8·9·10·11·13·14·19·20·21·22, 바다 4)을 구간마다 새 범위로 비례해 올렸다
+ * (같은 구간의 바다·시간대·낚시 표도 같은 비율). 아래 구간 주석에 적힌 Lv 는 상향 전 값일 수 있다 — 실제 값은 각 줄의 min·max. 은빛산(12)·28번도로·⑤ 섬 이후는 그대로. */
 export const ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
   // 구간마다 8~10종, ★ = 드문 출현(3~7%). 2026-11-23 출현표 다양화.
   1: [
-    { id: 19, weight: 25, min: 3, max: 6 }, // 꼬렛
-    { id: 16, weight: 25, min: 3, max: 6 }, // 구구
-    { id: 10, weight: 10, min: 3, max: 5 }, // 캐터피
-    { id: 13, weight: 10, min: 4, max: 6 }, // 뿔충이
-    { id: 21, weight: 9, min: 3, max: 6 }, // 깨비참
-    { id: 29, weight: 8, min: 3, max: 6 }, // 니드런♀
-    { id: 32, weight: 8, min: 3, max: 6 }, // 니드런♂
-    { id: 25, weight: 5, min: 4, max: 6 }, // ★피카츄
-    { id: 263, weight: 8, min: 3, max: 6 }, // 지그제구리
-    { id: 396, weight: 8, min: 3, max: 6 }, // 찌르꼬
-    { id: 399, weight: 7, min: 3, max: 6 }, // 비버니
-    { id: 504, weight: 6, min: 3, max: 6 }, // 보르쥐
+    { id: 19, weight: 25, min: 10, max: 14 }, // 꼬렛
+    { id: 16, weight: 25, min: 10, max: 14 }, // 구구
+    { id: 10, weight: 10, min: 10, max: 13 }, // 캐터피
+    { id: 13, weight: 10, min: 11, max: 14 }, // 뿔충이
+    { id: 21, weight: 9, min: 10, max: 14 }, // 깨비참
+    { id: 29, weight: 8, min: 10, max: 14 }, // 니드런♀
+    { id: 32, weight: 8, min: 10, max: 14 }, // 니드런♂
+    { id: 25, weight: 5, min: 11, max: 14 }, // ★피카츄
+    { id: 263, weight: 8, min: 10, max: 14 }, // 지그제구리
+    { id: 396, weight: 8, min: 10, max: 14 }, // 찌르꼬
+    { id: 399, weight: 7, min: 10, max: 14 }, // 비버니
+    { id: 504, weight: 6, min: 10, max: 14 }, // 보르쥐
   ],
   2: [
-    { id: 16, weight: 20, min: 10, max: 14 }, // 구구
-    { id: 10, weight: 14, min: 8, max: 12 }, // 캐터피
-    { id: 13, weight: 14, min: 8, max: 12 }, // 뿔충이
-    { id: 11, weight: 9, min: 9, max: 13 }, // 단데기
-    { id: 14, weight: 9, min: 9, max: 13 }, // 딱충이
-    { id: 43, weight: 8, min: 10, max: 14 }, // 뚜벅쵸
-    { id: 69, weight: 8, min: 10, max: 14 }, // 모다피
-    { id: 48, weight: 6, min: 10, max: 14 }, // 콘팡
-    { id: 25, weight: 7, min: 10, max: 14 }, // ★피카츄
-    { id: 15, weight: 5, min: 12, max: 14 }, // ★독침붕
-    { id: 540, weight: 6, min: 8, max: 14 }, // 두르보
-    { id: 543, weight: 6, min: 9, max: 14 }, // 마디네
+    { id: 16, weight: 20, min: 18, max: 22 }, // 구구
+    { id: 10, weight: 14, min: 16, max: 20 }, // 캐터피
+    { id: 13, weight: 14, min: 16, max: 20 }, // 뿔충이
+    { id: 11, weight: 9, min: 17, max: 21 }, // 단데기
+    { id: 14, weight: 9, min: 17, max: 21 }, // 딱충이
+    { id: 43, weight: 8, min: 18, max: 22 }, // 뚜벅쵸
+    { id: 69, weight: 8, min: 18, max: 22 }, // 모다피
+    { id: 48, weight: 6, min: 18, max: 22 }, // 콘팡
+    { id: 25, weight: 7, min: 18, max: 22 }, // ★피카츄
+    { id: 15, weight: 5, min: 20, max: 22 }, // ★독침붕
+    { id: 540, weight: 6, min: 16, max: 22 }, // 두르보
+    { id: 543, weight: 6, min: 17, max: 22 }, // 마디네
   ],
   // ③ 산기슭·동굴(2026-11-23 상향 Lv.20~32). 진화 레벨을 넘는 쪽은 진화한 모습으로도 나온다.
   3: [
-    { id: 41, weight: 17, min: 20, max: 24 }, // 주뱃
-    { id: 42, weight: 10, min: 24, max: 32 }, // 골뱃
-    { id: 74, weight: 15, min: 20, max: 24 }, // 꼬마돌
-    { id: 75, weight: 10, min: 25, max: 32 }, // 데구리
-    { id: 46, weight: 10, min: 20, max: 23 }, // 파라스
-    { id: 47, weight: 5, min: 24, max: 30 }, // 파라섹트
-    { id: 50, weight: 10, min: 20, max: 25 }, // 디그다
-    { id: 51, weight: 5, min: 26, max: 32 }, // 닥트리오
-    { id: 27, weight: 5, min: 20, max: 21 }, // 모래두지
-    { id: 28, weight: 5, min: 22, max: 30 }, // 고지
-    { id: 35, weight: 5, min: 22, max: 28 }, // 삐삐
-    { id: 95, weight: 3, min: 25, max: 30 }, // ★롱스톤
-    { id: 304, weight: 5, min: 20, max: 26 }, // 가보리
-    { id: 524, weight: 6, min: 20, max: 24 }, // 단굴
-    { id: 436, weight: 3, min: 22, max: 30 }, // ★동미러
+    { id: 41, weight: 17, min: 28, max: 31 }, // 주뱃
+    { id: 42, weight: 10, min: 31, max: 36 }, // 골뱃
+    { id: 74, weight: 15, min: 28, max: 31 }, // 꼬마돌
+    { id: 75, weight: 10, min: 31, max: 36 }, // 데구리
+    { id: 46, weight: 10, min: 28, max: 30 }, // 파라스
+    { id: 47, weight: 5, min: 31, max: 35 }, // 파라섹트
+    { id: 50, weight: 10, min: 28, max: 31 }, // 디그다
+    { id: 51, weight: 5, min: 32, max: 36 }, // 닥트리오
+    { id: 27, weight: 5, min: 28, max: 29 }, // 모래두지
+    { id: 28, weight: 5, min: 29, max: 35 }, // 고지
+    { id: 35, weight: 5, min: 29, max: 33 }, // 삐삐
+    { id: 95, weight: 3, min: 31, max: 35 }, // ★롱스톤
+    { id: 304, weight: 5, min: 28, max: 32 }, // 가보리
+    { id: 524, weight: 6, min: 28, max: 31 }, // 단굴
+    { id: 436, weight: 3, min: 29, max: 35 }, // ★동미러
   ],
   // ⑤ 먼 바다 섬 풀숲(원작에 없는 추가, Lv.35~45). 바다 표는 SEA_ENCOUNTERS[5].
   5: [
@@ -105,81 +107,81 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
   // 7 = 연두 ① 31번도로(지도 section "7", 2026-11-24). 입구 수준 Lv.3~7. 2세대 종이 섞여 나온다(2026-11-26 MAX_GENERATION=2 로 열려
   // 이 종들도 도감 번호 범위 안이다). 원작 HGSS 31번도로 출현 종 위주.
   7: [
-    { id: 161, weight: 20, min: 3, max: 6 }, // 꼬리선
-    { id: 163, weight: 14, min: 3, max: 6 }, // 부우부
-    { id: 187, weight: 14, min: 4, max: 7 }, // 통통코
-    { id: 165, weight: 10, min: 3, max: 6 }, // 레디바
-    { id: 167, weight: 10, min: 3, max: 6 }, // 페이검
-    { id: 16, weight: 10, min: 3, max: 6 }, // 구구
-    { id: 19, weight: 8, min: 3, max: 5 }, // 꼬렛
-    { id: 10, weight: 5, min: 3, max: 5 }, // 캐터피
-    { id: 13, weight: 5, min: 3, max: 5 }, // 뿔충이
-    { id: 69, weight: 4, min: 4, max: 7 }, // ★모다피
-    { id: 263, weight: 8, min: 3, max: 7 }, // 지그제구리
-    { id: 504, weight: 6, min: 3, max: 6 }, // 보르쥐
-    { id: 399, weight: 6, min: 3, max: 6 }, // 비버니
+    { id: 161, weight: 20, min: 10, max: 13 }, // 꼬리선
+    { id: 163, weight: 14, min: 10, max: 13 }, // 부우부
+    { id: 187, weight: 14, min: 11, max: 14 }, // 통통코
+    { id: 165, weight: 10, min: 10, max: 13 }, // 레디바
+    { id: 167, weight: 10, min: 10, max: 13 }, // 페이검
+    { id: 16, weight: 10, min: 10, max: 13 }, // 구구
+    { id: 19, weight: 8, min: 10, max: 12 }, // 꼬렛
+    { id: 10, weight: 5, min: 10, max: 12 }, // 캐터피
+    { id: 13, weight: 5, min: 10, max: 12 }, // 뿔충이
+    { id: 69, weight: 4, min: 11, max: 14 }, // ★모다피
+    { id: 263, weight: 8, min: 10, max: 14 }, // 지그제구리
+    { id: 504, weight: 6, min: 10, max: 13 }, // 보르쥐
+    { id: 399, weight: 6, min: 10, max: 13 }, // 비버니
   ],
   // 8 = 연두 ② 32번도로(지도 section "8", 2026-11-25). 원작 HGSS 32번도로 풀숲 종 그대로, 레벨만 Lv.8~14(원작은 Lv.4~6).
   // 원작에서 밤에만 나오는 우파는 이 게임에 낮밤이 없어 드문 출현으로 둔다.
   8: [
-    { id: 69, weight: 24, min: 9, max: 14 }, // 모다피
-    { id: 19, weight: 22, min: 8, max: 12 }, // 꼬렛
-    { id: 179, weight: 16, min: 9, max: 14 }, // 메리프
-    { id: 23, weight: 14, min: 8, max: 12 }, // 아보
-    { id: 187, weight: 10, min: 9, max: 13 }, // 통통코
-    { id: 41, weight: 7, min: 8, max: 12 }, // 주뱃
-    { id: 194, weight: 4, min: 9, max: 13 }, // ★우파
-    { id: 261, weight: 12, min: 8, max: 12 }, // 포챠나
-    { id: 403, weight: 10, min: 8, max: 12 }, // 꼬링크
-    { id: 506, weight: 10, min: 8, max: 12 }, // 요테리
-    { id: 401, weight: 6, min: 8, max: 10 }, // 귀뚤뚜기
+    { id: 69, weight: 24, min: 17, max: 22 }, // 모다피
+    { id: 19, weight: 22, min: 16, max: 20 }, // 꼬렛
+    { id: 179, weight: 16, min: 17, max: 22 }, // 메리프
+    { id: 23, weight: 14, min: 16, max: 20 }, // 아보
+    { id: 187, weight: 10, min: 17, max: 21 }, // 통통코
+    { id: 41, weight: 7, min: 16, max: 20 }, // 주뱃
+    { id: 194, weight: 4, min: 17, max: 21 }, // ★우파
+    { id: 261, weight: 12, min: 16, max: 20 }, // 포챠나
+    { id: 403, weight: 10, min: 16, max: 20 }, // 꼬링크
+    { id: 506, weight: 10, min: 16, max: 20 }, // 요테리
+    { id: 401, weight: 6, min: 16, max: 18 }, // 귀뚤뚜기
   ],
   // 9 = 연두 ③ 알프의 유적 바깥(지도 section "9", 2026-11-25). 원작 HGSS 풀숲은 네이티 Lv.18·20·22·24(90%)·스메그르 Lv.20·22(10%) 뿐이라
   // ② Lv.8~14 와 이어지게 레벨을 4 낮추고(Lv.14~20), 앞 구간처럼 8~10종·드문 출현으로 다양화했다. 바위깨기 바위의 꼬마돌도 풀숲에 섞는다.
   9: [
-    { id: 177, weight: 34, min: 14, max: 20 }, // 네이티(원작 주력)
-    { id: 187, weight: 12, min: 13, max: 17 }, // 통통코
-    { id: 179, weight: 11, min: 13, max: 17 }, // 메리프
-    { id: 23, weight: 10, min: 12, max: 16 }, // 아보
-    { id: 74, weight: 10, min: 12, max: 16 }, // 꼬마돌
-    { id: 41, weight: 9, min: 13, max: 17 }, // 주뱃
-    { id: 194, weight: 8, min: 12, max: 16 }, // 우파
-    { id: 235, weight: 7, min: 16, max: 18 }, // ★루브도(원작 10%)
-    { id: 79, weight: 4, min: 14, max: 18 }, // ★야돈
-    { id: 343, weight: 10, min: 12, max: 18 }, // 오뚝군
-    { id: 307, weight: 8, min: 12, max: 18 }, // 요가랑
-    { id: 436, weight: 5, min: 12, max: 20 }, // 동미러
+    { id: 177, weight: 34, min: 24, max: 28 }, // 네이티(원작 주력)
+    { id: 187, weight: 12, min: 23, max: 26 }, // 통통코
+    { id: 179, weight: 11, min: 23, max: 26 }, // 메리프
+    { id: 23, weight: 10, min: 22, max: 25 }, // 아보
+    { id: 74, weight: 10, min: 22, max: 25 }, // 꼬마돌
+    { id: 41, weight: 9, min: 23, max: 26 }, // 주뱃
+    { id: 194, weight: 8, min: 22, max: 25 }, // 우파
+    { id: 235, weight: 7, min: 25, max: 26 }, // ★루브도(원작 10%)
+    { id: 79, weight: 4, min: 24, max: 26 }, // ★야돈
+    { id: 343, weight: 10, min: 22, max: 26 }, // 오뚝군
+    { id: 307, weight: 8, min: 22, max: 26 }, // 요가랑
+    { id: 436, weight: 5, min: 22, max: 28 }, // 동미러
   ],
   // 10 = 연두 ④ 42번도로(지도 section "10", 2026-11-26). 원작 HGSS 42번도로 풀숲 종(깨비참 Lv.14·16, 망키 Lv.15, 메리프 Lv.13·15, 보송송 Lv.15·17, 주뱃 Lv.14·16)을
   // ③ Lv.12~20 에 이어 Lv.16~22 로 올리고, 산길 포켓몬(꼬마돌·알통몬·꼬지모)을 드문 출현으로 더했다. 원작 밤에만 나오는 주뱃은 이 게임에 낮밤이 없어 같은 표에 섞는다.
   10: [
-    { id: 21, weight: 24, min: 16, max: 22 }, // 깨비참
-    { id: 56, weight: 14, min: 16, max: 21 }, // 망키
-    { id: 179, weight: 20, min: 16, max: 22 }, // 메리프
-    { id: 180, weight: 10, min: 18, max: 23 }, // 보송송
-    { id: 41, weight: 14, min: 16, max: 21 }, // 주뱃
-    { id: 74, weight: 8, min: 16, max: 20 }, // 꼬마돌
-    { id: 66, weight: 6, min: 16, max: 20 }, // ★알통몬
-    { id: 185, weight: 4, min: 17, max: 21 }, // ★꼬지모
-    { id: 296, weight: 10, min: 16, max: 22 }, // 마크탕
-    { id: 304, weight: 8, min: 16, max: 22 }, // 가보리
-    { id: 532, weight: 8, min: 16, max: 22 }, // 으랏차
-    { id: 524, weight: 6, min: 16, max: 22 }, // 단굴
+    { id: 21, weight: 24, min: 26, max: 31 }, // 깨비참
+    { id: 56, weight: 14, min: 26, max: 30 }, // 망키
+    { id: 179, weight: 20, min: 26, max: 31 }, // 메리프
+    { id: 180, weight: 10, min: 28, max: 32 }, // 보송송
+    { id: 41, weight: 14, min: 26, max: 30 }, // 주뱃
+    { id: 74, weight: 8, min: 26, max: 29 }, // 꼬마돌
+    { id: 66, weight: 6, min: 26, max: 29 }, // ★알통몬
+    { id: 185, weight: 4, min: 27, max: 30 }, // ★꼬지모
+    { id: 296, weight: 10, min: 26, max: 31 }, // 마크탕
+    { id: 304, weight: 8, min: 26, max: 31 }, // 가보리
+    { id: 532, weight: 8, min: 26, max: 31 }, // 으랏차
+    { id: 524, weight: 6, min: 26, max: 31 }, // 단굴
   ],
   // 11 = 연두 ④ 몰타르산 입구 방(지도 section "11"). 원작 몰타르산 야생(주뱃·꼬마돌·알통몬·꼬렛 등)을 Lv.18~28 로 두고, 폭포 위(오르기로만 닿는 곳)와 같은 표를 쓴다.
   11: [
-    { id: 41, weight: 26, min: 18, max: 24 }, // 주뱃
-    { id: 74, weight: 20, min: 18, max: 24 }, // 꼬마돌
-    { id: 66, weight: 14, min: 18, max: 25 }, // 알통몬
-    { id: 19, weight: 12, min: 18, max: 22 }, // 꼬렛
-    { id: 183, weight: 10, min: 18, max: 24 }, // 마릴
-    { id: 42, weight: 8, min: 22, max: 26 }, // 골뱃
-    { id: 20, weight: 6, min: 20, max: 25 }, // 레트라
-    { id: 67, weight: 4, min: 28, max: 28 }, // ★근육몬(Lv.28 진화형)
-    { id: 296, weight: 10, min: 18, max: 23 }, // 마크탕
-    { id: 307, weight: 8, min: 18, max: 26 }, // 요가랑
-    { id: 532, weight: 8, min: 18, max: 24 }, // 으랏차
-    { id: 533, weight: 4, min: 25, max: 28 }, // ★토쇠골
+    { id: 41, weight: 26, min: 28, max: 32 }, // 주뱃
+    { id: 74, weight: 20, min: 28, max: 32 }, // 꼬마돌
+    { id: 66, weight: 14, min: 28, max: 32 }, // 알통몬
+    { id: 19, weight: 12, min: 28, max: 30 }, // 꼬렛
+    { id: 183, weight: 10, min: 28, max: 32 }, // 마릴
+    { id: 42, weight: 8, min: 30, max: 33 }, // 골뱃
+    { id: 20, weight: 6, min: 29, max: 32 }, // 레트라
+    { id: 67, weight: 4, min: 34, max: 34 }, // ★근육몬(Lv.28 진화형)
+    { id: 296, weight: 10, min: 28, max: 31 }, // 마크탕
+    { id: 307, weight: 8, min: 28, max: 33 }, // 요가랑
+    { id: 532, weight: 8, min: 28, max: 32 }, // 으랏차
+    { id: 533, weight: 4, min: 32, max: 34 }, // ★토쇠골
   ],
   // 12 = 연두 ⑤ 은빛산(지도 section "12", 아래 산허리 풀숲과 위 산허리 눈 풀숲 모두). 원작 HGSS 은빛산 겉 풀숲 종(포니타·날쌩마·두두·두트리오·덩쿠리·포푸니·링곰·코리갑, Lv.41~44)을
   // 이 지역 "안쪽 Lv.35~" 범위에 맞춰 Lv.34~44 로 두었다. 포푸니·링곰·코리갑 같은 강한 종은 드문 출현이다.
@@ -201,30 +203,30 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
   // 13 = 연두 유니온동굴 1층·지하 1층 3장(지도 section "13", 2026-12-01). 원작 HGSS 유니온동굴 종(모래두지·꼬마돌·주뱃·우파·깨비참·롱스톤)을
   // ② 32번도로 Lv.8~14 와 ③ 알프 Lv.12~20 사이 흐름에 맞춰 Lv.10~16 으로 두었다. 동굴 바닥 어디서나 만난다(풀숲 없음). 롱스톤은 드문 출현.
   13: [
-    { id: 41, weight: 26, min: 10, max: 15 }, // 주뱃
-    { id: 74, weight: 20, min: 10, max: 15 }, // 꼬마돌
-    { id: 27, weight: 18, min: 10, max: 15 }, // 모래두지
-    { id: 194, weight: 14, min: 10, max: 14 }, // 우파
-    { id: 21, weight: 12, min: 10, max: 14 }, // 깨비참
-    { id: 95, weight: 4, min: 12, max: 16 }, // ★롱스톤
-    { id: 304, weight: 8, min: 10, max: 15 }, // 가보리
-    { id: 524, weight: 8, min: 10, max: 16 }, // 단굴
-    { id: 527, weight: 8, min: 10, max: 16 }, // 또르박쥐
-    { id: 299, weight: 6, min: 10, max: 16 }, // 코코파스
+    { id: 41, weight: 26, min: 18, max: 23 }, // 주뱃
+    { id: 74, weight: 20, min: 18, max: 23 }, // 꼬마돌
+    { id: 27, weight: 18, min: 18, max: 23 }, // 모래두지
+    { id: 194, weight: 14, min: 18, max: 22 }, // 우파
+    { id: 21, weight: 12, min: 18, max: 22 }, // 깨비참
+    { id: 95, weight: 4, min: 20, max: 24 }, // ★롱스톤
+    { id: 304, weight: 8, min: 18, max: 23 }, // 가보리
+    { id: 524, weight: 8, min: 18, max: 24 }, // 단굴
+    { id: 527, weight: 8, min: 18, max: 24 }, // 또르박쥐
+    { id: 299, weight: 6, min: 18, max: 24 }, // 코코파스
   ],
   // 14 = 연두 유니온동굴 지하 2층(지도 section "14"). 1층보다 조금 높은 Lv.14~24. 원작 B2F 종(주뱃·꼬마돌·우파·모래두지·롱스톤, 드물게 골뱃)을 쓴다.
   // 골뱃(진화 레벨 22)은 진화한 모습이 나와도 어색하지 않은 Lv.22~24 로만 드물게 둔다.
   14: [
-    { id: 41, weight: 26, min: 14, max: 20 }, // 주뱃
-    { id: 74, weight: 22, min: 14, max: 20 }, // 꼬마돌
-    { id: 194, weight: 18, min: 14, max: 20 }, // 우파
-    { id: 27, weight: 14, min: 14, max: 20 }, // 모래두지
-    { id: 95, weight: 6, min: 16, max: 22 }, // ★롱스톤
-    { id: 42, weight: 4, min: 22, max: 24 }, // ★골뱃
-    { id: 304, weight: 8, min: 14, max: 22 }, // 가보리
-    { id: 529, weight: 8, min: 14, max: 24 }, // 두더류
-    { id: 527, weight: 8, min: 14, max: 20 }, // 또르박쥐
-    { id: 293, weight: 6, min: 14, max: 19 }, // 소곤룡
+    { id: 41, weight: 26, min: 24, max: 28 }, // 주뱃
+    { id: 74, weight: 22, min: 24, max: 28 }, // 꼬마돌
+    { id: 194, weight: 18, min: 24, max: 28 }, // 우파
+    { id: 27, weight: 14, min: 24, max: 28 }, // 모래두지
+    { id: 95, weight: 6, min: 25, max: 29 }, // ★롱스톤
+    { id: 42, weight: 4, min: 29, max: 30 }, // ★골뱃
+    { id: 304, weight: 8, min: 24, max: 29 }, // 가보리
+    { id: 529, weight: 8, min: 24, max: 30 }, // 두더류
+    { id: 527, weight: 8, min: 24, max: 28 }, // 또르박쥐
+    { id: 293, weight: 6, min: 24, max: 27 }, // 소곤룡
   ],
   // ---- 16~22 = 새 길과 던전(2026-12-07). 1~2세대 종·레벨은 세션 E 제안(docs/handoff/2026-12-07-new-sections-encounters.md), 3~5세대 종은 다른 표처럼 끝에 섞었다. ----
   // 16 = 연두 28번도로. 원작 HGSS 28번도로 종을 은빛산(12) 바로 앞 Lv.36~44 로.
@@ -277,62 +279,62 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
   ],
   // 19 = 연두 몰타르산 위층·아래층. 입구 방(11)과 같은 종에 Lv.20~30.
   19: [
-    { id: 41, weight: 24, min: 20, max: 28 }, // 주뱃
-    { id: 74, weight: 18, min: 20, max: 28 }, // 꼬마돌
-    { id: 66, weight: 14, min: 20, max: 28 }, // 알통몬
-    { id: 19, weight: 10, min: 20, max: 26 }, // 꼬렛
-    { id: 183, weight: 8, min: 20, max: 26 }, // 마릴
-    { id: 42, weight: 12, min: 24, max: 30 }, // 골뱃
-    { id: 67, weight: 8, min: 28, max: 30 }, // 근육몬
-    { id: 20, weight: 6, min: 22, max: 28 }, // 레트라
-    { id: 296, weight: 10, min: 20, max: 28 }, // 마크탕
-    { id: 307, weight: 8, min: 20, max: 28 }, // 요가랑
-    { id: 532, weight: 8, min: 20, max: 26 }, // 으랏차
-    { id: 525, weight: 4, min: 25, max: 30 }, // ★암트르
+    { id: 41, weight: 24, min: 30, max: 35 }, // 주뱃
+    { id: 74, weight: 18, min: 30, max: 35 }, // 꼬마돌
+    { id: 66, weight: 14, min: 30, max: 35 }, // 알통몬
+    { id: 19, weight: 10, min: 30, max: 34 }, // 꼬렛
+    { id: 183, weight: 8, min: 30, max: 34 }, // 마릴
+    { id: 42, weight: 12, min: 32, max: 36 }, // 골뱃
+    { id: 67, weight: 8, min: 35, max: 36 }, // 근육몬
+    { id: 20, weight: 6, min: 31, max: 35 }, // 레트라
+    { id: 296, weight: 10, min: 30, max: 35 }, // 마크탕
+    { id: 307, weight: 8, min: 30, max: 35 }, // 요가랑
+    { id: 532, weight: 8, min: 30, max: 34 }, // 으랏차
+    { id: 525, weight: 4, min: 33, max: 36 }, // ★암트르
   ],
   // 20 = 연두 몰타르산 지하, Lv.22~32. 물가 종을 섞는다.
   20: [
-    { id: 41, weight: 20, min: 22, max: 30 }, // 주뱃
-    { id: 74, weight: 14, min: 22, max: 30 }, // 꼬마돌
-    { id: 66, weight: 12, min: 22, max: 30 }, // 알통몬
-    { id: 42, weight: 16, min: 26, max: 32 }, // 골뱃
-    { id: 67, weight: 10, min: 28, max: 32 }, // 근육몬
-    { id: 183, weight: 14, min: 22, max: 28 }, // 마릴
-    { id: 95, weight: 8, min: 24, max: 30 }, // ★롱스톤
-    { id: 75, weight: 6, min: 26, max: 32 }, // ★데구리
-    { id: 299, weight: 8, min: 22, max: 30 }, // 코코파스
-    { id: 529, weight: 8, min: 22, max: 30 }, // 두더류
-    { id: 538, weight: 4, min: 26, max: 32 }, // ★던지미
-    { id: 539, weight: 4, min: 26, max: 32 }, // ★타격귀
+    { id: 41, weight: 20, min: 32, max: 37 }, // 주뱃
+    { id: 74, weight: 14, min: 32, max: 37 }, // 꼬마돌
+    { id: 66, weight: 12, min: 32, max: 37 }, // 알통몬
+    { id: 42, weight: 16, min: 34, max: 38 }, // 골뱃
+    { id: 67, weight: 10, min: 36, max: 38 }, // 근육몬
+    { id: 183, weight: 14, min: 32, max: 36 }, // 마릴
+    { id: 95, weight: 8, min: 33, max: 37 }, // ★롱스톤
+    { id: 75, weight: 6, min: 34, max: 38 }, // ★데구리
+    { id: 299, weight: 8, min: 32, max: 37 }, // 코코파스
+    { id: 529, weight: 8, min: 32, max: 37 }, // 두더류
+    { id: 538, weight: 4, min: 34, max: 38 }, // ★던지미
+    { id: 539, weight: 4, min: 34, max: 38 }, // ★타격귀
   ],
   // 21 = 연두 어둠의동굴 1·2층(31번도로 쪽에서만 들어간다). 31번도로(7) 바로 뒤라 약하다: Lv.6~14.
   21: [
-    { id: 41, weight: 30, min: 6, max: 12 }, // 주뱃
-    { id: 74, weight: 24, min: 6, max: 12 }, // 꼬마돌
-    { id: 206, weight: 16, min: 6, max: 12 }, // 노고치
-    { id: 27, weight: 12, min: 6, max: 11 }, // 모래두지
-    { id: 194, weight: 10, min: 6, max: 11 }, // 우파
-    { id: 202, weight: 3, min: 15, max: 16 }, // ★마자용(진화형이라 Lv.15 부터)
-    { id: 95, weight: 4, min: 10, max: 14 }, // ★롱스톤
-    { id: 524, weight: 8, min: 6, max: 12 }, // 단굴
-    { id: 527, weight: 8, min: 6, max: 12 }, // 또르박쥐
-    { id: 293, weight: 6, min: 6, max: 12 }, // 소곤룡
-    { id: 303, weight: 4, min: 8, max: 14 }, // ★입치트
+    { id: 41, weight: 30, min: 14, max: 19 }, // 주뱃
+    { id: 74, weight: 24, min: 14, max: 19 }, // 꼬마돌
+    { id: 206, weight: 16, min: 14, max: 19 }, // 노고치
+    { id: 27, weight: 12, min: 14, max: 18 }, // 모래두지
+    { id: 194, weight: 10, min: 14, max: 18 }, // 우파
+    { id: 202, weight: 3, min: 21, max: 22 }, // ★마자용(진화형이라 Lv.15 부터)
+    { id: 95, weight: 4, min: 17, max: 20 }, // ★롱스톤
+    { id: 524, weight: 8, min: 14, max: 19 }, // 단굴
+    { id: 527, weight: 8, min: 14, max: 19 }, // 또르박쥐
+    { id: 293, weight: 6, min: 14, max: 19 }, // 소곤룡
+    { id: 303, weight: 4, min: 16, max: 20 }, // ★입치트
   ],
   // 22 = 연두 33번도로(유니온동굴 남쪽 출구), Lv.12~18.
   22: [
-    { id: 19, weight: 24, min: 12, max: 17 }, // 꼬렛
-    { id: 21, weight: 22, min: 12, max: 17 }, // 깨비참
-    { id: 23, weight: 16, min: 12, max: 17 }, // 아보
-    { id: 187, weight: 18, min: 12, max: 17 }, // 통통코
-    { id: 74, weight: 12, min: 12, max: 16 }, // 꼬마돌
-    { id: 41, weight: 6, min: 12, max: 16 }, // 주뱃
-    { id: 56, weight: 2, min: 14, max: 18 }, // ★망키
-    { id: 261, weight: 8, min: 12, max: 17 }, // 포챠나
-    { id: 263, weight: 8, min: 12, max: 17 }, // 지그제구리
-    { id: 396, weight: 8, min: 12, max: 17 }, // 찌르꼬
-    { id: 504, weight: 6, min: 12, max: 17 }, // 보르쥐
-    { id: 506, weight: 6, min: 12, max: 17 }, // 요테리
+    { id: 19, weight: 24, min: 20, max: 25 }, // 꼬렛
+    { id: 21, weight: 22, min: 20, max: 25 }, // 깨비참
+    { id: 23, weight: 16, min: 20, max: 25 }, // 아보
+    { id: 187, weight: 18, min: 20, max: 25 }, // 통통코
+    { id: 74, weight: 12, min: 20, max: 24 }, // 꼬마돌
+    { id: 41, weight: 6, min: 20, max: 24 }, // 주뱃
+    { id: 56, weight: 2, min: 22, max: 26 }, // ★망키
+    { id: 261, weight: 8, min: 20, max: 25 }, // 포챠나
+    { id: 263, weight: 8, min: 20, max: 25 }, // 지그제구리
+    { id: 396, weight: 8, min: 20, max: 25 }, // 찌르꼬
+    { id: 504, weight: 6, min: 20, max: 25 }, // 보르쥐
+    { id: 506, weight: 6, min: 20, max: 25 }, // 요테리
   ],
 };
 /**
@@ -343,19 +345,19 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
 export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: number; max: number }[]> = {
   // ④ 바다 Lv.28~38
   4: [
-    { id: 72, weight: 20, min: 28, max: 34 }, // 왕눈해
-    { id: 73, weight: 10, min: 33, max: 38 }, // 독파리
-    { id: 54, weight: 10, min: 28, max: 33 }, // 고라파덕
-    { id: 116, weight: 12, min: 28, max: 33 }, // 쏘드라
-    { id: 117, weight: 6, min: 33, max: 38 }, // 시드라
-    { id: 90, weight: 14, min: 28, max: 35 }, // 셀러
-    { id: 98, weight: 12, min: 28, max: 31 }, // 크랩
-    { id: 99, weight: 6, min: 32, max: 38 }, // 킹크랩
-    { id: 120, weight: 10, min: 28, max: 34 }, // 별가사리
-    { id: 279, weight: 8, min: 28, max: 36 }, // 패리퍼
-    { id: 320, weight: 8, min: 28, max: 38 }, // 고래왕자
-    { id: 419, weight: 8, min: 28, max: 36 }, // 플로젤
-    { id: 592, weight: 6, min: 28, max: 38 }, // 탱그릴
+    { id: 72, weight: 20, min: 34, max: 38 }, // 왕눈해
+    { id: 73, weight: 10, min: 37, max: 40 }, // 독파리
+    { id: 54, weight: 10, min: 34, max: 37 }, // 고라파덕
+    { id: 116, weight: 12, min: 34, max: 37 }, // 쏘드라
+    { id: 117, weight: 6, min: 37, max: 40 }, // 시드라
+    { id: 90, weight: 14, min: 34, max: 38 }, // 셀러
+    { id: 98, weight: 12, min: 34, max: 36 }, // 크랩
+    { id: 99, weight: 6, min: 36, max: 40 }, // 킹크랩
+    { id: 120, weight: 10, min: 34, max: 38 }, // 별가사리
+    { id: 279, weight: 8, min: 34, max: 39 }, // 패리퍼
+    { id: 320, weight: 8, min: 34, max: 40 }, // 고래왕자
+    { id: 419, weight: 8, min: 34, max: 39 }, // 플로젤
+    { id: 592, weight: 6, min: 34, max: 40 }, // 탱그릴
   ],
   // ⑤ 바다 Lv.35~45
   5: [
@@ -389,79 +391,79 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
   ],
   // 8 = 연두 ② 32번도로 바다(파도타기). 원작 HGSS 32번도로 파도타기 종(왕눈해 60%·누오 30%·독파리 10%), 레벨 Lv.12~24.
   8: [
-    { id: 72, weight: 60, min: 12, max: 20 }, // 왕눈해
-    { id: 195, weight: 30, min: 20, max: 22 }, // 누오(우파 진화 레벨 20 이상)
-    { id: 73, weight: 10, min: 18, max: 24 }, // 독파리
-    { id: 278, weight: 14, min: 12, max: 20 }, // 갈모매
-    { id: 580, weight: 12, min: 12, max: 20 }, // 꼬지보리
-    { id: 456, weight: 10, min: 12, max: 20 }, // 형광어
-    { id: 418, weight: 10, min: 12, max: 20 }, // 브이젤
-    { id: 535, weight: 8, min: 12, max: 20 }, // 동챙이
-    { id: 339, weight: 8, min: 12, max: 20 }, // 미꾸리
-    { id: 422, weight: 8, min: 12, max: 20 }, // 깝질무
+    { id: 72, weight: 60, min: 20, max: 28 }, // 왕눈해
+    { id: 195, weight: 30, min: 28, max: 30 }, // 누오(우파 진화 레벨 20 이상)
+    { id: 73, weight: 10, min: 26, max: 32 }, // 독파리
+    { id: 278, weight: 14, min: 20, max: 28 }, // 갈모매
+    { id: 580, weight: 12, min: 20, max: 28 }, // 꼬지보리
+    { id: 456, weight: 10, min: 20, max: 28 }, // 형광어
+    { id: 418, weight: 10, min: 20, max: 28 }, // 브이젤
+    { id: 535, weight: 8, min: 20, max: 28 }, // 동챙이
+    { id: 339, weight: 8, min: 20, max: 28 }, // 미꾸리
+    { id: 422, weight: 8, min: 20, max: 28 }, // 깝질무
   ],
   // 9 = 연두 ③ 알프의 유적 연못(파도타기). 원작 HGSS 우파 Lv.10~20(60%)·누오 Lv.10~25(40%)를 주력으로 두고 연못 종을 더했다(진화 레벨 20 을 넘는 쪽은 누오).
   9: [
-    { id: 194, weight: 30, min: 12, max: 20 }, // 우파
-    { id: 195, weight: 20, min: 20, max: 25 }, // 누오
-    { id: 54, weight: 12, min: 14, max: 20 }, // 고라파덕
-    { id: 60, weight: 10, min: 12, max: 18 }, // 발챙이
-    { id: 61, weight: 8, min: 18, max: 24 }, // 슈륙챙이
-    { id: 118, weight: 8, min: 14, max: 20 }, // 콘치
-    { id: 72, weight: 7, min: 14, max: 20 }, // ★왕눈해
-    { id: 116, weight: 5, min: 15, max: 20 }, // ★쏘드라
-    { id: 339, weight: 8, min: 12, max: 20 }, // 미꾸리
-    { id: 535, weight: 8, min: 12, max: 22 }, // 동챙이
-    { id: 283, weight: 6, min: 12, max: 20 }, // 비구술
+    { id: 194, weight: 30, min: 22, max: 28 }, // 우파
+    { id: 195, weight: 20, min: 28, max: 32 }, // 누오
+    { id: 54, weight: 12, min: 24, max: 28 }, // 고라파덕
+    { id: 60, weight: 10, min: 22, max: 26 }, // 발챙이
+    { id: 61, weight: 8, min: 26, max: 31 }, // 슈륙챙이
+    { id: 118, weight: 8, min: 24, max: 28 }, // 콘치
+    { id: 72, weight: 7, min: 24, max: 28 }, // ★왕눈해
+    { id: 116, weight: 5, min: 24, max: 28 }, // ★쏘드라
+    { id: 339, weight: 8, min: 22, max: 28 }, // 미꾸리
+    { id: 535, weight: 8, min: 22, max: 30 }, // 동챙이
+    { id: 283, weight: 6, min: 22, max: 28 }, // 비구술
   ],
   // 10 = 연두 ④ 42번도로 호수(파도타기). 원작 HGSS 42번도로 파도타기 종(콘치 90%·왕콘치 10%), 레벨 Lv.15~25(원작 Lv.10~25).
   10: [
-    { id: 118, weight: 60, min: 15, max: 22 }, // 콘치
-    { id: 119, weight: 14, min: 20, max: 25 }, // 왕콘치
-    { id: 183, weight: 14, min: 16, max: 22 }, // 마릴
-    { id: 60, weight: 12, min: 15, max: 20 }, // 발챙이
-    { id: 271, weight: 10, min: 15, max: 25 }, // 로토스
-    { id: 283, weight: 8, min: 15, max: 21 }, // 비구술
-    { id: 339, weight: 8, min: 15, max: 25 }, // 미꾸리
-    { id: 535, weight: 8, min: 15, max: 24 }, // 동챙이
-    { id: 422, weight: 8, min: 15, max: 25 }, // 깝질무
-    { id: 580, weight: 6, min: 15, max: 25 }, // 꼬지보리
+    { id: 118, weight: 60, min: 25, max: 31 }, // 콘치
+    { id: 119, weight: 14, min: 29, max: 34 }, // 왕콘치
+    { id: 183, weight: 14, min: 26, max: 31 }, // 마릴
+    { id: 60, weight: 12, min: 25, max: 29 }, // 발챙이
+    { id: 271, weight: 10, min: 25, max: 34 }, // 로토스
+    { id: 283, weight: 8, min: 25, max: 30 }, // 비구술
+    { id: 339, weight: 8, min: 25, max: 34 }, // 미꾸리
+    { id: 535, weight: 8, min: 25, max: 33 }, // 동챙이
+    { id: 422, weight: 8, min: 25, max: 34 }, // 깝질무
+    { id: 580, weight: 6, min: 25, max: 34 }, // 꼬지보리
   ],
   // 11 = 연두 ④ 몰타르산 폭포 아래·위 물(파도타기). 폭포 위 물도 같은 표.
   11: [
-    { id: 118, weight: 40, min: 18, max: 25 }, // 콘치
-    { id: 183, weight: 22, min: 18, max: 24 }, // 마릴
-    { id: 119, weight: 14, min: 22, max: 28 }, // 왕콘치
-    { id: 60, weight: 14, min: 18, max: 24 }, // 발챙이
-    { id: 54, weight: 10, min: 20, max: 26 }, // 고라파덕
-    { id: 271, weight: 10, min: 18, max: 28 }, // 로토스
-    { id: 339, weight: 10, min: 18, max: 28 }, // 미꾸리
-    { id: 535, weight: 8, min: 18, max: 24 }, // 동챙이
-    { id: 422, weight: 8, min: 18, max: 28 }, // 깝질무
+    { id: 118, weight: 40, min: 28, max: 32 }, // 콘치
+    { id: 183, weight: 22, min: 28, max: 32 }, // 마릴
+    { id: 119, weight: 14, min: 30, max: 34 }, // 왕콘치
+    { id: 60, weight: 14, min: 28, max: 32 }, // 발챙이
+    { id: 54, weight: 10, min: 29, max: 33 }, // 고라파덕
+    { id: 271, weight: 10, min: 28, max: 34 }, // 로토스
+    { id: 339, weight: 10, min: 28, max: 34 }, // 미꾸리
+    { id: 535, weight: 8, min: 28, max: 32 }, // 동챙이
+    { id: 422, weight: 8, min: 28, max: 34 }, // 깝질무
   ],
   // 13 = 연두 유니온동굴 1층·지하 1층 물(파도타기). 원작 HGSS 유니온동굴 물 종(우파·왕눈해·셀러·잉어킹)을 Lv.10~16 으로.
   13: [
-    { id: 194, weight: 38, min: 10, max: 16 }, // 우파
-    { id: 72, weight: 30, min: 10, max: 16 }, // 왕눈해
-    { id: 90, weight: 16, min: 10, max: 16 }, // 셀러
-    { id: 129, weight: 16, min: 10, max: 14 }, // 잉어킹
-    { id: 339, weight: 8, min: 10, max: 16 }, // 미꾸리
-    { id: 535, weight: 8, min: 10, max: 16 }, // 동챙이
-    { id: 422, weight: 6, min: 10, max: 16 }, // 깝질무
-    { id: 283, weight: 6, min: 10, max: 16 }, // 비구술
-    { id: 270, weight: 6, min: 10, max: 13 }, // 연꽃몬
+    { id: 194, weight: 38, min: 18, max: 24 }, // 우파
+    { id: 72, weight: 30, min: 18, max: 24 }, // 왕눈해
+    { id: 90, weight: 16, min: 18, max: 24 }, // 셀러
+    { id: 129, weight: 16, min: 18, max: 22 }, // 잉어킹
+    { id: 339, weight: 8, min: 18, max: 24 }, // 미꾸리
+    { id: 535, weight: 8, min: 18, max: 24 }, // 동챙이
+    { id: 422, weight: 6, min: 18, max: 24 }, // 깝질무
+    { id: 283, weight: 6, min: 18, max: 24 }, // 비구술
+    { id: 270, weight: 6, min: 18, max: 21 }, // 연꽃몬
   ],
   // 14 = 연두 유니온동굴 지하 2층 물(파도타기, 원작 B2F 는 물이 대부분). 우파·누오·왕눈해·셀러·잉어킹, Lv.14~24(누오는 우파 진화 레벨 20 이상).
   14: [
-    { id: 194, weight: 26, min: 14, max: 19 }, // 우파
-    { id: 195, weight: 18, min: 20, max: 24 }, // 누오
-    { id: 72, weight: 24, min: 14, max: 22 }, // 왕눈해
-    { id: 90, weight: 14, min: 14, max: 22 }, // 셀러
-    { id: 129, weight: 14, min: 14, max: 20 }, // 잉어킹
-    { id: 339, weight: 10, min: 14, max: 24 }, // 미꾸리
-    { id: 535, weight: 8, min: 14, max: 24 }, // 동챙이
-    { id: 422, weight: 8, min: 14, max: 24 }, // 깝질무
-    { id: 271, weight: 8, min: 14, max: 24 }, // 로토스
+    { id: 194, weight: 26, min: 24, max: 27 }, // 우파
+    { id: 195, weight: 18, min: 28, max: 30 }, // 누오
+    { id: 72, weight: 24, min: 24, max: 29 }, // 왕눈해
+    { id: 90, weight: 14, min: 24, max: 29 }, // 셀러
+    { id: 129, weight: 14, min: 24, max: 28 }, // 잉어킹
+    { id: 339, weight: 10, min: 24, max: 30 }, // 미꾸리
+    { id: 535, weight: 8, min: 24, max: 30 }, // 동챙이
+    { id: 422, weight: 8, min: 24, max: 30 }, // 깝질무
+    { id: 271, weight: 8, min: 24, max: 30 }, // 로토스
   ],
   // 16 = 28번도로 작은 못(파도타기·낚시), 원작 28번도로 물 종(발챙이 계열·잉어킹)을 이웃 풀숲과 같은 Lv.36~44 로.
   16: [
@@ -487,36 +489,36 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
   ],
   // 19 = 몰타르산 위층 못, Lv.20~28.
   19: [
-    { id: 54, weight: 40, min: 20, max: 26 }, // 고라파덕
-    { id: 183, weight: 30, min: 20, max: 26 }, // 마릴
-    { id: 41, weight: 20, min: 20, max: 24 }, // 주뱃
-    { id: 118, weight: 10, min: 22, max: 28 }, // ★콘치
-    { id: 339, weight: 10, min: 20, max: 26 }, // 미꾸리
-    { id: 535, weight: 8, min: 20, max: 26 }, // 동챙이
-    { id: 270, weight: 6, min: 20, max: 26 }, // 연꽃몬
-    { id: 129, weight: 10, min: 20, max: 26 }, // 잉어킹
+    { id: 54, weight: 40, min: 30, max: 34 }, // 고라파덕
+    { id: 183, weight: 30, min: 30, max: 34 }, // 마릴
+    { id: 41, weight: 20, min: 30, max: 32 }, // 주뱃
+    { id: 118, weight: 10, min: 31, max: 35 }, // ★콘치
+    { id: 339, weight: 10, min: 30, max: 34 }, // 미꾸리
+    { id: 535, weight: 8, min: 30, max: 34 }, // 동챙이
+    { id: 270, weight: 6, min: 30, max: 34 }, // 연꽃몬
+    { id: 129, weight: 10, min: 30, max: 34 }, // 잉어킹
   ],
   // 20 = 몰타르산 지하 큰 못, Lv.22~32.
   20: [
-    { id: 54, weight: 34, min: 22, max: 28 }, // 고라파덕
-    { id: 183, weight: 26, min: 22, max: 28 }, // 마릴
-    { id: 129, weight: 14, min: 22, max: 30 }, // 잉어킹
-    { id: 60, weight: 16, min: 22, max: 28 }, // 발챙이
-    { id: 61, weight: 10, min: 28, max: 32 }, // 슈륙챙이
-    { id: 339, weight: 8, min: 22, max: 30 }, // 미꾸리
-    { id: 536, weight: 6, min: 25, max: 32 }, // 두까비
-    { id: 271, weight: 6, min: 22, max: 30 }, // 로토스
+    { id: 54, weight: 34, min: 32, max: 36 }, // 고라파덕
+    { id: 183, weight: 26, min: 32, max: 36 }, // 마릴
+    { id: 129, weight: 14, min: 32, max: 37 }, // 잉어킹
+    { id: 60, weight: 16, min: 32, max: 36 }, // 발챙이
+    { id: 61, weight: 10, min: 36, max: 38 }, // 슈륙챙이
+    { id: 339, weight: 8, min: 32, max: 37 }, // 미꾸리
+    { id: 536, weight: 6, min: 34, max: 38 }, // 두까비
+    { id: 271, weight: 6, min: 32, max: 37 }, // 로토스
   ],
   // 21 = 어둠의동굴 1층 작은 못, Lv.6~12.
   21: [
-    { id: 41, weight: 50, min: 6, max: 11 }, // 주뱃
-    { id: 54, weight: 30, min: 6, max: 11 }, // 고라파덕
-    { id: 183, weight: 20, min: 6, max: 11 }, // 마릴
-    { id: 339, weight: 10, min: 6, max: 12 }, // 미꾸리
-    { id: 535, weight: 10, min: 6, max: 12 }, // 동챙이
-    { id: 129, weight: 14, min: 6, max: 12 }, // 잉어킹
-    { id: 118, weight: 10, min: 6, max: 12 }, // 콘치
-    { id: 72, weight: 8, min: 6, max: 12 }, // 왕눈해
+    { id: 41, weight: 50, min: 14, max: 18 }, // 주뱃
+    { id: 54, weight: 30, min: 14, max: 18 }, // 고라파덕
+    { id: 183, weight: 20, min: 14, max: 18 }, // 마릴
+    { id: 339, weight: 10, min: 14, max: 19 }, // 미꾸리
+    { id: 535, weight: 10, min: 14, max: 19 }, // 동챙이
+    { id: 129, weight: 14, min: 14, max: 19 }, // 잉어킹
+    { id: 118, weight: 10, min: 14, max: 19 }, // 콘치
+    { id: 72, weight: 8, min: 14, max: 19 }, // 왕눈해
   ],
 };
 SEA_ENCOUNTERS[18] = SEA_ENCOUNTERS[17]!;
@@ -531,23 +533,23 @@ type EncRow = { id: number; weight: number; min: number; max: number };
 export const TIME_ENCOUNTERS: Record<number, { morning?: EncRow[]; night?: EncRow[] }> = {
   1: {
     morning: [
-      { id: 165, weight: 10, min: 3, max: 6 }, // 레디바
-      { id: 161, weight: 8, min: 3, max: 6 }, // 꼬리선
+      { id: 165, weight: 10, min: 10, max: 14 }, // 레디바
+      { id: 161, weight: 8, min: 10, max: 14 }, // 꼬리선
     ],
     night: [
-      { id: 163, weight: 12, min: 3, max: 6 }, // 부우부
-      { id: 167, weight: 10, min: 3, max: 6 }, // 페이검
+      { id: 163, weight: 12, min: 10, max: 14 }, // 부우부
+      { id: 167, weight: 10, min: 10, max: 14 }, // 페이검
     ],
   },
   2: {
     morning: [
-      { id: 165, weight: 10, min: 8, max: 12 }, // 레디바
-      { id: 161, weight: 8, min: 8, max: 12 }, // 꼬리선
+      { id: 165, weight: 10, min: 16, max: 20 }, // 레디바
+      { id: 161, weight: 8, min: 16, max: 20 }, // 꼬리선
     ],
     night: [
-      { id: 163, weight: 12, min: 8, max: 12 }, // 부우부
-      { id: 167, weight: 10, min: 8, max: 12 }, // 페이검
-      { id: 92, weight: 8, min: 9, max: 13 }, // 고오스
+      { id: 163, weight: 12, min: 16, max: 20 }, // 부우부
+      { id: 167, weight: 10, min: 16, max: 20 }, // 페이검
+      { id: 92, weight: 8, min: 17, max: 21 }, // 고오스
     ],
   },
   5: {
@@ -558,41 +560,41 @@ export const TIME_ENCOUNTERS: Record<number, { morning?: EncRow[]; night?: EncRo
     ],
   },
   7: {
-    morning: [{ id: 179, weight: 10, min: 4, max: 7 }], // 메리프
+    morning: [{ id: 179, weight: 10, min: 11, max: 14 }], // 메리프
     night: [
-      { id: 194, weight: 10, min: 4, max: 7 }, // 우파
-      { id: 43, weight: 8, min: 4, max: 7 }, // 뚜벅쵸
+      { id: 194, weight: 10, min: 11, max: 14 }, // 우파
+      { id: 43, weight: 8, min: 11, max: 14 }, // 뚜벅쵸
     ],
   },
   8: {
     morning: [
-      { id: 165, weight: 10, min: 8, max: 12 }, // 레디바
-      { id: 161, weight: 8, min: 8, max: 12 }, // 꼬리선
+      { id: 165, weight: 10, min: 16, max: 20 }, // 레디바
+      { id: 161, weight: 8, min: 16, max: 20 }, // 꼬리선
     ],
     night: [
-      { id: 163, weight: 12, min: 8, max: 12 }, // 부우부
-      { id: 167, weight: 10, min: 8, max: 12 }, // 페이검
-      { id: 92, weight: 8, min: 9, max: 13 }, // 고오스
-      { id: 43, weight: 8, min: 8, max: 12 }, // 뚜벅쵸
+      { id: 163, weight: 12, min: 16, max: 20 }, // 부우부
+      { id: 167, weight: 10, min: 16, max: 20 }, // 페이검
+      { id: 92, weight: 8, min: 17, max: 21 }, // 고오스
+      { id: 43, weight: 8, min: 16, max: 20 }, // 뚜벅쵸
     ],
   },
   9: {
-    morning: [{ id: 165, weight: 10, min: 12, max: 17 }], // 레디바
+    morning: [{ id: 165, weight: 10, min: 22, max: 26 }], // 레디바
     night: [
-      { id: 163, weight: 12, min: 12, max: 17 }, // 부우부
-      { id: 167, weight: 10, min: 12, max: 17 }, // 페이검
-      { id: 92, weight: 8, min: 13, max: 18 }, // 고오스
+      { id: 163, weight: 12, min: 22, max: 26 }, // 부우부
+      { id: 167, weight: 10, min: 22, max: 26 }, // 페이검
+      { id: 92, weight: 8, min: 23, max: 26 }, // 고오스
     ],
   },
   10: {
     morning: [
-      { id: 165, weight: 10, min: 16, max: 20 }, // 레디바
-      { id: 166, weight: 8, min: 18, max: 22 }, // 레디안
+      { id: 165, weight: 10, min: 26, max: 29 }, // 레디바
+      { id: 166, weight: 8, min: 28, max: 31 }, // 레디안
     ],
     night: [
-      { id: 164, weight: 12, min: 20, max: 22 }, // 노고치
-      { id: 167, weight: 10, min: 16, max: 21 }, // 페이검
-      { id: 92, weight: 8, min: 16, max: 21 }, // 고오스
+      { id: 164, weight: 12, min: 29, max: 31 }, // 노고치
+      { id: 167, weight: 10, min: 26, max: 30 }, // 페이검
+      { id: 92, weight: 8, min: 26, max: 30 }, // 고오스
     ],
   },
   12: {
@@ -873,85 +875,85 @@ function autoSendOut(ctx: WildCtx, st: BattleState, data: Parameters<typeof runT
  */
 export const FISHING_ENCOUNTERS: Record<string, { id: number; weight: number; min: number; max: number }[]> = {
   none: [
-    { id: 129, weight: 45, min: 5, max: 10 }, // 잉어킹
-    { id: 118, weight: 15, min: 5, max: 9 }, // 콘치
-    { id: 60, weight: 15, min: 5, max: 9 }, // 발챙이
-    { id: 116, weight: 10, min: 6, max: 10 }, // 쏘드라
-    { id: 120, weight: 8, min: 6, max: 10 }, // 별가사리
-    { id: 54, weight: 7, min: 6, max: 10 }, // 고라파덕
-    { id: 270, weight: 8, min: 5, max: 10 }, // 연꽃몬
-    { id: 339, weight: 8, min: 5, max: 10 }, // 미꾸리
-    { id: 535, weight: 6, min: 5, max: 10 }, // 동챙이
+    { id: 129, weight: 45, min: 12, max: 18 }, // 잉어킹
+    { id: 118, weight: 15, min: 12, max: 17 }, // 콘치
+    { id: 60, weight: 15, min: 12, max: 17 }, // 발챙이
+    { id: 116, weight: 10, min: 13, max: 18 }, // 쏘드라
+    { id: 120, weight: 8, min: 13, max: 18 }, // 별가사리
+    { id: 54, weight: 7, min: 13, max: 18 }, // 고라파덕
+    { id: 270, weight: 8, min: 12, max: 18 }, // 연꽃몬
+    { id: 339, weight: 8, min: 12, max: 18 }, // 미꾸리
+    { id: 535, weight: 6, min: 12, max: 18 }, // 동챙이
   ],
   3: [
-    { id: 129, weight: 35, min: 18, max: 28 }, // 잉어킹
-    { id: 118, weight: 15, min: 20, max: 28 }, // 콘치
-    { id: 61, weight: 12, min: 20, max: 28 }, // 슈륙챙이
-    { id: 72, weight: 12, min: 20, max: 28 }, // 왕눈해
-    { id: 116, weight: 10, min: 20, max: 28 }, // 쏘드라
-    { id: 120, weight: 8, min: 20, max: 28 }, // 별가사리
-    { id: 54, weight: 5, min: 20, max: 28 }, // 고라파덕
-    { id: 130, weight: 3, min: 25, max: 30 }, // ★갸라도스
-    { id: 339, weight: 8, min: 20, max: 28 }, // 미꾸리
-    { id: 341, weight: 8, min: 20, max: 28 }, // 가재군
-    { id: 456, weight: 6, min: 20, max: 28 }, // 형광어
-    { id: 349, weight: 3, min: 20, max: 28 }, // ★빈티나
+    { id: 129, weight: 35, min: 27, max: 33 }, // 잉어킹
+    { id: 118, weight: 15, min: 28, max: 33 }, // 콘치
+    { id: 61, weight: 12, min: 28, max: 33 }, // 슈륙챙이
+    { id: 72, weight: 12, min: 28, max: 33 }, // 왕눈해
+    { id: 116, weight: 10, min: 28, max: 33 }, // 쏘드라
+    { id: 120, weight: 8, min: 28, max: 33 }, // 별가사리
+    { id: 54, weight: 5, min: 28, max: 33 }, // 고라파덕
+    { id: 130, weight: 3, min: 31, max: 35 }, // ★갸라도스
+    { id: 339, weight: 8, min: 28, max: 33 }, // 미꾸리
+    { id: 341, weight: 8, min: 28, max: 33 }, // 가재군
+    { id: 456, weight: 6, min: 28, max: 33 }, // 형광어
+    { id: 349, weight: 3, min: 28, max: 33 }, // ★빈티나
   ],
 };
 FISHING_ENCOUNTERS[8] = [
   // 연두 ② 32번도로: 원작 낚시 종 그대로(잉어킹이 대부분, 왕눈해, 드문 침바루), 레벨 Lv.8~20
-  { id: 129, weight: 55, min: 8, max: 14 }, // 잉어킹
-  { id: 72, weight: 37, min: 12, max: 18 }, // 왕눈해
-  { id: 211, weight: 8, min: 16, max: 20 }, // ★침바루
-  { id: 339, weight: 12, min: 8, max: 14 }, // 미꾸리
-  { id: 270, weight: 10, min: 8, max: 13 }, // 연꽃몬
-  { id: 535, weight: 8, min: 8, max: 14 }, // 동챙이
-  { id: 341, weight: 6, min: 12, max: 18 }, // 가재군
+  { id: 129, weight: 55, min: 16, max: 22 }, // 잉어킹
+  { id: 72, weight: 37, min: 20, max: 26 }, // 왕눈해
+  { id: 211, weight: 8, min: 24, max: 28 }, // ★침바루
+  { id: 339, weight: 12, min: 16, max: 22 }, // 미꾸리
+  { id: 270, weight: 10, min: 16, max: 21 }, // 연꽃몬
+  { id: 535, weight: 8, min: 16, max: 22 }, // 동챙이
+  { id: 341, weight: 6, min: 20, max: 26 }, // 가재군
 ];
 FISHING_ENCOUNTERS[9] = [
   // 연두 ③ 알프의 유적 연못: 원작은 낚싯대별 발챙이·잉어킹. 이 게임은 낚싯대 구분이 없어 한 표로 합치고 연못 종을 더했다, Lv.10~20
-  { id: 129, weight: 38, min: 10, max: 18 }, // 잉어킹
-  { id: 60, weight: 24, min: 10, max: 16 }, // 발챙이
-  { id: 194, weight: 14, min: 12, max: 18 }, // 우파
-  { id: 118, weight: 10, min: 12, max: 18 }, // 콘치
-  { id: 72, weight: 7, min: 14, max: 20 }, // ★왕눈해
-  { id: 54, weight: 7, min: 14, max: 20 }, // ★고라파덕
-  { id: 339, weight: 10, min: 10, max: 18 }, // 미꾸리
-  { id: 535, weight: 8, min: 10, max: 18 }, // 동챙이
-  { id: 422, weight: 6, min: 10, max: 18 }, // 깝질무
+  { id: 129, weight: 38, min: 20, max: 26 }, // 잉어킹
+  { id: 60, weight: 24, min: 20, max: 25 }, // 발챙이
+  { id: 194, weight: 14, min: 22, max: 26 }, // 우파
+  { id: 118, weight: 10, min: 22, max: 26 }, // 콘치
+  { id: 72, weight: 7, min: 24, max: 28 }, // ★왕눈해
+  { id: 54, weight: 7, min: 24, max: 28 }, // ★고라파덕
+  { id: 339, weight: 10, min: 20, max: 26 }, // 미꾸리
+  { id: 535, weight: 8, min: 20, max: 26 }, // 동챙이
+  { id: 422, weight: 6, min: 20, max: 26 }, // 깝질무
 ];
 FISHING_ENCOUNTERS[10] = [
   // 연두 ④ 42번도로: 원작 낚시 종(콘치·잉어킹·왕콘치), Lv.10~25
-  { id: 129, weight: 40, min: 10, max: 18 }, // 잉어킹
-  { id: 118, weight: 45, min: 14, max: 22 }, // 콘치
-  { id: 119, weight: 15, min: 20, max: 25 }, // ★왕콘치
-  { id: 339, weight: 12, min: 14, max: 22 }, // 미꾸리
-  { id: 341, weight: 8, min: 14, max: 22 }, // 가재군
-  { id: 456, weight: 8, min: 14, max: 22 }, // 형광어
-  { id: 422, weight: 8, min: 10, max: 22 }, // 깝질무
+  { id: 129, weight: 40, min: 21, max: 28 }, // 잉어킹
+  { id: 118, weight: 45, min: 24, max: 31 }, // 콘치
+  { id: 119, weight: 15, min: 29, max: 34 }, // ★왕콘치
+  { id: 339, weight: 12, min: 24, max: 31 }, // 미꾸리
+  { id: 341, weight: 8, min: 24, max: 31 }, // 가재군
+  { id: 456, weight: 8, min: 24, max: 31 }, // 형광어
+  { id: 422, weight: 8, min: 21, max: 31 }, // 깝질무
 ];
 FISHING_ENCOUNTERS[11] = FISHING_ENCOUNTERS[10]!;
 FISHING_ENCOUNTERS[13] = [
   // 연두 유니온동굴 1층·지하 1층: 원작 낚시 종(잉어킹이 대부분, 왕눈해·셀러·우파), Lv.10~16
-  { id: 129, weight: 50, min: 10, max: 14 }, // 잉어킹
-  { id: 194, weight: 20, min: 10, max: 14 }, // 우파
-  { id: 72, weight: 16, min: 12, max: 16 }, // 왕눈해
-  { id: 90, weight: 14, min: 12, max: 16 }, // 셀러
-  { id: 339, weight: 10, min: 10, max: 14 }, // 미꾸리
-  { id: 535, weight: 8, min: 10, max: 14 }, // 동챙이
-  { id: 270, weight: 6, min: 10, max: 13 }, // 연꽃몬
+  { id: 129, weight: 50, min: 18, max: 22 }, // 잉어킹
+  { id: 194, weight: 20, min: 18, max: 22 }, // 우파
+  { id: 72, weight: 16, min: 20, max: 24 }, // 왕눈해
+  { id: 90, weight: 14, min: 20, max: 24 }, // 셀러
+  { id: 339, weight: 10, min: 18, max: 22 }, // 미꾸리
+  { id: 535, weight: 8, min: 18, max: 22 }, // 동챙이
+  { id: 270, weight: 6, min: 18, max: 21 }, // 연꽃몬
 ];
 FISHING_ENCOUNTERS[14] = [
   // 연두 유니온동굴 지하 2층: Lv.14~24
-  { id: 129, weight: 40, min: 14, max: 20 }, // 잉어킹
-  { id: 194, weight: 20, min: 14, max: 19 }, // 우파
-  { id: 72, weight: 16, min: 16, max: 22 }, // 왕눈해
-  { id: 90, weight: 12, min: 16, max: 22 }, // 셀러
-  { id: 195, weight: 12, min: 20, max: 24 }, // 누오
-  { id: 339, weight: 10, min: 14, max: 22 }, // 미꾸리
-  { id: 535, weight: 8, min: 14, max: 24 }, // 동챙이
-  { id: 422, weight: 8, min: 14, max: 24 }, // 깝질무
-  { id: 341, weight: 6, min: 14, max: 24 }, // 가재군
+  { id: 129, weight: 40, min: 24, max: 28 }, // 잉어킹
+  { id: 194, weight: 20, min: 24, max: 27 }, // 우파
+  { id: 72, weight: 16, min: 25, max: 29 }, // 왕눈해
+  { id: 90, weight: 12, min: 25, max: 29 }, // 셀러
+  { id: 195, weight: 12, min: 28, max: 30 }, // 누오
+  { id: 339, weight: 10, min: 24, max: 29 }, // 미꾸리
+  { id: 535, weight: 8, min: 24, max: 30 }, // 동챙이
+  { id: 422, weight: 8, min: 24, max: 30 }, // 깝질무
+  { id: 341, weight: 6, min: 24, max: 30 }, // 가재군
 ];
 FISHING_ENCOUNTERS.town = FISHING_ENCOUNTERS.none!;
 
