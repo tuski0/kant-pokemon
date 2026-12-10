@@ -14,6 +14,7 @@
 
 .home { display: flex; flex-direction: column; gap: 8px; }
 .status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.time-lights { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; mix-blend-mode: screen; transition: opacity 3s ease; }
 .time-tint { position: absolute; inset: 0; z-index: 4; pointer-events: none; transition: opacity 3s ease, background-color 3s ease; }
 .cell {
   background: #fbfdff; border: 2px solid #5a78a8; padding: 4px 6px;

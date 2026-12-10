@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
@@ -28,6 +28,7 @@ import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposit
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
 import { tintFor, useGameClock } from "./timePeriod";
+import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
@@ -50,6 +51,8 @@ type WorldJson = {
   mapPics?: { px: number };
   exits?: MapExit[];
   attach?: MapAttach[];
+  /** 밤 불빛 자리(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  lights?: NightLight[];
   /** 건물 문(월드 칸 좌표) */
   doors: { x: number; y: number; interior: string; name: string }[];
   /** 지도 사이 순간 이동(월드 칸 좌표). 옛 서버 파일에는 없다 */
@@ -205,12 +208,19 @@ function isTyping(t: EventTarget | null): boolean {
  * visible 이 false 면(상자 결과·강점 보기 등이 위 화면을 쓰는 중) 숨기고 키도 받지 않는다. 상태는 그대로 둔다.
  */
 /** 시간대 색 덧씌움(아침 주황·밤 푸른 어둠). 바깥 지도에만, 동굴 같은 안쪽 지도는 그대로. 바뀔 때 3초에 걸쳐 부드럽게. 자기 안에서만 다시 그린다. */
-function TimeTint({ url }: { url: string }) {
+function TimeTint({ url, lightRef }: { url: string; lightRef: RefObject<HTMLCanvasElement | null> }) {
   const { period } = useGameClock(url);
   const loc = useFieldLoc();
   const indoor = !!loc && !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
   const t = tintFor(period, indoor);
-  return <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />;
+  // 불빛 캔버스(FieldView 가 매 프레임 그린다)는 밤 바깥에서만 보인다. 어둠과 같이 3초에 걸쳐 나타난다.
+  const lit = period === "night" && !indoor;
+  return (
+    <>
+      <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />
+      <canvas ref={lightRef} className="time-lights" aria-hidden="true" style={{ opacity: lit ? 1 : 0 }} />
+    </>
+  );
 }
 
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
@@ -223,6 +233,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   ownedRef.current = owned;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lightRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   // 지역 이름판: 새 구간에 들어가면 위 화면 왼쪽 위에 잠깐 보인다.
@@ -673,6 +684,20 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       if (!b || !sheetFor(o.trainer)) continue;
       const rr = otherRender(o.w, nowMs);
       drawBubble(b.text, (rr.x + 0.5) * T - camX, (rr.y + 1) * T - HERO_FEET - camY - 4);
+    }
+    // 밤 불빛 캔버스(어둠 위 층). 낮에는 CSS 로 숨겨져 있지만 그리는 값싸다(화면 안 불빛만).
+    const lc = lightRef.current;
+    const lights = r.world.lights;
+    if (lc && lights && lights.length > 0) {
+      if (lc.width !== pw || lc.height !== ph) {
+        lc.width = pw;
+        lc.height = ph;
+      }
+      const lctx = lc.getContext("2d");
+      if (lctx) {
+        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawNightLights(lctx, lights, T, camX, camY, cw, ch);
+      }
     }
   }, []);
 
@@ -1597,7 +1622,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
-      <TimeTint url={url} />
+      <TimeTint url={url} lightRef={lightRef} />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
       <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}

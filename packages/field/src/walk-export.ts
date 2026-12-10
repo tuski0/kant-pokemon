@@ -24,6 +24,7 @@ import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
 import { drawBridgeDeck } from "./bridge-deck.js";
 import { renderTown } from "../scripts/render.js";
 import { withSurfMount } from "./surf-sheet.js";
+import { buildLights } from "./lights.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -360,6 +361,8 @@ function main(): void {
     ice,
     sprites,
     objects,
+    // 밤 불빛 자리(월드 칸 좌표): 건물 종류에서 자동으로 구한다. 앱이 밤 어둠 위에 따뜻하게 그린다. 원작 그림(bg:) 지도처럼 건물이 없으면 비어 있다.
+    lights: buildLights(scene.objects),
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));

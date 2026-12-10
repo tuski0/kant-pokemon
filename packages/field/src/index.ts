@@ -4,3 +4,4 @@ export * from "./town.js";
 export * from "./gridmap.js";
 export * from "./walk.js";
 export * from "./maplinks.js";
+export * from "./lights.js";
