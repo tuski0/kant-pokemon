@@ -24,6 +24,7 @@
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
+//   weather: snow|rain-cycle|fog (선택) 지역 고정 날씨(보기만, 전투·출현에는 영향 없음). snow=눈, rain-cycle=실제 20분 중 6분 비(서버 시각 기준, 모두 같게), fog=옅은 안개. 동굴·안쪽 지도(indoor)에는 안 그린다.
 //   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
 //   trainer: 12,34 down jh-r32-1 youngster 낚시꾼 | 대사 | 이긴 뒤 대사   필드 트레이너(x,y, 보는 방향, 서버 트레이너 id, /field/npc-<시트>.png, 이름 | 싸우기 전 대사 | 이긴 뒤 대사). 걸을 수 있는 땅 칸이어야 하고
 //                                   앱이 그 칸을 막고 보는 방향 직선 4칸 안에 서면 다가와 싸움을 건다(이긴 뒤엔 가만히 서 있고 말을 걸면 이긴 뒤 대사). 팀은 서버 trainers.ts 가 정한다.
@@ -36,6 +37,7 @@
 //                                  뱃지 1개+파티의 괴력으로 바라보고 A 를 누르면 한 칸 민다. 앱을 다시 켜면 제자리). 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   waterfall: 33,21-47,26        폭포 칸 직사각형(x0,y0-x1,y1). 칸 글자는 막힌 칸(fallBody·fallFoam)이어야 하고 위·아래 줄은 모두 물이어야 한다.
 //                                  파도타기 중 아래 물에서 위를 보고 A → 폭포오르기(뱃지+기술)로 위 물 칸으로 오르고, 위에서 아래를 보고 A 로 내려간다. 도달 검사는 폭포를 건너지 않는다.
+//   berry: 41,18 oran-berry  열매나무(칸 x,y, 열매 id). 바라보고 A 로 나무마다 계정당 한국 시간 하루에 한 번 열매 1~3개(서버 기록). 열매 id 는 shared BERRY_IDS.
 //   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
 //                                  걸을 수 있는 땅 글자여야 하고 막는 칸으로 취급한다(줍기 전 앱이 그 칸을 막는다). 여러 줄 가능.
 //   bg: maps/hgss/X.png 5,8       (선택) 원작 지도 그림을 바닥 그림으로 그대로 쓴다. 경로는 data/assets/ 기준 PNG, 5,8 은 그 그림에서 이 지도 (0,0) 칸의 왼쪽 위 픽셀(16px 칸).
@@ -71,6 +73,7 @@
 //   <  턱(왼쪽으로만) / >  턱(오른쪽으로만): 세로 줄(3칸 이상). 그 방향으로 들어가면 한 칸 건너 내려선다
 //   o  바위   f  울타리(이웃에 따라 가로·세로)   S  표지판   *  분홍 꽃   +  흰 꽃   '  풀 조각   "  진한 풀 조각
 // 건물·출구·문은 글자가 아니라 위 목록으로 놓는다. 건물 칸의 바닥 글자는 '.' 이어야 한다.
+import { BERRY_COLORS } from "./berry-tree.js";
 import { PALETTE, type LedgeDef, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, heightAt, type Placed, type StretchPlaced, type TownScene } from "./town.js";
 
@@ -146,6 +149,10 @@ export interface WaterfallDef {
   y1: number;
 }
 /** 고정 위치 줍기 아이템(지도 좌표). 계정당 한 번만 주울 수 있다. */
+export interface BerryDef extends Pt {
+  /** 열매 id(shared BERRY_IDS) */
+  item: string;
+}
 export interface PickupDef extends Pt {
   id: string;
   item: string;
@@ -161,6 +168,8 @@ export interface BridgeDef {
 }
 /** 플레이어가 선 층: 0 = 땅(다리 아래 포함), 1 = 다리 위 */
 export type Layer = 0 | 1;
+export type WeatherKind = "snow" | "rain-cycle" | "fog";
+export const WEATHER_KINDS: readonly WeatherKind[] = ["snow", "rain-cycle", "fog"];
 export interface GridMap {
   id: string;
   name: string;
@@ -182,6 +191,8 @@ export interface GridMap {
   boulders: BoulderDef[];
   waterfalls: WaterfallDef[];
   pickups: PickupDef[];
+  /** 열매나무(`berry:` 줄, 지도 좌표) */
+  berries: BerryDef[];
   /** 전설 포켓몬이 선 칸(지도 좌표) */
   legendaries: LegendaryDef[];
   /** 필드 트레이너(`trainer:` 줄, 지도 좌표) */
@@ -192,6 +203,8 @@ export interface GridMap {
   surf: boolean;
   /** 동굴·지하층 같은 안쪽 지도(`indoor: yes`). 타운맵이 바깥 지도를 대신 보여 주는 데 쓴다. */
   indoor: boolean;
+  /** 지역 고정 날씨(`weather:` 줄). 없으면 null */
+  weather: WeatherKind | null;
   /** 원작 지도 그림을 바닥으로 쓰는 지도(`bg:` 줄). 없으면 null */
   bg: { file: string; sx: number; sy: number } | null;
 }
@@ -255,11 +268,13 @@ export function parseMap(text: string): GridMap {
     boulders: [],
     waterfalls: [],
     pickups: [],
+    berries: [],
     legendaries: [],
     trainers: [],
     bridges: [],
     surf: false,
     indoor: false,
+    weather: null,
     bg: null,
   };
   let i = 0;
@@ -341,6 +356,12 @@ export function parseMap(text: string): GridMap {
         map.pickups.push({ ...pt(pm[1]!, line), id: pm[2]!, item: pm[3]!, qty: Number(pm[4]) });
         break;
       }
+      case "berry": {
+        const bm = /^(-?\d+,-?\d+)\s+([a-z0-9-]+)$/.exec(val.trim());
+        if (!bm) throw new MapSyntaxError(`berry 형식 오류: ${line}`);
+        map.berries.push({ ...pt(bm[1]!, line), item: bm[2]! });
+        break;
+      }
       case "trainer": {
         const tm = /^(-?\d+,-?\d+)\s+(up|down|left|right)\s+([a-z0-9-]+)\s+([a-z0-9]+)\s+([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(.+)$/.exec(val);
         if (!tm) throw new MapSyntaxError(`trainer 형식 오류: ${line}`);
@@ -363,6 +384,12 @@ export function parseMap(text: string): GridMap {
       }
       case "surf": map.surf = val.trim() === "yes"; break;
       case "indoor": map.indoor = val.trim() === "yes"; break;
+      case "weather": {
+        const w = val.trim() as WeatherKind;
+        if (!WEATHER_KINDS.includes(w)) throw new MapSyntaxError(`weather 는 snow|rain-cycle|fog 중 하나여야 한다: ${line}`);
+        map.weather = w;
+        break;
+      }
       case "bg": {
         const bm = /^(\S+\.png)\s+(\d+),(\d+)$/.exec(val.trim());
         if (!bm || bm[1]!.includes("..")) throw new MapSyntaxError(`bg 형식 오류: ${line}`);
@@ -927,6 +954,10 @@ export function validateMap(map: GridMap): string[] {
     if (pickupIds.has(q.id)) err(`pickup ${q.id}: 식별자가 같은 지도 안에서 겹친다`);
     pickupIds.add(q.id);
     if (!Number.isInteger(q.qty) || q.qty < 1 || q.qty > 99) err(`pickup ${q.id}: 개수는 1~99 여야 한다`);
+  }
+  for (const b of map.berries) {
+    checkProp(`berry (${b.x},${b.y})`, b);
+    if (!(b.item in BERRY_COLORS)) err(`berry (${b.x},${b.y}): 모르는 열매 '${b.item}'`);
   }
   // 다리: 가로·세로 한 줄(가운데 칸 1칸 이상), 지도 안, 서로 겹치지 않고, 끝 칸 바깥은 걸을 수 있고, 가운데 칸 밑은 막힌 칸이 아니고, 높이가 같다
   const bridgeSeen = new Set<string>();

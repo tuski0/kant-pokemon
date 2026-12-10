@@ -6,6 +6,7 @@
 //   world-objects.png  오브젝트 그림 모음(종류마다 한 장, 칸 24px)
 //   tree-cut.png       풀베기 나무 한 칸(24x24, 코드로 그림). world.json 의 trees 칸에 앱이 그린다
 //   boulder.png        괴력 바위 한 칸(24x24, world.json 의 boulders 칸). rock-smash.png     바위깨기 바위 한 칸(24x24). world.json 의 rocks 칸에 앱이 그린다. pickup.png 는 줍기 아이템(pickups 칸)
+//   berry-tree.png    열매나무 시트(24x24 칸 가로로 열매 종류별 + 맨 끝은 빈 나무). world.json 의 berries 칸에 앱이 그린다
 //   bridge-deck.png    다리 위층 그림(48x24: 가로 다리 칸 + 세로 다리 칸). world.json 의 bridges 가운데 칸에 앱이 그린다
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 //   npc-<id>.png               실내 NPC 시트(같은 형식)
@@ -21,9 +22,11 @@ import { MINI_PX, renderMiniMap, splitRegionMinis } from "./minimap.js";
 import { baseMapId, computeLinks } from "./maplinks.js";
 import { drawCutTree } from "./tree-cut.js";
 import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
+import { BERRY_COLORS, drawBerryTrees } from "./berry-tree.js";
 import { drawBridgeDeck } from "./bridge-deck.js";
 import { renderTown } from "../scripts/render.js";
 import { withSurfMount } from "./surf-sheet.js";
+import { buildLights } from "./lights.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -269,7 +272,7 @@ function main(): void {
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
   const info = members.map((m) => {
     const org = layout.origins.get(m.id)!;
-    return { id: m.id, name: m.name, region: m.region, section: m.section, ...(m.indoor ? { indoor: true } : {}), x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
+    return { id: m.id, name: m.name, region: m.region, section: m.section, ...(m.indoor ? { indoor: true } : {}), ...(m.weather ? { weather: m.weather } : {}), x: org.x - merged.offset.x + MARGIN, y: org.y - merged.offset.y + MARGIN, w: m.rows[0]!.length, h: m.rows.length };
   });
   // 건물 문(센터·상점 등): 월드 좌표. 걷기에서 문 칸에 도착하면 이름으로 센터·상점을 연다.
   const doors = members.flatMap((m) => {
@@ -298,6 +301,8 @@ function main(): void {
       return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
     }),
   );
+  // 열매나무: 월드 칸 좌표. id 는 지도 id 와 칸으로 정한다(서버가 하루에 한 번 지급 기록에 쓴다). 그림 칸 번호 frame 은 berry-tree.png 의 열매 종류.
+  const berries = members.flatMap((m) => m.berries.map((b) => ({ id: `b-${m.id}-${b.x}-${b.y}`, item: b.item, frame: Math.max(0, Object.keys(BERRY_COLORS).indexOf(b.item)), ...wx(m.id, b) })));
   const pickups = members.flatMap((m) => m.pickups.map((q) => ({ id: q.id, item: q.item, qty: q.qty, ...wx(m.id, q) })));
   /** 얼음 바닥 칸(월드 칸 좌표): 앱이 밟으면 같은 방향으로 미끄러지게 한다(쌍둥이섬 동굴). 충돌 격자는 그냥 걸을 수 있는 칸이다. */
   const ice = members.flatMap((m) => {
@@ -313,6 +318,7 @@ function main(): void {
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
   writePng(join(outDir, "rock-smash.png"), drawSmashRock());
   writePng(join(outDir, "pickup.png"), drawPickup());
+  writePng(join(outDir, "berry-tree.png"), drawBerryTrees());
   writePng(join(outDir, "boulder.png"), drawBoulder());
   const regionMinis = splitRegionMinis(baseTiles.mini, info);
   // 다리(월드 칸 좌표): 양 끝 칸은 바닥 그림에 널빤지로 구워져 있고, 가운데 칸(위층)은 앱이 bridge-deck.png 로 플레이어 위에 덧그린다.
@@ -354,12 +360,15 @@ function main(): void {
     boulders,
     waterfalls,
     pickups,
+    berries,
     bridges,
     legendaries,
     trainers,
     ice,
     sprites,
     objects,
+    // 밤 불빛 자리(월드 칸 좌표): 건물 종류에서 자동으로 구한다. 앱이 밤 어둠 위에 따뜻하게 그린다. 원작 그림(bg:) 지도처럼 건물이 없으면 비어 있다.
+    lights: buildLights(scene.objects),
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "world.json"), JSON.stringify(json));

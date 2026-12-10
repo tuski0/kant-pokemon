@@ -26,7 +26,7 @@ export function getShop(db: Database.Database, id: string): ShopResponse {
   const bag = bagCounts(db, id);
   return {
     balance: balanceOf(db, id),
-    items: SHOP_ITEMS.map((i) => ({ ...i, owned: owned.has(i.id), count: bag[i.id] ?? 0 })),
+    items: SHOP_ITEMS.filter((i) => !("noShop" in i)).map((i) => ({ ...i, owned: owned.has(i.id), count: bag[i.id] ?? 0 })),
   };
 }
 
@@ -42,6 +42,7 @@ export function useBagItem(db: Database.Database, id: string, item: string): boo
 export function buyItem(db: Database.Database, id: string, item: unknown, nowMs: number, opts: { qty?: unknown; requestId?: unknown } = {}): ShopResponse {
   if (!isShopItemId(item)) throw new ShopError(400, "invalid_item");
   const def = SHOP_ITEMS.find((i) => i.id === item)!;
+  if ("noShop" in def) throw new ShopError(400, "invalid_item"); // 열매 등은 상점에서 팔지 않는다
   let qty = 1;
   if (def.stack) {
     const q = opts.qty ?? 1;

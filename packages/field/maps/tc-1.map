@@ -15,6 +15,8 @@ connect: up 10-11 -> plaza +0
 connect: down 11-16 -> tc-town +1
 sign: 11,45 ↓ 태초마을  ↑ 광장. 두 곳을 잇는 길.
 sign: 9,9 ↑ 광장 방향. 이 길을 내려가면 태초마을이다.
+berry: 14,12 oran-berry
+berry: 22,17 pecha-berry
 ground:
 TTTTTTTToo==ooTTTTTTTTTTTToTT
 TTTTTTTT..==..TTTTTTTTTTTT.TT

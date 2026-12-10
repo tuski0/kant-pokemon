@@ -91,6 +91,6 @@ describe("실내 그림", () => {
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, `interior-${kind}.png`), png(data, w, h, 4));
       }
-    });
+    }, 30_000); // 픽셀을 일일이 칠하고 검사하는 느린 시험이라 전체 실행에서 기본 5초를 넘기는 일이 있었다
   }
 });

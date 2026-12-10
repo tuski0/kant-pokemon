@@ -3,6 +3,7 @@ id: jh-4
 name: 연두 ④ 42번도로
 region: yd
 section: 10
+weather: rain-cycle
 surf: yes
 start: 10,12
 bg: maps/hgss/jh-4-clean.png 5,8
@@ -18,6 +19,9 @@ warp: 94,10 -> jh-5 5,36 up
 warp: 94,11 -> jh-5 5,36 up
 warp: 94,12 -> jh-5 6,36 up
 tree: 41,17
+berry: 45,19 oran-berry
+berry: 47,19 sitrus-berry
+berry: 46,20 cheri-berry
 ground:
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB

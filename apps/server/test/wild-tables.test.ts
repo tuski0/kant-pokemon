@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadGameData, loadMoveData } from "@kant/gamedata";
-import { ENCOUNTERS, FISHING_ENCOUNTERS, SEA_ENCOUNTERS, TIME_ENCOUNTERS, encounterTable } from "../src/wild.js";
+import { ENCOUNTERS, FISHING_ENCOUNTERS, SEA_ENCOUNTERS, TIME_ENCOUNTERS, encounterTable, fishingTable, seaTable } from "../src/wild.js";
 
 // 5세대를 연 뒤(2026-12-07) 야생 출현표의 설계 규칙을 실제 데이터로 검사한다. data/generated 가 없으면(CI 등) 건너뛴다.
 const gdPath = fileURLToPath(new URL("../../../data/generated/gamedata.json", import.meta.url));
@@ -17,6 +17,11 @@ const all: [string, Table, [number, number]][] = [
     (["morning", "night"] as const).map((p) => [`풀숲 section ${k} (${p})`, encounterTable(Number(k), p)!, [8, 15 + 4]] as [string, Table, [number, number]]),
   ),
   ...Object.entries(SEA_ENCOUNTERS).map(([k, t]) => [`바다 section ${k}`, t, [8, 14]] as [string, Table, [number, number]]),
+  // 모든 바다·낚시 표에 시간대 종(초라기·랜턴파·총어·대포무노)을 더한 아침·밤 표(종 수 상한은 기본 + 최대 2종)
+  ...(["morning", "night"] as const).flatMap((p) => [
+    ...Object.keys(SEA_ENCOUNTERS).map((k) => [`바다 section ${k} (${p})`, seaTable(Number(k), p)!, [8, 14 + 2]] as [string, Table, [number, number]]),
+    ...Object.keys(FISHING_ENCOUNTERS).map((k) => [`낚시 ${k} (${p})`, fishingTable(k, p)!, [6, 12 + 2]] as [string, Table, [number, number]]),
+  ]),
   ...Object.entries(FISHING_ENCOUNTERS).map(([k, t]) => [`낚시 ${k}`, t, [6, 12]] as [string, Table, [number, number]]),
 ];
 

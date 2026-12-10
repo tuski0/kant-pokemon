@@ -6,6 +6,7 @@ import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
+import { loadBerries, pickBerry, pickedToday } from "./berries.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
@@ -51,6 +52,9 @@ import {
   TOWNS_PATH,
   FLY_PATH,
   FIELD_MOVE_PATH,
+  BERRIES_PATH,
+  BERRY_IDS,
+  BERRY_PICK_PATH,
   PICKUPS_PATH,
   ALPH_PUZZLES_PATH,
   ALPH_PUZZLE_SOLVE_PATH,
@@ -263,7 +267,7 @@ const heroFileType = (name: string): string | undefined => {
   if (m && isTrainerId(m[1])) return "image/png";
   return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...BERRY_IDS, ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -1006,7 +1010,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (e instanceof FieldMoveError) return reply.code(e.status).send({ error: e.code });
         throw e;
       }
-      const table = fishingTable(body.section);
+      const table = fishingTable(body.section, currentPeriod());
       if (!table) return reply.code(400).send({ error: "nothing_here" });
       return startWild(db, g.ctx, g.account.id, 0, false, undefined, table);
     } catch (e) {
@@ -1026,6 +1030,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     return caughtLegendaries(db, account.id);
   });
   // ---- 고정 위치 줍기 아이템(알프의 유적 등): 계정당 한 번, 위치는 서버가 아는 칸 보고로 확인 ----
+  const berryTrees = loadBerries(fieldDir);
   const pickupSpots = [...loadPickups(fieldDir), ...alphHiddenSpots(), ...interiorSpots()];
   // 알프의 유적 퍼즐: 푼 목록 / 풀었음 기록(퍼즐은 앱에서 푼다. 다시 보내도 한 번만 기록)
   app.get(ALPH_PUZZLES_PATH, async (req, reply) => {
@@ -1067,6 +1072,22 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
       return takePickup(db, pickupSpots, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id), Date.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  app.get(BERRIES_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return pickedToday(db, account.id, Date.now());
+  });
+  app.post(BERRY_PICK_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return pickBerry(db, berryTrees, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id), Date.now());
     } catch (e) {
       return wildErr(e, reply);
     }

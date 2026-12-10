@@ -9,17 +9,19 @@ start: 62,14
 legend: T = treeHgss
 legend: . = grassHgss
 legend: R = route3Rock
-building: routeGate 0,12
+building: gateSideEast 0,12
 building: caveEntrance 51,11
 door: 52,12 -> jh-dark-1 어둠의동굴
 warp: 52,12 -> jh-dark-1 7,22 up
 building: woodenSteps 37,27
 warp: 63,14 -> plaza 1,12 right
 warp: 63,15 -> plaza 1,13 right
-warp: 2,12 -> jh-town 62,52 left
-warp: 3,12 -> jh-town 62,53 left
+warp: 0,14 -> jh-town 62,52 left
+warp: 0,15 -> jh-town 62,53 left
 sign: 9,12 ← 서쪽 게이트 너머는 도라지시티. → 동쪽은 광장으로 이어진다.
 sign: 50,13 ↑ 어둠의동굴. 안쪽 길은 아직 막혀 있다.
+berry: 25,15 oran-berry
+berry: 51,22 sitrus-berry
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTRRRRRRRRRRRRRRRRRRRR
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTRRRRRRRRRRRRRRRRRRRR
@@ -35,12 +37,12 @@ TT................TTTTTT..~~~~~~~CCTTTTTTTTTT..RRRRRRRRRRRRRRRRR
 TT...........+.+..TTTTTT..~~~~~~~CCTTTTTTTTTT..RRRR...RRRRRRRRRR
 .........S....+...........~~~~~~~CCTTTTTTTT....RRRR...RRTTTTTTTT
 ..........................~~~~~~~CCTTTTTTTT....RRRS.ssssTTTTTTTT
-.......=================.........CC.................ssss........
-.......=================.........CC.............................
-TT...................<================.....TTTTTT.......TTTTTTTT
-TT...................<================.....TTTTTT.......TTTTTTTT
-TTTTTTTTvv,.,vvvvvvv.<.,.........CCTT..,.TTTTTTTT.......TTTTTTTT
-TTTTTTTT.,.,,,,,,,,,,,..vvv..vvvvCCTT,...TTTTTTTT.,.....TTTTTTTT
+........================.........CC.................ssss........
+........================.........CC.............................
+.....................<================.....TTTTTT.......TTTTTTTT
+.....................<================.....TTTTTT.......TTTTTTTT
+........vv,.,vvvvvvv.<.,.........CCTT..,.TTTTTTTT.......TTTTTTTT
+R........,.,,,,,,,,,,,..vvv..vvvvCCTT,...TTTTTTTT.,.....TTTTTTTT
 TTTTTTTTTTTT,,,,,,,,,..,,,,......CCTT,...,.TTTTTT..,,,TTTTTTTTTT
 TTTTTTTTTTTT...,,,,,,,.,,,,......CCTT.....,TTTTTT.,,,,TTTTTTTTTT
 TTTTTTTTTTTTTTTTTTTTTTTTTTTT,,,,.CCTT,==...,.,.,.,,,,.TTTTTTTTTT

@@ -109,6 +109,21 @@ pub async fn pickup_take(app: AppHandle, id: String) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/pickup/take", Some(serde_json::json!({ "id": id }))).await
 }
 
+/// 오늘(한국 시간) 이미 딴 열매나무 id 목록.
+#[tauri::command]
+pub async fn berries_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/berries", None).await
+}
+
+/// 열매나무에서 열매를 딴다(`id` 예: b-jh-4-41-18). 위치·오늘 이미 땄는지는 서버가 확인하고 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn berry_pick(app: AppHandle, id: String) -> Result<Value, String> {
+    if !valid_pickup_id(&id) {
+        return Err("not_found".to_string());
+    }
+    crate::creature::call(app, "POST", "/berry/pick", Some(serde_json::json!({ "id": id }))).await
+}
+
 /// 알프의 유적 퍼즐: 푼 목록.
 #[tauri::command]
 pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {

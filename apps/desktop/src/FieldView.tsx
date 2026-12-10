@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
@@ -22,12 +22,15 @@ import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
 import { subscribeTrade, tradeBlocks } from "./tradeState";
 import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
+import { BerryDay, berryErrorText, berryInFront, berrySuccessText, type BerryCell } from "./berryTrees";
 import { pickupErrorText, pickupInFront, pickupSuccessText, rockErrorText, rockSuccessText, standingPickups, type PickupCell } from "./rockSmash";
 import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText, type FallRect } from "./fieldMoves";
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
-import { tintFor, useTimePeriod } from "./timePeriod";
+import { syncedNowMs, tintFor, useGameClock } from "./timePeriod";
+import { drawWeather, weatherAmount, WEATHER_FRAME_MS, type WeatherKind } from "./weather";
+import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
@@ -45,11 +48,13 @@ type WorldJson = {
   sprites: Record<string, SpriteInfo>;
   objects: ({ id: string; b: number; floor?: boolean } & OccludingPlacement)[];
   /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
-  maps: { id: string; name?: string; region?: string; section: string; indoor?: boolean; x: number; y: number; w: number; h: number }[];
+  maps: { id: string; name?: string; region?: string; section: string; indoor?: boolean; weather?: WeatherKind; x: number; y: number; w: number; h: number }[];
   /** 타운맵: 구간 한 장 그림(map-<id>.png)의 칸당 픽셀, 지도별 출구, 연결 구간 조각의 자리. 옛 서버 파일에는 없다 */
   mapPics?: { px: number };
   exits?: MapExit[];
   attach?: MapAttach[];
+  /** 밤 불빛 자리(월드 칸 좌표). 옛 서버 파일에는 없다 */
+  lights?: NightLight[];
   /** 건물 문(월드 칸 좌표) */
   doors: { x: number; y: number; interior: string; name: string }[];
   /** 지도 사이 순간 이동(월드 칸 좌표). 옛 서버 파일에는 없다 */
@@ -64,6 +69,8 @@ type WorldJson = {
   waterfalls?: FallRect[];
   /** 고정 위치 줍기 아이템(월드 칸 좌표, 계정당 한 번). 옛 서버 파일에는 없다 */
   pickups?: PickupCell[];
+  /** 열매나무(월드 칸 좌표, 나무마다 하루에 한 번). frame 은 berry-tree.png 의 열매 칸. 옛 서버 파일에는 없다 */
+  berries?: BerryCell[];
   /** 다리(월드 칸 좌표, 위·아래 두 층). 옛 서버 파일에는 없다 */
   bridges?: BridgeDef[];
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 옛 서버 파일에는 없다 */
@@ -94,6 +101,7 @@ type Resources = {
   /** 괴력 바위 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
   boulderImg: HTMLImageElement | null;
   pickupImg: HTMLImageElement | null;
+  berryImg: HTMLImageElement | null;
   /** 다리 위층 그림(48x24: 가로 다리 칸 + 세로 다리 칸). 없는 옛 서버면 null(다리 가운데는 그림 없이 걷기만 된다) */
   deckImg: HTMLImageElement | null;
   /** 다리 가운데 칸(위층) 목록: 월드 칸 좌표와 다리 방향 */
@@ -188,11 +196,12 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
   const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
   const rockImg = await loadImage(`${url}/field/rock-smash.png`).catch(() => null);
   const pickupImg = await loadImage(`${url}/field/pickup.png`).catch(() => null);
+  const berryImg = (world.berries?.length ?? 0) > 0 ? await loadImage(`${url}/field/berry-tree.png`).catch(() => null) : null;
   const boulderImg = await loadImage(`${url}/field/boulder.png`).catch(() => null);
   const deckImg = world.bridges && world.bridges.length > 0 ? await loadImage(`${url}/field/bridge-deck.png`).catch(() => null) : null;
   const deckCells = (world.bridges ?? []).flatMap((b) => bridgeCells(b).filter((c) => c.kind === "deck").map((c) => ({ x: c.x, y: c.y, axis: b.axis })));
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
-  return { world, rockImg, pickupImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, baseSrc, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, deckImg, deckCells, rows, floor };
+  return { world, rockImg, pickupImg, berryImg, boulderImg, heights: world.heights.map((r) => r.split("").map(Number)), base, baseSrc, tileCells: bt?.size ?? 0, objs: objs!, heroes: { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! }, hasSurfSheet: surf !== null, treeImg, deckImg, deckCells, rows, floor };
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -205,12 +214,57 @@ function isTyping(t: EventTarget | null): boolean {
  * visible 이 false 면(상자 결과·강점 보기 등이 위 화면을 쓰는 중) 숨기고 키도 받지 않는다. 상태는 그대로 둔다.
  */
 /** 시간대 색 덧씌움(아침 주황·밤 푸른 어둠). 바깥 지도에만, 동굴 같은 안쪽 지도는 그대로. 바뀔 때 3초에 걸쳐 부드럽게. 자기 안에서만 다시 그린다. */
-function TimeTint({ url }: { url: string }) {
-  const period = useTimePeriod(url);
+function TimeTint({ url, lightRef }: { url: string; lightRef: RefObject<HTMLCanvasElement | null> }) {
+  const { period } = useGameClock(url);
   const loc = useFieldLoc();
   const indoor = !!loc && !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
   const t = tintFor(period, indoor);
-  return <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />;
+  // 불빛 캔버스(FieldView 가 매 프레임 그린다)는 밤 바깥에서만 보인다. 어둠과 같이 3초에 걸쳐 나타난다.
+  const lit = period === "night" && !indoor;
+  return (
+    <>
+      <div className="time-tint" aria-hidden="true" style={{ background: t.color, opacity: t.opacity }} />
+      <canvas ref={lightRef} className="time-lights" aria-hidden="true" style={{ opacity: lit ? 1 : 0 }} />
+    </>
+  );
+}
+
+/**
+ * 날씨 덧씌움(눈·비·안개, 보기만). 지도 `weather:` 줄의 지역에서 바깥일 때만 캔버스 하나를 그린다. 초당 20번으로 묶고, 숨겨진 창에서는 그리지 않는다.
+ * 비는 서버 시각 기준 20분 주기(shared rainAmount)라 모두가 같다. 시간대 어둠(z 4)·불빛(z 5)보다 위(z 5)에 놓되 눈·비는 가볍게 보이게 한다.
+ */
+function WeatherLayer() {
+  const loc = useFieldLoc();
+  const area = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
+  const kind: WeatherKind | null = area && !area.indoor ? (area.weather ?? null) : null;
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!kind) return;
+    const c = ref.current;
+    if (!c) return;
+    let last = 0;
+    let raf = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden || t - last < WEATHER_FRAME_MS) return;
+      last = t;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const ms = syncedNowMs();
+      drawWeather(ctx, kind, w, h, ms, weatherAmount(kind, ms));
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [kind]);
+  if (!kind) return null;
+  return <canvas ref={ref} className="weather-layer" aria-hidden="true" />;
 }
 
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
@@ -223,6 +277,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   ownedRef.current = owned;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lightRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   // 지역 이름판: 새 구간에 들어가면 위 화면 왼쪽 위에 잠깐 보인다.
@@ -262,6 +317,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const smashBusy = useRef(false);
   const takenPickups = useRef(new Set<string>());
   const pickupBusy = useRef(false);
+  const berryDay = useRef(new BerryDay());
+  const berryBusy = useRef(false);
   // 괴력으로 민 바위(처음 자리 키 → 지금 자리, 메모리만: 앱을 다시 켜면 제자리)와 폭포 이동 중 표시
   const boulderMoves = useRef(new Map<string, TreeCell>());
   const boulderBusy = useRef(false);
@@ -276,6 +333,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
   const bouldersNow = (r: Resources): TreeCell[] => (r.boulderImg ? boulderCells(r.world.boulders, boulderMoves.current) : []);
   const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? standingPickups(r.world.pickups, takenPickups.current) : []);
+  /** 열매나무: 그림이 있을 때만 서고, 따기 전·후 모두 길을 막는다. */
+  const berriesNow = (r: Resources): BerryCell[] => (r.berryImg ? (r.world.berries ?? []) : []);
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
   const legendCaught = useRef(new Set<string>());
   const legendImgs = useRef(new Map<number, HTMLImageElement | "loading">());
@@ -519,6 +578,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         actors.push({ row: t.y, paint: () => ctx.drawImage(pi, t.x * T - camX, t.y * T - camY, T, T) });
       }
     }
+    if (r.berryImg) {
+      const bi = r.berryImg;
+      const frames = Math.round(bi.width / T) - 1; // 마지막 칸 = 딴 뒤 빈 나무
+      const now = Date.now();
+      for (const t of berriesNow(r)) {
+        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
+        const f = berryDay.current.has(t.id, now) ? frames : Math.min(t.frame, frames - 1);
+        actors.push({ row: t.y, paint: () => ctx.drawImage(bi, f * T, 0, T, T, t.x * T - camX, t.y * T - camY, T, T) });
+      }
+    }
     for (const t of trainersNow(r)) {
       if (t.x * T - camX < -T * 2 || t.x * T - camX > cw + T * 2 || t.y * T - camY < -T * 2 || t.y * T - camY > ch + T * 2) continue;
       let sheet = trainerSheets.current.get(t.sheet);
@@ -614,7 +683,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         }
       ctx.strokeStyle = "#00e060";
       ctx.lineWidth = 2;
-      for (const t of [...treesNow(r), ...rocksNow(r), ...pickupsNow(r)]) ctx.strokeRect(t.x * T - camX + 1, t.y * T - camY + 1, T - 2, T - 2);
+      for (const t of [...treesNow(r), ...rocksNow(r), ...pickupsNow(r), ...berriesNow(r)]) ctx.strokeRect(t.x * T - camX + 1, t.y * T - camY + 1, T - 2, T - 2);
       ctx.fillStyle = "rgba(0,0,0,0.7)";
       ctx.fillRect(4, 4, 330, 18);
       ctx.fillStyle = "#fff";
@@ -673,6 +742,20 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       if (!b || !sheetFor(o.trainer)) continue;
       const rr = otherRender(o.w, nowMs);
       drawBubble(b.text, (rr.x + 0.5) * T - camX, (rr.y + 1) * T - HERO_FEET - camY - 4);
+    }
+    // 밤 불빛 캔버스(어둠 위 층). 낮에는 CSS 로 숨겨져 있지만 그리는 값싸다(화면 안 불빛만).
+    const lc = lightRef.current;
+    const lights = r.world.lights;
+    if (lc && lights && lights.length > 0) {
+      if (lc.width !== pw || lc.height !== ph) {
+        lc.width = pw;
+        lc.height = ph;
+      }
+      const lctx = lc.getContext("2d");
+      if (lctx) {
+        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawNightLights(lctx, lights, T, camX, camY, cw, ch);
+      }
     }
   }, []);
 
@@ -774,7 +857,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const inp = slideDir.current && !surfing.current ? { ...input(), dir: slideDir.current, run: false, bike: false } : input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
       const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r))]), mine);
+      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...berriesNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r))]), mine);
       walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current, bridges: r.world.bridges }, inp, dt);
       const n = walk.current;
       announce(n, inp);
@@ -899,7 +982,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     invoke<{ ok: true; byNameKo: string }>("field_move", { move: "strength" })
       .then((v) => {
         const others_ = [...others.current.values()].map((o) => o.w);
-        const blocked = [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r)), ...blockedCells(others_, [])];
+        const blocked = [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...berriesNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r)), ...blockedCells(others_, [])];
         const to = boulderPushTarget(b.at, st.facing, r.world.collision, r.heights, blocked);
         if (!to) {
           sfx("deny");
@@ -983,6 +1066,39 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       })
       .finally(() => {
         pickupBusy.current = false;
+      });
+    return true;
+  };
+  // 열매나무: 바라보고 A. 나무마다 하루에 한 번(한국 시간). 위치·오늘 땄는지는 서버가 확인한다. 이미 딴 나무는 서버 확인 없이 안내만.
+  const berryFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const b = berryInFront(berriesNow(r), { x: st.x, y: st.y, facing: st.facing });
+    if (!b) return false;
+    if (berryBusy.current) return true;
+    if (berryDay.current.has(b.id, Date.now())) {
+      say(berryErrorText("already_picked"));
+      return true;
+    }
+    berryBusy.current = true;
+    invoke<{ nameKo: string; qty: number }>("berry_pick", { id: b.id })
+      .then((v) => {
+        sfx("pop");
+        berryDay.current.add(b.id, Date.now());
+        if (!raf.current) drawRef.current();
+        say(berrySuccessText(v.nameKo, v.qty));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        if (String(e) === "already_picked") {
+          berryDay.current.add(b.id, Date.now());
+          if (!raf.current) drawRef.current();
+        }
+        say(berryErrorText(e));
+      })
+      .finally(() => {
+        berryBusy.current = false;
       });
     return true;
   };
@@ -1446,6 +1562,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (!raf.current) drawRef.current();
       })
       .catch(() => {});
+    // 오늘 딴 열매나무(옛 서버는 404 라 무시)
+    invoke<{ picked: string[]; day: number }>("berries_get")
+      .then((r) => {
+        berryDay.current.load(r.picked, r.day);
+        if (!raf.current) drawRef.current();
+      })
+      .catch(() => {});
   }, [ready]);
 
   // 전체 채팅이 오면 보낸 사람 머리 위에 몇 초 동안 말풍선을 띄운다.
@@ -1566,7 +1689,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !berryFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {
@@ -1597,7 +1720,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   return (
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
-      <TimeTint url={url} />
+      <TimeTint url={url} lightRef={lightRef} />
+      <WeatherLayer />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
       <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}

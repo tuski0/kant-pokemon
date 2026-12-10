@@ -1,5 +1,5 @@
 /** world.json 의 지도 영역으로 위치 → 구간 이름을 구하는 순수 함수들(타운맵 위치 점·지역 이름판). indoor: 동굴·지하층 같은 안쪽 지도. */
-export type AreaMap = { id: string; name?: string; region?: string; section: string; indoor?: boolean; x: number; y: number; w: number; h: number };
+export type AreaMap = { id: string; name?: string; region?: string; section: string; indoor?: boolean; weather?: "snow" | "rain-cycle" | "fog"; x: number; y: number; w: number; h: number };
 
 /** 칸이 속한 지도(없으면 null). */
 export function areaMapAt(maps: AreaMap[], x: number, y: number): AreaMap | null {

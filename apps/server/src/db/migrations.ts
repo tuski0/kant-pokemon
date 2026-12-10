@@ -598,4 +598,19 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 40,
+    name: "berry_picks",
+    up(db) {
+      // 열매나무 따기 기록(2026-12-10): 나무마다 계정당 한국 시간(KST) 하루에 한 번. day 는 KST 날짜 번호(shared kstDay).
+      // 기본 키가 같은 날 두 번 지급을 막고, 지난 날 행은 다음 날 따기에 영향이 없다.
+      db.exec(`CREATE TABLE IF NOT EXISTS berry_picks (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        tree_id TEXT NOT NULL,
+        day INTEGER NOT NULL,
+        picked_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, tree_id, day)
+      )`);
+    },
+  },
 ];

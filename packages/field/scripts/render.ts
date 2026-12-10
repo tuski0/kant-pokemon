@@ -313,6 +313,15 @@ function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
       for (let k = 0; k < 4; k++) base.data[di + k] = tmp.data[si + k]!;
     }
   }
+  if (c.flipX) {
+    const flipped = makeImg(base.w, base.h);
+    for (let y = 0; y < base.h; y++) for (let x = 0; x < base.w; x++) {
+      const si = (y * base.w + x) * 4;
+      const di = (y * base.w + (base.w - 1 - x)) * 4;
+      for (let k = 0; k < 4; k++) flipped.data[di + k] = base.data[si + k]!;
+    }
+    base = flipped;
+  }
   const big = scaleNearest(base, base.w * c.scale, base.h * c.scale);
   for (const o of c.overlays ?? []) {
     const piece = makeImg(o.src.w, o.src.h);

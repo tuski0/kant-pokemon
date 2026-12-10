@@ -15,15 +15,15 @@ legend: N = ocean
 legend: u = beachHgss
 legend: b = bridgeBoardsV
 legend: h = bridgeBoardsH
-building: routeGate 3,7
+building: gateSideEast 0,7
 building: center 21,103
 building: caveBrown 15,115
 building: oceanRock 28,73
 building: oceanRock 27,76
 building: oceanRock 27,84
 building: oceanRock 29,84
-warp: 5,7 -> jh-3 35,30 left
-warp: 6,7 -> jh-3 35,31 left
+warp: 0,9 -> jh-3 35,30 left
+warp: 0,10 -> jh-3 35,31 left
 door: 22,107 -> jh-2-center 32번도로 센터
 door: 16,116 -> jh-union-1f 유니온동굴
 warp: 16,116 -> jh-union-1f 28,18 up
@@ -44,6 +44,8 @@ trainer: 23,59 down npc-r32-angler guide 낚시 구경꾼 | 이 부두 끝까지
 trainer: 19,108 down npc-r32-center youngster 센터 앞 소년 | 센터는 바로 저기야. 포켓몬이 지쳤으면 꼭 쉬게 해 줘! | 포켓몬을 쉬게 하는 것도 트레이너의 실력이야.
 pickup: 32,36 jh2-great-ball great-ball 1
 pickup: 3,2 jh2-potion potion 1
+berry: 16,17 pecha-berry
+berry: 23,26 chesto-berry
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTT....TTTTTT
 TTTTTTTTTTTTTTTTTTTTTTTT....TTTTTT
@@ -51,14 +53,14 @@ TT...TTTTTTTTTTTTTTTTTT.L..LTTTTTT
 TTTT.TTTTTTTTTTTTTTTTTT.L..LTTTTTT
 TTTT.......TTTTTTTTTTTT.....TTTTTT
 TTTT.......TTTTTTTTTTTT.....TTTTTT
-TTTT............+S.*........,,,,TT
-TT..........................,,,,TT
-TT..........................,,,,TT
-TT........===========.......,,,,TT
-TT........===========.......,,,,TT
-TT..........................,,,,TT
-TTTT............+*++........,,,,TT
-TTTT...................S.....,,,TT
+RRTT............+S.*........,,,,TT
+............................,,,,TT
+............................,,,,TT
+........=============.......,,,,TT
+........=============.......,,,,TT
+............................,,,,TT
+................+*++........,,,,TT
+.......................S.....,,,TT
 TTTTTTTTTTTTTTTTTT....*.......,,TT
 TTTTTTTTTTTTTTTTTT.....*+.....,,TT
 R......TTTTTTTT.::::::::::.....,TT

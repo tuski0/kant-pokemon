@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn((cmd: string) => (cmd === "get_app_version" ? Promise.resolve("1.8.0") : Promise.reject("other"))),
+  invoke: vi.fn((cmd: string) => (cmd === "get_app_version" ? Promise.resolve("1.9.0") : Promise.reject("other"))),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
 
@@ -39,10 +39,10 @@ describe("ChangelogScreen", () => {
     await flush();
     const heads = Array.from(document.querySelectorAll(".cl-ver h3")).map((h) => h.textContent ?? "");
     expect(heads.length).toBe(CHANGELOG.length);
-    expect(heads[0]).toContain("v1.8.0");
+    expect(heads[0]).toContain("v1.9.0");
     expect(heads[heads.length - 1]).toContain("v0.1.0");
-    expect(document.querySelector(".cl-now")?.textContent).toContain("v1.8.0");
-    expect(document.querySelector(".cl-ver.cur h3")?.textContent).toContain("v1.8.0");
+    expect(document.querySelector(".cl-now")?.textContent).toContain("v1.9.0");
+    expect(document.querySelector(".cl-ver.cur h3")?.textContent).toContain("v1.9.0");
     expect(screen.getByText(/친구의 상자를 대신 열어/)).toBeTruthy();
   });
 
