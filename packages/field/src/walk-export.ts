@@ -301,6 +301,14 @@ function main(): void {
       return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
     }),
   );
+  // 암벽오르기 암벽 직사각형(월드 칸 좌표, 칸 자체는 충돌 격자에서 막혀 있다). 기술은 아직 없고 다음 작업에서 앱·서버가 쓴다.
+  const rockClimbs = members.flatMap((m) =>
+    m.rockClimbs.map((f) => {
+      const a = wx(m.id, { x: f.x0, y: f.y0 });
+      const b = wx(m.id, { x: f.x1, y: f.y1 });
+      return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    }),
+  );
   // 열매나무: 월드 칸 좌표. id 는 지도 id 와 칸으로 정한다(서버가 하루에 한 번 지급 기록에 쓴다). 그림 칸 번호 frame 은 berry-tree.png 의 열매 종류.
   const berries = members.flatMap((m) => m.berries.map((b) => ({ id: `b-${m.id}-${b.x}-${b.y}`, item: b.item, frame: Math.max(0, Object.keys(BERRY_COLORS).indexOf(b.item)), ...wx(m.id, b) })));
   const pickups = members.flatMap((m) => m.pickups.map((q) => ({ id: q.id, item: q.item, qty: q.qty, ...wx(m.id, q) })));
@@ -359,6 +367,7 @@ function main(): void {
     rocks,
     boulders,
     waterfalls,
+    rockClimbs,
     pickups,
     berries,
     bridges,

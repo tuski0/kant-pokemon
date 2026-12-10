@@ -37,6 +37,8 @@
 //                                  뱃지 1개+파티의 괴력으로 바라보고 A 를 누르면 한 칸 민다. 앱을 다시 켜면 제자리). 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   waterfall: 33,21-47,26        폭포 칸 직사각형(x0,y0-x1,y1). 칸 글자는 막힌 칸(fallBody·fallFoam)이어야 하고 위·아래 줄은 모두 물이어야 한다.
 //                                  파도타기 중 아래 물에서 위를 보고 A → 폭포오르기(뱃지+기술)로 위 물 칸으로 오르고, 위에서 아래를 보고 A 로 내려간다. 도달 검사는 폭포를 건너지 않는다.
+//   rockclimb: 10,5-12,8          암벽오르기로만 오르는 암벽 직사각형(x0,y0-x1,y1, 지도 좌표). 칸 글자는 막힌 칸이어야 한다. 기술(비전머신·뱃지·연출)은 아직 없고 지금은 막힌 벽일 뿐이다.
+//                                  연결·출입구 도달 검사만 이 벽 둘레의 걸을 수 있는 칸끼리 이어진 것으로 본다(런타임 암벽오르기가 만들어질 때까지 표시용). 여러 줄 가능.
 //   berry: 41,18 oran-berry  열매나무(칸 x,y, 열매 id). 바라보고 A 로 나무마다 계정당 한국 시간 하루에 한 번 열매 1~3개(서버 기록). 열매 id 는 shared BERRY_IDS.
 //   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
 //                                  걸을 수 있는 땅 글자여야 하고 막는 칸으로 취급한다(줍기 전 앱이 그 칸을 막는다). 여러 줄 가능.
@@ -141,6 +143,8 @@ export type CutTreeDef = Pt;
 export type RockDef = Pt;
 /** 괴력으로 미는 큰 바위가 서는 칸(지도 좌표). 충돌 격자에는 영향이 없다(앱이 동적으로 막는다). */
 export type BoulderDef = Pt;
+/** 암벽오르기 암벽 직사각형(지도 좌표, 양 끝 칸 포함). 모양은 폭포와 같다. */
+export type RockClimbDef = WaterfallDef;
 /** 폭포 칸 직사각형(지도 좌표, 양 끝 칸 포함). */
 export interface WaterfallDef {
   x0: number;
@@ -190,6 +194,7 @@ export interface GridMap {
   rocks: RockDef[];
   boulders: BoulderDef[];
   waterfalls: WaterfallDef[];
+  rockClimbs: RockClimbDef[];
   pickups: PickupDef[];
   /** 열매나무(`berry:` 줄, 지도 좌표) */
   berries: BerryDef[];
@@ -267,6 +272,7 @@ export function parseMap(text: string): GridMap {
     rocks: [],
     boulders: [],
     waterfalls: [],
+    rockClimbs: [],
     pickups: [],
     berries: [],
     legendaries: [],
@@ -348,6 +354,12 @@ export function parseMap(text: string): GridMap {
         const fm = /^(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(val.trim());
         if (!fm) throw new MapSyntaxError(`waterfall 형식 오류: ${line}`);
         map.waterfalls.push({ x0: Number(fm[1]), y0: Number(fm[2]), x1: Number(fm[3]), y1: Number(fm[4]) });
+        break;
+      }
+      case "rockclimb": {
+        const rm = /^(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(val.trim());
+        if (!rm) throw new MapSyntaxError(`rockclimb 형식 오류: ${line}`);
+        map.rockClimbs.push({ x0: Number(rm[1]), y0: Number(rm[2]), x1: Number(rm[3]), y1: Number(rm[4]) });
         break;
       }
       case "pickup": {
@@ -948,6 +960,15 @@ export function validateMap(map: GridMap): string[] {
       if (at(x, f.y1 + 1) !== "~") err(`${label}: 아래 줄 (${x},${f.y1 + 1}) 은 물이어야 한다`);
     }
   }
+  for (const f of map.rockClimbs) {
+    const label = `rockclimb (${f.x0},${f.y0})-(${f.x1},${f.y1})`;
+    if (f.x0 > f.x1 || f.y0 > f.y1 || f.x0 < 1 || f.y0 < 1 || f.x1 >= W - 1 || f.y1 >= H - 1) {
+      err(`${label}: 직사각형이 지도 안(가장자리 안쪽)에 있어야 한다`);
+      continue;
+    }
+    for (let y = f.y0; y <= f.y1; y++)
+      for (let x = f.x0; x <= f.x1; x++) if (walkS(x, y)) err(`${label}: 칸 (${x},${y}) 이 막힌 칸이어야 한다 ('${at(x, y)}')`);
+  }
   const pickupIds = new Set<string>();
   for (const q of map.pickups) {
     checkProp(`pickup (${q.x},${q.y})`, q);
@@ -1047,6 +1068,18 @@ export function validateMap(map: GridMap): string[] {
       for (let yy = y; yy <= yb; yy++) if (heightAt(scene, x, yy) !== Math.max(hu, hd)) err(`${where}: 계단 칸 (${x},${yy}) 높이는 위쪽 단 높이 ${Math.max(hu, hd)} 여야 한다`);
     }
 
+  // 암벽오르기 암벽(rockclimb: 줄)마다 둘레의 걸을 수 있는 칸 묶음(기술이 생기기 전 표시용: 도달 검사만 이 묶음을 한 덩어리로 본다)
+  const rockRings: Set<string>[] = map.rockClimbs.map((f) => {
+    const ring = new Set<string>();
+    for (let y = f.y0 - 1; y <= f.y1 + 1; y++)
+      for (let x = f.x0 - 1; x <= f.x1 + 1; x++) {
+        const inside = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
+        const side = (x >= f.x0 && x <= f.x1) || (y >= f.y0 && y <= f.y1);
+        if (!inside && side && walkS(x, y)) ring.add(cellOf(x, y));
+      }
+    return ring;
+  });
+
   // 도달 가능성(BFS, 턱은 한 방향으로만 통과): 시작 칸과 각 연결 입구에서 모든 출구·문·연결 칸에 갈 수 있어야 한다
   const reach = (from: Pt): Set<string> => {
     const seen = new Set<string>([cellOf(from.x, from.y)]);
@@ -1064,6 +1097,17 @@ export function validateMap(map: GridMap): string[] {
           seen.add(cellOf(c.x, to));
           queue.push({ x: c.x, y: to, layer: 0 });
         }
+      // 암벽오르기(표시용): 암벽 둘레의 걸을 수 있는 칸끼리는 서로 이어진 것으로 본다
+      for (const ring of rockRings) {
+        if (!ring.has(cellOf(c.x, c.y))) continue;
+        for (const k of ring) {
+          if (seen.has(k)) continue;
+          const [rx, ry] = k.split(",").map(Number) as [number, number];
+          seenState.add(`${rx},${ry},0`);
+          seen.add(k);
+          queue.push({ x: rx, y: ry, layer: 0 });
+        }
+      }
       for (const d of ["right", "left", "down", "up"] as const) {
         const n = stepOnBridge(col, c.x, c.y, c.layer, d, scene.heights, map.surf, map.bridges);
         if (!n) continue;
@@ -1470,6 +1514,18 @@ export function validateWarps(maps: GridMap[]): string[] {
           const to = cur.y === f.y0 - 1 ? f.y1 + 1 : cur.y === f.y1 + 1 ? f.y0 - 1 : null;
           if (to !== null) push(cur.id, cur.x, to); // 폭포오르기: 폭포 위·아래 물 줄
         }
+      // 암벽오르기(표시용): 암벽 둘레의 걸을 수 있는 칸끼리 이어진 것으로 본다
+      for (const f of m.rockClimbs) {
+        const onRing = (x: number, y: number) => {
+          const inside = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
+          const side = (x >= f.x0 && x <= f.x1) || (y >= f.y0 && y <= f.y1);
+          if (inside || !side || x < f.x0 - 1 || x > f.x1 + 1 || y < f.y0 - 1 || y > f.y1 + 1) return false;
+          const ch = col[y]?.[x];
+          return ch !== undefined && (WALKABLE.has(ch) || (m.surf === true && ch === "~"));
+        };
+        if (!onRing(cur.x, cur.y)) continue;
+        for (let y = f.y0 - 1; y <= f.y1 + 1; y++) for (let x = f.x0 - 1; x <= f.x1 + 1; x++) if (onRing(x, y)) push(cur.id, x, y);
+      }
       for (const d of ["right", "left", "down", "up"] as const) {
         const n = stepOnGrid(col, cur.x, cur.y, d, undefined, m.surf);
         if (n) {
