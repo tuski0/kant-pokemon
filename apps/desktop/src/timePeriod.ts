@@ -17,6 +17,10 @@ export function tintFor(period: TimePeriod, indoor: boolean): { color: string; o
   return period === "morning" ? { color: "#ff9a3c", opacity: 0.18 } : { color: "#0a1450", opacity: 0.45 };
 }
 
+/** 서버 시각과 내 컴퓨터 시계의 차이(ms). useGameClock 이 시작할 때 한 번 맞춘다. 날씨 주기(shared rainAmount)처럼 모두가 같아야 하는 곳이 쓴다. */
+let serverOffsetMs = 0;
+export const syncedNowMs = (): number => Date.now() + serverOffsetMs;
+
 /** 게임 시각 "HH:MM"(게임 1분 = 실제 1초, 하루 24분). */
 export function formatGameClock(ms: number): string {
   const min = Math.floor((((ms % GAME_DAY_MS) + GAME_DAY_MS) % GAME_DAY_MS) / 1000);
@@ -36,7 +40,10 @@ export function useGameClock(url: string): { period: TimePeriod; clock: string }
     fetch(`${url}${TIME_PATH}`)
       .then((r) => (r.ok ? (r.json() as Promise<TimeResponse>) : null))
       .then((b) => {
-        if (alive && b && typeof b.serverMs === "number" && Number.isFinite(b.serverMs)) setOffset(b.serverMs - Date.now());
+        if (alive && b && typeof b.serverMs === "number" && Number.isFinite(b.serverMs)) {
+          serverOffsetMs = b.serverMs - Date.now();
+          setOffset(serverOffsetMs);
+        }
       })
       .catch(() => {});
     return () => {

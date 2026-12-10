@@ -28,7 +28,8 @@ import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fa
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
-import { tintFor, useGameClock } from "./timePeriod";
+import { syncedNowMs, tintFor, useGameClock } from "./timePeriod";
+import { drawWeather, weatherAmount, WEATHER_FRAME_MS, type WeatherKind } from "./weather";
 import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
@@ -47,7 +48,7 @@ type WorldJson = {
   sprites: Record<string, SpriteInfo>;
   objects: ({ id: string; b: number; floor?: boolean } & OccludingPlacement)[];
   /** 지도 위치(칸)와 구간 번호("1"~"5", "town", "none") */
-  maps: { id: string; name?: string; region?: string; section: string; indoor?: boolean; x: number; y: number; w: number; h: number }[];
+  maps: { id: string; name?: string; region?: string; section: string; indoor?: boolean; weather?: WeatherKind; x: number; y: number; w: number; h: number }[];
   /** 타운맵: 구간 한 장 그림(map-<id>.png)의 칸당 픽셀, 지도별 출구, 연결 구간 조각의 자리. 옛 서버 파일에는 없다 */
   mapPics?: { px: number };
   exits?: MapExit[];
@@ -226,6 +227,44 @@ function TimeTint({ url, lightRef }: { url: string; lightRef: RefObject<HTMLCanv
       <canvas ref={lightRef} className="time-lights" aria-hidden="true" style={{ opacity: lit ? 1 : 0 }} />
     </>
   );
+}
+
+/**
+ * 날씨 덧씌움(눈·비·안개, 보기만). 지도 `weather:` 줄의 지역에서 바깥일 때만 캔버스 하나를 그린다. 초당 20번으로 묶고, 숨겨진 창에서는 그리지 않는다.
+ * 비는 서버 시각 기준 20분 주기(shared rainAmount)라 모두가 같다. 시간대 어둠(z 4)·불빛(z 5)보다 위(z 5)에 놓되 눈·비는 가볍게 보이게 한다.
+ */
+function WeatherLayer() {
+  const loc = useFieldLoc();
+  const area = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
+  const kind: WeatherKind | null = area && !area.indoor ? (area.weather ?? null) : null;
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!kind) return;
+    const c = ref.current;
+    if (!c) return;
+    let last = 0;
+    let raf = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden || t - last < WEATHER_FRAME_MS) return;
+      last = t;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const ms = syncedNowMs();
+      drawWeather(ctx, kind, w, h, ms, weatherAmount(kind, ms));
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [kind]);
+  if (!kind) return null;
+  return <canvas ref={ref} className="weather-layer" aria-hidden="true" />;
 }
 
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
@@ -1682,6 +1721,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     <div ref={wrapRef} className="field" style={{ display: visible ? "block" : "none" }}>
       <canvas ref={canvasRef} className="field-canvas" />
       <TimeTint url={url} lightRef={lightRef} />
+      <WeatherLayer />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
       <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}

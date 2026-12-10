@@ -6,6 +6,7 @@ id: tc-5
 name: 태초 ⑤ 먼 바다 섬
 region: tc
 section: 5
+weather: fog
 start: 30,34
 surf: yes
 legend: N = ocean

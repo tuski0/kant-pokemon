@@ -24,6 +24,7 @@
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
+//   weather: snow|rain-cycle|fog (선택) 지역 고정 날씨(보기만, 전투·출현에는 영향 없음). snow=눈, rain-cycle=실제 20분 중 6분 비(서버 시각 기준, 모두 같게), fog=옅은 안개. 동굴·안쪽 지도(indoor)에는 안 그린다.
 //   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
 //   trainer: 12,34 down jh-r32-1 youngster 낚시꾼 | 대사 | 이긴 뒤 대사   필드 트레이너(x,y, 보는 방향, 서버 트레이너 id, /field/npc-<시트>.png, 이름 | 싸우기 전 대사 | 이긴 뒤 대사). 걸을 수 있는 땅 칸이어야 하고
 //                                   앱이 그 칸을 막고 보는 방향 직선 4칸 안에 서면 다가와 싸움을 건다(이긴 뒤엔 가만히 서 있고 말을 걸면 이긴 뒤 대사). 팀은 서버 trainers.ts 가 정한다.
@@ -167,6 +168,8 @@ export interface BridgeDef {
 }
 /** 플레이어가 선 층: 0 = 땅(다리 아래 포함), 1 = 다리 위 */
 export type Layer = 0 | 1;
+export type WeatherKind = "snow" | "rain-cycle" | "fog";
+export const WEATHER_KINDS: readonly WeatherKind[] = ["snow", "rain-cycle", "fog"];
 export interface GridMap {
   id: string;
   name: string;
@@ -200,6 +203,8 @@ export interface GridMap {
   surf: boolean;
   /** 동굴·지하층 같은 안쪽 지도(`indoor: yes`). 타운맵이 바깥 지도를 대신 보여 주는 데 쓴다. */
   indoor: boolean;
+  /** 지역 고정 날씨(`weather:` 줄). 없으면 null */
+  weather: WeatherKind | null;
   /** 원작 지도 그림을 바닥으로 쓰는 지도(`bg:` 줄). 없으면 null */
   bg: { file: string; sx: number; sy: number } | null;
 }
@@ -269,6 +274,7 @@ export function parseMap(text: string): GridMap {
     bridges: [],
     surf: false,
     indoor: false,
+    weather: null,
     bg: null,
   };
   let i = 0;
@@ -378,6 +384,12 @@ export function parseMap(text: string): GridMap {
       }
       case "surf": map.surf = val.trim() === "yes"; break;
       case "indoor": map.indoor = val.trim() === "yes"; break;
+      case "weather": {
+        const w = val.trim() as WeatherKind;
+        if (!WEATHER_KINDS.includes(w)) throw new MapSyntaxError(`weather 는 snow|rain-cycle|fog 중 하나여야 한다: ${line}`);
+        map.weather = w;
+        break;
+      }
       case "bg": {
         const bm = /^(\S+\.png)\s+(\d+),(\d+)$/.exec(val.trim());
         if (!bm || bm[1]!.includes("..")) throw new MapSyntaxError(`bg 형식 오류: ${line}`);

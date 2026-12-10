@@ -3,6 +3,7 @@ id: jh-5-top
 name: 연두 ⑤ 은빛산 정상
 region: yd
 section: 12
+weather: snow
 start: 20,28
 bg: maps/hgss/jh-5-top-clean.png 0,0
 legend: . = grassHgss

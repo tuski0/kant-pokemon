@@ -3,6 +3,7 @@ id: jh-5
 name: 연두 ⑤ 은빛산 아래 산허리
 region: yd
 section: 12
+weather: snow
 start: 5,36
 bg: maps/hgss/jh-5-lower-clean.png 8,5
 legend: . = grassHgss

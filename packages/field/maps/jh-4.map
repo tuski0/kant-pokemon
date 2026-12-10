@@ -3,6 +3,7 @@ id: jh-4
 name: 연두 ④ 42번도로
 region: yd
 section: 10
+weather: rain-cycle
 surf: yes
 start: 10,12
 bg: maps/hgss/jh-4-clean.png 5,8

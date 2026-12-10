@@ -928,6 +928,18 @@ export interface PickupTakeResponse {
 }
 /** 오류 코드: not_found(404), already_taken(409), too_far(400), battle_active·duel_active·trade_active(409). */
 
+// ---- 날씨(2026-12-10): 보기만, 전투·출현에는 영향 없음 ----
+/** 비가 오가는 지역(`weather: rain-cycle`)의 한 주기와 비가 오는 길이(실제 시간). 유닉스 시각만으로 정해져 모든 플레이어가 같다. */
+export const RAIN_CYCLE_MS = 20 * 60 * 1000;
+export const RAIN_LENGTH_MS = 6 * 60 * 1000;
+/** 비 세기 0~1: 주기 앞 6분이 비, 시작·끝 15초는 서서히 세졌다 약해진다. */
+export function rainAmount(ms: number): number {
+  const t = ((ms % RAIN_CYCLE_MS) + RAIN_CYCLE_MS) % RAIN_CYCLE_MS;
+  if (t >= RAIN_LENGTH_MS) return 0;
+  const ramp = 15000;
+  return Math.max(0, Math.min(1, t / ramp, (RAIN_LENGTH_MS - t) / ramp));
+}
+
 // ---- 열매나무(2026-12-10): 나무마다 계정당 실제 한국 시간(KST) 하루에 한 번 열매 1~3개 ----
 export const BERRIES_PATH = "/berries";
 export const BERRY_PICK_PATH = "/berry/pick";
