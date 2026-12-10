@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cutErrorText, cutSuccessText } from "./cutTree";
 import { rockErrorText, rockSuccessText } from "./rockSmash";
 import { surfErrorText, surfSuccessText } from "./surfWater";
-import { boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText } from "./fieldMoves";
+import { boulderCells, boulderInFront, boulderPushTarget, climbAskText, climbErrorText, climbMove, climbSuccessText, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText } from "./fieldMoves";
 
 const col = ["#####", "#...#", "#.g~#", "#...#", "#####"];
 const flat = col.map((r) => r.split("").map(() => 0));
@@ -63,6 +63,7 @@ describe("길막기 장애물 안내 문장(A 를 눌렀을 때 조건이 안 �
     { name: "파도타기 물가", err: surfErrorText, ok: surfSuccessText, move: "파도타기" },
     { name: "괴력 바위", err: strengthErrorText, ok: strengthSuccessText, move: "괴력" },
     { name: "폭포오르기 폭포", err: fallErrorText, ok: fallSuccessText, move: "폭포오르기" },
+    { name: "암벽오르기 암벽", err: climbErrorText, ok: climbSuccessText, move: "암벽오르기" },
   ] as const;
   for (const o of obstacles) {
     it(`${o.name}: 뱃지가 없을 때·기술을 쓸 포켓몬이 없을 때·쓸 때 문장이 있다`, () => {
@@ -71,4 +72,36 @@ describe("길막기 장애물 안내 문장(A 를 눌렀을 때 조건이 안 �
       expect(o.ok("피카츄")).toContain(`피카츄의 ${o.move}`);
     });
   }
+});
+
+describe("암벽오르기(암벽 줄 오르내리기)", () => {
+  // 세로 암벽 (3,3)-(3,6) 가운데에 낀 좁은 길: 위·아래만 걸을 수 있다
+  const wallCol = ["#######", "###.###", "###.###", "###B###", "###B###", "###B###", "###B###", "###.###", "###.###", "#######"];
+  const rects = [{ x0: 3, y0: 3, x1: 3, y1: 6 }];
+  it("아래 끝 앞에서 위를 보면 위 끝 바로 위 칸으로, 위 끝 앞에서 아래를 보면 아래 끝으로 간다", () => {
+    expect(climbMove(rects, wallCol, { x: 3, y: 7, facing: "up" })).toEqual({ kind: "up", toX: 3, toY: 2, dir: "up" });
+    expect(climbMove(rects, wallCol, { x: 3, y: 2, facing: "down" })).toEqual({ kind: "down", toX: 3, toY: 7, dir: "down" });
+  });
+  it("암벽 앞이 아니면 null (반대 방향·옛 서버 파일)", () => {
+    expect(climbMove(rects, wallCol, { x: 3, y: 7, facing: "down" })).toBeNull();
+    expect(climbMove(undefined, wallCol, { x: 3, y: 7, facing: "up" })).toBeNull();
+  });
+  it("대각선(계단) 암벽은 줄을 따라 반대쪽 끝으로 간다", () => {
+    const diag = [
+      { x0: 5, y0: 1, x1: 5, y1: 2 },
+      { x0: 4, y0: 2, x1: 4, y1: 3 },
+      { x0: 3, y0: 3, x1: 3, y1: 4 },
+    ];
+    const c = ["########", "#####B.#", "####BB.#", "###BB###", "###B.###", "###..###", "########"].map((r) => r.replace(/B/g, "#"));
+    // 위쪽 오른편 (6,1) 에서 왼쪽을 보면 아래쪽(왼쪽 아래) 끝으로
+    const down = climbMove(diag, c, { x: 6, y: 1, facing: "left" });
+    expect(down).not.toBeNull();
+    expect(down!.toY).toBeGreaterThanOrEqual(4);
+    const up = climbMove(diag, c, { x: down!.toX, y: down!.toY, facing: down!.toX < 3 ? "right" : "up" });
+    expect(up?.kind).toBe("up");
+  });
+  it("조건이 맞으면 묻는 문장에 포켓몬 이름이 들어간다", () => {
+    expect(climbAskText("알통몬")).toContain("알통몬의 암벽오르기를 쓸까?");
+    expect(climbErrorText("too_far")).toBe("지금은 쓸 수 없다.");
+  });
 });

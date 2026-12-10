@@ -613,4 +613,14 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 41,
+    name: "rock_climb_hm_for_falcon_winners",
+    up(db) {
+      // 암벽오르기 비전머신을 관장 팔콘 보상에 더했다(2026-12-10). 이미 팔콘을 이긴 계정에는 가방에 1개를 따로 준다(다시 실행해도 늘지 않는다).
+      db.exec(`INSERT INTO player_bag (account_id, item, qty)
+        SELECT account_id, 'hm-rock-climb', 1 FROM trainer_defeats WHERE trainer_id = 'jh-gym-leader'
+        ON CONFLICT(account_id, item) DO NOTHING`);
+    },
+  },
 ];

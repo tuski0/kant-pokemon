@@ -24,7 +24,7 @@ import { type FlyDetail, flyArriveText } from "./flyTown";
 import { cutErrorText, cutSuccessText, standingTrees, treeInFront, treeKey, type TreeCell } from "./cutTree";
 import { BerryDay, berryErrorText, berryInFront, berrySuccessText, type BerryCell } from "./berryTrees";
 import { pickupErrorText, pickupInFront, pickupSuccessText, rockErrorText, rockSuccessText, standingPickups, type PickupCell } from "./rockSmash";
-import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText, type FallRect } from "./fieldMoves";
+import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, climbAskText, climbErrorText, climbMove, climbSuccessText, fallErrorText, fallMove, fallSuccessText, strengthErrorText, strengthSuccessText, type FallRect } from "./fieldMoves";
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
@@ -67,6 +67,8 @@ type WorldJson = {
   boulders?: TreeCell[];
   /** 폭포 직사각형(월드 칸 좌표, 양 끝 포함). 옛 서버 파일에는 없다 */
   waterfalls?: FallRect[];
+  /** 암벽오르기 암벽 직사각형(월드 칸 좌표, 닿는 것끼리 한 줄). 옛 서버 파일에는 없다 */
+  rockClimbs?: FallRect[];
   /** 고정 위치 줍기 아이템(월드 칸 좌표, 계정당 한 번). 옛 서버 파일에는 없다 */
   pickups?: PickupCell[];
   /** 열매나무(월드 칸 좌표, 나무마다 하루에 한 번). frame 은 berry-tree.png 의 열매 칸. 옛 서버 파일에는 없다 */
@@ -323,6 +325,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const boulderMoves = useRef(new Map<string, TreeCell>());
   const boulderBusy = useRef(false);
   const fallBusy = useRef(false);
+  const climbBusy = useRef(false);
   // 파도타기 중(앱 메모리). 올라탈 때 서버가 조건과 위치를 확인하고, 땅을 밟으면 내린다.
   const surfing = useRef(false);
   const surfBusy = useRef(false);
@@ -1039,6 +1042,44 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
+  // 암벽 앞에서 A: 서버가 조건(뱃지·기술)과 위치를 확인하면 "쓸까?"를 묻고(A 예, B 아니오), 예면 암벽 줄의 반대쪽 끝으로 오르내린다(화면이 잠깐 어두워졌다 밝아짐).
+  const climbFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r || surfing.current || warping.current) return false;
+    const m = climbMove(r.world.rockClimbs, r.world.collision, { x: st.x, y: st.y, facing: st.facing });
+    if (!m) return false;
+    if (climbBusy.current) return true;
+    climbBusy.current = true;
+    keys.current = { held: [], run: false, bike: keys.current.bike };
+    invoke<{ ok: true; byNameKo: string }>("field_move", { move: "rockclimb" })
+      .then((v) => {
+        sfx("pop");
+        setScene({
+          art: null,
+          artKey: `climb-${Date.now()}`,
+          anim: "fade",
+          text: climbAskText(v.byNameKo),
+          onAdvance: () => {
+            setScene(null);
+            startWarp(r, { x: st.x, y: st.y, toX: m.toX, toY: m.toY, dir: m.dir }, () => {
+              climbBusy.current = false;
+              say(climbSuccessText(v.byNameKo));
+            });
+          },
+          onCancel: () => {
+            setScene(null);
+            climbBusy.current = false;
+          },
+        });
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        climbBusy.current = false;
+        say(climbErrorText(e));
+      });
+    return true;
+  };
   // 바로 앞이 줍기 아이템이면 줍는다(서버가 위치와 이미 주웠는지를 확인하고 가방에 넣는다).
   const pickupFront = (): boolean => {
     const st = walk.current;
@@ -1689,7 +1730,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !pickupFront() && !berryFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !climbFront() && !pickupFront() && !berryFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

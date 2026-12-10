@@ -5,6 +5,7 @@ import { KeyRelay } from "./keyrelay.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
 import { SurfState, loadSurfWorld } from "./surf.js";
+import { loadRockClimbWorld, rockClimbCheck } from "./rockClimb.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadBerries, pickBerry, pickedToday } from "./berries.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
@@ -284,6 +285,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const flyWorld = loadFlyWorld(fieldDir);
   const visits = new VisitTracker(db, flyWorld);
   const surf: SurfState = new SurfState(loadSurfWorld(fieldDir), (id) => presence.positionOf(id));
+  const rockClimbWorld = loadRockClimbWorld(fieldDir);
   const presence: Presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => {
     visits.record(id, x, y);
     surf.observe(id, x, y);
@@ -1276,6 +1278,8 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       const body = (req.body ?? {}) as { move?: unknown; x?: unknown; y?: unknown };
       // 파도타기는 올라탈 물 칸을 서버가 확인하고 상태를 기억한다(나머지 기술은 조건만 확인).
       if (body.move === "surf") return surf.board(db, g.data, g.account.id, { x: body.x, y: body.y });
+      // 암벽오르기는 조건에 더해 내 위치가 암벽 앞인지도 서버가 확인한다.
+      if (body.move === "rockclimb") return rockClimbCheck(db, g.data, rockClimbWorld, g.account.id, presence.positionOf(g.account.id));
       const res = fieldMove(db, g.data, g.account.id, body.move);
       // 바위깨기: 부술 때 약 30% 로 꼬마돌이 튀어나온다(서버가 굴려 표를 주고, 앱이 바로 야생 전투 시작을 요청한다).
       if (body.move === "rock") {

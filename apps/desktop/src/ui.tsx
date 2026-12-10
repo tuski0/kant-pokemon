@@ -90,6 +90,8 @@ export type OnboardScene = {
   text: string;
   /** 있으면 A 키·클릭으로 다 찍힌 뒤 호출 */
   onAdvance?: () => void;
+  /** 있으면 B(취소) 키로 호출한다("예/아니오" 확인에서 아니오). 다 찍힌 뒤에만 받는다. */
+  onCancel?: () => void;
   /** 로그인 전 위 화면: 그림 대신 몬스터볼과 게임 이름을 보인다. */
   title?: boolean;
   /** 대화창 글자 색(오류). */

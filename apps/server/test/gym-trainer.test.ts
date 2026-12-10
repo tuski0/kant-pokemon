@@ -241,11 +241,12 @@ describe("승리 보상", () => {
     const before = balance();
     const { events, last } = play();
     expect(last.battle!.result).toBe("win");
-    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "zephyr", input: 3000, items: [{ item: "hm-strength", qty: 1 }, { item: "hm-rock-smash", qty: 1 }, { item: "hm-waterfall", qty: 1 }, { item: "tm-189", qty: 1 }, { item: "tm-148", qty: 1 }] });
+    expect(events.find((e) => e.type === "reward")).toEqual({ type: "reward", badge: "zephyr", input: 3000, items: [{ item: "hm-strength", qty: 1 }, { item: "hm-rock-smash", qty: 1 }, { item: "hm-waterfall", qty: 1 }, { item: "hm-rock-climb", qty: 1 }, { item: "tm-189", qty: 1 }, { item: "tm-148", qty: 1 }] });
     expect(balance()).toBe(before + 3000);
     expect(bag("hm-strength")).toBe(1);
     expect(bag("hm-rock-smash")).toBe(1);
     expect(bag("hm-waterfall")).toBe(1);
+    expect(bag("hm-rock-climb")).toBe(1);
     expect(bag("tm-189")).toBe(1);
     expect(getTrainers(db, acc).badges).toEqual(["zephyr"]);
   });

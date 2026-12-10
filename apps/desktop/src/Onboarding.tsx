@@ -29,10 +29,17 @@ export function OnboardTop() {
   };
   const pressRef = useRef(press);
   pressRef.current = press;
+  const cancelRef = useRef<(() => void) | undefined>(undefined);
+  cancelRef.current = done ? scene?.onCancel : undefined;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (skip(e) || !isA(e) || e.repeat) return;
-      if (!scene?.onAdvance) return;
+      if (skip(e) || e.repeat) return;
+      if (isB(e) && cancelRef.current) {
+        e.preventDefault();
+        cancelRef.current();
+        return;
+      }
+      if (!isA(e) || !scene?.onAdvance) return;
       e.preventDefault();
       pressRef.current();
     };

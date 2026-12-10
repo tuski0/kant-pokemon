@@ -37,7 +37,7 @@
 //                                  뱃지 1개+파티의 괴력으로 바라보고 A 를 누르면 한 칸 민다. 앱을 다시 켜면 제자리). 연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
 //   waterfall: 33,21-47,26        폭포 칸 직사각형(x0,y0-x1,y1). 칸 글자는 막힌 칸(fallBody·fallFoam)이어야 하고 위·아래 줄은 모두 물이어야 한다.
 //                                  파도타기 중 아래 물에서 위를 보고 A → 폭포오르기(뱃지+기술)로 위 물 칸으로 오르고, 위에서 아래를 보고 A 로 내려간다. 도달 검사는 폭포를 건너지 않는다.
-//   rockclimb: 10,5-12,8          암벽오르기로만 오르는 암벽 직사각형(x0,y0-x1,y1, 지도 좌표). 칸 글자는 막힌 칸이어야 한다. 기술(비전머신·뱃지·연출)은 아직 없고 지금은 막힌 벽일 뿐이다.
+//   rockclimb: 10,5-12,8          암벽오르기로만 오르는 암벽 직사각형(x0,y0-x1,y1, 지도 좌표). 칸 글자는 막힌 칸이어야 한다. 기술 암벽오르기(뱃지 1개 + 파티에 그 기술)로 줄을 따라 위·아래 끝으로 오르내린다(대각선은 닿는 직사각형 여럿으로 적는다). 줄마다 위·아래 끝 바로 밖 칸이 걸을 수 있어야 한다.
 //                                  연결·출입구 도달 검사만 이 벽 둘레의 걸을 수 있는 칸끼리 이어진 것으로 본다(런타임 암벽오르기가 만들어질 때까지 표시용). 여러 줄 가능.
 //   berry: 41,18 oran-berry  열매나무(칸 x,y, 열매 id). 바라보고 A 로 나무마다 계정당 한국 시간 하루에 한 번 열매 1~3개(서버 기록). 열매 id 는 shared BERRY_IDS.
 //   pickup: 4,10 alph-potion potion 1  고정 위치 줍기 아이템(칸 x,y, 식별자, 가방 아이템 id, 개수). 바라보고 A 로 줍고 계정당 한 번만(서버 기록). 식별자는 모든 지도에서 유일해야 한다.
@@ -76,6 +76,7 @@
 //   o  바위   f  울타리(이웃에 따라 가로·세로)   S  표지판   *  분홍 꽃   +  흰 꽃   '  풀 조각   "  진한 풀 조각
 // 건물·출구·문은 글자가 아니라 위 목록으로 놓는다. 건물 칸의 바닥 글자는 '.' 이어야 한다.
 import { BERRY_COLORS } from "./berry-colors.js";
+import { rockClimbEnds, rockClimbLines, rockClimbRing } from "./rockclimb.js";
 import { PALETTE, type LedgeDef, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, heightAt, type Placed, type StretchPlaced, type TownScene } from "./town.js";
 
@@ -995,6 +996,15 @@ export function validateMap(map: GridMap): string[] {
     }
     for (let y = f.y0; y <= f.y1; y++)
       for (let x = f.x0; x <= f.x1; x++) if (walkS(x, y)) err(`${label}: 칸 (${x},${y}) 이 막힌 칸이어야 한다 ('${at(x, y)}')`);
+  }
+  // 암벽오르기: 줄마다 위·아래 끝에 걸을 수 있는 칸이 있어야 오르내릴 수 있다
+  for (const line of rockClimbLines(map.rockClimbs)) {
+    const ends = rockClimbEnds(line, (x, y) => walkS(x, y));
+    const first = line[0]!;
+    // 위·아래 끝이 모두 열려 있거나(세로 암벽), 둘레에 서로 떨어진 걸을 수 있는 칸이 둘 이상(비스듬·가로 암벽)이어야 한다
+    const ring = rockClimbRing(line, (x, y) => walkS(x, y));
+    const spread = ring.some((a) => ring.some((b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= 2));
+    if (!(ends.top.length > 0 && ends.bottom.length > 0) && !spread) err(`rockclimb 줄 (${first.x0},${first.y0}) 부근: 오르내릴 양쪽 끝 칸을 걸을 수 있어야 한다`);
   }
   const pickupIds = new Set<string>();
   for (const q of map.pickups) {
