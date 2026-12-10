@@ -2,8 +2,8 @@ import type { Rng } from "@kant/battle";
 
 /** 바위깨기로 바위를 부술 때 꼬마돌이 튀어나올 확률(2026-11-25 결정, 약 30%). */
 export const ROCK_ENCOUNTER_RATE = 0.3;
-/** 튀어나온 꼬마돌: 알프의 유적 풀숲 꼬마돌(Lv.12~16)과 같은 레벨. 원작은 꼬마돌 Lv.3~14 였다. */
-export const ROCK_ENCOUNTER = { id: 74, min: 12, max: 16 } as const;
+/** 튀어나온 꼬마돌: 알프의 유적 풀숲 꼬마돌(Lv.22~25, 2026-12-10 초반 상향 전 12~16)과 같은 레벨. 원작은 꼬마돌 Lv.3~14 였다. */
+export const ROCK_ENCOUNTER = { id: 74, min: 22, max: 25 } as const;
 /** 바위를 부순 뒤 전투를 시작하기까지 허용하는 시간(앱이 대사 뒤에 시작하므로 넉넉히) */
 export const ROCK_TICKET_MS = 60_000;
 
