@@ -73,7 +73,7 @@
 //   <  턱(왼쪽으로만) / >  턱(오른쪽으로만): 세로 줄(3칸 이상). 그 방향으로 들어가면 한 칸 건너 내려선다
 //   o  바위   f  울타리(이웃에 따라 가로·세로)   S  표지판   *  분홍 꽃   +  흰 꽃   '  풀 조각   "  진한 풀 조각
 // 건물·출구·문은 글자가 아니라 위 목록으로 놓는다. 건물 칸의 바닥 글자는 '.' 이어야 한다.
-import { BERRY_COLORS } from "./berry-tree.js";
+import { BERRY_COLORS } from "./berry-colors.js";
 import { PALETTE, type LedgeDef, type ObjectDef, type PaletteId } from "./palette.js";
 import { buildCollision, heightAt, type Placed, type StretchPlaced, type TownScene } from "./town.js";
 

@@ -5,4 +5,4 @@ export * from "./gridmap.js";
 export * from "./walk.js";
 export * from "./maplinks.js";
 export * from "./lights.js";
-export * from "./berry-tree.js";
+export * from "./berry-colors.js";
