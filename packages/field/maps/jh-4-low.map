@@ -13,10 +13,10 @@ legend: N = sea
 warp: 19,64 -> jh-4-cave 15,43 up
 warp: 41,64 -> jh-4-cave 40,46 up
 warp: 66,62 -> jh-4-cave 65,43 up
-warp: 11,45 -> jh-4-cave 54,46 up
+warp: 11,45 -> jh-4-cave 21,14 down
 warp: 12,7 -> jh-4-up 7,10 down
 warp: 19,28 -> jh-4-base 19,4 down
-warp: 54,46 -> jh-4-base 30,51 down
+warp: 54,46 -> jh-4-cave 64,15 down
 pickup: 13,13 mortar-low-1 max-potion 1
 pickup: 51,20 mortar-low-2 ultra-ball 1
 pickup: 35,21 mortar-low-3 revive 1

@@ -11,7 +11,7 @@ legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
 warp: 19,3 -> jh-4-low 19,29 down
-warp: 30,50 -> jh-4-low 54,47 down
+warp: 30,50 -> jh-4-cave 40,43 down
 pickup: 38,27 mortar-base-1 max-potion 1
 pickup: 44,32 mortar-base-2 ultra-ball 1
 pickup: 9,42 mortar-base-3 revive 1
