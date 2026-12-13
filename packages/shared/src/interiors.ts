@@ -15,6 +15,9 @@
 //   (도라지 새싹탑 sprout1·2·3, 원작 HGSS 화면 22x20칸) # 막힘(기둥·난간·석상·구멍·벽)  . 바닥  U 사다리 칸(밟으면 `links` 가 가리키는 층으로)  b 줍는 아이템 자리(막힘, 바라보고 A)  m 매트(밖으로)
 //   (도라지 아카데미 academy, 원작 HGSS 교실 15x10칸) # 막힘(책상·화분·TV·책장·냉장고·벽)  . 바닥  m 매트  (그림 속 선생님·학생은 hidden NPC, 칠판·TV·책장·냉장고는 signs)
 //   (도라지 주민 집 violetHouse1·2, 센터와 같은 글자: B 책장  P 화분  S 계단  o 방석  g 유리 탁자  m 매트)
+//   (금빛 백화점 1~3층 deptStore1·2·3, 상점과 같은 글자·같은 점원 상점 화면: s 진열대  c 카운터  m 매트  U 위층 계단  D 아래층 계단(밟으면 `links` 가 가리키는 층으로))
+//   (금빛 시설 실내 — 방송탑 radioTower1·2, 철도역 stationHall·stationPlatform, 북문 gateNorth, 지하통로 undergroundW·E: 센터와 같은 글자 + U·D 계단 + r 열차 차체(막힘). 점원·안내원은 대사만 하거나 상점을 연다.)
+//   (금빛 체육관 gymGoldenrod) W 벽  g 바닥(걸음)  L 관장 자리(걸음)  b 큰 공 방석(막힘)  Q 석상(막힘, 안내)  m 매트
 export type InteriorKind =
   | "center"
   | "shop"
@@ -30,9 +33,22 @@ export type InteriorKind =
   | "sprout3"
   | "academy"
   | "violetHouse1"
-  | "violetHouse2";
+  | "violetHouse2"
+  | "deptStore1"
+  | "deptStore2"
+  | "deptStore3"
+  | "radioTower1"
+  | "radioTower2"
+  | "stationHall"
+  | "stationPlatform"
+  | "gateNorth"
+  | "undergroundW"
+  | "undergroundE"
+  | "gymGoldenrod";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
-export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet";
+export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet" || k === "gymGoldenrod";
+/** 층 사이 계단(U·D)이 있어 트리거 글자가 m 말고도 있는 금빛시티 실내 */
+const STAIR_KINDS: ReadonlySet<InteriorKind> = new Set<InteriorKind>(["deptStore1", "deptStore2", "deptStore3", "radioTower1", "radioTower2", "stationHall", "stationPlatform", "undergroundW", "undergroundE"]);
 /** 새싹탑 층(수행자 트레이너 시야 전투·장로 대전, 층 사이 사다리) */
 export const isTowerKind = (k: InteriorKind): boolean => k === "sprout1" || k === "sprout2" || k === "sprout3";
 /** 트레이너 시야 전투가 있는 실내(체육관·새싹탑) */
@@ -43,7 +59,7 @@ export interface InteriorNpc {
   x: number;
   y: number;
   /** /field/npc-<sheet>.png */
-  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster" | "sage";
+  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster" | "sage" | "whitney" | "lass" | "beauty";
   facing: InteriorDir;
   /** 말을 걸면 여는 화면. null 이면 line 대사만 보인다. */
   opens: "center" | "shop" | null;
@@ -91,6 +107,11 @@ export interface InteriorDef {
    * 순서는 ALPH_HIDDEN[퍼즐].pickups 와 같다.
    */
   items?: { src: string; cells: { x: number; y: number; rect?: { x: number; y: number; w: number; h: number }; /** 있으면 서버 줍기 id(계정당 한 번). 이때 item·qty 도 서버 표다. */ id?: string; item?: string; qty?: number }[] };
+  /**
+   * 매트로 나갈 때 서는 건물 문의 실내 id(지도 door 줄). 없으면 들어온 문 앞이다.
+   * 지하통로처럼 문이 둘인 곳에서 반대쪽 토막으로 걸어가 그쪽 매트로 나오면 그 토막 쪽 입구 앞에 서게 한다.
+   */
+  exitTo?: string;
   /** 밟으면 다른 층으로 옮기는 칸(새싹탑 사다리). arrive 는 도착 칸(밟는 칸이 아니어야 되튕기지 않는다). */
   links?: { x: number; y: number; to: InteriorKind; arrive: { x: number; y: number }; name: string }[];
 }
@@ -608,6 +629,270 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     ],
     signs: [],
   },
+  // 금빛 백화점 1층: 첫 구간에서는 1층 상점만 연다(원작 위층·옥상·자판기는 후속). 점원에게 말을 걸면 기존 상점 화면이 열린다.
+  deptStore1: {
+    kind: "deptStore1",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#sss....sss#",
+      "#.........U#",
+      "#..cccccc..#",
+      "#..........#",
+      "#sss....sss#",
+      "#..........#",
+      "#####mm#####",
+    ],
+    spawn: { x: 5, y: 7 },
+    npcs: [{ x: 5, y: 3, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" }],
+    signs: [{ x: 1, y: 2, text: "금빛 백화점 안내 / 1층 안내와 상점 / 2층 트레이너 마켓 / 3층 진화·특별 코너 (계단은 오른쪽 벽)" }],
+    links: [{ x: 10, y: 3, to: "deptStore2", arrive: { x: 9, y: 5 }, name: "금빛 백화점 2층" }],
+  },
+  deptStore2: {
+    kind: "deptStore2",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#sss....sss#",
+      "#.........U#",
+      "#..cccccc..#",
+      "#.........D#",
+      "#sss....sss#",
+      "#..........#",
+      "############",
+    ],
+    spawn: { x: 9, y: 5 },
+    npcs: [
+      { x: 5, y: 3, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" },
+      { x: 2, y: 5, sheet: "youngster", facing: "right", opens: null, nameKo: "손님", line: "트레이너 마켓은 볼이랑 약이 한자리에 모여 있어서 좋아. 포켓몬 여행엔 이만한 곳이 없지." },
+    ],
+    signs: [{ x: 1, y: 2, text: "2층 트레이너 마켓 / 볼과 회복약이 한자리에" }],
+    links: [
+      { x: 10, y: 3, to: "deptStore3", arrive: { x: 9, y: 5 }, name: "금빛 백화점 3층" },
+      { x: 10, y: 5, to: "deptStore1", arrive: { x: 9, y: 3 }, name: "금빛 백화점 1층" },
+    ],
+  },
+  deptStore3: {
+    kind: "deptStore3",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#sss....sss#",
+      "#..........#",
+      "#..cccccc..#",
+      "#.........D#",
+      "#sss....sss#",
+      "#..........#",
+      "############",
+    ],
+    spawn: { x: 9, y: 5 },
+    npcs: [
+      { x: 5, y: 3, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" },
+      { x: 6, y: 7, sheet: "guide", facing: "up", opens: null, nameKo: "단골 할아버지", line: "3층에는 진화에 쓰는 돌이 들어온다네. 오래 키운 녀석에게 선물하기 좋지." },
+    ],
+    signs: [{ x: 1, y: 2, text: "3층 진화·특별 코너 / 진화의 돌과 귀한 물건 / 위층은 아직 공사 중" }],
+    links: [{ x: 10, y: 5, to: "deptStore2", arrive: { x: 9, y: 3 }, name: "금빛 백화점 2층" }],
+  },
+  // ---- 금빛 라디오타워 1~2층(2026-12-12, 자체 설계): 1층 안내 데스크, 2층 방송 스튜디오(대사 상호작용) ----
+  radioTower1: {
+    kind: "radioTower1",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#BB..TT..BB#",
+      "#..........#",
+      "#..cccccc..#",
+      "#..........#",
+      "#P........U#",
+      "#..........#",
+      "#####mm#####",
+    ],
+    spawn: { x: 5, y: 7 },
+    npcs: [
+      { x: 5, y: 3, sheet: "clerk", facing: "down", opens: null, nameKo: "안내 데스크 직원", line: "금빛 라디오타워에 어서 오세요. 방송 스튜디오는 2층입니다. 계단은 오른쪽 벽에 있어요." },
+      { x: 3, y: 7, sheet: "youngster", facing: "right", opens: null, nameKo: "견학 온 아이", line: "여기서 말하면 목소리가 온 세상에 퍼진대! 나도 언젠가 방송에 나가 볼 거야." },
+    ],
+    signs: [
+      { x: 1, y: 2, text: "라디오타워 층 안내 / 1층 안내 데스크 / 2층 방송 스튜디오" },
+      { x: 5, y: 2, text: "수신 장치다. 화면에 주파수 숫자가 천천히 흘러간다." },
+    ],
+    links: [{ x: 10, y: 6, to: "radioTower2", arrive: { x: 9, y: 6 }, name: "금빛 라디오타워 2층" }],
+  },
+  radioTower2: {
+    kind: "radioTower2",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#TT.o..o.TT#",
+      "#..........#",
+      "#.gg.gg.gg.#",
+      "#..........#",
+      "#P........D#",
+      "#..........#",
+      "############",
+    ],
+    spawn: { x: 9, y: 6 },
+    npcs: [
+      { x: 5, y: 3, sheet: "youngster", facing: "down", opens: null, nameKo: "DJ 마루", line: "지금은 ON AIR! 오늘의 한마디는 '걸음마다 새 길이 열린다'. 트레이너 여러분, 오늘도 안전하게 걸으세요!" },
+      { x: 9, y: 5, sheet: "sage", facing: "left", opens: null, nameKo: "방송 작가", line: "방송 대본을 쓰다 보면 하루가 훌쩍 가지. 청취자 사연이 제일 큰 힘이야." },
+    ],
+    signs: [
+      { x: 1, y: 2, text: "믹싱 콘솔이다. 'ON AIR' 램프가 붉게 켜져 있다." },
+      { x: 10, y: 2, text: "송출 장치다. 이 방의 목소리가 안테나를 타고 멀리 퍼진다." },
+    ],
+    links: [{ x: 10, y: 6, to: "radioTower1", arrive: { x: 9, y: 6 }, name: "금빛 라디오타워 1층" }],
+  },
+  // ---- 금빛 자기부상열차 역(2026-12-12, 자체 설계): 역 홀(매표 창구) → 승강장(열차 차체). 이어진 노선(목적지)이 아직 없어 열차는 운행하지 않는다. ----
+  stationHall: {
+    kind: "stationHall",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#P........P#",
+      "#..........#",
+      "#..cccccc..#",
+      "#..........#",
+      "#o........U#",
+      "#..........#",
+      "#####mm#####",
+    ],
+    spawn: { x: 5, y: 7 },
+    npcs: [
+      { x: 5, y: 3, sheet: "clerk", facing: "down", opens: null, nameKo: "매표 직원", line: "자기부상열차 역입니다. 이어질 노선이 아직 정해지지 않아 승차권은 발매하지 않아요. 승강장은 구경하셔도 됩니다." },
+      { x: 3, y: 5, sheet: "guide", facing: "down", opens: null, nameKo: "역 이용객", line: "열차가 다니는 날을 기다리고 있지. 오래 걸려도 괜찮아, 기다리는 것도 여행이니까." },
+    ],
+    signs: [{ x: 1, y: 6, text: "대합실 의자다. 잠시 앉아 쉬어 가는 사람이 많다." }],
+    links: [{ x: 10, y: 6, to: "stationPlatform", arrive: { x: 9, y: 6 }, name: "금빛 역 승강장" }],
+  },
+  stationPlatform: {
+    kind: "stationPlatform",
+    w: 12,
+    h: 9,
+    rows: [
+      "############",
+      "############",
+      "#rrrrrrrrrr#",
+      "#rrrrrrrrrr#",
+      "#..........#",
+      "#..........#",
+      "#o........D#",
+      "#..........#",
+      "############",
+    ],
+    spawn: { x: 9, y: 6 },
+    npcs: [{ x: 5, y: 5, sheet: "guide", facing: "up", opens: null, nameKo: "승강장 안내원", line: "이 열차는 노선이 이어지면 운행을 시작합니다. 지금은 점검 대기 중이라 문이 열리지 않아요." }],
+    signs: [
+      { x: 4, y: 3, text: "자기부상열차 차량이다. 문은 닫혀 있고 운행 표시등은 꺼져 있다." },
+      { x: 8, y: 2, text: "행선지 표시판: 노선 미정" },
+      { x: 1, y: 6, text: "승강장 의자다." },
+    ],
+    links: [{ x: 10, y: 6, to: "stationHall", arrive: { x: 9, y: 6 }, name: "금빛 자기부상열차 역" }],
+  },
+  // ---- 금빛 북문(2026-12-12, 자체 설계): 35번도로 방면 문지기 방. 건너편 길(35번도로)이 아직 없어 북쪽으로는 나갈 수 없다. ----
+  gateNorth: {
+    kind: "gateNorth",
+    w: 10,
+    h: 8,
+    rows: [
+      "##########",
+      "##########",
+      "#P......P#",
+      "#........#",
+      "#..cccc..#",
+      "#........#",
+      "#........#",
+      "####mm####",
+    ],
+    spawn: { x: 4, y: 6 },
+    npcs: [{ x: 4, y: 3, sheet: "guide", facing: "down", opens: null, nameKo: "문지기", line: "이 문 너머는 35번도로 쪽이다. 길을 닦는 중이라 아직 지나갈 수 없다네. 곧 열릴 테니 조금만 기다리게." }],
+    signs: [{ x: 6, y: 4, text: "북문 안내 / 35번도로 방면 — 아직 길이 이어지지 않았다." }],
+  },
+  // ---- 금빛 지하통로(2026-12-12, 자체 설계): 서쪽·동쪽 입구가 각자 한 토막을 가진다. 가운데 계단(U)으로 반대 토막으로 걸어갈 수 있고, 매트로 나가면 그 토막 쪽 입구 앞에 선다(exitTo). ----
+  undergroundW: {
+    kind: "undergroundW",
+    w: 16,
+    h: 7,
+    rows: [
+      "################",
+      "################",
+      "#ss..........ss#",
+      "#..............#",
+      "#..cccc.......U#",
+      "#..............#",
+      "###mm###########",
+    ],
+    spawn: { x: 3, y: 5 },
+    exitTo: "goldenrod-underground-w",
+    npcs: [{ x: 4, y: 3, sheet: "clerk", facing: "down", opens: "shop", nameKo: "지하 상점 점원" }],
+    signs: [{ x: 1, y: 2, text: "금빛 지하통로 / 서쪽 입구 ↔ 동쪽 입구. 지하 상점가가 이어진다." }],
+    links: [{ x: 14, y: 4, to: "undergroundE", arrive: { x: 2, y: 4 }, name: "금빛 지하통로 동쪽" }],
+  },
+  undergroundE: {
+    kind: "undergroundE",
+    w: 16,
+    h: 7,
+    rows: [
+      "################",
+      "################",
+      "#ss..........ss#",
+      "#..............#",
+      "#U.......cccc..#",
+      "#..............#",
+      "###########mm###",
+    ],
+    spawn: { x: 11, y: 5 },
+    exitTo: "goldenrod-underground-e",
+    npcs: [{ x: 10, y: 3, sheet: "clerk", facing: "down", opens: "shop", nameKo: "지하 상점 점원" }],
+    signs: [{ x: 14, y: 2, text: "금빛 지하통로 / 동쪽 입구 ↔ 서쪽 입구. 지상으로 나가려면 아래 매트로." }],
+    links: [{ x: 1, y: 4, to: "undergroundW", arrive: { x: 13, y: 4 }, name: "금빛 지하통로 서쪽" }],
+  },
+  // ---- 금빛 체육관(2026-12-12, 자체 설계, 관장 휘트니·노말 타입): 15칸 높이 홀. 큰 공 방석 벽이 번갈아 터진 길(왼쪽→오른쪽→왼쪽)을 지그재그로 올라간다. ----
+  // 도전 순서: 입구 쪽 소녀(왼쪽 터진 길목) → 가운데 미녀(오른쪽 터진 길목) → 맨 위 관장.
+  gymGoldenrod: {
+    kind: "gymGoldenrod",
+    w: 12,
+    h: 15,
+    rows: [
+      "WWWWWWWWWWWW",
+      "WggggLLggggW",
+      "WggggLLggggW",
+      "WggbbbbbbbbW",
+      "WggggggggggW",
+      "WggggggggggW",
+      "WggggggggggW",
+      "WbbbbbbbbggW",
+      "WggggggggggW",
+      "WggggggggggW",
+      "WggggggggggW",
+      "WggbbbbbbbbW",
+      "WggggggggggW",
+      "WQggggggggQW",
+      "WWWWWmmWWWWW",
+    ],
+    spawn: { x: 5, y: 13 },
+    npcs: [
+      { x: 5, y: 1, sheet: "whitney", facing: "down", opens: null, nameKo: "관장 휘트니", line: "나는 금빛 체육관 관장 휘트니! 귀엽다고 얕보면 큰코다쳐. 우리 애들, 진짜 세다니까!", trainerId: "gold-gym-leader", requires: "gold-gym-2", afterLine: "플레인배지는 이미 줬잖아. 다음에 만날 땐 더 세져서 와!" },
+      { x: 4, y: 12, sheet: "lass", facing: "left", opens: null, nameKo: "소녀 유나", line: "휘트니 님한테 가려면 나부터 이겨야 해!", trainerId: "gold-gym-1", sight: true, afterLine: "아앙, 졌다... 휘트니 님은 나보다 훨씬 세." },
+      { x: 7, y: 8, sheet: "beauty", facing: "right", opens: null, nameKo: "미녀 세라", line: "귀여움은 강함이야. 그걸 보여 줄게!", trainerId: "gold-gym-2", requires: "gold-gym-1", sight: true, afterLine: "졌네... 휘트니 님은 더 강하니까 조심해." },
+      { x: 8, y: 12, sheet: "guide", facing: "down", opens: null, nameKo: "안내원", line: "도전자인가? 이 체육관 관장 휘트니는 노말 타입을 쓴다. 격투 타입 기술이 잘 먹힌다!" },
+    ],
+    signs: [
+      { x: 1, y: 13, text: "금빛 체육관 / 관장: 휘트니" },
+      { x: 10, y: 13, text: "금빛 체육관 / 관장: 휘트니" },
+    ],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
@@ -617,6 +902,13 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
   if (interior === "jh-town-academy") return "academy";
   if (interior === "jh-town-house-1") return "violetHouse1";
   if (interior === "jh-town-house-2") return "violetHouse2";
+  if (interior === "goldenrod-dept-1f") return "deptStore1";
+  if (interior === "goldenrod-radio-tower") return "radioTower1";
+  if (interior === "goldenrod-station") return "stationHall";
+  if (interior === "goldenrod-gate-north") return "gateNorth";
+  if (interior === "goldenrod-underground-w") return "undergroundW";
+  if (interior === "goldenrod-underground-e") return "undergroundE";
+  if (interior === "goldenrod-gym") return "gymGoldenrod"; // 이름에 "체육관"이 있어도 태초 체육관(gym)이 아니다
   if (name.includes("새싹탑")) return "sprout1";
   if (name.includes("아카데미")) return "academy";
   if (name.includes("알프 연구소")) return "alphLab";
@@ -630,7 +922,22 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
 
 /** 밟으면 다른 곳으로 가는 칸의 글자: 매트(m, 밖으로)와, 알프 지하 홀의 사다리 아래(U)·지하 입구 방의 사다리 구멍(D)·숨은 방의 위 구멍(H). 체육관의 D 는 계단 꾸밈이라 여기 없다. */
 export function interiorTriggerChars(kind: InteriorKind): string {
+  if (STAIR_KINDS.has(kind)) return "mUD";
   return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : kind === "alphHidden" ? "mH" : isTowerKind(kind) ? "mU" : "m";
+}
+
+/** 종류마다 걸을 수 있는 칸 글자(나머지는 막힘). */
+function walkChars(kind: InteriorKind): string {
+  if (kind === "gym") return "gsDm";
+  if (kind === "gymViolet") return "wLm";
+  if (kind === "gymGoldenrod") return "gLm";
+  if (kind === "alphLab") return ".mr";
+  if (kind === "alphHall") return ".mU";
+  if (kind === "alphEntrance") return ".mD";
+  if (kind === "alphHidden") return ".mH";
+  if (isTowerKind(kind)) return ".mU";
+  if (STAIR_KINDS.has(kind)) return ".mUD";
+  return ".m";
 }
 
 /** 걷기 판정용 충돌 격자: 벽·카운터·화분·기계·진열대·NPC 칸은 막힘('#'), 나머지는 걸을 수 있다('.'). */
@@ -638,7 +945,7 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => ((def.kind === "gym" ? "gsDm" : def.kind === "gymViolet" ? "wLm" : def.kind === "alphLab" ? ".mr" : def.kind === "alphHall" ? ".mU" : def.kind === "alphEntrance" ? ".mD" : def.kind === "alphHidden" ? ".mH" : isTowerKind(def.kind) ? ".mU" : ".m").includes(c) &&!def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => (walkChars(def.kind).includes(c) && !def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
       .join(""),
   );
 }

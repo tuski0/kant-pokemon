@@ -104,7 +104,7 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     at(110, 10);
     const { container, onBack } = mount();
     key("Tab");
-    expect([...container.querySelectorAll(".tm-item")].map((b) => b.textContent)).toEqual(["▶ ✈ 광장", "✈ 태초마을", "✈ 도라지시티"]);
+    expect([...container.querySelectorAll(".tm-item")].map((b) => b.textContent)).toEqual(["▶ ✈ 광장", "✈ 태초마을", "✈ 도라지시티", "✈ 금빛시티"]);
     key("ArrowDown");
     key("ArrowDown");
     key("z");

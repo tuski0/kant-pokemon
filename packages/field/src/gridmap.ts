@@ -25,6 +25,8 @@
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
 //   weather: snow|rain-cycle|fog (선택) 지역 고정 날씨(보기만, 전투·출현에는 영향 없음). snow=눈, rain-cycle=실제 20분 중 6분 비(서버 시각 기준, 모두 같게), fog=옅은 안개. 동굴·안쪽 지도(indoor)에는 안 그린다.
+//   world: 140,60                (선택) 월드 배치(layoutAll)에서 이 지도가 든 덩어리의 왼쪽 위를 월드 (140,60) 칸에 고정한다. 나머지 덩어리의 자리는 그대로다(기존 좌표 보존용).
+//                                  다른 지도와 겹치면 layoutAll 이 오류로 알린다. 덩어리(연결로 이어진 지도들) 안의 한 지도에만 적는다.
 //   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
 //   trainer: 12,34 down jh-r32-1 youngster 낚시꾼 | 대사 | 이긴 뒤 대사   필드 트레이너(x,y, 보는 방향, 서버 트레이너 id, /field/npc-<시트>.png, 이름 | 싸우기 전 대사 | 이긴 뒤 대사). 걸을 수 있는 땅 칸이어야 하고
 //                                   앱이 그 칸을 막고 보는 방향 직선 4칸 안에 서면 다가와 싸움을 건다(이긴 뒤엔 가만히 서 있고 말을 걸면 이긴 뒤 대사). 팀은 서버 trainers.ts 가 정한다.
@@ -240,6 +242,8 @@ export interface GridMap {
   weather: WeatherKind | null;
   /** 원작 지도 그림을 바닥으로 쓰는 지도(`bg:` 줄). 없으면 null */
   bg: { file: string; sx: number; sy: number } | null;
+  /** 월드 배치에서 이 덩어리의 왼쪽 위를 놓을 칸(`world:` 줄). 없으면 순서대로 놓는다. */
+  pin?: Pt;
 }
 
 export const DEFAULT_LEGEND: Record<string, string> = {
@@ -420,6 +424,11 @@ export function parseMap(text: string): GridMap {
         const a = pt(bm[2]!, line);
         const b = pt(bm[3]!, line);
         map.bridges.push({ axis: bm[1] as "h" | "v", x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) });
+        break;
+      }
+      case "world": {
+        if (!/^\d+,\d+$/.test(val.trim())) throw new MapSyntaxError(`world 형식 오류(예: world: 140,60): ${line}`);
+        map.pin = pt(val.trim(), line);
         break;
       }
       case "surf": map.surf = val.trim() === "yes"; break;
@@ -1629,8 +1638,22 @@ export function layoutAll(maps: GridMap[], mainId: string, gap = 20, maxRowWidth
   let nextX = 0;
   let rowY = 0;
   let rowH = 0;
+  const pinned: GridMap[] = [];
   for (const g of order) {
     const members = maps.filter((m) => base.groups.get(m.id) === g);
+    const pin = members.find((m) => m.pin)?.pin;
+    if (pin) {
+      // 고정 덩어리: 순서·줄바꿈 계산에 끼지 않아 다른 덩어리의 자리를 바꾸지 않는다.
+      const pminX = Math.min(...members.map((m) => base.origins.get(m.id)!.x));
+      const pminY = Math.min(...members.map((m) => base.origins.get(m.id)!.y));
+      for (const m of members) {
+        const o = base.origins.get(m.id)!;
+        origins.set(m.id, { x: o.x - pminX + pin.x, y: o.y - pminY + pin.y });
+        groups.set(m.id, g);
+        pinned.push(m);
+      }
+      continue;
+    }
     const minX = Math.min(...members.map((m) => base.origins.get(m.id)!.x));
     const minY = Math.min(...members.map((m) => base.origins.get(m.id)!.y));
     const maxX = Math.max(...members.map((m) => base.origins.get(m.id)!.x + sizeOf(m).w));
@@ -1648,6 +1671,17 @@ export function layoutAll(maps: GridMap[], mainId: string, gap = 20, maxRowWidth
     }
     nextX += maxX - minX + gap;
     rowH = Math.max(rowH, maxY - minY);
+  }
+  // 고정 덩어리가 다른 지도와 겹치면 알린다.
+  for (const a of pinned) {
+    const oa = origins.get(a.id)!;
+    const sa = sizeOf(a);
+    for (const b of maps) {
+      const ob = origins.get(b.id);
+      if (!ob || b === a || (pinned.includes(b) && maps.indexOf(b) < maps.indexOf(a))) continue;
+      const sb = sizeOf(b);
+      if (oa.x < ob.x + sb.w && ob.x < oa.x + sa.w && oa.y < ob.y + sb.h && ob.y < oa.y + sa.h) errors.push(`고정 지도 ${a.id} 가 월드에서 ${b.id} 와 겹친다`);
+    }
   }
   return { origins, groups, errors };
 }

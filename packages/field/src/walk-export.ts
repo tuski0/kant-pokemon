@@ -345,7 +345,10 @@ function main(): void {
     writePng(join(outDir, `map-${m.id}.png`), downscaleBox(renderTown(mapToScene(m)), T / MAP_PIC_PX));
     (globalThis as { gc?: () => void }).gc?.();
   }
-  const links = computeLinks(members);
+  const links = computeLinks(members, (mapId, point) => {
+    const { x, y } = wx(mapId, point);
+    return collision[y]?.[x] === "~";
+  });
   const json = {
     tile: TILE,
     w: scene.w,
@@ -413,6 +416,9 @@ function main(): void {
     { id: "falkner", src: gen4("NPC_155_Gym_Leader_Falkner") },
     { id: "youngster", src: gen4("NPC_023_Youngster") },
     { id: "sage", src: gen4("NPC_072_Sage") },
+    { id: "whitney", src: gen4("NPC_157_Gym_Leader_Whitney") },
+    { id: "lass", src: gen4("NPC_025_Lass") },
+    { id: "beauty", src: gen4("NPC_044_Beauty") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);

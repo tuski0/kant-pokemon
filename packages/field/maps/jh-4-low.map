@@ -1,4 +1,4 @@
-# HGSS 몰타르산 아래층(Mt. Mortar Lower Cave) 원작 그림(1200x1080px, 격자 시작 0,8px → 75x67칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-4-low-class.txt. 아래 빛 셋·왼쪽 사다리 = 입구 방, 왼쪽 위 사다리 = 위층, 가운데 왼쪽·오른쪽 사다리 = 지하.
+# HGSS 몰타르산 아래층(Mt. Mortar Lower Cave) 원작 그림(1200x1080px, 격자 시작 0,8px → 75x67칸)을 바닥으로 쓴 지도. 아래 빛 셋·남서 및 남동 사다리 = 입구 방, 북서 사다리 = 위층, 가운데 왼쪽 사다리 = 지하.
 id: jh-4-low
 name: 연두 ④ 몰타르산 아래층
 region: yd
@@ -63,7 +63,7 @@ BBBBB...........................BBBBBBBB..BBBBBBBBBBB.....BBBB..BBBBBBBBBBB
 BBBBB...............BBBBB.BBBBB.BBBBBBBB..BBBBBBBBBBB.....BBB...BBBBBBBBBBB
 BBBBB......BBBB..BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...BBBBBBBBBBB
 BBBBB......BBBB..BBBBBBBBBBBBBBBBBBBBBBBB................BBBBB..BBBBBBBBBBB
-BBBBB......B.......B.B...................................B.BBB..BBBBBBBBBBB
+BBBBB......B.......B.B...................................BBBBB..BBBBBBBBBBB
 BBBBB......B.........B...................................BBBB...BBBBBBBBBBB
 BBBBBBBBBBBB.........B..BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...BBBBBBBBBBB
 BBBBBBBBBBBBBBBBBBBBBB..BB..............................BBBBBB..BBBBBBBBBBB

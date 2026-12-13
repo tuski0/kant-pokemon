@@ -367,7 +367,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (!n.move && d.rows[n.y]?.[n.x] === "m") {
         held.current = [];
         sfx("select");
-        window.dispatchEvent(new CustomEvent("kant:exit-interior", { detail: it.door }));
+        window.dispatchEvent(new CustomEvent("kant:exit-interior", { detail: { ...it.door, exitTo: d.exitTo } })); // exitTo 가 있으면 그 문(지하통로 반대쪽 입구) 앞으로 나간다
         setInterior(null);
         return;
       }

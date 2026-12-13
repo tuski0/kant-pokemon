@@ -1,5 +1,6 @@
 /** 지도 사이 순간 이동(워프) 판정과 화면 어두워짐 타이밍. 순수 함수(상태를 갖지 않는다). */
 import type { Dir } from "@kant/field";
+import { areaMapAt, areaNameAt, type AreaMap } from "./worldAreas";
 
 /** world.json 의 워프: 월드 칸 (x,y)에 도착하면 (toX,toY)로 옮겨 서고 dir 쪽을 본다. */
 export type WarpCell = { x: number; y: number; toX: number; toY: number; dir: Dir };
@@ -11,6 +12,18 @@ export const WARP_IN_MS = 200;
 /** (x,y)에 도착했을 때 적용할 워프. 없으면 null. */
 export function warpAt(warps: readonly WarpCell[] | undefined, x: number, y: number): WarpCell | null {
   return warps?.find((w) => w.x === x && w.y === y) ?? null;
+}
+
+/** 점검한 동굴에서 한 칸 옆 실제 출구의 방향과 도착지 이름을 보인다. */
+export function caveExitHint(maps: AreaMap[], warps: readonly WarpCell[] | undefined, x: number, y: number): string | null {
+  const area = areaMapAt(maps, x, y);
+  if (!area || !["jh-4-low", "jh-union-b1f", "jh-5-cave-2f"].includes(area.id)) return null;
+  const warp = warps?.find((w) => Math.abs(w.x - x) + Math.abs(w.y - y) === 1);
+  if (!warp) return null;
+  const name = areaNameAt(maps, warp.toX, warp.toY);
+  if (!name) return null;
+  const arrow = warp.x > x ? "→" : warp.x < x ? "←" : warp.y > y ? "↓" : "↑";
+  return `${arrow} ${name}`;
 }
 
 export type WarpFrame = {

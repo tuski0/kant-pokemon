@@ -44,7 +44,7 @@ describe("세계 설계도", () => {
   });
   it("체육관 타입은 지역마다 다르다", () => {
     expect(new Set(REGIONS.map((r) => r.gymType)).size).toBe(5);
-    expect(PLAZA.championRoadBadges).toBe(5);
+    expect(PLAZA.championRoadBadges).toBe(3);
   });
 });
 

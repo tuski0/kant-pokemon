@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { PLAZA, type GymTrainersResponse } from "@kant/shared";
 import { ShopScreen } from "./ShopScreen";
 import { AlphPuzzlePlace } from "./AlphPuzzleScreen";
 import { AlphHiddenPlace } from "./AlphHiddenPlace";
@@ -88,15 +89,35 @@ function CenterScreen({ onClose, healed }: { onClose: () => void; healed?: boole
 }
 
 /** 아직 들어갈 수 없는 건물 */
-function LockedScreen({ name, onClose }: { name: string; onClose: () => void }) {
+function LockedScreen({ place, onClose }: { place: Place; onClose: () => void }) {
   useControls();
   const { setScene } = useUi();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
-    setScene({ art: null, artKey: "locked", anim: "fade", text: `${name}에는 아직 들어갈 수 없습니다. (업데이트로 열릴 예정입니다)`, onAdvance: () => closeRef.current() });
-    return () => setScene(null);
-  }, [name, setScene]);
+    let live = true;
+    const show = (text: string) => {
+      if (live) setScene({ art: null, artKey: "locked", anim: "fade", text, onAdvance: () => closeRef.current() });
+    };
+    if (place.kind === "championRoad") {
+      const rule = (required: number) => `챔피언로드에 들어가려면 뱃지가 ${required}개 이상 필요합니다.`;
+      show("보유한 뱃지를 확인하고 있습니다.");
+      invoke<GymTrainersResponse>("trainers_get")
+        .then(({ badges, championRoadBadges: required = PLAZA.championRoadBadges }) => {
+          const count = badges.length;
+          show(count < required
+            ? `${rule(required)} 현재 ${count}개를 모았습니다. ${required - count}개 남았습니다.`
+            : `뱃지 조건을 충족했습니다. 챔피언로드 입구는 준비 중입니다.`);
+        })
+        .catch(() => show(`${rule(PLAZA.championRoadBadges)} 지금은 보유한 뱃지를 확인할 수 없습니다.`));
+    } else {
+      show(`${place.name}에는 아직 들어갈 수 없습니다. (업데이트로 열릴 예정입니다)`);
+    }
+    return () => {
+      live = false;
+      setScene(null);
+    };
+  }, [place.kind, place.name, setScene]);
   return <p className="onboard-hint">{aLabel()} 로 닫기</p>;
 }
 
@@ -105,5 +126,5 @@ export function PlaceScreen({ place, balance, onClose }: { place: Place; balance
   if (place.kind === "shop") return <ShopScreen balance={balance} onBack={onClose} />;
   if (place.kind === "alphPuzzle") return <AlphPuzzlePlace puzzle={place.puzzle ?? "kabuto"} onClose={onClose} />;
   if (place.kind === "alphHidden") return <AlphHiddenPlace puzzle={place.puzzle ?? "kabuto"} onClose={onClose} />;
-  return <LockedScreen name={place.name} onClose={onClose} />;
+  return <LockedScreen place={place} onClose={onClose} />;
 }

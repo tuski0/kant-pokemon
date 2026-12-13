@@ -3,7 +3,7 @@ import { markSeen } from "./dex.js";
 import type Database from "better-sqlite3";
 import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, type BattleState, type Mon, type Rng, makeMon, newBattle, runTurn, speedOf } from "@kant/battle";
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
-import { MAX_LEVEL, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TimePeriod, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
+import { MAX_LEVEL, PLAZA, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TimePeriod, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
 import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
@@ -834,6 +834,7 @@ const badgeCount = (db: Database.Database, id: string): number => (db.prepare(`S
 
 export function getTrainers(db: Database.Database, accountId: string): GymTrainersResponse {
   return {
+    championRoadBadges: PLAZA.championRoadBadges,
     badges: (db.prepare(`SELECT badge_id FROM badges WHERE account_id = ? ORDER BY earned_at_ms, badge_id`).all(accountId) as { badge_id: string }[]).map((r) => r.badge_id),
     defeated: (db.prepare(`SELECT trainer_id FROM trainer_defeats WHERE account_id = ? ORDER BY defeated_at_ms, trainer_id`).all(accountId) as { trainer_id: string }[]).map((r) => r.trainer_id),
   };
