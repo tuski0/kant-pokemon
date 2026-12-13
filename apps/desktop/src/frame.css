@@ -231,6 +231,17 @@ body {
   image-rendering: pixelated;
 }
 
+.field-action-hint {
+  position: absolute; right: 8px; bottom: 8px; z-index: 5;
+  display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+  color: #fff; background: rgba(20, 28, 48, 0.85); border: 1px solid #fff;
+  border-radius: 4px; font-size: 12px; pointer-events: none;
+}
+.field-action-hint kbd {
+  min-width: 16px; text-align: center; font: inherit; line-height: 16px;
+  color: #25304a; background: #fff; border-radius: 2px;
+}
+
 /* 처음 시작 흐름(박사 인사·주인공 고르기) */
 .onboard-art { text-align: center; }
 .onboard-slide { animation: onboard-slide 0.25s ease-out; }

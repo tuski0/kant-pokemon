@@ -339,4 +339,126 @@ describe("실내 지도", () => {
       for (const n of def.npcs) expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true);
     }
   });
+  it("금빛 백화점 1층: 문 id 로 열리고, 매트에서 걸어 카운터 너머 점원에게 상점 화면을 연다", () => {
+    expect(interiorKindOfDoor("금빛 백화점 1층", "goldenrod-dept-1f")).toBe("deptStore1");
+    const def = INTERIORS.deptStore1;
+    const r = reach(def, def.spawn);
+    expect(r.has("5,5")).toBe(true);
+    expect(npcInFront(def, 5, 5, "up")?.opens).toBe("shop");
+    expect(npcInFront(def, 3, 5, "up")).toBeNull();
+  });
+  it("금빛시티 문은 실내 id 로 열린다(체육관은 태초 체육관이 아니다), 센터는 이름으로 기존 센터", () => {
+    const ids: [string, string, string][] = [
+      ["금빛 라디오타워", "goldenrod-radio-tower", "radioTower1"],
+      ["금빛 자기부상열차 역", "goldenrod-station", "stationHall"],
+      ["금빛 북문", "goldenrod-gate-north", "gateNorth"],
+      ["금빛 지하통로 서쪽 입구", "goldenrod-underground-w", "undergroundW"],
+      ["금빛 지하통로 동쪽 입구", "goldenrod-underground-e", "undergroundE"],
+      ["금빛 체육관", "goldenrod-gym", "gymGoldenrod"],
+      ["금빛 포켓몬센터", "goldenrod-center", "center"],
+    ];
+    for (const [name, id, kind] of ids) expect(interiorKindOfDoor(name, id), name).toBe(kind);
+  });
+  it("금빛시티 층 계단: 짝이 맞고 도착 칸은 밟는 칸이 아니며, 걸을 수 있는 모든 칸이 spawn 에서 이어진다", () => {
+    const kinds = ["deptStore1", "deptStore2", "deptStore3", "radioTower1", "radioTower2", "stationHall", "stationPlatform", "undergroundW", "undergroundE"] as const;
+    for (const k of kinds) {
+      const def = INTERIORS[k];
+      const col = interiorCollision(def);
+      const r = reach(def, def.spawn);
+      col.forEach((row, y) => row.split("").forEach((c, x) => { if (c === ".") expect(r.has(`${x},${y}`), `${k} ${x},${y}`).toBe(true); }));
+      for (const l of def.links ?? []) {
+        expect("UD".includes(def.rows[l.y]![l.x]!), `${k} 링크 칸 글자`).toBe(true);
+        expect(r.has(`${l.x},${l.y}`), `${k} 링크 칸에 닿는다`).toBe(true);
+        expect(col[l.arrive.y]![l.arrive.x], `${k} 도착 칸`).toBe(".");
+        expect("UDm".includes(def.rows[l.arrive.y]![l.arrive.x]!), `${k} 도착 칸이 밟는 칸`).toBe(false);
+        // 짝: 도착한 층에 이쪽으로 돌아오는 계단이 있고, 이쪽 도착 칸이 그 계단 바로 옆이다
+        const back = (INTERIORS[l.to].links ?? []).filter((b) => b.to === k && Math.abs(b.x - l.arrive.x) + Math.abs(b.y - l.arrive.y) === 1);
+        expect(back.length, `${k}→${l.to} 짝`).toBeGreaterThan(0);
+        // 돌아가는 쪽 도착 칸도 이쪽 계단 바로 옆이다
+        expect(back.some((b) => Math.abs(l.x - b.arrive.x) + Math.abs(l.y - b.arrive.y) === 1), `${k}→${l.to} 돌아올 칸`).toBe(true);
+      }
+      // U·D 글자 칸은 모두 링크가 있다
+      def.rows.forEach((row, y) => row.split("").forEach((c, x) => { if (c === "U" || c === "D") expect(def.links?.some((l) => l.x === x && l.y === y), `${k} ${x},${y}`).toBe(true); }));
+    }
+  });
+  it("금빛시티 실내: 모든 NPC 에게 말을 걸 수 있고(카운터 너머 포함), 점원은 상점을 연다", () => {
+    const kinds = ["deptStore1", "deptStore2", "deptStore3", "radioTower1", "radioTower2", "stationHall", "stationPlatform", "gateNorth", "undergroundW", "undergroundE", "gymGoldenrod"] as const;
+    const dirs = ["up", "down", "left", "right"] as const;
+    for (const k of kinds) {
+      const def = INTERIORS[k];
+      const r = reach(def, def.spawn);
+      for (const n of def.npcs) {
+        const ok = [...r].some((c) => {
+          const [x, y] = c.split(",").map(Number) as [number, number];
+          return dirs.some((d) => npcInFront(def, x, y, d) === n);
+        });
+        expect(ok, `${k} ${n.nameKo}`).toBe(true);
+      }
+    }
+    for (const k of ["deptStore1", "deptStore2", "deptStore3", "undergroundW", "undergroundE"] as const) expect(INTERIORS[k].npcs.some((n) => n.opens === "shop"), k).toBe(true);
+    for (const k of ["radioTower1", "radioTower2", "stationHall", "stationPlatform", "gateNorth"] as const) expect(INTERIORS[k].npcs.every((n) => n.opens === null && !!n.line), k).toBe(true);
+  });
+  it("금빛 지하통로: 두 토막이 계단으로 이어지고, 어느 쪽 매트로 나가도 그 토막 쪽 입구 앞에 선다", () => {
+    const w = INTERIORS.undergroundW;
+    const e = INTERIORS.undergroundE;
+    expect(w.exitTo).toBe("goldenrod-underground-w");
+    expect(e.exitTo).toBe("goldenrod-underground-e");
+    const mats = (d: InteriorDef) => d.rows.flatMap((row, y) => row.split("").flatMap((c, x) => (c === "m" ? [`${x},${y}`] : [])));
+    // 서쪽 입구로 들어와 동쪽 토막으로 걸어가면 동쪽 매트에 닿고, 반대도 마찬가지다
+    const toE = w.links!.find((l) => l.to === "undergroundE")!;
+    const toW = e.links!.find((l) => l.to === "undergroundW")!;
+    expect(reach(w, w.spawn).has(`${toE.x},${toE.y}`)).toBe(true);
+    for (const m of mats(e)) expect(reach(e, toE.arrive).has(m)).toBe(true);
+    expect(reach(e, e.spawn).has(`${toW.x},${toW.y}`)).toBe(true);
+    for (const m of mats(w)) expect(reach(w, toW.arrive).has(m)).toBe(true);
+    // 다른 실내에는 exitTo 가 없다
+    for (const [k, d] of Object.entries(INTERIORS)) if (k !== "undergroundW" && k !== "undergroundE") expect(d.exitTo, k).toBeUndefined();
+  });
+  it("금빛 체육관: 소녀 → 미녀 → 관장 순서이고, 앞 단계의 시야를 지나지 않고는 위로 올라갈 수 없다", () => {
+    const def = INTERIORS.gymGoldenrod;
+    const col = interiorCollision(def);
+    const npc = (id: string) => def.npcs.find((n) => n.trainerId === id)!;
+    expect(npc("gold-gym-1").requires).toBeUndefined();
+    expect(npc("gold-gym-2").requires).toBe("gold-gym-1");
+    expect(npc("gold-gym-leader").requires).toBe("gold-gym-2");
+    expect(npc("gold-gym-1").sight).toBe(true);
+    expect(npc("gold-gym-2").sight).toBe(true);
+    expect(npc("gold-gym-leader").sight).toBeUndefined();
+    const STEP = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
+    const sight = (n: { x: number; y: number; facing: "up" | "down" | "left" | "right" }): string[] => {
+      const out: string[] = [];
+      const [dx, dy] = STEP[n.facing];
+      for (let k = 1; k <= 4; k++) {
+        const x = n.x + dx * k;
+        const y = n.y + dy * k;
+        if (col[y]?.[x] !== ".") break;
+        out.push(`${x},${y}`);
+      }
+      return out;
+    };
+    const walk = (blocked: Set<string>): Set<string> => {
+      const seen = new Set<string>();
+      const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+      while (q.length) {
+        const [x, y] = q.pop()!;
+        const key = `${x},${y}`;
+        if (seen.has(key) || blocked.has(key) || col[y]?.[x] !== ".") continue;
+        seen.add(key);
+        q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+      }
+      return seen;
+    };
+    const all = walk(new Set());
+    col.forEach((row, y) => row.split("").forEach((c, x) => { if (c === ".") expect(all.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
+    const lead = npc("gold-gym-leader");
+    const front = `${lead.x},${lead.y + 1}`;
+    expect(all.has(front)).toBe(true);
+    expect(walk(new Set(sight(npc("gold-gym-1")))).has(front)).toBe(false);
+    expect(walk(new Set(sight(npc("gold-gym-2")))).has(front)).toBe(false);
+    // 관장 앞에서 위를 보면 관장에게 말이 걸린다
+    expect(npcInFront(def, lead.x, lead.y + 1, "up")?.trainerId).toBe("gold-gym-leader");
+    // 석상은 막힌 칸이고 바라보면 안내가 나온다
+    for (const s of def.signs ?? []) expect(col[s.y]![s.x]).toBe("#");
+    expect(signInFront(def, 1, 12, "down")?.text).toContain("휘트니");
+  });
 });

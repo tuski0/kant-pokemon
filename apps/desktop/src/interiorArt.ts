@@ -1,4 +1,4 @@
-// 센터·상점 실내 그림(DS 4세대 느낌). 사각형 채우기만 써서 canvas 와 시험용 픽셀 버퍼 양쪽에서 같은 그림이 나온다.
+// 센터·상점·금빛시티 시설 실내 그림(DS 4세대 느낌). 사각형 채우기만 써서 canvas 와 시험용 픽셀 버퍼 양쪽에서 같은 그림이 나온다.
 // 칸 격자·충돌은 shared/interiors.ts 가 정하고, 여기서는 글자별로 그리기만 한다. 색은 모두 #rrggbb.
 import type { InteriorDef } from "@kant/shared";
 
@@ -203,7 +203,7 @@ function drawWallsShop(c: RectCtx, def: InteriorDef) {
         rect(c, x === 0 ? "#6f4b2a" : "#b8864f", x === 0 ? px + T - 3 : px, py, 3, T);
       }
     }
-  ball(c, 5 * T, 31, 5);
+  ball(c, (def.w / 2) * T, 31, 5);
 }
 
 /** 자갈 정원 위의 큰 회색 바위(2x2 칸, 48x48). */
@@ -387,6 +387,103 @@ function drawGymViolet(c: RectCtx, def: InteriorDef) {
   for (let x = 0; x < def.w; x++) if (at(x, def.h - 1) === "m") mat(c, x * T, (def.h - 1) * T, at(x - 1, def.h - 1) !== "m", at(x + 1, def.h - 1) !== "m");
 }
 
+/** 층 사이 계단 칸: up 이면 위로 오르는 계단(위쪽이 밝다), 아니면 아래로 내려가는 계단. */
+function stairTile(c: RectCtx, px: number, py: number, up: boolean) {
+  rect(c, "#3a2a22", px, py, T, T);
+  for (let i = 0; i < 5; i++) {
+    const y = py + 1 + i * 4.6 | 0;
+    const shade = up ? 90 + i * 18 : 200 - i * 18;
+    const col = "#" + [shade + 40, shade + 14, shade - 10].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+    rect(c, col, px + 2, y, T - 4, 4);
+    rect(c, "#2a1c16", px + 2, y + 4, T - 4, 1);
+  }
+  rect(c, "#c9a24a", px, py, 2, T);
+  rect(c, "#c9a24a", px + T - 2, py, 2, T);
+  // 방향 화살표
+  const ax = px + 12;
+  if (up) { rect(c, "#ffffff", ax - 1, py + 3, 3, 1); rect(c, "#ffffff", ax - 2, py + 4, 5, 1); rect(c, "#ffffff", ax - 3, py + 5, 7, 1); }
+  else { rect(c, "#ffffff", ax - 3, py + T - 6, 7, 1); rect(c, "#ffffff", ax - 2, py + T - 5, 5, 1); rect(c, "#ffffff", ax - 1, py + T - 4, 3, 1); }
+}
+
+/** 열차 차체 칸(승강장). 이웃 칸과 이어져 한 대의 긴 차량처럼 보인다. */
+function trainTile(c: RectCtx, px: number, py: number, top: boolean, bottom: boolean) {
+  rect(c, "#e9eef3", px, py, T, T);
+  rect(c, "#b9c4d0", px, py + T - 3, T, 3);
+  if (top) {
+    rect(c, "#2f7fc4", px, py, T, 6);
+    rect(c, "#1f5f98", px, py + 6, T, 1);
+  } else {
+    rect(c, "#8fc6e8", px + 3, py + 4, T - 6, 11);
+    rect(c, "#d9f0fb", px + 3, py + 4, T - 6, 3);
+    rect(c, "#2f7fc4", px, py + 17, T, 3);
+  }
+  if (bottom) rect(c, "#7b8794", px, py + T - 2, T, 2);
+  rect(c, "#aab5c1", px + T - 1, py, 1, T);
+}
+
+/** 금빛 체육관(자체 디자인): 분홍·크림 체크 바닥, 터진 길이 번갈아 나는 큰 공 방석 벽, 맨 위 하얀 관장 단상. 글자 뜻은 interiors.ts 참고. */
+function drawGymGoldenrod(c: RectCtx, def: InteriorDef) {
+  const at = (x: number, y: number) => def.rows[y]?.[x] ?? "W";
+  const floor = (ch: string) => ch === "g" || ch === "L" || ch === "m" || ch === "b" || ch === "Q";
+  rect(c, "#8f3d5f", 0, 0, def.w * T, def.h * T);
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      const px = x * T;
+      const py = y * T;
+      const ch = at(x, y);
+      if (floor(ch)) {
+        rect(c, (x + y) % 2 === 0 ? "#fde7ee" : "#f8d2de", px, py, T, T);
+        rect(c, "#efb9cb", px + T - 1, py, 1, T);
+        rect(c, "#efb9cb", px, py + T - 1, T, 1);
+      } else if (y === 0) {
+        rect(c, "#d9638b", px, py, T, T);
+        rect(c, "#f08fb0", px, py, T, 5);
+        rect(c, "#a8456a", px, py + T - 4, T, 4);
+        if (x % 3 === 1) { disc(c, "#fff2f6", px + 12, py + 11, 5); disc(c, "#f6a6c0", px + 12, py + 11, 3); }
+      } else if (y === def.h - 1) {
+        rect(c, "#a8456a", px, py, T, T);
+        rect(c, "#d9638b", px, py, T, 3);
+      } else {
+        rect(c, "#d9638b", px, py, T, T);
+        rect(c, x === 0 ? "#a8456a" : "#f08fb0", x === 0 ? px + T - 4 : px, py, 4, T);
+      }
+    }
+  // 관장 단상(L): 하얀 바탕에 분홍 테두리
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      if (at(x, y) !== "L") continue;
+      const left = at(x - 1, y) !== "L";
+      const right = at(x + 1, y) !== "L";
+      const top = at(x, y - 1) !== "L";
+      const bottom = at(x, y + 1) !== "L";
+      rect(c, "#ffffff", x * T, y * T, T, T);
+      rect(c, "#ffe3ec", x * T + 3, y * T + 3, T - 6, T - 6);
+      if (left) rect(c, "#e9709a", x * T, y * T, 3, T);
+      if (right) rect(c, "#e9709a", x * T + T - 3, y * T, 3, T);
+      if (top) rect(c, "#e9709a", x * T, y * T, T, 3);
+      if (bottom) rect(c, "#e9709a", x * T, y * T + T - 3, T, 3);
+    }
+  // 큰 공 방석(b): 분홍 공 한 개가 한 칸, 이웃과 이어져 줄처럼 보인다
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      if (at(x, y) !== "b") continue;
+      const px = x * T;
+      const py = y * T;
+      rect(c, "#c7507a", px + 2, py + 19, T - 4, 3);
+      disc(c, "#b8456c", px + 12, py + 13, 10);
+      disc(c, "#ec6f9c", px + 12, py + 12, 9);
+      disc(c, "#f79bbb", px + 9, py + 9, 4);
+      rect(c, "#ffffff", px + 8, py + 6, 3, 2);
+    }
+  for (let y = 0; y < def.h; y++)
+    for (let x = 0; x < def.w; x++) {
+      const px = x * T;
+      const py = y * T;
+      if (at(x, y) === "Q") statue(c, px, py);
+      else if (at(x, y) === "m") mat(c, px, py, at(x - 1, y) !== "m", at(x + 1, y) !== "m");
+    }
+}
+
 /** 방 전체를 (0,0)부터 def.w*T x def.h*T 크기로 그린다. */
 export function drawInterior(c: RectCtx, def: InteriorDef): void {
   if (def.kind === "gym") {
@@ -397,10 +494,17 @@ export function drawInterior(c: RectCtx, def: InteriorDef): void {
     drawGymViolet(c, def);
     return;
   }
-  const shop = def.kind === "shop";
-  const floorA = shop ? "#efe7cf" : "#f7edc6";
-  const floorB = shop ? "#d9cca8" : "#f1e3b4";
-  const grout = shop ? "#c9bb94" : "#e6d598";
+  if (def.kind === "gymGoldenrod") {
+    drawGymGoldenrod(c, def);
+    return;
+  }
+  const underground = def.kind === "undergroundW" || def.kind === "undergroundE";
+  const shop = def.kind === "shop" || def.kind === "deptStore1" || def.kind === "deptStore2" || def.kind === "deptStore3" || underground;
+  const tower = def.kind === "radioTower1" || def.kind === "radioTower2";
+  const station = def.kind === "stationHall" || def.kind === "stationPlatform";
+  const floorA = underground ? "#bdb8b0" : tower ? "#dbe7f2" : station ? "#e8e6df" : shop ? "#efe7cf" : "#f7edc6";
+  const floorB = underground ? "#aca79f" : tower ? "#c8d9e8" : station ? "#d6d3ca" : shop ? "#d9cca8" : "#f1e3b4";
+  const grout = underground ? "#8f8b84" : tower ? "#a9bfd2" : station ? "#bdb9ae" : shop ? "#c9bb94" : "#e6d598";
   // 바닥
   for (let y = 0; y < def.h; y++)
     for (let x = 0; x < def.w; x++) {
@@ -444,6 +548,9 @@ export function drawInterior(c: RectCtx, def: InteriorDef): void {
         case "g": if (at(-1) !== "g") glassTable(c, px, py); break;
         case "m": mat(c, px, py, at(-1) !== "m", at(1) !== "m"); break;
         case "s": shelf(c, px, py); break;
+        case "U": stairTile(c, px, py, true); break;
+        case "D": stairTile(c, px, py, false); break;
+        case "r": trainTile(c, px, py, def.rows[y - 1]?.[x] !== "r", def.rows[y + 1]?.[x] !== "r"); break;
         default: break;
       }
     }

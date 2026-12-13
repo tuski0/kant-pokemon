@@ -176,6 +176,22 @@ describe("flyTo", () => {
     visits.record(acc, 30, 200);
     expect(fly("jh-town")).toEqual({ ok: true, x: 59, y: 247, nameKo: "도라지시티", byNameKo: "나는이" });
   });
+  it("금빛시티도 가 본 적 없으면 403 not_visited, 가 봤으면 센터 앞(문 칸 아래)으로 간다", () => {
+    const w2: FlyWorld = {
+      maps: [...world.maps, { id: "jh-goldenrod", region: "yd", x: 130, y: 70, w: 82, h: 54 }],
+      doors: [...world.doors, { x: 181, y: 109, name: "금빛 포켓몬센터" }],
+    };
+    const v2 = new VisitTracker(db, w2, () => t);
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => flyTo(db, data, w2, v2, acc, "jh-goldenrod"))).toBe("403 not_visited");
+    expect(townAt(w2, 150, 90)).toBe("jh-goldenrod");
+    expect(centerFront(w2, "jh-goldenrod")).toEqual({ x: 181, y: 110 });
+    v2.record(acc, 150, 90);
+    expect(flyTo(db, data, w2, v2, acc, "jh-goldenrod")).toEqual({ ok: true, x: 181, y: 110, nameKo: "금빛시티", byNameKo: "나는이" });
+    // 이미 금빛시티 안이면 옮기지 않는다
+    expect(code(() => flyTo(db, data, w2, v2, acc, "jh-goldenrod", { x: 150, y: 90 }))).toBe("409 already_here");
+  });
   it("광장은 기록 없이 허용하고 센터 앞 좌표와 저장 위치를 돌려준다(기절해도 됨)", () => {
     addBadge();
     addCreature("c1", 3, [{ moveId: 1 }]);

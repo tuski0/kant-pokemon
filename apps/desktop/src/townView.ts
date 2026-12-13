@@ -37,6 +37,7 @@ export interface ViewExit {
   anchor: Spot;
   /** 이웃이 다른 지역(지도 `region:` 값이 다름)이면 true: 이름만 보이고 넘겨 보지 않는다. */
   cross: boolean;
+  requirement?: MapExit["requirement"];
 }
 
 const nearEdge = (s: Spot, side: Side | null, w: number, h: number): number =>
@@ -57,14 +58,17 @@ export function exitsOf(exits: readonly MapExit[], maps: readonly AreaMap[], map
       if (sides[i] !== null && (sides[ai] === null || nearEdge(s, sides[i]!, self.w, self.h) < nearEdge(e.spots[ai]!, sides[ai]!, self.w, self.h))) ai = i;
     });
     const cross = !!self.region && !!t?.region && self.region !== t.region;
-    out.push({ target: e.target, name: shortName(t?.name, e.target), side: sides[ai]!, spots: e.spots, anchor: e.spots[ai]!, cross });
+    out.push({ target: e.target, name: shortName(t?.name, e.target), side: sides[ai]!, spots: e.spots, anchor: e.spots[ai]!, cross,
+      ...(e.requirement ? { requirement: e.requirement } : {}),
+    });
   }
   const key = (v: ViewExit) => (v.side === "up" || v.side === "down" ? v.anchor.x : v.side ? v.anchor.y : v.anchor.y * 1000 + v.anchor.x);
   return out.sort((a, b) => (a.side ? SIDE_ORDER[a.side] : 9) - (b.side ? SIDE_ORDER[b.side] : 9) || key(a) - key(b));
 }
 
 /** 출구 이름표 글자: "↑ 42번도로". 안쪽 출구는 "▸ 몰타르산 입구". */
-export const exitLabel = (e: Pick<ViewExit, "side" | "name">): string => `${e.side ? ARROW[e.side] : "▸"} ${e.name}`;
+export const exitLabel = (e: Pick<ViewExit, "side" | "name" | "requirement">): string =>
+  `${e.side ? ARROW[e.side] : "▸"} ${e.name}${e.requirement === "surf" ? " · 파도타기 필요" : ""}`;
 
 /** 이름표가 지도 가장자리에서 어느 쪽으로 뻗을지(CSS 변환용). 백분율 위치 pct(가장자리를 따르는 쪽)가 한쪽에 치우치면 안쪽으로 붙인다. */
 export function tagAnchor(side: Side | null, leftPct: number, topPct: number): { x: "start" | "center" | "end"; y: "start" | "center" | "end" } {

@@ -45,6 +45,7 @@ describe("이름·방향", () => {
   it("이름표 글자와 붙는 쪽", () => {
     expect(exitLabel({ side: "up", name: "42번도로" })).toBe(`${ARROW.up} 42번도로`);
     expect(exitLabel({ side: null, name: "몰타르산 입구" })).toBe("▸ 몰타르산 입구");
+    expect(exitLabel({ side: "down", name: "먼 바다 섬", requirement: "surf" })).toBe("↓ 먼 바다 섬 · 파도타기 필요");
     expect(tagAnchor("up", 5, 0)).toEqual({ x: "start", y: "start" });
     expect(tagAnchor("down", 50, 100)).toEqual({ x: "center", y: "end" });
     expect(tagAnchor("right", 100, 90)).toEqual({ x: "end", y: "end" });

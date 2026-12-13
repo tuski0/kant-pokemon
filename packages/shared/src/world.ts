@@ -105,7 +105,7 @@ export const PLAZA = {
   mood: "다섯 지역으로 길이 뻗는 만남의 장소",
   facilities: { center: true, shop: true, pc: true, championRoad: true } satisfies Facilities,
   /** 챔피언로드 입장에 필요한 뱃지 수 */
-  championRoadBadges: 5,
+  championRoadBadges: 3,
 };
 
 const sec = (no: SectionNo, name: string, levelMin: number, levelMax: number, terrains: Terrain[], blockers: BlockerAt[] = []): Section => ({

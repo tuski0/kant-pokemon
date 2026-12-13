@@ -74,7 +74,7 @@ function png(data: Uint8Array, w: number, h: number, scale: number): Uint8Array 
 }
 
 describe("실내 그림", () => {
-  for (const kind of ["center", "shop", "gym", "gymViolet"] as const) {
+  for (const kind of ["center", "shop", "deptStore1", "deptStore2", "deptStore3", "radioTower1", "radioTower2", "stationHall", "stationPlatform", "gateNorth", "undergroundW", "undergroundE", "gym", "gymViolet", "gymGoldenrod"] as const) {
     it(`${kind}: 칸 크기만큼 그리고 빈 곳이 없다`, () => {
       const def = INTERIORS[kind];
       const w = def.w * TILE;

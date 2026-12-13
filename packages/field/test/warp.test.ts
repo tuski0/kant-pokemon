@@ -72,6 +72,21 @@ describe("월드 배치(layoutAll)", () => {
     expect(lay.origins.get("b")).toEqual({ x: 6 + 7, y: 0 });
     expect(lay.origins.has("c")).toBe(false); // 워프로 닿지 않는 지도는 뺀다
   });
+  it("world: 줄로 고정한 덩어리는 제자리에 놓이고 다른 덩어리의 자리는 그대로이며, 겹치면 오류", () => {
+    const a = room("a", "warp: 1,1 -> p 3,3\nwarp: 2,1 -> b 3,3\n");
+    const p = room("p", "world: 40,20\nwarp: 1,3 -> a 3,3\n");
+    const b = room("b", "warp: 1,3 -> a 3,3\n");
+    const free = layoutAll([a, b], "a", 7);
+    const pinned = layoutAll([a, p, b], "a", 7);
+    expect(pinned.errors).toEqual([]);
+    expect(pinned.origins.get("p")).toEqual({ x: 40, y: 20 });
+    // 고정 덩어리가 사이에 끼어도 b 의 자리는 고정이 없을 때와 같다
+    expect(pinned.origins.get("b")).toEqual(free.origins.get("b"));
+    expect(pinned.origins.get("a")).toEqual(free.origins.get("a"));
+    const bad = layoutAll([a, room("p", "world: 3,2\nwarp: 1,3 -> a 3,3\n"), b], "a", 7);
+    expect(bad.errors.join()).toContain("겹친다");
+    expect(() => parseMap("id: z\nname: z\nregion: tc\nsection: 1\nstart: 1,1\nworld: x\nground:\n...\nend\n")).toThrow();
+  });
   it("실제 지도: 모든 지도가 놓이고 어느 두 지도도 겹치지 않는다", () => {
     const lay = layoutAll(real, "tc-town");
     expect(lay.errors).toEqual([]);

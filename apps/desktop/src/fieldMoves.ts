@@ -67,13 +67,14 @@ export function fallMove(
 }
 
 const CLIMB_ERRORS: Record<string, string> = {
-  no_badge: "가파른 바위벽이다. 아직 뱃지가 없어 오를 수 없다.",
-  no_move_pokemon: "가파른 바위벽이다. 암벽오르기를 쓸 수 있는 포켓몬이 있으면 오를 수 있을 것 같다.",
+  no_badge: "가파른 바위벽이다. 오르려면 체육관 뱃지가 1개 이상 필요하다.",
+  no_move_pokemon: "가파른 바위벽이다. 파티에 암벽오르기를 배운 포켓몬이 필요하다.",
   battle_active: "지금은 쓸 수 없다.",
   duel_active: "지금은 쓸 수 없다.",
   trade_active: "지금은 쓸 수 없다.",
   too_far: "지금은 쓸 수 없다.",
   no_position: "지금은 쓸 수 없다.",
+  no_field: "아직 이 바위벽에서는 암벽오르기를 쓸 수 없다.",
 };
 const STRENGTH_ERRORS: Record<string, string> = {
   no_badge: "큰 바위다. 아직 뱃지가 없어 밀 수 없다.",

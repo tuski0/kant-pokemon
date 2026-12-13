@@ -744,6 +744,8 @@ export const WILD_ACTION_PATH = "/wild/action";
 export const GYM_TRAINERS_PATH = "/trainers";
 export const GYM_TRAINER_START_PATH = "/trainer/start";
 export interface GymTrainersResponse {
+  /** 챔피언로드의 뱃지 조건. 이전 서버 응답에는 없다. */
+  championRoadBadges?: number;
   /** 가진 뱃지 id(예: "boulder") */
   badges: string[];
   /** 이긴 트레이너 id(이긴 트레이너와는 다시 싸우지 못한다) */
@@ -983,8 +985,8 @@ export interface FieldMoveResponse {
 
 // ---- 공중날기(타운맵 순간이동) ----
 export const FLY_PATH = "/fly";
-/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을, jh-town = 도라지시티. */
-export type FlyTownId = "plaza" | "tc-town" | "jh-town";
+/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을, jh-town = 도라지시티, jh-goldenrod = 금빛시티. */
+export type FlyTownId = "plaza" | "tc-town" | "jh-town" | "jh-goldenrod";
 export interface FlyRequest {
   town: FlyTownId;
 }

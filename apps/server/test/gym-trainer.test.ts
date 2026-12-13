@@ -226,7 +226,7 @@ describe("승리 보상", () => {
     expect(bag("hm-fly")).toBe(1);
     expect(bag("hm-surf")).toBe(1);
     expect(bag("tm-157")).toBe(1); // 바위 기술머신 CD(스톤샤워)
-    expect(getTrainers(db, acc)).toEqual({ badges: ["boulder"], defeated: ["tc-gym-1", "tc-gym-2", "tc-gym-leader"] });
+    expect(getTrainers(db, acc)).toEqual({ championRoadBadges: 3, badges: ["boulder"], defeated: ["tc-gym-1", "tc-gym-2", "tc-gym-leader"] });
   });
 
   it("도라지 도장(연두): 새잡이 소년 → 새잡이 청년 → 팔콘 순서, 승리하면 제퍼배지·입력 +3000·괴력·진흙뿌리기 CD", () => {
@@ -338,7 +338,7 @@ describe("승리 보상", () => {
     expect(last.balance).toBeUndefined();
     expect(balance()).toBe(before);
     expect(count("badges")).toBe(0);
-    expect(getTrainers(db, acc)).toEqual({ badges: [], defeated: ["tc-gym-1"] });
+    expect(getTrainers(db, acc)).toEqual({ championRoadBadges: 3, badges: [], defeated: ["tc-gym-1"] });
     expect(err(() => startTrainer(db, ctx, acc, "tc-gym-1"))?.code).toBe("already_defeated");
   });
 
@@ -354,7 +354,7 @@ describe("승리 보상", () => {
     expect(balance()).toBe(before);
     expect(count("badges")).toBe(0);
     expect(count("trainer_defeats")).toBe(2); // 앞 단계 두 건만
-    expect(getTrainers(db, acc)).toEqual({ badges: [], defeated: ["tc-gym-1", "tc-gym-2"] });
+    expect(getTrainers(db, acc)).toEqual({ championRoadBadges: 3, badges: [], defeated: ["tc-gym-1", "tc-gym-2"] });
     expect(startTrainer(db, ctx, acc, "tc-gym-leader").battle!.trainer?.remaining).toBe(2);
   });
 });
@@ -365,7 +365,7 @@ describe("HTTP 라우트", () => {
     const token = ((await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "alice", password: "password123" } })).json() as LoginResponse).token;
     const h = { authorization: `Bearer ${token}` };
     expect((await app.inject({ method: "GET", url: "/trainers" })).statusCode).toBe(401);
-    expect((await app.inject({ method: "GET", url: "/trainers", headers: h })).json() as GymTrainersResponse).toEqual({ badges: [], defeated: [] });
+    expect((await app.inject({ method: "GET", url: "/trainers", headers: h })).json() as GymTrainersResponse).toEqual({ championRoadBadges: 3, badges: [], defeated: [] });
     addCreature(60, 0);
     const bad = await app.inject({ method: "POST", url: "/trainer/start", headers: h, payload: { trainerId: "zzz" } });
     expect(bad.statusCode).toBe(400);

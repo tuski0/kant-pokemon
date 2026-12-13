@@ -7,6 +7,7 @@ export const FLY_TOWNS: { id: FlyTownId; nameKo: string }[] = [
   { id: "plaza", nameKo: "광장" },
   { id: "tc-town", nameKo: "태초마을" },
   { id: "jh-town", nameKo: "도라지시티" },
+  { id: "jh-goldenrod", nameKo: "금빛시티" },
 ];
 
 /** 지도 id 가 공중날기 마을이면 그 마을, 아니면 null. */

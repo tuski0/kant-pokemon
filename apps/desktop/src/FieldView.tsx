@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
-import { fieldKeysEnabled } from "./fieldInput";
+import { fieldKeysEnabled, useFieldKeysEnabled } from "./fieldInput";
 import { blockOccupied, blockedCells } from "./fieldBlock";
 import { giftToastLines } from "./boxGift";
 import { splitFloor } from "./fieldFloor";
@@ -11,11 +11,11 @@ import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
 import { alphPuzzleOfDoor, interiorKindOfDoor, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
-import { dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel } from "./keymap";
+import { aLabel, dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel, useControls } from "./keymap";
 import { type FishingRun, startFishing } from "./fishing";
 import { useUi } from "./ui";
 import { areaNameAt, bannerFor, cellDebugText } from "./worldAreas";
-import { warpAt, warpFrame, type WarpCell } from "./warp";
+import { caveExitHint, warpAt, warpFrame, type WarpCell } from "./warp";
 import { setFacingSource, setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
@@ -271,6 +271,8 @@ function WeatherLayer() {
 
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
   const url = useServerUrl();
+  const fieldInputOn = useFieldKeysEnabled();
+  useControls();
   const urlRef = useRef(url);
   urlRef.current = url;
   const { trainer, owned, battle, setBattle, setPlace, setInterior, setScene } = useUi();
@@ -282,6 +284,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const lightRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [climbHint, setClimbHint] = useState(false);
+  const [exitHint, setExitHint] = useState<string | null>(null);
+  const lastClimbHint = useRef<{ world: Resources["world"]; square: string | null; show: boolean } | null>(null);
   // 지역 이름판: 새 구간에 들어가면 위 화면 왼쪽 위에 잠깐 보인다.
   const [banner, setBanner] = useState<{ name: string; n: number } | null>(null);
   const lastArea = useRef<string | null>(null);
@@ -420,6 +425,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const cw = wrap.clientWidth;
     const ch = wrap.clientHeight;
     if (cw === 0 || ch === 0) return;
+    // 위치나 방향이 바뀔 때만 암벽 이동을 계산한다. 조건 확인은 실제 A 입력 시 서버가 한다.
+    const square = st.move || surfing.current || warping.current || trainerBusy.current || climbBusy.current
+      ? null
+      : `${st.x},${st.y},${st.facing}`;
+    const prev = lastClimbHint.current;
+    if (prev?.world !== r.world || prev.square !== square) {
+      const show = square !== null && !!climbMove(r.world.rockClimbs, r.world.collision, st);
+      lastClimbHint.current = { world: r.world, square, show };
+      if (show !== (prev?.show ?? false)) setClimbHint(show);
+    }
     const dpr = window.devicePixelRatio || 1;
     const pw = Math.round(cw * dpr);
     const ph = Math.round(ch * dpr);
@@ -777,6 +792,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 칸이 바뀔 때만: 타운맵용 내 위치를 알리고, 새 구간이면 이름판을 띄운다.
   const reportCell = useCallback((r: Resources, x: number, y: number) => {
     const maps = r.world.maps ?? [];
+    setExitHint(caveExitHint(maps, r.world.warps, x, y));
     setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics, doors: r.world.doors });
     const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
     lastArea.current = b.last;
@@ -827,7 +843,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         invoke("send_presence_hide").catch(() => {}); // 건물 안에서는 다른 플레이어 화면에서 사라진다
         setInterior({ kind, name: door.name, door: { x: door.x, y: door.y }, puzzle: alphPuzzleOfDoor(door.interior) ?? undefined });
       }
-      else setPlace({ kind: "locked", name: door.name });
+      else setPlace({ kind: door.interior === "champion-road-1" ? "championRoad" : "locked", name: door.name });
       return;
     }
     // 풀숲 칸, 또는 파도타기 중인 물 칸(바다 표는 서버가 따로 둔다)에서 만난다.
@@ -1051,6 +1067,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (!m) return false;
     if (climbBusy.current) return true;
     climbBusy.current = true;
+    drawRef.current();
     keys.current = { held: [], run: false, bike: keys.current.bike };
     invoke<{ ok: true; byNameKo: string }>("field_move", { move: "rockclimb" })
       .then((v) => {
@@ -1070,12 +1087,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           onCancel: () => {
             setScene(null);
             climbBusy.current = false;
+            drawRef.current(); // 화면이 숨겨져 있으면 필드가 다시 보일 때 그린다.
           },
         });
       })
       .catch((e: unknown) => {
         sfx("deny");
         climbBusy.current = false;
+        drawRef.current();
         say(climbErrorText(e));
       });
     return true;
@@ -1634,7 +1653,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 건물 밖으로 나오면 문 바로 앞(아래)에 선다.
   useEffect(() => {
     const onExit = (e: Event) => {
-      const door = (e as CustomEvent<{ x: number; y: number }>).detail;
+      const detail = (e as CustomEvent<{ x: number; y: number; exitTo?: string }>).detail;
+      // exitTo(문의 실내 id)가 있으면 들어온 문이 아니라 그 문 앞에 선다(금빛 지하통로 두 토막)
+      const door = (detail.exitTo ? res.current?.world.doors?.find((d) => d.interior === detail.exitTo) : undefined) ?? detail;
       keys.current = { held: [], run: false, bike: keys.current.bike };
       walk.current = initialWalk(door.x, door.y + 1);
       if (res.current) reportCell(res.current, door.x, door.y + 1);
@@ -1764,6 +1785,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       <TimeTint url={url} lightRef={lightRef} />
       <WeatherLayer />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
+      {ready && fieldInputOn && climbHint && <div className="field-action-hint"><kbd>{aLabel().toUpperCase()}</kbd> 암벽오르기 확인</div>}
+      {ready && fieldInputOn && !climbHint && exitHint && <div className="field-action-hint">{exitHint}</div>}
       <div ref={fadeRef} style={{ position: "absolute", inset: 0, zIndex: 6, background: "#000", opacity: 0, pointerEvents: "none" }} />
       {!ready && <div className="sign">{error ? `필드를 못 불러왔다: ${error}` : fallbackLabel || "필드 준비 중"}</div>}
     </div>
