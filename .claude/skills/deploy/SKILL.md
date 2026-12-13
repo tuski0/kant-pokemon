@@ -26,8 +26,8 @@ description: KANT 서버(EC2)에 origin/main 을 배포하고, GitHub Actions re
 # Windows 는 반드시 줄바꿈 옵션을 붙인다(CRLF 면 update.sh 가 멈춘다). Mac 은 없어도 된다.
 git -c core.autocrlf=false -c core.eol=lf archive --format=tar.gz -o /tmp/k.tar.gz origin/main
 scp <키 옵션> /tmp/k.tar.gz ubuntu@kant-pokemon.duckdns.org:/tmp/k.tar.gz
-$SSH 'sudo bash /opt/kant/deploy/backup.sh'
-$SSH 'tar -xzf /tmp/k.tar.gz -C /opt/kant && sudo bash /opt/kant/deploy/update.sh'
+# 기존 설치본이 아니라 배포할 아카이브의 백업 스크립트를 먼저 실행한다(소스 덮어쓰기 전).
+$SSH 'bash -e -o pipefail -c "tar -xOzf /tmp/k.tar.gz deploy/backup.sh | sudo -u kant bash -s && tar -xzf /tmp/k.tar.gz -C /opt/kant && sudo bash /opt/kant/deploy/update.sh"'
 ```
 - `update.sh` 는 의존성 설치·`data:fetch`·`field:walk`·운영자 웹 빌드·서버 재시작까지 한다. 몇 분 걸리니 Bash timeout 을 넉넉히(600000) 준다.
 - 확인: `curl -s -o /dev/null -w '%{http_code}' https://kant-pokemon.duckdns.org/admin/` 이 200, 그리고 `$SSH 'systemctl is-active kant-server'` 가 `active`.

@@ -27,6 +27,8 @@ echo "[4/5] 운영자 웹 빌드"
 as_build "pnpm --filter @kant/admin build:deploy"
 echo "[5/5] 서버 재시작(종료 시 상자 타이머가 저장된다)"
 cp "$APP_DIR/deploy/kant-server.service" /etc/systemd/system/kant-server.service
+# setup.sh 가 등록한 크론도 새 백업 스크립트를 쓰도록 실행 파일을 갱신한다.
+install -m 755 "$APP_DIR/deploy/backup.sh" /usr/local/bin/kant-backup
 systemctl daemon-reload
 systemctl restart kant-server
 sleep 2

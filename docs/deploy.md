@@ -114,8 +114,8 @@ KANT_DEFAULT_SERVER_URL=https://myname.duckdns.org pnpm --filter @kant/desktop t
 ## 12. 업데이트·백업·로그
 - **업데이트**: 방법 A는 `sudo bash /opt/kant/deploy/update.sh`(git pull 후 설치·빌드·재시작). 방법 B는 새 압축본을 7단계처럼 덮어쓴 뒤 같은 명령. 서버를 재시작해도 상자 타이머는 종료 시 저장된다.
 - **로그**: `sudo journalctl -u kant-server -f`(실시간, 나가려면 Ctrl+C). 상태는 `systemctl status kant-server`.
-- **백업**: 매일 새벽 4시 17분에 `/var/lib/kant/backups/game-YYYYMMDD.db`로 자동 저장하고 14일 지난 것은 지운다. 지금 바로 하려면 `sudo -u kant /usr/local/bin/kant-backup`. 서버가 고장나면 같은 EC2 디스크의 백업도 함께 잃을 수 있으니, 가끔 Mac으로 내려받아 보관한다:
-  `scp -i ~/Downloads/kant-key.pem ubuntu@myname.duckdns.org:/var/lib/kant/backups/game-날짜.db .` (권한 때문에 안 되면 서버에서 `sudo cp`로 `/tmp`에 복사하고 `chmod a+r` 후 받는다.)
+- **백업**: 매일 서버 시각 04:17에 자동 실행한다. 수동 실행은 `sudo -u kant /usr/local/bin/kant-backup`. 완성본은 `/var/lib/kant/backups/game-YYYYMMDDTHHMMSSZ-<고유값>.db`(파일명 UTC)에 저장한다. 같은 날 여러 번 실행해도 각각 남고, 이전 날짜 전용 파일을 포함해 14일 경과분을 정리한다. 기존 서버에선 다음 서버 업데이트 때 크론용 실행 파일도 갱신된다.
+- **다른 기기에 보관**: 같은 EC2 디스크에 있는 백업은 서버 고장 시 함께 잃을 수 있다. 백업 명령의 출력에서 정확한 파일명을 확인하고, 필요한 파일을 권한이 제한된 안전한 경로로 복사해 받아 둔다.
 - **복구**: `sudo systemctl stop kant-server` → 백업 파일을 `/var/lib/kant/game.db`로 복사하고 `sudo chown kant:kant /var/lib/kant/game.db`, 같은 폴더의 `game.db-wal`·`game.db-shm`은 삭제 → `sudo systemctl start kant-server`.
 
 ## 13. 비용 줄이기
