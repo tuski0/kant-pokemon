@@ -20,6 +20,8 @@ export interface MapExit {
   /** 끊김 없는 연결이 하나라도 있으면 connect, 워프뿐이면 warp */
   kind: "connect" | "warp";
   spots: Spot[];
+  /** 모든 출구 칸이 물인 직접 연결만 표기한다. */
+  requirement?: "surf";
 }
 
 /** 연결 구간 조각이 서 있는 자리: 타운맵에서 조각 위에 서면 본 지도 map 의 (x,y) 칸 근처에 점을 찍는다. */
@@ -67,7 +69,10 @@ const bbox = (cells: { x: number; y: number }[]): Spot => {
   return { x, y, w: Math.max(...cells.map((c) => c.x)) - x + 1, h: Math.max(...cells.map((c) => c.y)) - y + 1 };
 };
 
-export function computeLinks(maps: readonly GridMap[]): { exits: MapExit[]; attach: MapAttach[] } {
+export function computeLinks(
+  maps: readonly GridMap[],
+  isWater?: (mapId: string, point: { x: number; y: number }) => boolean,
+): { exits: MapExit[]; attach: MapAttach[] } {
   const ids = new Set(maps.map((m) => m.id));
   const byId = new Map(maps.map((m) => [m.id, m]));
   const isFrag = (id: string) => baseMapId(id, ids) !== id;
@@ -99,18 +104,21 @@ export function computeLinks(maps: readonly GridMap[]): { exits: MapExit[]; atta
     if (isFrag(m.id)) continue;
     const W = m.rows[0]?.length ?? 0;
     const H = m.rows.length;
-    const found = new Map<string, { kind: "connect" | "warp"; spots: Spot[] }>();
-    const add = (target: string, kind: "connect" | "warp", spot: Spot) => {
-      const e = found.get(target) ?? { kind, spots: [] };
+    const found = new Map<string, { kind: "connect" | "warp"; spots: Spot[]; waterOnly: boolean }>();
+    const add = (target: string, kind: "connect" | "warp", spot: Spot, waterOnly = false) => {
+      const e = found.get(target) ?? { kind, spots: [], waterOnly };
       if (kind === "connect") e.kind = "connect";
+      e.waterOnly &&= waterOnly;
       e.spots.push(spot);
       found.set(target, e);
     };
     for (const c of m.connects) {
       if (!ids.has(c.target)) continue;
-      const spot = bbox(connectionCells(c, W, H));
+      const cells = connectionCells(c, W, H);
+      const spot = bbox(cells);
       if (!isFrag(c.target)) {
-        if (c.target !== m.id) add(c.target, "connect", spot);
+        const waterOnly = m.surf && !!isWater && cells.length > 0 && cells.every((cell) => isWater(m.id, cell));
+        if (c.target !== m.id) add(c.target, "connect", spot, waterOnly);
         continue;
       }
       const { terminals, frags } = chain(c.target, m.id);
@@ -127,7 +135,12 @@ export function computeLinks(maps: readonly GridMap[]): { exits: MapExit[]; atta
       const t = baseOf(w.target);
       if (t !== m.id) add(t, "warp", { x: w.x, y: w.y, w: 1, h: 1 });
     }
-    for (const [target, e] of found) exits.push({ map: m.id, target, kind: e.kind, spots: mergeSpots(e.spots) });
+    for (const [target, e] of found) {
+      exits.push({
+        map: m.id, target, kind: e.kind, spots: mergeSpots(e.spots),
+        ...(e.waterOnly ? { requirement: "surf" as const } : {}),
+      });
+    }
   }
   return { exits, attach: [...attach.values()].sort((a, b) => a.id.localeCompare(b.id)) };
 }

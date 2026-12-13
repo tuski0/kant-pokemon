@@ -63,7 +63,6 @@ describe("길막기 장애물 안내 문장(A 를 눌렀을 때 조건이 안 �
     { name: "파도타기 물가", err: surfErrorText, ok: surfSuccessText, move: "파도타기" },
     { name: "괴력 바위", err: strengthErrorText, ok: strengthSuccessText, move: "괴력" },
     { name: "폭포오르기 폭포", err: fallErrorText, ok: fallSuccessText, move: "폭포오르기" },
-    { name: "암벽오르기 암벽", err: climbErrorText, ok: climbSuccessText, move: "암벽오르기" },
   ] as const;
   for (const o of obstacles) {
     it(`${o.name}: 뱃지가 없을 때·기술을 쓸 포켓몬이 없을 때·쓸 때 문장이 있다`, () => {
@@ -103,5 +102,8 @@ describe("암벽오르기(암벽 줄 오르내리기)", () => {
   it("조건이 맞으면 묻는 문장에 포켓몬 이름이 들어간다", () => {
     expect(climbAskText("알통몬")).toContain("알통몬의 암벽오르기를 쓸까?");
     expect(climbErrorText("too_far")).toBe("지금은 쓸 수 없다.");
+    expect(climbErrorText("no_badge")).toContain("뱃지가 1개 이상");
+    expect(climbErrorText("no_move_pokemon")).toContain("파티에 암벽오르기를 배운 포켓몬");
+    expect(climbSuccessText("알통몬")).toBe("알통몬의 암벽오르기!");
   });
 });

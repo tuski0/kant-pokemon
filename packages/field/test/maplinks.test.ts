@@ -41,6 +41,18 @@ describe("computeLinks", () => {
     expect(exits.find((e) => e.map === "c")?.target).toBe("a");
   });
 
+  it("물로만 직접 이어지는 출구에만 파도타기 조건을 붙인다", () => {
+    const a = mk("a", 6, 6, ["surf: yes", "connect: right 2-3 -> b +0"]);
+    const b = mk("b", 6, 6);
+    const requirement = (maps: readonly (typeof a)[], water: (x: number, y: number) => boolean) =>
+      computeLinks(maps, (_id, { x, y }) => water(x, y)).exits[0]?.requirement;
+
+    expect(requirement([a, b], (x) => x === 5)).toBe("surf");
+    expect(requirement([a, b], (x, y) => x === 5 && y === 2)).toBeUndefined();
+    const alsoWarp = mk("a", 6, 6, ["surf: yes", "connect: right 2-3 -> b +0", "warp: 1,1 -> b 1,1"]);
+    expect(requirement([alsoWarp, b], (x) => x === 5)).toBeUndefined();
+  });
+
   it("연결 구간 조각 너머의 지도까지 건너 이웃으로 센다(자기 자신은 뺀다)", () => {
     const p = mk("p", 10, 10, ["connect: down 4-5 -> p-link +0"]);
     const link = mk("p-link", 6, 4, ["connect: up 4-5 -> p +0", "connect: down 1-2 -> q +3"]);
