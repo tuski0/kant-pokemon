@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.12.2",
+    date: "2026-12-14",
+    items: [
+      "전투가 끝났을 때 기절한 포켓몬은 파티 맨 뒤로 가고, 나머지가 한 칸씩 앞으로 옵니다. 대표 포켓몬이 기절하면 살아 있는 다음 포켓몬이 대표가 되어 바탕화면 창과 데리고 걷는 포켓몬도 바뀝니다.",
+    ],
+  },
+  {
     version: "1.12.1",
     date: "2026-12-14",
     items: [

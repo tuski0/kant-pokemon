@@ -216,6 +216,11 @@ pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String>
     let resp = crate::creature::call(app.clone(), "POST", "/wild/action", Some(action)).await?;
     // 관장 승리 보상(입력 횟수)이 있으면 서버 잔액으로 화면의 입력 횟수를 맞춘다.
     sync_balance(&app, &resp);
+    // 전투가 끝났으면(battle 이 null 이거나 result 가 있음) 기절한 포켓몬이 파티 맨 뒤로 가 대표가 바뀌었을 수 있다.
+    let battle = resp.get("battle");
+    if battle.is_none_or(Value::is_null) || battle.and_then(|b| b.get("result")).is_some_and(|r| !r.is_null()) {
+        crate::creature::refresh_representative(&app);
+    }
     Ok(resp)
 }
 
