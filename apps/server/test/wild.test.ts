@@ -141,16 +141,14 @@ describe("야생 전투 진행", () => {
     expect(row(cid).cur_hp).toBeNull();
   });
 
-  it("전투가 끝나면 기절한 포켓몬이 파티 맨 뒤로 가고 살아 있는 포켓몬이 대표가 된다", () => {
+  it("전투가 끝나도 파티 순서는 그대로다(기절한 1번이 뒤로 가지 않는다)", () => {
     cid = addCreature(50, 0);
     const second = addCreature(50, 1);
-    const third = addCreature(50, 2);
     db.prepare(`UPDATE creatures SET cur_hp = 0 WHERE id = ?`).run(cid);
     startWild(db, ctx, acc, 1);
-    const r = actWild(db, ctx, acc, { kind: "run", turn: turnNow() });
-    expect(r.battle!.result).toBe("fled");
+    actWild(db, ctx, acc, { kind: "run", turn: turnNow() });
     const slot = (id: string) => (db.prepare(`SELECT party_slot AS s FROM creatures WHERE id = ?`).get(id) as { s: number }).s;
-    expect([slot(second), slot(third), slot(cid)]).toEqual([0, 1, 2]);
+    expect([slot(cid), slot(second)]).toEqual([0, 1]);
   });
 
   it("도망: 속도가 같거나 빠르면 성공", () => {

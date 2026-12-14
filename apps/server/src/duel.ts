@@ -16,7 +16,7 @@ import {
   type DuelView,
   type DuelWsMessage,
 } from "@kant/shared";
-import { getLayout, sortFaintedToBack } from "./party.js";
+import { getLayout } from "./party.js";
 import { toCreature } from "./starter.js";
 import { DUEL_EXP_MULT, applyExp, monView, playerMon, type Row, type WildCtx } from "./wild.js";
 
@@ -504,8 +504,6 @@ export class DuelManager {
           if (wiped[s]) upd.run(null, JSON.stringify(m.moves.map((x) => ({ ...x, pp: x.maxPp }))), null, r.exp, r.level, id, d.p[s].id);
           else upd.run(r.hp, JSON.stringify(m.moves), m.status, r.exp, r.level, id, d.p[s].id);
         });
-        // 기절한 포켓몬은 파티 맨 뒤로(전멸한 쪽은 위에서 전원 회복돼 순서가 그대로).
-        sortFaintedToBack(this.db, d.p[s].id);
       }
     })();
     this.duels.delete(d.id);

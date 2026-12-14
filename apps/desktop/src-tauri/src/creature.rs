@@ -84,7 +84,7 @@ pub fn on_auth_changed(app: &AppHandle, logged_in: bool) {
 }
 
 /// 서버의 파티 0번(대표)을 다시 읽어 대표 창·데리고 걷기를 갱신한다(실패 시 몇 번 재시도).
-/// 전투가 끝나 기절한 포켓몬이 파티 맨 뒤로 가면서 대표가 바뀔 수 있을 때도 부른다.
+/// 전투 종료·회복 뒤처럼 체력이 바뀌어 보이는 대표(파티에서 체력이 남은 첫 포켓몬)가 바뀔 수 있을 때도 부른다.
 pub fn refresh_representative(app: &AppHandle) {
     let Some((_, token)) = current_session(app) else { return };
     let app = app.clone();
