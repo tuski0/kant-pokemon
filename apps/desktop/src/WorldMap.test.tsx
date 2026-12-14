@@ -23,7 +23,7 @@ describe("WorldMapView(구간 한 장 + 출구)", () => {
     const img = await findByAltText("알프의 유적");
     await vi.waitFor(() => expect(img.getAttribute("src")).toBe("http://s/field/map-jh-3.png"));
     const tags = [...container.querySelectorAll(".wm-tag")].map((t) => t.textContent);
-    expect(tags).toEqual(["↑ 42번도로", "→ 32번도로"]);
+    expect(tags).toEqual(["↑ 42번도로 A ▶", "→ 32번도로"]); // 고른 출구에만 "A ▶"
   });
   it("서버 주소를 받기 전에는 그림을 그리지 않는다(첫 화면이 '불러오지 못함'에 갇히던 문제), 실패는 그 그림에만 남는다", async () => {
     const { container, findByAltText, rerender } = render(<WorldMapView focus={focus()} />);

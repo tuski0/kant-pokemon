@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapAttach, MapExit } from "@kant/field";
 import type { AreaMap } from "./worldAreas";
-import { allMapEntries, listWindow, ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, dirStep, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex, tagAnchor } from "./townView";
+import { allMapEntries, listWindow, ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, pickExit, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex, tagAnchor } from "./townView";
 
 const maps: AreaMap[] = [
   { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
@@ -130,20 +130,22 @@ describe("지역 판정·건물 이름표(지도 파일에서 자동)", () => {
 
 describe("방향키·지역 전체 보기 계산", () => {
   const ex = (side: any, x: number, y: number, target = "t"): any => ({ target, name: target, side, spots: [{ x, y, w: 1, h: 1 }], anchor: { x, y, w: 1, h: 1 }, cross: false });
-  it("그 쪽 가장자리 출구가 하나면 바로 넘기고, 여럿이면 처음엔 첫 출구를 고른 뒤 같은 방향마다 다음으로 돈다", () => {
+  it("방향키는 고르기만: 고른 출구(없으면 내 점·가운데)에서 그 방향 가장 가까운 출구, 없으면 null(그대로)", () => {
     const a = ex("up", 3, 0, "a");
     const b = ex("up", 20, 0, "b");
     const c = ex("right", 29, 10, "c");
-    expect(dirStep([a, b, c], null, "right", 30, 30)).toEqual({ action: "go", exit: c });
-    expect(dirStep([a, b, c], null, "up", 30, 30)).toEqual({ action: "select", exit: a });
-    expect(dirStep([a, b, c], a, "up", 30, 30)).toEqual({ action: "select", exit: b });
-    expect(dirStep([a, b, c], b, "up", 30, 30)).toEqual({ action: "select", exit: a });
-    expect(dirStep([a, b, c], null, "left", 30, 30)).toBeNull();
+    expect(pickExit([a, b, c], null, null, "right", 30, 30)).toBe(c);
+    expect(pickExit([a, b, c], null, null, "up", 30, 30)).toBe(b); // 가운데(15,15) 기준 위쪽 둘 중 가까운 쪽(b 가 가운데에 더 가까움)
+    expect(pickExit([a, b, c], a, null, "right", 30, 30)).toBe(b);
+    expect(pickExit([a, b, c], b, null, "left", 30, 30)).toBe(a);
+    expect(pickExit([a, b, c], c, null, "right", 30, 30)).toBeNull();
+    expect(pickExit([a, b, c], null, null, "left", 30, 30)).toBe(a); // 45° 밖이라도 그 쪽(성분 양수)이면 고른다
+    expect(pickExit([a, b, c], null, { x: 25, y: 10 }, "right", 30, 30)).toBe(c);
   });
-  it("가장자리가 아닌 출구는 구간 가운데에서 그 방향에 있을 때 고른다(바로 넘기지 않음)", () => {
-    const cave = ex(null, 10, 22, "cave"); // 가운데보다 아래
-    expect(dirStep([cave], null, "down", 30, 30)).toEqual({ action: "select", exit: cave });
-    expect(dirStep([cave], null, "up", 30, 30)).toBeNull();
+  it("가장자리가 아닌 출구도 고른다", () => {
+    const cave = ex(null, 10, 22, "cave");
+    expect(pickExit([cave], null, null, "down", 30, 30)).toBe(cave);
+    expect(pickExit([cave], null, null, "up", 30, 30)).toBeNull();
   });
   const m = (id: string, x: number, y: number, w: number, h: number, extra: any = {}): any => ({ id, region: "r", section: "1", x, y, w, h, ...extra });
   it("지역 구간은 같은 지역의 바깥 지도만, 감싸는 사각형을 구한다", () => {

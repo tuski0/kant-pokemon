@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { artDot, regionArtOf } from "./townmap/regionArt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { MapExit } from "@kant/field";
@@ -60,22 +61,38 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     expect(focus.dot).toEqual({ x: 10, y: 10 });
     expect(rows(container)).toEqual(["↑ 42번도로", "→ 32번도로"]);
   });
-  it("방향키를 누르면 그 쪽 가장자리 출구가 하나일 때 한 번에 넘어간다(점 없음, 지금 위치로가 목록에 생긴다)", () => {
+  it("방향키는 출구를 고르기만 하고 지도는 넘기지 않는다, A 로 넘겨 본다(점 없음, 지금 위치로가 목록에 생긴다)", () => {
     at(110, 10);
     const { container } = mount();
-    key("ArrowRight");
+    key("ArrowDown");
+    expect(focus.mapId).toBe("jh-3");
+    expect(focus.selected).toBe(1); // 아래쪽 = 32번도로(45° 밖이라도 그 쪽)
+    key("z");
     expect(focus.mapId).toBe("jh-2");
     expect(focus.dot).toBeNull();
-    expect(focus.selected).toBeNull();
     expect(rows(container).at(-1)).toContain("지금 위치로");
   });
-  it("그 쪽에 출구가 없으면 아무 일도 없고, 넘겨 본 구간에서 또 방향키로 계속 넘긴다", () => {
+  it("넘겨 본 구간에서는 방금 온 쪽으로 돌아가는 출구가 처음부터 골라져 있다", () => {
+    at(110, 10);
+    mount();
+    key("ArrowDown");
+    key("z"); // 32번도로로
+    expect(focus.exits[focus.selected].target).toBe("jh-3");
+    key("z"); // A 한 번이면 되돌아간다
+    expect(focus.mapId).toBe("jh-3");
+  });
+  it("그 쪽에 출구가 없으면 그대로이고, 넘겨 본 구간에서 방향키로 고른 뒤 A 로 계속 넘긴다", () => {
     at(110, 10);
     mount();
     key("ArrowLeft");
     expect(focus.mapId).toBe("jh-3");
-    key("ArrowRight"); // 32번도로
-    key("ArrowUp"); // 32번도로 위쪽 = 도라지시티
+    expect(focus.selected).toBeNull();
+    key("ArrowDown");
+    key("z"); // 32번도로
+    key("ArrowUp"); // 32번도로 위쪽 = 도라지시티 출구 고르기
+    expect(focus.mapId).toBe("jh-2");
+    expect(focus.exits[focus.selected].target).toBe("jh-town");
+    key("z");
     expect(focus.mapId).toBe("jh-town");
   });
   it("목록의 출구를 누르면(고르고 A) 넘겨 본다", () => {
@@ -87,7 +104,8 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
   it("B 는 넘겨 보는 중이면 지금 위치로 돌아오고, 지금 구간이면 닫는다", () => {
     at(110, 10);
     const { onBack } = mount();
-    key("ArrowRight");
+    key("ArrowDown");
+    key("z");
     key("x");
     expect(onBack).not.toHaveBeenCalled();
     expect(focus.mapId).toBe("jh-3");
@@ -95,11 +113,12 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     key("x");
     expect(onBack).toHaveBeenCalledTimes(1);
   });
-  it("WASD 방식에서는 d 가 오른쪽, .(A)·/(B)를 쓴다", () => {
+  it("WASD 방식에서는 s 가 아래쪽, .(A)·/(B)를 쓴다", () => {
     at(110, 10);
     const { onBack } = mount();
     setControls("wasd");
-    key("d");
+    key("s");
+    key(".");
     expect(focus.mapId).toBe("jh-2");
     key("/");
     expect(focus.mapId).toBe("jh-3");
@@ -112,13 +131,20 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     key("r");
     expect(focus.region.maps.map((m: any) => m.id).sort()).toEqual(["jh-2", "jh-3", "jh-4", "jh-town"]);
     expect(focus.region.selected).toBe("jh-3");
-    expect(focus.region.dot).toEqual({ x: 110, y: 10 });
-    expect(focus.region.bounds).toEqual({ x: 0, y: 0, w: 295, h: 225 });
-    key("ArrowRight");
-    expect(focus.region.selected).toBe("jh-4");
+    // 점 = 알프의 유적(50x52칸) 안 칸 (10,10) 비율로, 원작 연두 지도 그림 위 알프 사각형 안에 놓인다
+    const dot = artDot(regionArtOf("yd")!, "jh-3", { w: 50, h: 52 }, { x: 10, y: 10 })!;
+    expect(focus.region.dot).toEqual(dot);
+    expect(focus.region.region).toBe("yd");
+    expect([focus.region.w, focus.region.h]).toEqual([1961, 1316]);
+    expect(focus.region.unplaced).toEqual([]);
+    // 방향키 = 그림 위 사각형 중심 기준 이웃
+    key("ArrowUp");
+    const next = focus.region.selected;
+    expect(next).not.toBe("jh-3");
+    expect(focus.region.maps.some((m: any) => m.id === next)).toBe(true);
     key("z");
     expect(focus.region).toBeUndefined();
-    expect(focus.mapId).toBe("jh-4");
+    expect(focus.mapId).toBe(next);
     expect(focus.dot).toBeNull();
   });
   it("지역 전체 보기에서 R·B 는 돌아가고(타운맵은 닫지 않음), 지금 같은 구간부터 시작한다", () => {
