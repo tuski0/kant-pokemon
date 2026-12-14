@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.12.1",
+    date: "2026-12-14",
+    items: [
+      "타운맵에서 R 로 여는 지역 전체 지도가 원작 지역 지도 그림 위에 그려집니다. 지금 있는 곳과 고른 구간이 지도 위에 표시됩니다.",
+      "타운맵 방향키는 출구나 구간을 고르기만 하고, A 를 눌러야 그 지도로 넘어갑니다. 넘어간 뒤에는 돌아가는 출구가 골라져 있어 A 한 번이면 되돌아옵니다.",
+    ],
+  },
+  {
     version: "1.12.0",
     date: "2026-12-14",
     items: [
