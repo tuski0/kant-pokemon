@@ -10,6 +10,7 @@ describe("보물찾기 앱 도우미", () => {
     expect(treasureInFront(maps, { x: c.x, y: c.y + 1, facing: "up" })).toBe(1);
     expect(treasureInFront(maps, { x: c.x - 1, y: c.y, facing: "right" })).toBe(1);
     expect(treasureInFront(maps, { x: c.x, y: c.y + 1, facing: "down" })).toBeNull();
+    expect(treasureInFront(maps, { x: c.x, y: c.y, facing: "down" })).toBe(1); // 칸 위에 올라서서 눌러도 된다
     expect(treasureInFront(maps, { x: 0, y: 0, facing: "up" })).toBeNull();
     expect(treasureInFront(undefined, { x: 0, y: 0, facing: "up" })).toBeNull();
   });

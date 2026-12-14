@@ -14,11 +14,14 @@ export function treasureCells(maps: readonly MapPos[] | undefined): ({ x: number
   });
 }
 
-/** 바로 앞 칸이 조사 칸이면 그 번호(0~6), 아니면 null. */
+/** 바로 앞 칸, 또는 내가 서 있는 칸이 조사 칸이면 그 번호(0~6), 아니면 null(칸 위에 올라선 채 A 를 눌러도 된다). */
 export function treasureInFront(maps: readonly MapPos[] | undefined, me: { x: number; y: number; facing: Dir }): number | null {
   const [dx, dy] = STEP[me.facing];
-  const i = treasureCells(maps).findIndex((c) => c && c.x === me.x + dx && c.y === me.y + dy);
-  return i < 0 ? null : i;
+  const cells = treasureCells(maps);
+  const i = cells.findIndex((c) => c && c.x === me.x + dx && c.y === me.y + dy);
+  if (i >= 0) return i;
+  const j = cells.findIndex((c) => c && c.x === me.x && c.y === me.y);
+  return j < 0 ? null : j;
 }
 
 /** 조사 결과 → 보여 줄 말(nothing 은 null: 아무 반응 없음). */
