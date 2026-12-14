@@ -30,7 +30,7 @@ describe("이벤트 NPC 표시", () => {
 
 describe("이벤트 말·오류", () => {
   it("처음 받으면 받은 것을 말하고, 이미 받았으면 인사만 한다", () => {
-    expect(eventGiftText("christmas", { already: false, input: 5000, nameKo: "하이퍼볼", qty: 3 })).toContain("입력 5,000회, 하이퍼볼 3개 받았다");
+    expect(eventGiftText("christmas", { already: false, input: 5000, nameKo: "이상한사탕", qty: 3 })).toContain("입력 5,000회, 이상한사탕 3개 받았다");
     expect(eventGiftText("newyear", { already: false, nameKo: "몬스터볼", qty: 10 })).toContain("몬스터볼 10개 받았다");
     const again = eventGiftText("christmas", { already: true });
     expect(again).not.toContain("받았다");

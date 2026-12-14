@@ -869,15 +869,15 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       return;
     }
     try {
-      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean }>("use_bag_item", { item: entry.id, creatureId: target.id });
+      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean; level?: number }>("use_bag_item", { item: entry.id, creatureId: target.id });
       sfx("heal");
-      setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status } : m)));
-      setNote({ text: r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
+      setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status, ...(r.level ? { level: r.level } : {}) } : m)));
+      setNote({ text: r.level ? `${target.nameKo}의 레벨이 ${r.level}(으)로 올랐다!` : r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
       setReload((n) => n + 1);
       setPicking(null);
     } catch (e) {
       sfx("deny");
-      const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
+      const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", max_level: "이미 최고 레벨이라 쓸 수 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
       setNote({ text: why[String(e)] ?? "쓸 수 없었다", err: true });
     }
   };

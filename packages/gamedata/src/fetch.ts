@@ -170,7 +170,7 @@ async function main() {
   let itemOk = 0;
   let itemSkipped = 0;
   const itemFailed: string[] = [];
-  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", "oran-berry", "sitrus-berry", "cheri-berry", "pecha-berry", "chesto-berry", ...EVO_ITEM_SPRITES, ...TM_DISC_SPRITES]) {
+  for (const name of ["master-ball", "egg", "bicycle", "old-rod", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", "rare-candy", "oran-berry", "sitrus-berry", "cheri-berry", "pecha-berry", "chesto-berry", ...EVO_ITEM_SPRITES, ...TM_DISC_SPRITES]) {
     const p = join(itemDir, `${name}.png`);
     if (existsSync(p)) {
       itemSkipped++;

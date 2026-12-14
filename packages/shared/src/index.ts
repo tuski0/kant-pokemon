@@ -519,6 +519,8 @@ export const SHOP_ITEMS = [
   { id: "ultra-ball", nameKo: "하이퍼볼", price: 2400, hint: "슈퍼볼보다 더 잘 잡히는 볼", stack: true, cat: "ball" },
   // 마스터볼(2026-12-14): 포켓몬리그 우승 보상으로만 얻는다(noShop). 반드시 잡힌다.
   { id: "master-ball", nameKo: "마스터볼", price: 0, hint: "어떤 포켓몬이든 반드시 잡을 수 있는 볼", stack: true, cat: "ball", noShop: true },
+  // 이상한사탕(2026-12-14): 크리스마스 선물로만 얻는다(noShop). 가방 회복 주머니에서 포켓몬에게 쓰면 레벨이 1 오른다(전투에서는 못 쓴다, levelUp).
+  { id: "rare-candy", nameKo: "이상한사탕", price: 0, hint: "먹으면 포켓몬의 레벨이 1 오른다", stack: true, cat: "heal", noShop: true, levelUp: true },
   // 회복약
   { id: "potion", nameKo: "상처약", price: 600, hint: "포켓몬의 체력을 20 회복한다", stack: true, cat: "heal", heal: 20 },
   { id: "super-potion", nameKo: "좋은상처약", price: 1400, hint: "포켓몬의 체력을 50 회복한다", stack: true, cat: "heal", heal: 50 },
@@ -1078,7 +1080,7 @@ export const EVENT_NPC_LOCAL = { x: 12, y: 10 } as const;
 export const EVENT_RANGE = 3;
 /** 이벤트별 선물: 입력(횟수)과 가방 물건. */
 export const EVENT_GIFTS: Record<EventKind, { input: number; item: string; qty: number }> = {
-  christmas: { input: 5000, item: "ultra-ball", qty: 3 },
+  christmas: { input: 5000, item: "rare-candy", qty: 3 },
   newyear: { input: 0, item: "poke-ball", qty: 10 },
 };
 export interface EventGiftResponse {
