@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapAttach, MapExit } from "@kant/field";
 import type { AreaMap } from "./worldAreas";
-import { ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, hereView, shortName, stepIndex, tagAnchor } from "./townView";
+import { ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, dirStep, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex, tagAnchor } from "./townView";
 
 const maps: AreaMap[] = [
   { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
@@ -125,5 +125,41 @@ describe("지역 판정·건물 이름표(지도 파일에서 자동)", () => {
     ];
     expect(buildingsOf(doors, rm, ex, "a")).toEqual([{ name: "루네 센터", x: 5, y: 8 }, { name: "새싹탑", x: 6, y: 9 }]);
     expect(buildingsOf(undefined, rm, ex, "a")).toEqual([]);
+  });
+});
+
+describe("방향키·지역 전체 보기 계산", () => {
+  const ex = (side: any, x: number, y: number, target = "t"): any => ({ target, name: target, side, spots: [{ x, y, w: 1, h: 1 }], anchor: { x, y, w: 1, h: 1 }, cross: false });
+  it("그 쪽 가장자리 출구가 하나면 바로 넘기고, 여럿이면 처음엔 첫 출구를 고른 뒤 같은 방향마다 다음으로 돈다", () => {
+    const a = ex("up", 3, 0, "a");
+    const b = ex("up", 20, 0, "b");
+    const c = ex("right", 29, 10, "c");
+    expect(dirStep([a, b, c], null, "right", 30, 30)).toEqual({ action: "go", exit: c });
+    expect(dirStep([a, b, c], null, "up", 30, 30)).toEqual({ action: "select", exit: a });
+    expect(dirStep([a, b, c], a, "up", 30, 30)).toEqual({ action: "select", exit: b });
+    expect(dirStep([a, b, c], b, "up", 30, 30)).toEqual({ action: "select", exit: a });
+    expect(dirStep([a, b, c], null, "left", 30, 30)).toBeNull();
+  });
+  it("가장자리가 아닌 출구는 구간 가운데에서 그 방향에 있을 때 고른다(바로 넘기지 않음)", () => {
+    const cave = ex(null, 10, 22, "cave"); // 가운데보다 아래
+    expect(dirStep([cave], null, "down", 30, 30)).toEqual({ action: "select", exit: cave });
+    expect(dirStep([cave], null, "up", 30, 30)).toBeNull();
+  });
+  const m = (id: string, x: number, y: number, w: number, h: number, extra: any = {}): any => ({ id, region: "r", section: "1", x, y, w, h, ...extra });
+  it("지역 구간은 같은 지역의 바깥 지도만, 감싸는 사각형을 구한다", () => {
+    const list = [m("a", 0, 0, 10, 10), m("b", 20, 0, 10, 10), m("a-link", 10, 0, 2, 2), m("cave", 0, 50, 5, 5, { indoor: true }), m("z", 100, 100, 5, 5, { region: "other" })];
+    const r = regionMaps(list, "r");
+    expect(r.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(regionBounds(r)).toEqual({ x: 0, y: 0, w: 30, h: 10 });
+    expect(regionMaps(list, undefined)).toEqual([]);
+    expect(regionBounds([])).toBeNull();
+  });
+  it("방향의 가장 가까운 이웃 구간을 고른다(그 쪽에 없으면 null)", () => {
+    const list = [m("c", 20, 20, 10, 10), m("e", 40, 20, 10, 10), m("e2", 70, 20, 10, 10), m("n", 20, 0, 10, 10), m("s", 20, 40, 10, 10)];
+    expect(neighborMap(list, "c", "right")).toBe("e");
+    expect(neighborMap(list, "e", "right")).toBe("e2");
+    expect(neighborMap(list, "c", "up")).toBe("n");
+    expect(neighborMap(list, "c", "down")).toBe("s");
+    expect(neighborMap(list, "c", "left")).toBeNull();
   });
 });

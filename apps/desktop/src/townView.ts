@@ -147,3 +147,66 @@ export function defaultExitIndex(list: readonly ViewExit[], cameFrom: string | n
 
 /** 선택 고리를 d(+1/-1)만큼 돌린다. */
 export const stepIndex = (i: number, n: number, d: number): number => (n <= 0 ? 0 : (((i + d) % n) + n) % n);
+
+const SIDE_VEC: Record<Side, [number, number]> = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
+/** (dx,dy) 가 방향 dir 쪽인가(그 방향 성분이 양수이고 다른 축 성분 이상). */
+const inDir = (dir: Side, dx: number, dy: number): boolean => {
+  const [vx, vy] = SIDE_VEC[dir];
+  const main = dx * vx + dy * vy;
+  const perp = Math.abs(dx * vy) + Math.abs(dy * vx);
+  return main > 0 && main >= perp;
+};
+
+export type DirStep = { action: "go"; exit: ViewExit } | { action: "select"; exit: ViewExit };
+
+/**
+ * 방향키 한 번의 결과(2026-12-14 사용자 결정, 커서 없이 방향키만). exits 는 넘겨 볼 수 있는 출구(다른 지역 이름표는 빼고)다.
+ * dir 쪽 출구 묶음 = 그 쪽 가장자리 출구 + 구간 가운데에서 그 방향에 있는 안쪽 출구(동굴 입구 등).
+ * 묶음이 가장자리 출구 하나뿐이면 바로 넘기고(go), 아니면 처음엔 첫 출구를 고르고 같은 방향을 또 누르면 다음 출구를 고른다(select, A 로 넘김). 묶음이 비면 null.
+ */
+export function dirStep(exits: readonly ViewExit[], cur: ViewExit | null, dir: Side, w: number, h: number): DirStep | null {
+  const group = exits.filter((e) => (e.side ? e.side === dir : inDir(dir, e.anchor.x + e.anchor.w / 2 - w / 2, e.anchor.y + e.anchor.h / 2 - h / 2)));
+  if (group.length === 0) return null;
+  if (group.length === 1 && group[0]!.side) return { action: "go", exit: group[0]! };
+  const i = cur ? group.indexOf(cur) : -1;
+  return { action: "select", exit: group[(i + 1) % group.length]! };
+}
+
+/** 지역 전체 보기에 넣을 구간: 같은 지역(region)의 바깥 지도. 동굴·실내(indoor)와 연결 조각(-link)은 뺀다. 지역이 없으면 빈 목록. */
+export function regionMaps(maps: readonly AreaMap[], region: string | undefined): AreaMap[] {
+  if (!region) return [];
+  return maps.filter((m) => m.region === region && !m.indoor && !m.id.includes("-link"));
+}
+
+/** 구간들을 모두 감싸는 월드 칸 사각형. */
+export function regionBounds(list: readonly AreaMap[]): { x: number; y: number; w: number; h: number } | null {
+  if (list.length === 0) return null;
+  const x = Math.min(...list.map((m) => m.x));
+  const y = Math.min(...list.map((m) => m.y));
+  const r = Math.max(...list.map((m) => m.x + m.w));
+  const b = Math.max(...list.map((m) => m.y + m.h));
+  return { x, y, w: r - x, h: b - y };
+}
+
+/** 지역 전체 보기에서 from 구간 기준 dir 쪽으로 가장 가까운 이웃 구간 id(중심 기준, 45° 안을 먼저, 없으면 그 쪽 아무거나). 없으면 null. */
+export function neighborMap(list: readonly AreaMap[], fromId: string, dir: Side): string | null {
+  const f = list.find((m) => m.id === fromId);
+  if (!f) return null;
+  const fx = f.x + f.w / 2;
+  const fy = f.y + f.h / 2;
+  const [vx, vy] = SIDE_VEC[dir];
+  let best: { id: string; score: number } | null = null;
+  let loose: { id: string; score: number } | null = null;
+  for (const m of list) {
+    if (m.id === f.id) continue;
+    const dx = m.x + m.w / 2 - fx;
+    const dy = m.y + m.h / 2 - fy;
+    const main = dx * vx + dy * vy;
+    if (main <= 0) continue;
+    const score = main + 2 * (Math.abs(dx * vy) + Math.abs(dy * vx));
+    if (inDir(dir, dx, dy)) {
+      if (!best || score < best.score) best = { id: m.id, score };
+    } else if (!loose || score < loose.score) loose = { id: m.id, score };
+  }
+  return (best ?? loose)?.id ?? null;
+}

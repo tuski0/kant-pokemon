@@ -31,7 +31,7 @@ import { DexScreen } from "./DexScreen";
 import { hasClaimable } from "./dexGen";
 import { sfx } from "./sound";
 import { SettingsScreen } from "./SettingsScreen";
-import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
+import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, isSpaceKey, useControls } from "./keymap";
 import { BattleScreen, startSession, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import { StarterStep } from "./StarterStep";
@@ -46,7 +46,7 @@ import { useFly } from "./useFly";
 import { FLY_HERE_TEXT, FLY_TOWNS, type FlyDetail, flyTownOfMap } from "./flyTown";
 import { getFacing, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
-import { type ViewExit, buildingsOf, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
+import { type ViewExit, buildingsOf, dirStep, exitLabel, exitsOf, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex } from "./townView";
 import { PERIOD_LABEL, useGameClock } from "./timePeriod";
 import type { TimePeriod } from "@kant/shared";
 import "./game.css";
@@ -249,7 +249,9 @@ type TmItem = { kind: "exit"; exit: ViewExit } | { kind: "here" };
 
 /**
  * 타운맵: 위 화면은 지금 있는 **지역** 안 구간 한 장(필드 그림)과 내 위치·방향, 출구·건물 이름표.
- * 방향키로 같은 지역 안 출구를 고르고 A 로 그 구간을 넘겨 본다("지금 위치로"로 복귀). 다른 지역으로 가는 출구는 이름만 보이고 넘겨 보지 않는다.
+ * 방향키는 그 쪽 가장자리 출구로 바로 넘기고(그 쪽 출구가 여럿이면 처음엔 고르기, 또 누르면 다음 출구, A 로 넘김), 가장자리가 아닌 출구는 그 방향으로 고른 뒤 A.
+ * B 는 넘겨 보는 중이면 지금 위치로 돌아오고, 아니면 닫는다. 다른 지역으로 가는 출구는 이름만 보이고 넘겨 보지 않는다.
+ * Space 는 지금 지역 전체를 한 장으로 보는 화면: 방향키로 구간을 고르고 A 로 그 구간 자세히 보기, Space·B 로 돌아간다.
  * Tab 은 공중날기 마을 목록: 방향키로 고르고 A 로 날아가며(조건·이동은 서버), B·Tab 은 목록을 닫는다.
  */
 export function TownMapScreen({ onBack }: { onBack: () => void }) {
@@ -262,7 +264,9 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
     [loc?.x, loc?.y, loc?.maps, loc?.exits, loc?.attach],
   );
   const [viewMap, setViewMap] = useState<string | null>(null);
-  const [sel, setSel] = useState(0);
+  const [sel, setSel] = useState(-1); // -1: 고른 출구 없음
+  const [regionOpen, setRegionOpen] = useState(false);
+  const [regionSel, setRegionSel] = useState<string | null>(null);
   const [flyOpen, setFlyOpen] = useState(false);
   const [flySel, setFlySel] = useState(0);
   const mapId = viewMap ?? here?.mapId ?? null;
@@ -274,8 +278,13 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
     () => [...exits.filter((e) => !e.cross).map((exit): TmItem => ({ kind: "exit", exit })), ...(here && !atHere ? [{ kind: "here" } as TmItem] : [])],
     [exits, here, atHere],
   );
-  const cur = items[Math.min(sel, items.length - 1)];
-  const curSel = cur ? items.indexOf(cur) : 0;
+  const cur = sel >= 0 ? items[Math.min(sel, items.length - 1)] : undefined;
+  const curSel = cur ? items.indexOf(cur) : -1;
+  // 지역 전체 보기: 지금 보는 구간과 같은 지역의 바깥 구간들. 점은 내가 그 지역 바깥에 있을 때만.
+  const regionList = useMemo(() => (loc && info ? regionMaps(loc.maps, info.region) : []), [loc?.maps, info]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hereArea = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
+  const regionDot = loc && hereArea && regionList.some((m) => m.id === hereArea.id) ? { x: loc.x, y: loc.y } : null;
+  const regionOn = regionOpen && regionList.length > 0;
   const hereTown = here ? flyTownOfMap(here.mapId)?.id ?? null : null;
 
   const fly = useFly((r) => {
@@ -284,17 +293,38 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
     onBack();
   });
   const go = useCallback(
-    (id: string, from: string | null) => {
+    (id: string) => {
       setViewMap(id);
-      setSel(loc ? defaultExitIndex(exitsOf(loc.exits ?? [], loc.maps, id).filter((e) => !e.cross), from) : 0);
+      setSel(-1);
+      setRegionOpen(false);
       fly.clear();
     },
-    [loc, fly],
+    [fly],
   );
   const act = (it: TmItem | undefined) => {
     if (!it) return;
-    if (it.kind === "exit") go(it.exit.target, mapId);
-    else go(here!.mapId, null);
+    if (it.kind === "exit") go(it.exit.target);
+    else go(here!.mapId);
+  };
+  const openRegion = () => {
+    if (regionList.length === 0) return;
+    fly.clear();
+    setRegionSel(regionList.some((m) => m.id === mapId) ? mapId : regionList[0]!.id);
+    setRegionOpen(true);
+  };
+  const doDir = (dir: "up" | "right" | "down" | "left") => {
+    if (regionOn) {
+      const n = regionSel ? neighborMap(regionList, regionSel, dir) : null;
+      if (n) setRegionSel(n);
+      return;
+    }
+    if (flyOpen) return setFlySel(stepIndex(flySel, FLY_TOWNS.length, dir === "up" || dir === "left" ? -1 : 1));
+    if (!info) return;
+    const r = dirStep(exits.filter((e) => !e.cross), cur?.kind === "exit" ? cur.exit : null, dir, info.w, info.h);
+    if (!r) return;
+    if (r.action === "go") return go(r.exit.target);
+    const k = items.findIndex((it) => it.kind === "exit" && it.exit === r.exit);
+    if (k >= 0) setSel(k);
   };
   const openFly = () => {
     fly.clear();
@@ -312,13 +342,26 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!loc || !mapId || !info) return setWorldFocus(null);
     const dot = atHere ? here!.dot : null;
+    const rb = regionOn ? regionBounds(regionList) : null;
+    const rs = regionOn ? regionList.find((m) => m.id === regionSel) : undefined;
     setWorldFocus({
       mapId,
-      title: shortName(info.name, mapId),
+      title: rs ? `지역 전체 · ${shortName(rs.name, rs.id)}` : shortName(info.name, mapId),
+      ...(rb
+        ? {
+            region: {
+              maps: regionList.map((m) => ({ id: m.id, name: shortName(m.name, m.id), x: m.x, y: m.y, w: m.w, h: m.h })),
+              bounds: rb,
+              selected: regionSel ?? "",
+              dot: regionDot,
+              onSelect: (id: string) => setRegionSel(id),
+            },
+          }
+        : {}),
       w: info.w,
       h: info.h,
-      dot,
-      here: dot ? "지금 여기" : null,
+      dot: regionOn ? null : dot,
+      here: regionOn ? (regionDot ? "지금 여기" : null) : dot ? "지금 여기" : null,
       facing: dot ? getFacing() ?? null : null,
       buildings,
       exits,
@@ -328,22 +371,43 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
         if (k >= 0) setSel(k);
       },
     });
-  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, setWorldFocus]);
+  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, regionOn, regionList, regionSel, regionDot, setWorldFocus]);
   useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
 
-  const keys = useRef<{ onBack: () => void; step: (d: number) => void; act: () => void; tab: () => void }>({ onBack, step: () => {}, act: () => {}, tab: () => {} });
+  const keys = useRef<{ onBack: () => void; dir: (d: "up" | "right" | "down" | "left") => void; act: () => void; tab: () => void; space: () => void }>({ onBack, dir: () => {}, act: () => {}, tab: () => {}, space: () => {} });
   keys.current = {
-    onBack: () => (flyOpen ? setFlyOpen(false) : onBack()),
-    step: (d) => (flyOpen ? setFlySel(stepIndex(flySel, FLY_TOWNS.length, d)) : setSel(stepIndex(curSel, items.length, d))),
-    act: () => (flyOpen ? doFly(flySel) : act(cur)),
-    tab: () => (flyOpen ? setFlyOpen(false) : openFly()),
+    onBack: () => {
+      if (flyOpen) setFlyOpen(false);
+      else if (regionOn) setRegionOpen(false);
+      else if (here && !atHere) go(here.mapId);
+      else onBack();
+    },
+    dir: doDir,
+    act: () => {
+      if (flyOpen) doFly(flySel);
+      else if (regionOn) regionSel && go(regionSel);
+      else act(cur);
+    },
+    tab: () => {
+      if (regionOn) setRegionOpen(false);
+      if (flyOpen) setFlyOpen(false);
+      else openFly();
+    },
+    space: () => {
+      if (flyOpen) return;
+      if (regionOn) setRegionOpen(false);
+      else openRegion();
+    },
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       const dir = dirOf(e);
-      if (dir) keys.current.step(dir === "up" || dir === "left" ? -1 : 1);
+      if (dir) keys.current.dir(dir);
       else if (e.key === "Tab") keys.current.tab();
+      else if (isSpaceKey(e)) {
+        if (!e.repeat) keys.current.space();
+      }
       else if (isA(e)) {
         if (!e.repeat) keys.current.act();
       } else if (isB(e)) keys.current.onBack();
@@ -356,7 +420,7 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
 
   const label = (it: TmItem) => (it.kind === "exit" ? exitLabel(it.exit) : "◎ 지금 위치로");
   const desc = !cur
-    ? loc?.exits ? "이 지역 안에서 더 넘겨 볼 구간이 없습니다." : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
+    ? loc?.exits ? (exits.some((e) => !e.cross) ? "방향키를 눌러 그 쪽 지도로 넘겨 봅니다." : "이 지역 안에서 더 넘겨 볼 구간이 없습니다.") : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
     : cur.kind === "exit"
       ? `${aLabel()} 키로 ${cur.exit.name} 지도를 넘겨 봅니다.`
       : "내가 서 있는 곳의 지도로 돌아옵니다.";
@@ -383,6 +447,22 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
       </SubScreen>
     );
   }
+  if (regionOn) {
+    const rs = regionList.find((m) => m.id === regionSel);
+    return (
+      <SubScreen title="타운맵" onBack={() => setRegionOpen(false)}>
+        <div className="tm-card">
+          <p className="tm-title">
+            지역 전체{rs ? ` · ${shortName(rs.name, rs.id)}` : ""}
+            {regionDot && <span className="tm-here">지금 여기</span>}
+          </p>
+          <p className="tm-row">{dirLabel()}로 구간을 고르고 {aLabel()} 로 그 지도를 자세히 봅니다.</p>
+          <button className="btn tm-flybtn" onClick={() => setRegionOpen(false)}>✕ 돌아가기 (Space)</button>
+        </div>
+        <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 자세히 보기 · Space·{bLabel()} 돌아가기</p>
+      </SubScreen>
+    );
+  }
   return (
     <SubScreen title="타운맵" onBack={onBack}>
       <div className="tm-card">
@@ -403,9 +483,10 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
           </ul>
         )}
         <p className="tm-row">{desc}</p>
+        {regionList.length > 0 && <button className="btn tm-flybtn" onClick={openRegion}>▦ 지역 전체 (Space)</button>}
         <button className="btn tm-flybtn" onClick={openFly}>✈ 공중날기 (Tab)</button>
       </div>
-      <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 선택 · Tab 공중날기 · {bLabel()} 돌아가기</p>
+      <p className="hint">{dirLabel()}로 그 쪽 지도 넘기기 · {aLabel()} 선택 · Space 지역 전체 · Tab 공중날기 · {bLabel()} {here && !atHere ? "지금 위치로" : "돌아가기"}</p>
     </SubScreen>
   );
 }
