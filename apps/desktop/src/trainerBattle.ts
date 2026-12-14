@@ -1,8 +1,8 @@
 import { cdMoveIdOf, HM_ITEMS, SHOP_ITEMS, type TrainerRewardEvent, type WildBattleView } from "@kant/shared";
 import { withObjectParticle, withSubjectParticle, withTopicParticle } from "./josa";
 
-/** 뱃지 id → 이름 */
-export const BADGE_NAMES: Record<string, string> = { boulder: "회색배지" };
+/** 뱃지 id → 이름(지금 구현된 뱃지만). 설정 화면 뱃지 줄(BadgeRow)도 이 표를 쓴다. */
+export const BADGE_NAMES: Record<string, string> = { boulder: "회색배지", zephyr: "제퍼배지", plain: "플레인배지" };
 
 /** 트레이너 전투를 시작했을 때의 첫 문장 */
 export const trainerIntro = (nameKo: string): string => `${withSubjectParticle(nameKo)} 승부를 걸어왔다!`;

@@ -3,6 +3,9 @@
 // 특별한 이름: `egg` = 알 1개 추가(부화 시험용), `input=N` = 입력 잔액에 N회 추가(예: input=2500).
 //   예) pnpm dev:grant tuski egg input=2500
 //   `alph-solved=<퍼즐>` = 알프 퍼즐을 푼 것으로 기록(kabuto·aerodactyl·hooh·omanyte, 숨은 방 시험용). 예) pnpm dev:grant tuski alph-solved=kabuto escape-rope
+//   `badge=<뱃지>` = 뱃지를 받은 것으로 기록(boulder·zephyr·plain, `badge=all` 은 셋 다 — 챔피언로드 시험용).
+//   `league=<0~4>` = 포켓몬리그에서 그만큼 이긴 것으로 기록(4 = 카렌까지 이김, 다음은 챔피언). 리그 로비·방 안에 있을 때 쓴다(밖으로 나가면 서버가 지운다).
+//   예) pnpm dev:grant tuski badge=all league=4
 // 켜 둔 서버와 같은 DB 를 쓰므로(WAL) 서버를 끄지 않아도 된다. 운영 DB 에는 쓰지 않는다.
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
@@ -47,6 +50,19 @@ for (const item of items) {
   if (ap) {
     db.prepare(`INSERT OR IGNORE INTO alph_puzzles (account_id, puzzle_id, solved_at_ms) VALUES (?, ?, ?)`).run(acc.id, ap[1], Date.now());
     console.log(`${login} 알프 퍼즐 ${ap[1]} 푼 것으로 기록`);
+    continue;
+  }
+  const bd = /^badge=(boulder|zephyr|plain|all)$/.exec(item);
+  if (bd) {
+    const ids = bd[1] === "all" ? ["boulder", "zephyr", "plain"] : [bd[1]!];
+    for (const b of ids) db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(acc.id, b, Date.now());
+    console.log(`${login} 뱃지 ${ids.join("·")} 기록`);
+    continue;
+  }
+  const lg = /^league=([0-4])$/.exec(item);
+  if (lg) {
+    db.prepare(`INSERT INTO league_runs (account_id, step, started_at_ms) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET step = excluded.step`).run(acc.id, Number(lg[1]), Date.now());
+    console.log(`${login} 포켓몬리그 ${lg[1]}방까지 이긴 것으로 기록`);
     continue;
   }
   if (!/^[a-z0-9-]{1,40}$/.test(item)) {
