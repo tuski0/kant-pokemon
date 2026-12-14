@@ -16,6 +16,7 @@ import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, fishingTable, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
 import { ShopError, bagCounts, buyItem, getShop, ownedItems } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
+import { isLeagueTrainer, leagueActiveAccounts, leagueReset } from "./league.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
@@ -266,7 +267,7 @@ const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage|whitney|lass|beauty)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage|whitney|lass|beauty|will|koga|bruno|karen|lance)\.png$/.test(name) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...BERRY_IDS, ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
@@ -286,6 +287,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const visits = new VisitTracker(db, flyWorld);
   const surf: SurfState = new SurfState(loadSurfWorld(fieldDir), (id) => presence.positionOf(id));
   const rockClimbWorld = loadRockClimbWorld(fieldDir);
+  const leagueActive = leagueActiveAccounts(db); // 포켓몬리그 연전 중인 계정(메모리 표시, 필드 위치 메시지로 이탈을 가린다)
   const presence: Presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => {
     visits.record(id, x, y);
     surf.observe(id, x, y);
@@ -1111,7 +1113,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      return startTrainer(db, g.ctx, g.account.id, ((req.body ?? {}) as { trainerId?: unknown }).trainerId);
+      const trainerId = ((req.body ?? {}) as { trainerId?: unknown }).trainerId;
+      const started = startTrainer(db, g.ctx, g.account.id, trainerId);
+      if (isLeagueTrainer(trainerId)) leagueActive.add(g.account.id); // 도전 중인 계정: 필드 위치 메시지가 오면(리그 밖으로 나감) 도전을 끝낸다
+      return started;
     } catch (e) {
       return wildErr(e, reply);
     }
@@ -1624,7 +1629,10 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         if (msg?.type === "ping") wsRegistry.sendTo(ws, { type: "pong" });
         else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
-        else if (msg?.type === "pos") presence.update(accountId, msg);
+        else if (msg?.type === "pos") {
+          presence.update(accountId, msg);
+          if (leagueActive.delete(accountId)) leagueReset(db, accountId); // 포켓몬리그 연전 중 필드로 나갔다
+        }
         else if (msg?.type === "pos_hide") presence.leave(accountId);
         else if (msg?.type === "keys") keyRelay.relay(accountId, (msg as { n?: unknown }).n);
       });

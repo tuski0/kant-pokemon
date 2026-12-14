@@ -623,4 +623,22 @@ export const migrations: Migration[] = [
         ON CONFLICT(account_id, item) DO NOTHING`);
     },
   },
+  {
+    version: 42,
+    name: "league_runs_and_clears",
+    up(db) {
+      // 포켓몬리그 연전(2026-12-14). league_runs: 지금 도전 중인 계정당 한 줄, step = 이긴 방 수(0~5, 5 = 챔피언까지 이김).
+      // 지거나·센터에서 회복하거나·리그 밖(필드)으로 나가면 지운다(일목부터 다시). league_clears: 챔피언을 이길 때마다 한 줄(전당 기록은 다음 단계).
+      db.exec(`CREATE TABLE IF NOT EXISTS league_runs (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        step INTEGER NOT NULL,
+        started_at_ms INTEGER NOT NULL
+      )`);
+      db.exec(`CREATE TABLE IF NOT EXISTS league_clears (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        cleared_at_ms INTEGER NOT NULL
+      )`);
+    },
+  },
 ];
