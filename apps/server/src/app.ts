@@ -8,6 +8,7 @@ import { SurfState, loadSurfWorld } from "./surf.js";
 import { loadRockClimbWorld, rockClimbCheck } from "./rockClimb.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadBerries, pickBerry, pickedToday } from "./berries.js";
+import { claimEventGift, currentEvent, loadEventNpcCell } from "./events.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
@@ -154,6 +155,8 @@ import {
   type TrainerSetRequest,
   TIME_PATH,
   timePeriodAt,
+  EVENT_GIFT_PATH,
+  type EventKind,
   type TimePeriod,
   type TimeResponse,
 } from "@kant/shared";
@@ -242,6 +245,8 @@ export interface BuildAppOptions {
   corsOrigin?: string | null;
   /** 시간대를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_PERIOD). 기본은 서버 한국 시간. */
   periodOverride?: TimePeriod;
+  /** 이벤트를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_EVENT). 기본은 서버 한국 시간 날짜. */
+  eventOverride?: EventKind | null;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -764,7 +769,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // ---- 야생 전투 ----
   const currentPeriod = (): TimePeriod => opts.periodOverride ?? timePeriodAt(chatClock.now());
   // 시간대: 서버 시계 기준 하나, 하루 24분(인증 없는 가벼운 응답). 앱은 시작할 때와 15초마다 한 번씩만 묻는다.
-  app.get(TIME_PATH, async (): Promise<TimeResponse> => ({ period: currentPeriod(), serverMs: chatClock.now() }));
+  app.get(TIME_PATH, async (): Promise<TimeResponse> => ({
+    period: currentPeriod(),
+    serverMs: chatClock.now(),
+    event: currentEvent(chatClock.now(), opts.eventOverride),
+    ...(opts.eventOverride ? { eventForced: true } : {}),
+  }));
   const wildCtx = (): WildCtx | null =>
     gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now(), period: currentPeriod } : null;
   const wildGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
@@ -1086,6 +1096,19 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
     return pickedToday(db, account.id, Date.now());
+  });
+  // 이스터에그 ①: 광장 이벤트 NPC 선물(크리스마스·새해, 계정당 해마다 한 번)
+  const eventNpcCell = loadEventNpcCell(fieldDir);
+  app.post(EVENT_GIFT_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    if (duels?.busy(account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return claimEventGift(db, account.id, presence.positionOf(account.id), eventNpcCell, chatClock.now(), opts.eventOverride);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
   });
   app.post(BERRY_PICK_PATH, async (req, reply) => {
     const g = wildGate(req, reply);

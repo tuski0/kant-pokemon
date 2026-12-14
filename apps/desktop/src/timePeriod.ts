@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GAME_DAY_MS, TIME_PATH, timePeriodAt, type TimePeriod, type TimeResponse } from "@kant/shared";
+import { GAME_DAY_MS, TIME_PATH, eventAt, timePeriodAt, type EventKind, type TimePeriod, type TimeResponse } from "@kant/shared";
 
 /** 시간대 표시(홈 위쪽 줄)용 이름. */
 export const PERIOD_LABEL: Record<TimePeriod, { icon: string; name: string }> = {
@@ -20,6 +20,13 @@ export function tintFor(period: TimePeriod, indoor: boolean): { color: string; o
 /** 서버 시각과 내 컴퓨터 시계의 차이(ms). useGameClock 이 시작할 때 한 번 맞춘다. 날씨 주기(shared rainAmount)처럼 모두가 같아야 하는 곳이 쓴다. */
 let serverOffsetMs = 0;
 export const syncedNowMs = (): number => Date.now() + serverOffsetMs;
+
+/**
+ * 지금 열린 이벤트(크리스마스·새해, 2026-12-14). 서버 시각(KST)으로 직접 판정해 자정에 저절로 바뀌고,
+ * 서버가 시험용으로 고정했을 때(eventForced)만 서버가 알려 준 값을 그대로 쓴다. 필드 그리기 루프에서 매 프레임 불러도 가볍다.
+ */
+let forcedEvent: { event: EventKind | null } | null = null;
+export const eventNow = (): EventKind | null => (forcedEvent ? forcedEvent.event : eventAt(syncedNowMs()));
 
 /** 게임 시각 "HH:MM"(게임 1분 = 실제 1초, 하루 24분). */
 export function formatGameClock(ms: number): string {
@@ -43,6 +50,7 @@ export function useGameClock(url: string): { period: TimePeriod; clock: string }
         if (alive && b && typeof b.serverMs === "number" && Number.isFinite(b.serverMs)) {
           serverOffsetMs = b.serverMs - Date.now();
           setOffset(serverOffsetMs);
+          forcedEvent = b.eventForced ? { event: b.event ?? null } : null;
         }
       })
       .catch(() => {});

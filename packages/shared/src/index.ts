@@ -1040,6 +1040,10 @@ export interface TimeResponse {
   period: TimePeriod;
   /** 서버가 이 시간대를 쟀을 때의 서버 시각(ms). */
   serverMs: number;
+  /** 지금 열린 이벤트(2026-12-14 이스터에그 ①). 없으면 null. 옛 서버 응답에는 없다. */
+  event?: EventKind | null;
+  /** 시험용 환경 변수(KANT_FORCE_EVENT)로 고정한 경우 true. 앱은 이때만 event 를 그대로 믿고, 아니면 서버 시각으로 직접 판정한다(자정에 저절로 바뀌게). */
+  eventForced?: boolean;
 }
 /** 서버 시각(ms) → 게임 시각(0~23). 기준은 유닉스 시각 0 = 게임 0시라서 서버·시험이 같은 값을 얻는다. */
 export function gameHourAt(ms: number): number {
@@ -1052,3 +1056,39 @@ export function timePeriodAt(ms: number): TimePeriod {
   if (hour >= 10 && hour < 20) return "day";
   return "night";
 }
+
+// ---- 이스터에그 ① 크리스마스·새해(2026-12-14): 한국 시간(KST) 12/24~25 = 크리스마스, 1/1 = 새해. 광장 NPC 에게 말을 걸면 계정당 해마다 한 번 선물 ----
+export type EventKind = "christmas" | "newyear";
+export const EVENT_KINDS: readonly EventKind[] = ["christmas", "newyear"];
+/** 서버 시각(ms) → 그때 열린 이벤트(KST). 12/24 00:00 ~ 12/25 23:59:59 = christmas, 1/1 하루 = newyear, 그 밖 null. */
+export function eventAt(ms: number): EventKind | null {
+  const d = new Date(ms + 9 * 3600 * 1000);
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  if (month === 12 && (day === 24 || day === 25)) return "christmas";
+  if (month === 1 && day === 1) return "newyear";
+  return null;
+}
+/** 선물이 해마다 한 번인 기준 해(KST). 크리스마스·새해는 서로 다른 이벤트라 해가 같아도 따로 받는다. */
+export const kstYear = (ms: number): number => new Date(ms + 9 * 3600 * 1000).getUTCFullYear();
+export const EVENT_GIFT_PATH = "/event/gift";
+/** 이벤트 NPC 가 서는 칸: 광장 지도 안쪽 좌표(센터 문 앞 길가, 길을 막지 않는다). 월드 좌표는 world.json 의 plaza 지도 위치를 더한다. */
+export const EVENT_NPC_LOCAL = { x: 12, y: 10 } as const;
+/** 말 걸 때 내 위치와 NPC 칸 사이 허용 거리(맨해튼, 칸 보고가 한 걸음 늦을 수 있어 넉넉히). */
+export const EVENT_RANGE = 3;
+/** 이벤트별 선물: 입력(횟수)과 가방 물건. */
+export const EVENT_GIFTS: Record<EventKind, { input: number; item: string; qty: number }> = {
+  christmas: { input: 5000, item: "ultra-ball", qty: 3 },
+  newyear: { input: 0, item: "poke-ball", qty: 10 },
+};
+export interface EventGiftResponse {
+  ok: true;
+  event: EventKind;
+  /** true 면 올해 이미 받았다(인사만, 아무것도 안 줬다). */
+  already: boolean;
+  input?: number;
+  item?: string;
+  nameKo?: string;
+  qty?: number;
+}
+/** 오류 코드: no_event(409, 지금 이벤트 기간이 아니다), too_far(400), battle_active·duel_active·trade_active(409). */
