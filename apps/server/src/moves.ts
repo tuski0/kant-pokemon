@@ -21,7 +21,7 @@ interface Row {
 }
 type Slot = { moveId: number; pp: number; maxPp: number };
 
-const detail = (m: MoveInfo): MoveDetail => ({ moveId: m.id, nameKo: m.nameKo, typeId: m.typeId, cls: m.damageClass, power: m.power, accuracy: m.accuracy, pp: m.pp });
+const detail = (m: MoveInfo): MoveDetail => ({ moveId: m.id, nameKo: m.nameKo, typeId: m.typeId, cls: m.damageClass, power: m.power, accuracy: m.accuracy, pp: m.pp, ...(m.flavorKo ? { desc: m.flavorKo } : {}) });
 
 function load(db: Database.Database, moves: LoadedMoveData, accountId: string, creatureId: unknown): { row: Row; slots: Slot[] } {
   if (typeof creatureId !== "string") throw new MovesError(404, "creature_not_found");

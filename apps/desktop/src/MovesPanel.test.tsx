@@ -46,7 +46,10 @@ describe("MovesPanel 잊은 기술", () => {
     await act(async () => { fireEvent.keyDown(window, keyInit("z")); });
     await act(async () => { fireEvent.keyDown(window, keyInit("z")); }); // 예 → 칸이 가득이라 잊을 기술 고르기
     expect(container.textContent).toContain("잊을 기술을 고르세요");
-    await act(async () => { fireEvent.keyDown(window, keyInit("z")); });
+    await act(async () => { fireEvent.keyDown(window, keyInit("z")); }); // 고르기 → 한 번 더 확인
+    expect(invoke).not.toHaveBeenCalledWith("learn_move", expect.anything());
+    expect(container.textContent).toContain("을(를) 잊고");
+    await act(async () => { fireEvent.keyDown(window, keyInit("z")); }); // 예
     expect(invoke).toHaveBeenCalledWith("learn_move", { creatureId: "c", moveId: 5, forgetSlot: 0 });
   });
 });
