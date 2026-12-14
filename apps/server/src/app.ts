@@ -1140,7 +1140,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      return searchTreasure(db, treasureCells, g.account.id, ((req.body ?? {}) as { spot?: unknown }).spot, presence.positionOf(g.account.id), chatClock.now());
+      return searchTreasure(db, g.ctx.data, rng, treasureCells, g.account.id, ((req.body ?? {}) as { spot?: unknown }).spot, presence.positionOf(g.account.id), chatClock.now());
     } catch (e) {
       return wildErr(e, reply);
     }

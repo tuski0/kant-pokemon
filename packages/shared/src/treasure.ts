@@ -1,8 +1,9 @@
 // 이스터에그 ④ 보물찾기(2026-12-14): 광장 표지판에서 첫 단서를 얻고, 단서가 가리키는 자리를 바라보고 A 로 조사하면 다음 단서가 나온다.
-// 순서대로만 찾을 수 있고 진행(progress)은 서버에 저장한다. 마지막 자리에서 입력 TREASURE_REWARD_INPUT + 이로치 확정 알 1개(계정당 한 번).
+// 순서대로만 찾을 수 있고 진행(progress)은 서버에 저장한다. 마지막 자리에서 환상의 포켓몬 뮤 Lv.5 + 이로치 확정 알 1개(계정당 한 번).
 export const TREASURE_PATH = "/treasure";
 export const TREASURE_SEARCH_PATH = "/treasure/search";
-export const TREASURE_REWARD_INPUT = 10000;
+export const TREASURE_MEW_ID = 151;
+export const TREASURE_MEW_LEVEL = 5;
 
 /** 조사 칸. map·x·y 는 그 지도 안 칸 좌표(월드 좌표는 world.json 의 지도 위치를 더한다). 칸 하나를 바라보고 A. */
 export interface TreasureSpot {
@@ -29,7 +30,7 @@ export const TREASURE_CLUES: readonly string[] = [
   "바위 곁에 쪽지가 끼워져 있다. '용케 찾았구나. 흔들리는 옛 탑이 선 마을로 가라. 탑 앞 팻말 아래 마당에서 기다리겠다.'",
   "마당 흙 속에서 쪽지가 나왔다. '탑의 마을에서 동쪽 길을 따라가라. 어둠으로 이어지는 동굴 팻말 밑을 보라.'",
   "마지막 쪽지다. '이제 돌아갈 시간. 모든 길이 모이는 광장, 남동쪽 길목 팻말 위 땅 속에 보물이 잠들어 있다.'",
-  "땅 속에서 낡은 상자가 나왔다! 안에는 입력 10,000회 몫의 보물과 반짝이는 알이 들어 있었다.",
+  "땅 속에서 낡은 상자가 나왔다! 안에는 반짝이는 알이 들어 있었다. 그때 상자 밑에서 무언가 튀어나왔다. 환상의 포켓몬 뮤다!",
 ];
 export const TREASURE_STEPS = TREASURE_SPOTS.length;
 
@@ -44,6 +45,6 @@ export interface TreasureSearchResponse {
   spot: number;
   progress: number;
   /** 보물을 이번에 받았을 때만 */
-  reward?: { input: number; shinyEgg: true };
+  reward?: { mew: { speciesId: number; level: number; shiny: boolean }; shinyEgg: true };
 }
 /** 오류: invalid_spot 400, too_far 400, battle_active·duel_active·trade_active 409. */

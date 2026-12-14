@@ -26,7 +26,7 @@ export function treasureText(r: Pick<TreasureSearchResponse, "status" | "spot" |
   if (r.status === "nothing") return null;
   if (r.status === "again") return r.spot === TREASURE_STEPS - 1 ? "상자가 있던 자리다. 보물은 이미 찾았다." : TREASURE_CLUES[r.spot] ?? null;
   const clue = TREASURE_CLUES[r.spot] ?? "";
-  return r.reward ? `${clue} 입력 ${r.reward.input.toLocaleString("en-US")}회와 알을 받았다! (알은 가방에서 부화시킬 수 있다. 반짝이는 무언가가 태어날 것 같다.)` : clue;
+  return r.reward ? `${clue} 뮤${r.reward.mew.shiny ? "(이로치!)" : ""} Lv.${r.reward.mew.level}와 알을 받았다! (알은 가방에서 부화시킬 수 있다. 반짝이는 무언가가 태어날 것 같다.)` : clue;
 }
 
 const ERRORS: Record<string, string> = {

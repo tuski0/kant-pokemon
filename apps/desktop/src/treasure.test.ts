@@ -18,7 +18,7 @@ describe("보물찾기 앱 도우미", () => {
     expect(treasureText({ status: "found", spot: 0 })).toBe(TREASURE_CLUES[0]);
     expect(treasureText({ status: "again", spot: 2 })).toBe(TREASURE_CLUES[2]);
     expect(treasureText({ status: "again", spot: 6 })).toContain("이미 찾았다");
-    expect(treasureText({ status: "found", spot: 6, reward: { input: 10000, shinyEgg: true } })).toContain("10,000회");
+    expect(treasureText({ status: "found", spot: 6, reward: { mew: { speciesId: 151, level: 5, shiny: false }, shinyEgg: true } })).toContain("뮤 Lv.5");
   });
   it("오류 문구와 가방 지도 줄(찾은 단서만, 보물 칸 제외)", () => {
     expect(treasureError("too_far")).toContain("가까이");
