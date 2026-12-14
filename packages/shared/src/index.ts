@@ -957,6 +957,7 @@ export interface LearnMoveRequest {
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
 export * from "./treasure.js";
+export * from "./rareball.js";
 
 // ---- 고정 위치 줍기 아이템(알프의 유적 등, 계정당 한 번) ----
 export const PICKUPS_PATH = "/pickups";

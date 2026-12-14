@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { LoadedGameData } from "@kant/gamedata";
+import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import { createAccount } from "../src/accounts.js";
 import { BagError, useItemOn } from "../src/bag.js";
 import { openDb, runMigrations } from "../src/db/index.js";
@@ -98,5 +98,16 @@ describe("이상한사탕", () => {
     db.prepare(`UPDATE creatures SET level = 10 WHERE id = 'c'`).run();
     db.prepare(`UPDATE player_bag SET qty = 0`).run();
     expect(err(() => useItemOn(db, data, acc, "rare-candy", "c"))?.code).toBe("no_item");
+  });
+  it("새 레벨에 배우는 기술이 있으면 learnable 개수를 돌려준다(전투 레벨업 뒤와 같은 기준), 없으면 0", () => {
+    addCreature("c", 20, null);
+    give("rare-candy", 2);
+    const moves = { learnsets: { "1": [[51, 33], [51, 45], [60, 99], [50, 1]] } } as unknown as LoadedMoveData;
+    expect(useItemOn(db, data, acc, "rare-candy", "c", moves)).toMatchObject({ level: 51, learnable: 2 });
+    expect(useItemOn(db, data, acc, "rare-candy", "c", moves)).toMatchObject({ level: 52, learnable: 0 });
+    // 기술 자료가 없으면(옛 서버·시험) 0
+    addCreature("d", 20, null);
+    db.prepare(`UPDATE player_bag SET qty = 1 WHERE account_id = ?`).run(acc);
+    expect(useItemOn(db, data, acc, "rare-candy", "d")).toMatchObject({ learnable: 0 });
   });
 });

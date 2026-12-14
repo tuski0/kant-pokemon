@@ -710,4 +710,25 @@ export const migrations: Migration[] = [
       db.exec(`ALTER TABLE players ADD COLUMN shiny_eggs INTEGER NOT NULL DEFAULT 0`);
     },
   },
+  {
+    version: 48,
+    name: "rare_balls",
+    up(db) {
+      // 이스터에그 ⑤ 희귀 아이템볼(2026-12-14): 계정당 KST 하루 한 줄(UNIQUE) = 하루 최대 한 번 나온다.
+      // kind 는 주울 때까지 앱에 알리지 않는다. expired_at_ms = 구간을 나가 사라진 볼, picked_at_ms = 주운 볼(지급은 한 번).
+      db.exec(`CREATE TABLE IF NOT EXISTS rare_balls (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        day INTEGER NOT NULL,
+        map_id TEXT NOT NULL,
+        x INTEGER NOT NULL,
+        y INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        picked_at_ms INTEGER,
+        expired_at_ms INTEGER,
+        UNIQUE (account_id, day)
+      )`);
+    },
+  },
 ];
