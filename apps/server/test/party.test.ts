@@ -7,6 +7,7 @@ import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
 import { migrations } from "../src/db/migrations.js";
 import { insertCreature } from "../src/starter.js";
+import { sortFaintedToBack } from "../src/party.js";
 
 function fakeData(): LoadedGameData {
   const species: SpeciesData[] = [1, 2, 3].map((id) => ({
@@ -230,5 +231,50 @@ describe("representative", () => {
     const again = (await rep(c, ids[3]!)).json() as CreaturesResponse;
     expect(again.party).toEqual(r.party);
     expect(r.representativeId).toBe(ids[3]);
+  });
+});
+
+describe("sortFaintedToBack (전투 뒤 기절한 포켓몬은 맨 뒤로)", () => {
+  const hp = (id: string, v: number | null) => db.prepare(`UPDATE creatures SET cur_hp = ? WHERE id = ?`).run(v, id);
+
+  it("대표가 기절하면 맨 뒤로, 나머지는 앞으로 당겨져 새 대표가 바뀐다", async () => {
+    const c = await setup();
+    const ids = give(c, 4);
+    hp(ids[0]!, 0);
+    db.transaction(() => sortFaintedToBack(db, c.accountId))();
+    const r = await list(c);
+    expect(r.party).toEqual([ids[1], ids[2], ids[3], ids[0]]);
+    expect(r.representativeId).toBe(ids[1]);
+  });
+
+  it("여러 마리가 기절해도 서로의 원래 순서를 지키고 산 포켓몬도 순서를 지킨다", async () => {
+    const c = await setup();
+    const ids = give(c, 5);
+    hp(ids[0]!, 0);
+    hp(ids[2]!, 0);
+    hp(ids[3]!, 0);
+    db.transaction(() => sortFaintedToBack(db, c.accountId))();
+    expect((await list(c)).party).toEqual([ids[1], ids[4], ids[0], ids[2], ids[3]]);
+  });
+
+  it("기절한 포켓몬이 없거나 모두 기절이면 순서가 그대로다", async () => {
+    const c = await setup();
+    const ids = give(c, 3);
+    db.transaction(() => sortFaintedToBack(db, c.accountId))();
+    expect((await list(c)).party).toEqual(ids);
+    for (const id of ids) hp(id, 0);
+    db.transaction(() => sortFaintedToBack(db, c.accountId))();
+    expect((await list(c)).party).toEqual(ids);
+  });
+
+  it("박스의 기절한 포켓몬은 건드리지 않는다", async () => {
+    const c = await setup();
+    const ids = give(c, 8);
+    hp(ids[7]!, 0);
+    hp(ids[1]!, 0);
+    db.transaction(() => sortFaintedToBack(db, c.accountId))();
+    const r = await list(c);
+    expect(r.party).toEqual([ids[0], ids[2], ids[3], ids[4], ids[5], ids[1]]);
+    expect(r.boxes[0]!.slots.slice(0, 2)).toEqual([ids[6], ids[7]]);
   });
 });

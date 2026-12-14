@@ -186,6 +186,10 @@ pub fn start(app: &AppHandle) {
                             let _ = app.emit("chat-event", ev);
                         }
                         for ev in c.take_duel() {
+                            // 대전이 끝나면 기절한 포켓몬이 파티 맨 뒤로 가 대표가 바뀔 수 있다.
+                            if ev["type"] == "duel_end" {
+                                crate::creature::refresh_representative(&app);
+                            }
                             let _ = app.emit("duel-event", ev);
                         }
                         for ev in c.take_trade() {

@@ -138,6 +138,25 @@ export function setRepresentative(db: Database.Database, accountId: string, crea
   })();
 }
 
+/**
+ * 전투가 끝난 뒤 파티 정렬(2026-12-14): 체력 0 인 파티 포켓몬을 모두 맨 뒤로 보내고(서로의 원래 순서 유지)
+ * 살아 있는 포켓몬은 원래 순서대로 앞으로 당긴다(안정 정렬). 새 대표 = 살아 있는 포켓몬 중 가장 앞.
+ * cur_hp 가 NULL 이면 가득 찬 체력이다. 바뀐 게 없으면 아무것도 쓰지 않는다. 호출자의 트랜잭션 안에서 쓴다.
+ * 전멸(모두 기절)이면 순서가 그대로다. 알은 포켓몬 행이 아니라 계정의 개수(players.eggs)라 파티 순서와 무관하다.
+ */
+export function sortFaintedToBack(db: Database.Database, accountId: string): void {
+  const party = db
+    .prepare(`SELECT id, party_slot, cur_hp FROM creatures WHERE account_id = ? AND party_slot IS NOT NULL ORDER BY party_slot`)
+    .all(accountId) as { id: string; party_slot: number; cur_hp: number | null }[];
+  const alive = party.filter((r) => r.cur_hp === null || r.cur_hp > 0);
+  const order = [...alive, ...party.filter((r) => !(r.cur_hp === null || r.cur_hp > 0))];
+  if (order.every((r, i) => r.party_slot === i)) return;
+  // 같은 계정의 슬롯 유일 제약이 있을 수 있어 먼저 비운 뒤 다시 채운다.
+  for (const r of order) setPlace(db, r.id, clear);
+  order.forEach((r, i) => setPlace(db, r.id, inPartyAt(i)));
+  syncRepresentative(db, accountId);
+}
+
 export interface Layout {
   party: string[];
   boxes: { box: number; slots: (string | null)[] }[];
