@@ -49,7 +49,7 @@ export function sightedFieldTrainer(list: readonly FieldTrainer[], defeated: Rea
   let best: FieldSighted | null = null;
   const occupied = new Set(list.map((t) => `${t.x},${t.y}`));
   for (const t of list) {
-    if (isTalker(t) || defeated.has(t.id)) continue;
+    if (isTalker(t) || t.id === "red" || defeated.has(t.id)) continue; // 레드(이스터에그 ②)는 바라보고 A 로만 싸운다
     const [dx, dy] = VEC[t.dir];
     for (let k = 1; k <= FIELD_SIGHT; k++) {
       const x = t.x + dx * k;

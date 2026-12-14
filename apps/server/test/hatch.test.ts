@@ -217,3 +217,15 @@ describe("POST /egg/hatch", () => {
   });
 });
 
+
+describe("이로치 확정 알(이스터에그 ④ 보물찾기)", () => {
+  it("shiny_eggs 가 있으면 추첨이 실패해도(shiny=false) 이로치로 부화하고 하나만 줄어든다. 다음 알은 보통 추첨", async () => {
+    const { app, token, id } = await setup({ balance: 5000, eggs: 2 });
+    db.prepare(`UPDATE players SET shiny_eggs = 1 WHERE id = ?`).run(id);
+    const a = (await hatch(app, token, "s1")).json() as EggHatchResponse;
+    expect(a.creature.shiny).toBe(true);
+    expect(db.prepare(`SELECT shiny_eggs AS s, eggs AS e FROM players WHERE id = ?`).get(id)).toEqual({ s: 0, e: 1 });
+    const b = (await hatch(app, token, "s2")).json() as EggHatchResponse;
+    expect(b.creature.shiny).toBeFalsy();
+  });
+});

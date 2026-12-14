@@ -9,6 +9,7 @@ import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
 import { bagCounts, useBagItem } from "./shop.js";
 import { teamFor, trainerDef } from "./trainers.js";
+import { redUnlocked, redWin } from "./red.js";
 import { LeagueError, leagueDefeatedIds, leagueEnter, leagueReset, leagueWin } from "./league.js";
 import { leagueMoveset, smartAction } from "./leagueAi.js";
 import { insertCreature, rollShiny, toCreature } from "./starter.js";
@@ -807,7 +808,7 @@ function enemyAction(ctx: WildCtx, st: BattleState, data: Parameters<typeof runT
   const usable = eMon.moves.map((m, i) => (m.pp > 0 ? i : -1)).filter((i) => i >= 0);
   return { kind: "move", slot: usable.length > 0 ? usable[ctx.rng.int(usable.length)]! : 0 };
 }
-const isSmart = (s: Saved): boolean => !!s.meta.trainer && !!trainerDef(s.meta.trainer.id)?.league;
+const isSmart = (s: Saved): boolean => !!s.meta.trainer && !!(trainerDef(s.meta.trainer.id)?.league || trainerDef(s.meta.trainer.id)?.fixed);
 
 function pickEncounter(rng: Rng, section: number, sea = false, period: TimePeriod = "day") {
   const table = sea ? seaTable(section, period) : encounterTable(section, period);
@@ -862,7 +863,7 @@ export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView 
 }
 
 const BALLS = ["poke-ball", "great-ball", "ultra-ball", "master-ball"];
-const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => i.cat === "heal" || i.cat === "status").map((i) => i.id);
+const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => (i.cat === "heal" || i.cat === "status") && !(i as { levelUp?: boolean }).levelUp).map((i) => i.id);
 
 function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
   const bag = bagCounts(db, accountId);
@@ -917,6 +918,7 @@ export function getTrainers(db: Database.Database, accountId: string): GymTraine
     badges: (db.prepare(`SELECT badge_id FROM badges WHERE account_id = ? ORDER BY earned_at_ms, badge_id`).all(accountId) as { badge_id: string }[]).map((r) => r.badge_id),
     // 포켓몬리그는 도전 중인 연전에서 이긴 방만 합쳐 보낸다(league-*, 리그를 나가면 사라진다).
     defeated: [...(db.prepare(`SELECT trainer_id FROM trainer_defeats WHERE account_id = ? ORDER BY defeated_at_ms, trainer_id`).all(accountId) as { trainer_id: string }[]).map((r) => r.trainer_id), ...leagueDefeatedIds(db, accountId)],
+    redOpen: redUnlocked(db, accountId),
   };
 }
 
@@ -934,6 +936,9 @@ export function startTrainer(db: Database.Database, ctx: WildCtx, accountId: str
         if (e instanceof LeagueError) throw new WildError(e.status, e.code, e.extra);
         throw e;
       }
+    } else if (def.fixed) {
+      // 레드(이스터에그 ②): 포켓몬리그 우승 계정만, 몇 번이든 다시 싸울 수 있다(이긴 기록으로 막지 않는다).
+      if (!redUnlocked(db, accountId)) throw new WildError(403, "not_unlocked");
     } else if (db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.id)) throw new WildError(409, "already_defeated");
     if (!def.league && def.requires && !db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.requires)) throw new WildError(409, "order_required", { needs: def.requires });
     const ids = getLayout(db, accountId).party;
@@ -942,7 +947,7 @@ export function startTrainer(db: Database.Database, ctx: WildCtx, accountId: str
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
     const topLevel = Math.max(...rows.map((r) => r.level));
-    const foes = teamFor(def, badgeCount(db, accountId), topLevel).map(([sp, lv]) => (def.league ? leagueMon(ctx, sp, lv) : enemyMon(ctx, sp, lv)));
+    const foes = teamFor(def, badgeCount(db, accountId), topLevel).map(([sp, lv]) => (def.league || def.fixed ? leagueMon(ctx, sp, lv) : enemyMon(ctx, sp, lv)));
     const saved: Saved = { state: newBattle(mons, foes), meta: { section: 0, creatureIds: ids, attempts: 0, trainer: { id: def.id, nameKo: def.nameKo } } };
     save(db, accountId, saved, ctx.now());
     return { battle: view(db, accountId, ctx, saved, null), events: [] };
@@ -1131,6 +1136,10 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
   const def = trainerDef(trainerId);
   if (!def) return;
   const now = ctx.now();
+  if (def.fixed) {
+    redWin(db, accountId, now); // 레드: 보상 없이 기록만(같은 승리를 정산하는 이 함수는 전투 끝에 한 번만 불린다)
+    return;
+  }
   if (def.league) {
     // 포켓몬리그: 보상 없이 연전 진행만 기록한다(한 번만 올라간다)
     leagueWin(db, accountId, def.id, now);

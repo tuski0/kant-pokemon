@@ -659,4 +659,76 @@ export const migrations: Migration[] = [
       // 3단계에서 이미 우승 기록이 있는 계정은 보상을 받은 것으로 막지 않는다(그 기록엔 보상이 없었다) — 다음 우승이 첫 보상이 된다.
     },
   },
+  {
+    version: 44,
+    name: "event_gifts",
+    up(db) {
+      // 이스터에그 ① 크리스마스·새해 선물(2026-12-14): 계정당 이벤트·해(KST)마다 한 번. PRIMARY KEY 가 재처리·재전송에도 두 번 지급을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS event_gifts (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        event TEXT NOT NULL,
+        year INTEGER NOT NULL,
+        claimed_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, event, year)
+      )`);
+    },
+  },
+  {
+    version: 45,
+    name: "red_defeats",
+    up(db) {
+      // 이스터에그 ② 은빛산 정상의 레드(2026-12-14): 보상 없이 기록만. 처음 이긴 시각·마지막 시각·횟수.
+      db.exec(`CREATE TABLE IF NOT EXISTS red_defeats (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        first_at_ms INTEGER NOT NULL,
+        last_at_ms INTEGER NOT NULL,
+        wins INTEGER NOT NULL
+      )`);
+    },
+  },
+  {
+    version: 46,
+    name: "devroom_certificates",
+    up(db) {
+      // 이스터에그 ③ 개발자 방(2026-12-14): 도감 완성 증서를 받은 기록(계정당 한 번). 증서 물건은 player_items 에 같이 넣는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS devroom_certificates (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        claimed_at_ms INTEGER NOT NULL
+      )`);
+    },
+  },
+  {
+    version: 47,
+    name: "treasure_hunt",
+    up(db) {
+      // 이스터에그 ④ 보물찾기(2026-12-14): 진행(찾은 칸 수, 계정당 한 줄)과 이로치 확정 알 수. shiny_eggs ≤ eggs 이고 부화 때 먼저 쓴다.
+      db.exec(`CREATE TABLE IF NOT EXISTS treasure_progress (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        progress INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )`);
+      db.exec(`ALTER TABLE players ADD COLUMN shiny_eggs INTEGER NOT NULL DEFAULT 0`);
+    },
+  },
+  {
+    version: 48,
+    name: "rare_balls",
+    up(db) {
+      // 이스터에그 ⑤ 희귀 아이템볼(2026-12-14): 계정당 KST 하루 한 줄(UNIQUE) = 하루 최대 한 번 나온다.
+      // kind 는 주울 때까지 앱에 알리지 않는다. expired_at_ms = 구간을 나가 사라진 볼, picked_at_ms = 주운 볼(지급은 한 번).
+      db.exec(`CREATE TABLE IF NOT EXISTS rare_balls (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        day INTEGER NOT NULL,
+        map_id TEXT NOT NULL,
+        x INTEGER NOT NULL,
+        y INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        picked_at_ms INTEGER,
+        expired_at_ms INTEGER,
+        UNIQUE (account_id, day)
+      )`);
+    },
+  },
 ];

@@ -124,6 +124,51 @@ pub async fn berry_pick(app: AppHandle, id: String) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/berry/pick", Some(serde_json::json!({ "id": id }))).await
 }
 
+/// 이스터에그 ⑤ 희귀 아이템볼: 바깥·동굴 구간에 들어설 때 서버에 굴려 달라고 한다(3%·칸·내용은 서버가 판정, 지금 볼이 있으면 그대로 돌려준다).
+#[tauri::command]
+pub async fn rareball_roll(app: AppHandle, map_id: String) -> Result<Value, String> {
+    if !valid_pickup_id(&map_id) {
+        return Err("not_found".to_string());
+    }
+    crate::creature::call(app, "POST", "/rareball/roll", Some(serde_json::json!({ "mapId": map_id }))).await
+}
+
+/// 희귀 아이템볼을 줍는다(`id` 는 서버가 발급한 값). 위치·사라졌는지·이미 주웠는지는 서버가 확인하고 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn rareball_pick(app: AppHandle, id: String) -> Result<Value, String> {
+    if !valid_pickup_id(&id) {
+        return Err("not_found".to_string());
+    }
+    crate::creature::call(app, "POST", "/rareball/pick", Some(serde_json::json!({ "id": id }))).await
+}
+
+/// 광장 이벤트 NPC(크리스마스·새해)에게 선물을 받는다. 기간·위치·올해 이미 받았는지는 서버가 확인하고(이미 받았으면 `already: true`) 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn event_gift(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/event/gift", Some(serde_json::json!({}))).await
+}
+
+/// 개발자 방 '만든 사람'에게 도감 완성 증서를 받는다. 도감 완성 여부·이미 받았는지는 서버가 확인하고(이미 받았으면 `already: true`) 오류 코드(`not_complete` 등)를 그대로 전달한다.
+#[tauri::command]
+pub async fn devroom_certificate(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/devroom/certificate", Some(serde_json::json!({}))).await
+}
+
+/// 이스터에그 ④ 보물찾기: 진행(찾은 칸 수).
+#[tauri::command]
+pub async fn treasure_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/treasure", None).await
+}
+
+/// 보물찾기 칸 조사(`spot` 0~6). 차례·위치·보상은 서버가 판정하고 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn treasure_search(app: AppHandle, spot: u32) -> Result<Value, String> {
+    if spot > 6 {
+        return Err("invalid_spot".to_string());
+    }
+    crate::creature::call(app, "POST", "/treasure/search", Some(serde_json::json!({ "spot": spot }))).await
+}
+
 /// 알프의 유적 퍼즐: 푼 목록.
 #[tauri::command]
 pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {

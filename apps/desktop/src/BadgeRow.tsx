@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { BADGE_NAMES } from "./trainerBattle";
 
-/** 뱃지 id → 화면 이름. 지금 구현된 뱃지만 있다. */
-export const BADGE_NAMES: Record<string, string> = { boulder: "회색배지", zephyr: "제퍼배지", plain: "플레인배지" };
+/** 뱃지 id → 화면 이름. 표는 trainerBattle.ts 한 곳에 있다. */
+export { BADGE_NAMES };
 /** 1~5세대 전체 뱃지 칸 수(앞으로 늘어날 자리 포함) */
 export const BADGE_SLOTS = 5;
 

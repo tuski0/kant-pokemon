@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { alphPuzzleOfDoor, interiorKindOfDoor, PLAZA, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { alphPuzzleOfDoor, interiorKindOfDoor, PLAZA, timePeriodAt, type EventGiftResponse, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { aLabel, dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel, useControls } from "./keymap";
 import { type FishingRun, startFishing } from "./fishing";
@@ -28,12 +28,16 @@ import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, cl
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
-import { syncedNowMs, tintFor, useGameClock } from "./timePeriod";
+import { eventNow, syncedNowMs, tintFor, useGameClock } from "./timePeriod";
 import { drawWeather, weatherAmount, WEATHER_FRAME_MS, type WeatherKind } from "./weather";
+import { redNpcFor } from "./redNpc";
+import { effectiveWeather, eventGiftError, eventGiftText, eventNpcFor, isEventNpc } from "./eventNpc";
 import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
+import { treasureError, treasureInFront, treasureText } from "./treasure";
+import { isRareCell, outdoorMapId, rareCell, rareErrorText, rareIdOf, rarePickText } from "./rareBall";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -240,14 +244,19 @@ function TimeTint({ url, lightRef }: { url: string; lightRef: RefObject<HTMLCanv
 function WeatherLayer() {
   const loc = useFieldLoc();
   const area = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
-  const kind: WeatherKind | null = area && !area.indoor ? (area.weather ?? null) : null;
+  // 광장은 이벤트 기간에 눈(크리스마스)·불꽃(새해)이 덧씌워진다. 어느 쪽인지는 프레임마다 판정한다(자정에 저절로 바뀐다).
+  const outdoor = !!area && !area.indoor;
+  const areaId = area?.id;
+  const mapWeather = area?.weather;
+  const watch = outdoor && (!!mapWeather || areaId === "plaza");
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!kind) return;
+    if (!watch) return;
     const c = ref.current;
     if (!c) return;
     let last = 0;
     let raf = 0;
+    let shown = false;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       if (document.hidden || t - last < WEATHER_FRAME_MS) return;
@@ -262,12 +271,21 @@ function WeatherLayer() {
       const ctx = c.getContext("2d");
       if (!ctx) return;
       const ms = syncedNowMs();
-      drawWeather(ctx, kind, w, h, ms, weatherAmount(kind, ms));
+      const k = effectiveWeather(areaId, mapWeather, eventNow());
+      if (!k) {
+        if (shown) ctx.clearRect(0, 0, w, h);
+        shown = false;
+        return;
+      }
+      shown = true;
+      // 불꽃은 낮에는 약하게(0.5), 밤에는 또렷하게
+      const amount = k === "fireworks" ? (timePeriodAt(ms) === "night" ? 1 : 0.5) : weatherAmount(k, ms);
+      drawWeather(ctx, k, w, h, ms, amount);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [kind]);
-  if (!kind) return null;
+  }, [watch, areaId, mapWeather]);
+  if (!watch) return null;
   return <canvas ref={ref} className="weather-layer" aria-hidden="true" />;
 }
 
@@ -295,6 +313,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerN = useRef(0);
   useEffect(() => () => void (bannerTimer.current && clearTimeout(bannerTimer.current)), []);
+  useEffect(() => () => void (rareTimer.current && clearTimeout(rareTimer.current)), []);
   // 타운맵이 내 방향 화살표를 그리려고 읽는다.
   useEffect(() => {
     setFacingSource(() => walk.current?.facing);
@@ -326,8 +345,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const smashBusy = useRef(false);
   const takenPickups = useRef(new Set<string>());
   const pickupBusy = useRef(false);
+  /** 이스터에그 ⑤ 희귀 아이템볼: 서버가 이 구간에서 나에게만 내려 준 볼(없으면 null)과 지금 구간 id. 구간을 나가면 지운다. */
+  const rareBall = useRef<{ id: string; x: number; y: number } | null>(null);
+  const rareMap = useRef<string | null>(null);
+  const rareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const berryDay = useRef(new BerryDay());
   const berryBusy = useRef(false);
+  const treasureBusy = useRef(false);
   // 괴력으로 민 바위(처음 자리 키 → 지금 자리, 메모리만: 앱을 다시 켜면 제자리)와 폭포 이동 중 표시
   const boulderMoves = useRef(new Map<string, TreeCell>());
   const boulderBusy = useRef(false);
@@ -342,7 +366,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
   const bouldersNow = (r: Resources): TreeCell[] => (r.boulderImg ? boulderCells(r.world.boulders, boulderMoves.current) : []);
-  const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? standingPickups(r.world.pickups, takenPickups.current) : []);
+  const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? [...standingPickups(r.world.pickups, takenPickups.current), ...rareCell(rareBall.current)] : []);
   /** 열매나무: 그림이 있을 때만 서고, 따기 전·후 모두 길을 막는다. */
   const berriesNow = (r: Resources): BerryCell[] => (r.berryImg ? (r.world.berries ?? []) : []);
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
@@ -352,6 +376,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const legendsNow = (r: Resources) => (r.world.legendaries ?? []).filter((l) => !legendCaught.current.has(l.id));
   // 필드 트레이너: 이긴 목록(서버 기록, 받기 전엔 시야를 쓰지 않는다)·옮겨 선 자리·보는 방향·"!"·그림(시트별)
   const trainerDefeated = useRef<Set<string> | null>(null);
+  const redOpen = useRef(false);
   const trainerMoved = useRef(new Map<string, { x: number; y: number }>());
   const trainerFace = useRef(new Map<string, Dir>());
   const trainerExclaim = useRef<string | null>(null);
@@ -359,7 +384,17 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const trainerTimers = useRef<number[]>([]);
   const trainerSheets = useRef(new Map<string, HTMLImageElement | "loading">());
   /** 지금 서 있는 필드 트레이너(걸어온 자리 반영) */
-  const trainersNow = (r: Resources): FieldTrainer[] => (r.world.trainers ?? []).map((t) => ({ ...t, ...(trainerMoved.current.get(t.id) ?? {}) }));
+  const trainersNow = (r: Resources): FieldTrainer[] => {
+    const list = (r.world.trainers ?? []).map((t) => ({ ...t, ...(trainerMoved.current.get(t.id) ?? {}) }));
+    // 이스터에그 ①: 크리스마스·새해 기간에만 광장에 서는 이벤트 NPC(산타·새해 인사). 기간은 서버 시각(KST)이라 자정에 저절로 나타나고 사라진다.
+    const plaza = r.world.maps?.find((m) => m.id === "plaza");
+    const ev = eventNpcFor(eventNow(), plaza ?? null);
+    if (ev) list.push({ ...ev, ...(trainerFace.current.has(ev.id) ? { dir: trainerFace.current.get(ev.id)! } : {}) });
+    // 이스터에그 ②: 포켓몬리그 우승 계정(서버 redOpen)에게만 은빛산 정상에 레드가 선다.
+    const red = redNpcFor(redOpen.current, r.world.maps?.find((m) => m.id === "jh-5-top") ?? null);
+    if (red) list.push({ ...red, ...(trainerFace.current.has(red.id) ? { dir: trainerFace.current.get(red.id)! } : {}) });
+    return list;
+  };
   // 얼음 미끄러짐: 얼음 칸에 도착하면 같은 방향으로 계속 걷는다(막히거나 얼음이 끝나면 멈춘다, 도중 방향키는 무시)
   const slideDir = useRef<Dir | null>(null);
   const iceCache = useRef<{ w: WorldJson | null; s: Set<string> }>({ w: null, s: new Set() });
@@ -798,6 +833,24 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const maps = r.world.maps ?? [];
     setExitHint(caveExitHint(maps, r.world.warps, x, y));
     setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics, doors: r.world.doors });
+    // 구간이 바뀌면 이전 볼은 사라지고, 새 바깥·동굴 구간이면 서버에 굴려 달라고 한다(서버가 내 위치를 알도록 잠깐 기다린 뒤).
+    const mapId = outdoorMapId(maps, x, y);
+    if (mapId !== rareMap.current) {
+      rareMap.current = mapId;
+      rareBall.current = null;
+      if (rareTimer.current) clearTimeout(rareTimer.current);
+      if (mapId) {
+        rareTimer.current = setTimeout(() => {
+          invoke<{ ball: { id: string; x: number; y: number } | null }>("rareball_roll", { mapId })
+            .then((v) => {
+              if (rareMap.current !== mapId) return;
+              rareBall.current = v.ball;
+              if (v.ball && !raf.current) drawRef.current();
+            })
+            .catch(() => {});
+        }, 700);
+      }
+    }
     const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
     lastArea.current = b.last;
     if (!b.show) return;
@@ -1129,6 +1182,27 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (pickupBusy.current) return true;
     pickupBusy.current = true;
     keys.current = { held: [], run: false, bike: keys.current.bike };
+    if (isRareCell(p)) {
+      invoke<{ nameKo: string }>("rareball_pick", { id: rareIdOf(p) })
+        .then((v) => {
+          sfx("pop");
+          rareBall.current = null;
+          if (!raf.current) drawRef.current();
+          say(rarePickText(v));
+        })
+        .catch((e: unknown) => {
+          sfx("deny");
+          if (String(e) === "gone" || String(e) === "not_found") {
+            rareBall.current = null;
+            if (!raf.current) drawRef.current();
+          }
+          say(rareErrorText(e));
+        })
+        .finally(() => {
+          pickupBusy.current = false;
+        });
+      return true;
+    }
     invoke<PickupTakeResponse>("pickup_take", { id: p.id })
       .then((v) => {
         sfx("pop");
@@ -1179,6 +1253,31 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       })
       .finally(() => {
         berryBusy.current = false;
+      });
+    return true;
+  };
+  // 이스터에그 ④ 보물찾기: 단서 칸을 바라보고 A. 차례·위치·보상은 서버가 판정하고, 차례가 아니면 아무 반응이 없다.
+  const treasureFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const spot = treasureInFront(r.world.maps, { x: st.x, y: st.y, facing: st.facing });
+    if (spot === null) return false;
+    if (treasureBusy.current) return true;
+    treasureBusy.current = true;
+    invoke<Parameters<typeof treasureText>[0]>("treasure_search", { spot })
+      .then((v) => {
+        const text = treasureText(v);
+        if (!text) return;
+        sfx("pop");
+        say(text);
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(treasureError(e));
+      })
+      .finally(() => {
+        treasureBusy.current = false;
       });
     return true;
   };
@@ -1284,6 +1383,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     invoke<GymTrainersResponse>("trainers_get")
       .then((r) => {
         trainerDefeated.current = new Set(r.defeated);
+        redOpen.current = r.redOpen === true;
       })
       .catch(() => {});
   };
@@ -1336,6 +1436,26 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     }, 500);
     return true;
   };
+  // 이벤트 NPC 선물: 기간·위치·올해 받았는지는 서버가 확인한다(이미 받았으면 인사만). 재전송해도 두 번 받지 않는다.
+  const giftBusy = useRef(false);
+  const eventGift = (fallback: string) => {
+    const ev = eventNow();
+    if (!ev) return say(fallback);
+    if (giftBusy.current) return;
+    giftBusy.current = true;
+    invoke<EventGiftResponse>("event_gift")
+      .then((v) => {
+        if (!v.already) sfx("pop");
+        say(eventGiftText(v.event, v));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(eventGiftError(e));
+      })
+      .finally(() => {
+        giftBusy.current = false;
+      });
+  };
   // 바로 앞이 트레이너·말 거는 사람이면 말을 건다(이기기 전이면 대사 뒤 싸움, 이긴 뒤엔 이긴 뒤 대사).
   const trainerFront = (): boolean => {
     const st = walk.current;
@@ -1347,7 +1467,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     keys.current = { held: [], run: false, bike: keys.current.bike };
     trainerFace.current.set(t.id, dirToward(t.x, t.y, st.x, st.y));
     drawRef.current();
-    if (isTalker(t)) say(t.line);
+    if (isEventNpc(t)) eventGift(t.line);
+    else if (isTalker(t)) say(t.line);
     else if (trainerDefeated.current?.has(t.id)) say(t.afterLine);
     else if (!trainerDefeated.current) say("...");
     else {
@@ -1771,7 +1892,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !climbFront() && !pickupFront() && !berryFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !climbFront() && !pickupFront() && !berryFront() && !treasureFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

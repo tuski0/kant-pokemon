@@ -19,6 +19,16 @@ export type WorldFocus = {
   facing?: Side | null;
   /** 건물 이름표(센터·상점·체육관 등) */
   buildings?: ViewBuilding[];
+  /** 지역 전체 보기(있으면 구간 한 장 대신 이것을 그린다). 좌표는 월드 칸. */
+  region?: {
+    maps: { id: string; name: string; x: number; y: number; w: number; h: number }[];
+    bounds: { x: number; y: number; w: number; h: number };
+    /** 고른 구간 id */
+    selected: string;
+    /** 내 위치 점(월드 칸 좌표). 바깥에 있을 때만 */
+    dot: { x: number; y: number } | null;
+    onSelect?: (id: string) => void;
+  };
   exits: ViewExit[];
   /** 고른 출구(깜박이며 강조). 출구가 아닌 것(지금 위치로·공중날기)을 골랐으면 null */
   selected: number | null;
@@ -37,6 +47,7 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
   const src = url ? `${url}/field/map-${focus.mapId}.png` : null;
   const [failed, setFailed] = useState<string | null>(null);
   const { w, h } = focus;
+  const rg = focus.region;
   return (
     <div className="worldmap">
       <div className="wm-band">
@@ -52,6 +63,23 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
         </span>
       </div>
       <div className="wm-mini">
+        {rg ? (
+          <div className="wm-mini-box" style={{ "--r": rg.bounds.w / rg.bounds.h } as CSSProperties}>
+            {rg.maps.map((m) => (
+              <div
+                key={m.id}
+                className={m.id === rg.selected ? "wm-rg sel" : "wm-rg"}
+                style={{ left: pct(m.x - rg.bounds.x, rg.bounds.w), top: pct(m.y - rg.bounds.y, rg.bounds.h), width: pct(m.w, rg.bounds.w), height: pct(m.h, rg.bounds.h) }}
+                onClick={() => rg.onSelect?.(m.id)}
+              >
+                {url && <img src={`${url}/field/map-${m.id}.png`} alt="" draggable={false} loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />}
+                <span className="wm-rg-name">{m.name}</span>
+              </div>
+            ))}
+            {rg.dot && <i className="wm-mini-dot" style={{ left: pct(rg.dot.x + 0.5 - rg.bounds.x, rg.bounds.w), top: pct(rg.dot.y + 0.5 - rg.bounds.y, rg.bounds.h) }} />}
+          </div>
+        ) : (
+          <>
         {src && failed === src ? (
           <div className="wm-mini-empty">지도 그림을 불러오지 못했습니다. 서버 갱신 전일 수 있습니다.</div>
         ) : (
@@ -100,6 +128,8 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
               </i>
             )}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

@@ -66,6 +66,10 @@ export const arrowOf = (e: KeyLike): ArrowName | null => {
   return d ? ARROW_OF[d] : null;
 };
 export const isA = (e: KeyLike): boolean => plain(e) && e.code === CODES[current].a;
+/** 스페이스: 타운맵 "모든 지도" 목록 켜고 끄기(조작 방식과 무관). */
+export const isSpaceKey = (e: KeyLike): boolean => plain(e) && e.code === "Space";
+/** R: 타운맵 지역 전체 한 장 보기 켜고 끄기(조작 방식과 무관). */
+export const isRegionKey = (e: KeyLike): boolean => plain(e) && e.code === "KeyR";
 /** B(취소/뒤로): 현재 방식의 B 키 + Esc + Backspace. */
 export const isB = (e: KeyLike): boolean => plain(e) && (e.code === CODES[current].b || e.code === "Escape" || e.code === "Backspace");
 /** Esc·Backspace 만(B 키는 제외). */

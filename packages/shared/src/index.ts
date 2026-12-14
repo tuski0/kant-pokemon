@@ -185,6 +185,8 @@ export interface RosterEntry {
   shiny?: boolean;
   /** 이 사람이 열지 않은 상자를 가지고 있다(친구가 대신 열어 줄 수 있다). */
   hasBox: boolean;
+  /** 은빛산 정상의 레드를 이긴 적이 있다(이스터에그 ②, 친구 창 칭호). 아니면 없음 */
+  redBeaten?: true;
 }
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
@@ -519,6 +521,8 @@ export const SHOP_ITEMS = [
   { id: "ultra-ball", nameKo: "하이퍼볼", price: 2400, hint: "슈퍼볼보다 더 잘 잡히는 볼", stack: true, cat: "ball" },
   // 마스터볼(2026-12-14): 포켓몬리그 우승 보상으로만 얻는다(noShop). 반드시 잡힌다.
   { id: "master-ball", nameKo: "마스터볼", price: 0, hint: "어떤 포켓몬이든 반드시 잡을 수 있는 볼", stack: true, cat: "ball", noShop: true },
+  // 이상한사탕(2026-12-14): 크리스마스 선물로만 얻는다(noShop). 가방 회복 주머니에서 포켓몬에게 쓰면 레벨이 1 오른다(전투에서는 못 쓴다, levelUp).
+  { id: "rare-candy", nameKo: "이상한사탕", price: 0, hint: "먹으면 포켓몬의 레벨이 1 오른다", stack: true, cat: "heal", noShop: true, levelUp: true },
   // 회복약
   { id: "potion", nameKo: "상처약", price: 600, hint: "포켓몬의 체력을 20 회복한다", stack: true, cat: "heal", heal: 20 },
   { id: "super-potion", nameKo: "좋은상처약", price: 1400, hint: "포켓몬의 체력을 50 회복한다", stack: true, cat: "heal", heal: 50 },
@@ -672,6 +676,8 @@ export interface HallEntry {
   party: HallMember[];
   /** 내 기록이면 true */
   mine: boolean;
+  /** 이 계정이 레드를 이긴 적이 있다(이스터에그 ②). 아니면 없음 */
+  redBeaten?: true;
   /** 내 기록이고 이 우승에서 처음 보상을 받았으면 보상 내용 */
   reward?: { input: number; items: { item: string; nameKo: string; qty: number }[] };
 }
@@ -726,6 +732,8 @@ export interface ShopResponse {
   balance: number;
   /** stack 물건은 count(가진 개수), 아니면 owned */
   items: { id: ShopItemId; nameKo: string; price: number; hint: string; stack: boolean; cat: ShopCategory; owned: boolean; count: number }[];
+  /** 상점에서 팔지 않지만 가진 중요한 물건 id(도감 완성 증서). 가방 중요한 물건 주머니에 보인다. */
+  bonusKeys?: string[];
 }
 export interface ShopBuyRequest {
   item: string;
@@ -750,6 +758,7 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
   "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 키보드 A 키(WASD 방식은 m 한 번 더)로 끌어올리자." },
+  "dex-certificate": { id: "dex-certificate", nameKo: "도감 완성 증서", sprite: "dex-certificate", desc: "모든 포켓몬을 만난 기념으로 받은 증서. 쓸 수는 없지만 자랑스럽다." },
   egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "전설·환상 포켓몬이 태어나는 알이다. A 키로 부화시킨다(입력 2,000회)." },
 };
 
@@ -780,7 +789,12 @@ export interface GymTrainersResponse {
   badges: string[];
   /** 이긴 트레이너 id(이긴 트레이너와는 다시 싸우지 못한다) */
   defeated: string[];
+  /** 포켓몬리그 우승 계정에게만 true: 은빛산 정상에 레드가 선다(이스터에그 ②). 이전 서버 응답에는 없다. */
+  redOpen?: boolean;
 }
+/** 이스터에그 ②: 은빛산 정상의 레드. 서버 트레이너 id, 서는 칸(지도 jh-5-top 안쪽 좌표, 원작 HGSS 자리, 길 끝). */
+export const RED_TRAINER_ID = "red";
+export const RED_SPOT = { map: "jh-5-top", x: 20, y: 2 } as const;
 export interface TrainerStartRequest {
   trainerId: string;
 }
@@ -918,6 +932,8 @@ export interface MoveDetail {
   accuracy: number | null;
   /** 기본 PP(최대) */
   pp: number;
+  /** 한국어 기술 설명(기술머신 CD 설명과 같은 출처). 옛 서버·자료가 없으면 없다 */
+  desc?: string;
 }
 export interface MoveSlotView extends MoveDetail {
   /** 지금 남은 PP */
@@ -942,6 +958,8 @@ export interface LearnMoveRequest {
 }
 /** 오류 코드: creature_not_found(404), battle_active(409), not_learnable(400), already_known(409), slots_full(409), invalid_slot(400), not_enough_input(400, 잊은 기술을 다시 배울 입력 횟수 부족). */
 export * from "./interiors.js";
+export * from "./treasure.js";
+export * from "./rareball.js";
 
 // ---- 고정 위치 줍기 아이템(알프의 유적 등, 계정당 한 번) ----
 export const PICKUPS_PATH = "/pickups";
@@ -1040,6 +1058,10 @@ export interface TimeResponse {
   period: TimePeriod;
   /** 서버가 이 시간대를 쟀을 때의 서버 시각(ms). */
   serverMs: number;
+  /** 지금 열린 이벤트(2026-12-14 이스터에그 ①). 없으면 null. 옛 서버 응답에는 없다. */
+  event?: EventKind | null;
+  /** 시험용 환경 변수(KANT_FORCE_EVENT)로 고정한 경우 true. 앱은 이때만 event 를 그대로 믿고, 아니면 서버 시각으로 직접 판정한다(자정에 저절로 바뀌게). */
+  eventForced?: boolean;
 }
 /** 서버 시각(ms) → 게임 시각(0~23). 기준은 유닉스 시각 0 = 게임 0시라서 서버·시험이 같은 값을 얻는다. */
 export function gameHourAt(ms: number): number {
@@ -1052,3 +1074,49 @@ export function timePeriodAt(ms: number): TimePeriod {
   if (hour >= 10 && hour < 20) return "day";
   return "night";
 }
+
+// ---- 이스터에그 ① 크리스마스·새해(2026-12-14): 한국 시간(KST) 12/24~25 = 크리스마스, 1/1 = 새해. 광장 NPC 에게 말을 걸면 계정당 해마다 한 번 선물 ----
+export type EventKind = "christmas" | "newyear";
+export const EVENT_KINDS: readonly EventKind[] = ["christmas", "newyear"];
+/** 서버 시각(ms) → 그때 열린 이벤트(KST). 12/24 00:00 ~ 12/25 23:59:59 = christmas, 1/1 하루 = newyear, 그 밖 null. */
+export function eventAt(ms: number): EventKind | null {
+  const d = new Date(ms + 9 * 3600 * 1000);
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  if (month === 12 && (day === 24 || day === 25)) return "christmas";
+  if (month === 1 && day === 1) return "newyear";
+  return null;
+}
+/** 선물이 해마다 한 번인 기준 해(KST). 크리스마스·새해는 서로 다른 이벤트라 해가 같아도 따로 받는다. */
+export const kstYear = (ms: number): number => new Date(ms + 9 * 3600 * 1000).getUTCFullYear();
+// ---- 이스터에그 ③ 개발자 방(2026-12-14): 도감 완성 증서 ----
+export const DEVROOM_CERT_PATH = "/devroom/certificate";
+/** 가방 중요한 물건 id. 상점에는 없고 개발자 방 '만든 사람'만 준다(계정당 한 번). */
+export const DEX_CERTIFICATE_ITEM = "dex-certificate";
+export interface DevroomCertResponse {
+  ok: true;
+  /** true 면 이미 받았다(아무것도 더 주지 않는다). */
+  already: boolean;
+}
+/** 오류 코드: not_complete(409, 열린 세대 도감을 환상 제외 전부 채우지 않았다), battle_active·duel_active·trade_active(409). */
+export const EVENT_GIFT_PATH = "/event/gift";
+/** 이벤트 NPC 가 서는 칸: 광장 지도 안쪽 좌표(센터 문 앞 길가, 길을 막지 않는다). 월드 좌표는 world.json 의 plaza 지도 위치를 더한다. */
+export const EVENT_NPC_LOCAL = { x: 12, y: 10 } as const;
+/** 말 걸 때 내 위치와 NPC 칸 사이 허용 거리(맨해튼, 칸 보고가 한 걸음 늦을 수 있어 넉넉히). */
+export const EVENT_RANGE = 3;
+/** 이벤트별 선물: 입력(횟수)과 가방 물건. */
+export const EVENT_GIFTS: Record<EventKind, { input: number; item: string; qty: number }> = {
+  christmas: { input: 5000, item: "rare-candy", qty: 3 },
+  newyear: { input: 0, item: "poke-ball", qty: 10 },
+};
+export interface EventGiftResponse {
+  ok: true;
+  event: EventKind;
+  /** true 면 올해 이미 받았다(인사만, 아무것도 안 줬다). */
+  already: boolean;
+  input?: number;
+  item?: string;
+  nameKo?: string;
+  qty?: number;
+}
+/** 오류 코드: no_event(409, 지금 이벤트 기간이 아니다), too_far(400), battle_active·duel_active·trade_active(409). */

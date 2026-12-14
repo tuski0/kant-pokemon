@@ -8,6 +8,10 @@ import { SurfState, loadSurfWorld } from "./surf.js";
 import { loadRockClimbWorld, rockClimbCheck } from "./rockClimb.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadBerries, pickBerry, pickedToday } from "./berries.js";
+import { claimDevroomCertificate } from "./devroom.js";
+import { getTreasure, loadTreasureCells, searchTreasure } from "./treasure.js";
+import { loadRareBallWorld, pickRareBall, rollRareBall, type RareBallForce } from "./rareball.js";
+import { claimEventGift, currentEvent, loadEventNpcCell } from "./events.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
 import { ROCK_ENCOUNTER, RockTickets } from "./rockSmash.js";
@@ -154,6 +158,13 @@ import {
   type TrainerSetRequest,
   TIME_PATH,
   timePeriodAt,
+  DEVROOM_CERT_PATH,
+  TREASURE_PATH,
+  TREASURE_SEARCH_PATH,
+  RAREBALL_PICK_PATH,
+  RAREBALL_ROLL_PATH,
+  EVENT_GIFT_PATH,
+  type EventKind,
   type TimePeriod,
   type TimeResponse,
 } from "@kant/shared";
@@ -242,6 +253,10 @@ export interface BuildAppOptions {
   corsOrigin?: string | null;
   /** 시간대를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_PERIOD). 기본은 서버 한국 시간. */
   periodOverride?: TimePeriod;
+  /** 이벤트를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_EVENT). 기본은 서버 한국 시간 날짜. */
+  eventOverride?: EventKind | null;
+  /** 희귀 아이템볼을 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_RAREBALL): 확률 100%·그 내용·하루 제한 무시. */
+  rareBallForce?: RareBallForce | null;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -269,9 +284,9 @@ const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage|whitney|lass|beauty|will|koga|bruno|karen|lance)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage|whitney|lass|beauty|will|koga|bruno|karen|lance|red)\.png$/.test(name) ? "image/png" : undefined;
 };
-const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", ...BERRY_IDS, ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
+const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", "rare-candy", ...BERRY_IDS, ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 
 export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): BuiltApp {
   const authTimeoutMs = opts.wsAuthTimeoutMs ?? WS_AUTH_TIMEOUT_MS;
@@ -764,7 +779,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   // ---- 야생 전투 ----
   const currentPeriod = (): TimePeriod => opts.periodOverride ?? timePeriodAt(chatClock.now());
   // 시간대: 서버 시계 기준 하나, 하루 24분(인증 없는 가벼운 응답). 앱은 시작할 때와 15초마다 한 번씩만 묻는다.
-  app.get(TIME_PATH, async (): Promise<TimeResponse> => ({ period: currentPeriod(), serverMs: chatClock.now() }));
+  app.get(TIME_PATH, async (): Promise<TimeResponse> => ({
+    period: currentPeriod(),
+    serverMs: chatClock.now(),
+    event: currentEvent(chatClock.now(), opts.eventOverride),
+    ...(opts.eventOverride ? { eventForced: true } : {}),
+  }));
   const wildCtx = (): WildCtx | null =>
     gameData && opts.moveData ? { data: gameData, moves: opts.moveData, rng: { int: (n) => cryptoRandomInt(n) }, now: () => chatClock.now(), period: currentPeriod } : null;
   const wildGate = (req: Parameters<typeof authenticate>[1], reply: FastifyReply) => {
@@ -1087,6 +1107,67 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (!account) return reply;
     return pickedToday(db, account.id, Date.now());
   });
+  // 이스터에그 ①: 광장 이벤트 NPC 선물(크리스마스·새해, 계정당 해마다 한 번)
+  const eventNpcCell = loadEventNpcCell(fieldDir);
+  app.post(EVENT_GIFT_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    if (duels?.busy(account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return claimEventGift(db, account.id, presence.positionOf(account.id), eventNpcCell, chatClock.now(), opts.eventOverride);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  // 이스터에그 ③: 개발자 방 '만든 사람' — 도감 완성 증서(계정당 한 번)
+  app.post(DEVROOM_CERT_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return claimDevroomCertificate(db, g.ctx.data, g.account.id, chatClock.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  // 이스터에그 ④ 보물찾기: 진행 보기·칸 조사(순서 강제, 마지막 보상은 한 트랜잭션·한 번)
+  const treasureCells = loadTreasureCells(fieldDir);
+  app.get(TREASURE_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return getTreasure(db, account.id);
+  });
+  app.post(TREASURE_SEARCH_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return searchTreasure(db, g.ctx.data, rng, treasureCells, g.account.id, ((req.body ?? {}) as { spot?: unknown }).spot, presence.positionOf(g.account.id), chatClock.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  // 이스터에그 ⑤ 희귀 아이템볼: 구간에 들어설 때 앱이 굴려 보고(서버가 3%·칸·내용 판정), 서버가 발급한 id 로만 줍는다
+  const rareWorld = loadRareBallWorld(fieldDir);
+  app.post(RAREBALL_ROLL_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return rollRareBall(db, rareWorld, rng, account.id, ((req.body ?? {}) as { mapId?: unknown }).mapId, presence.positionOf(account.id), chatClock.now(), opts.rareBallForce);
+  });
+  app.post(RAREBALL_PICK_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return pickRareBall(db, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id), chatClock.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
   app.post(BERRY_PICK_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
@@ -1357,7 +1438,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { item?: unknown; creatureId?: unknown };
     try {
-      return useItemOn(db, g.data, g.account.id, b.item, b.creatureId);
+      return useItemOn(db, g.data, g.account.id, b.item, b.creatureId, opts.moveData ?? null);
     } catch (e) {
       if (e instanceof BagError) return reply.code(e.status).send({ error: e.code });
       throw e;

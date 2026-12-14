@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { RosterEntry } from "@kant/shared";
+import { redBeaten } from "./red.js";
 
 /** 접속 중인 플레이어들의 이름과 대표 포켓몬(대표가 없는 사람은 뺀다). */
 export function buildRoster(db: Database.Database, onlineIds: string[]): RosterEntry[] {
@@ -16,7 +17,7 @@ export function buildRoster(db: Database.Database, onlineIds: string[]): RosterE
     const r = q.get(id) as (Omit<RosterEntry, "hasBox" | "form" | "shiny"> & { hasBox: number; form: string | null; shiny: number }) | undefined;
     if (r) {
       const { form, shiny, ...rest } = r;
-      out.push({ ...rest, hasBox: r.hasBox === 1, ...(form ? { form } : {}), ...(shiny === 1 ? { shiny: true } : {}) });
+      out.push({ ...rest, hasBox: r.hasBox === 1, ...(form ? { form } : {}), ...(shiny === 1 ? { shiny: true } : {}), ...(redBeaten(db, id) ? { redBeaten: true as const } : {}) });
     }
   }
   return out.sort((x, y) => x.name.localeCompare(y.name, "ko"));

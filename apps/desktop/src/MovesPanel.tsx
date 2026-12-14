@@ -6,8 +6,8 @@ import { TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { sfx } from "./sound";
 import { aLabel, arrowOf, bLabel, isA, isB, useControls } from "./keymap";
 import { isTyping } from "./typing";
+import { ForgetList, MoveCompare, moveStats } from "./MoveForget";
 
-const CLS_KO = { physical: "물리", special: "특수", status: "변화" } as const;
 const ERRORS: Record<string, string> = {
   battle_active: "전투 중에는 기술을 바꿀 수 없다",
   not_learnable: "지금은 떠올릴 수 없는 기술이다",
@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
   not_enough_input: "입력 횟수가 모자랍니다",
 };
 
-type Phase = "list" | "confirm" | "forget";
+type Phase = "list" | "confirm" | "forget" | "forgetConfirm";
 
 /** 기술 관리: 지금 아는 기술(최대 4개)과 떠올릴 수 있는 기술. 칸이 가득이면 잊을 기술을 고른다(포기도 가능). */
 export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string; nameKo: string; onClose: () => void }) {
@@ -79,13 +79,24 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
         }
         return;
       }
+      if (phase === "forgetConfirm") {
+        if (isA(e) && !e.repeat) {
+          e.preventDefault();
+          if (target) void act.current.learn(target, fSel);
+        } else if (isB(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          setPhase("forget");
+        }
+        return;
+      }
       if (phase === "forget") {
         if (ak === "ArrowUp" || ak === "ArrowDown") {
           e.preventDefault();
           setFSel((n) => Math.min(data.current.length - 1, Math.max(0, n + (ak === "ArrowDown" ? 1 : -1))));
         } else if (isA(e) && !e.repeat) {
           e.preventDefault();
-          if (target) void act.current.learn(target, fSel);
+          if (target) setPhase("forgetConfirm");
         } else if (isB(e)) {
           e.preventDefault();
           e.stopPropagation();
@@ -126,13 +137,13 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
     rootRef.current?.querySelector(".bs-move.on")?.scrollIntoView({ block: "nearest" });
   }, [sel, fSel, phase, data]);
 
-  const info = (m: MoveDetail) => `${TYPE_KO[m.typeId] ?? "?"} · ${CLS_KO[m.cls]} · 위력 ${m.power ?? "-"} · 명중 ${m.accuracy ?? "-"} · PP ${m.pp}`;
   if (!data) return <div className="moves">{msg ? <p className="moves-note err">{msg.text}</p> : <p className="hint">불러오는 중...</p>}</div>;
   return (
     <div className="moves" ref={rootRef}>
       <p className="moves-title">{nameKo} Lv.{data.level} · 기술 {data.current.length}/{MAX_MOVE_SLOTS}</p>
       {phase === "confirm" && target && <p className="moves-note">입력 {MOVE_RELEARN_COST.toLocaleString()}회를 써서 {target.nameKo}을(를) 다시 떠올릴까요? ({aLabel()} 예 · {bLabel()} 아니요)</p>}
-      {phase === "forget" && target && <p className="moves-note">{target.nameKo}을(를) 배우려면 잊을 기술을 고르세요 (x 포기)</p>}
+      {phase === "forget" && target && <p className="moves-note">{target.nameKo}을(를) 배우려면 잊을 기술을 고르세요 ({bLabel()} 포기)</p>}
+      {phase === "forgetConfirm" && target && data.current[fSel] && <p className="moves-note">{data.current[fSel]!.nameKo}을(를) 잊고 {target.nameKo}을(를) 배울까요? ({aLabel()} 예 · {bLabel()} 아니요)</p>}
       <ul className="moves-list">
         {phase !== "forget" &&
           rows.map((m, i) => (
@@ -145,21 +156,18 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
               </button>
             </li>
           ))}
-        {phase === "forget" &&
-          data.current.map((m, i) => (
-            <li key={m.moveId}>
-              <button className={i === fSel ? "bs-move on" : "bs-move"} onClick={() => (setFSel(i), void act.current.learn(target!, i))}>
-                <span className="bs-type" style={{ background: TYPE_COLOR[m.typeId] ?? "#999" }}>{TYPE_KO[m.typeId] ?? "?"}</span>
-                <span className="bs-mname">{m.nameKo}</span>
-                <span className="bs-pp">잊기</span>
-              </button>
-            </li>
-          ))}
+        {(phase === "forget" || phase === "forgetConfirm") && <ForgetList current={data.current} sel={fSel} onSel={setFSel} onPick={() => setPhase("forgetConfirm")} />}
         {rows.length === 0 && <li className="hint">아는 기술이 없다</li>}
       </ul>
-      {cur && phase === "list" && <p className="moves-info">{info(cur)}</p>}
+      {(phase === "forget" || phase === "forgetConfirm") && target && <MoveCompare forget={data.current[fSel]} incoming={target} />}
+      {cur && phase === "list" && (
+        <div className="moves-info">
+          <p>{moveStats(cur)}</p>
+          {cur.desc && <p className="moves-desc">{cur.desc}</p>}
+        </div>
+      )}
       {msg && <p className={msg.err ? "moves-note err" : "moves-note"}>{msg.text}</p>}
-      <p className="hint moves-hint">{phase === "confirm" ? `${aLabel()} 예 · ${bLabel()} 아니요` : phase === "list" ? `▲ ▼ 고르기 · ${aLabel()} 로 떠올려 배우기 · ${bLabel()} 돌아가기` : `▲ ▼ · ${aLabel()} 로 잊고 배우기 · ${bLabel()} 포기`}</p>
+      <p className="hint moves-hint">{phase === "confirm" ? `${aLabel()} 예 · ${bLabel()} 아니요` : phase === "list" ? `▲ ▼ 고르기 · ${aLabel()} 로 떠올려 배우기 · ${bLabel()} 돌아가기` : phase === "forgetConfirm" ? `${aLabel()} 예 · ${bLabel()} 아니요` : `▲ ▼ · ${aLabel()} 로 고르기 · ${bLabel()} 포기`}</p>
     </div>
   );
 }

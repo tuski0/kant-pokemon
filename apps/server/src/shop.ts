@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { MAX_STACK, SHOP_ITEMS, isShopItemId, type ShopResponse } from "@kant/shared";
+import { DEX_CERTIFICATE_ITEM, MAX_STACK, SHOP_ITEMS, isShopItemId, type ShopResponse } from "@kant/shared";
 
 export class ShopError extends Error {
   constructor(
@@ -27,6 +27,7 @@ export function getShop(db: Database.Database, id: string): ShopResponse {
   return {
     balance: balanceOf(db, id),
     items: SHOP_ITEMS.filter((i) => !("noShop" in i)).map((i) => ({ ...i, owned: owned.has(i.id), count: bag[i.id] ?? 0 })),
+    bonusKeys: [DEX_CERTIFICATE_ITEM].filter((k) => owned.has(k)),
   };
 }
 

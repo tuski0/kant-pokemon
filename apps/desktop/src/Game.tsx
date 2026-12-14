@@ -17,6 +17,7 @@ import {
   useServerUrl,
   type EggHatchResponse,
 } from "./hooks";
+import { treasureMapEntries } from "./treasure";
 import { useUi } from "./ui";
 import { setFieldKeysEnabled } from "./fieldInput";
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
@@ -24,6 +25,7 @@ import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
 import { EvolveFlow } from "./EvolveFlow";
 import { PostBattleEvo } from "./PostBattleEvo";
+import { LearnFlow } from "./LearnFlow";
 import { type EvoTarget, pickEvolutionTargets } from "./evoTargets";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
@@ -31,7 +33,7 @@ import { DexScreen } from "./DexScreen";
 import { hasClaimable } from "./dexGen";
 import { sfx } from "./sound";
 import { SettingsScreen } from "./SettingsScreen";
-import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, useControls } from "./keymap";
+import { aLabel, arrowOf, bLabel, dirLabel, dirOf, isA, isB, isEnter, isEsc, isRegionKey, isSpaceKey, useControls } from "./keymap";
 import { BattleScreen, startSession, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { PlaceScreen } from "./PlaceScreen";
 import { StarterStep } from "./StarterStep";
@@ -44,9 +46,9 @@ import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
 import { useFly } from "./useFly";
 import { FLY_HERE_TEXT, FLY_TOWNS, type FlyDetail, flyTownOfMap } from "./flyTown";
-import { getFacing, getOutdoorHint, useFieldLoc } from "./fieldLoc";
+import { getFacing, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
-import { type ViewExit, buildingsOf, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
+import { type ViewExit, allMapEntries, buildingsOf, listWindow, dirStep, exitLabel, exitsOf, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex } from "./townView";
 import { PERIOD_LABEL, useGameClock } from "./timePeriod";
 import type { TimePeriod } from "@kant/shared";
 import "./game.css";
@@ -249,7 +251,10 @@ type TmItem = { kind: "exit"; exit: ViewExit } | { kind: "here" };
 
 /**
  * 타운맵: 위 화면은 지금 있는 **지역** 안 구간 한 장(필드 그림)과 내 위치·방향, 출구·건물 이름표.
- * 방향키로 같은 지역 안 출구를 고르고 A 로 그 구간을 넘겨 본다("지금 위치로"로 복귀). 다른 지역으로 가는 출구는 이름만 보이고 넘겨 보지 않는다.
+ * 방향키는 그 쪽 가장자리 출구로 바로 넘기고(그 쪽 출구가 여럿이면 처음엔 고르기, 또 누르면 다음 출구, A 로 넘김), 가장자리가 아닌 출구는 그 방향으로 고른 뒤 A.
+ * B 는 넘겨 보는 중이면 지금 위치로 돌아오고, 아니면 닫는다. 다른 지역으로 가는 출구는 이름만 보이고 넘겨 보지 않는다.
+ * R 은 지금 지역 전체를 한 장으로 보는 화면: 방향키로 구간을 고르고 A 로 그 구간 자세히 보기, R·B 로 돌아간다.
+ * Space 는 "모든 지도" 목록(바깥·동굴·지하층 전부): ↑↓ 로 고르면 위 화면이 바로 그 지도로 바뀌고, ◀▶ 는 지역(광장·태초·연두) 단위로 건너뛰며, A·Space·B 로 닫는다.
  * Tab 은 공중날기 마을 목록: 방향키로 고르고 A 로 날아가며(조건·이동은 서버), B·Tab 은 목록을 닫는다.
  */
 export function TownMapScreen({ onBack }: { onBack: () => void }) {
@@ -257,12 +262,16 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   const { setWorldFocus, place, interior } = useUi();
   const loc = useFieldLoc();
   const here = useMemo(
-    () => (loc ? hereView(loc.maps, loc.exits, loc.attach, loc.x, loc.y, getOutdoorHint()) : null),
+    () => (loc ? hereView(loc.maps, loc.exits, loc.attach, loc.x, loc.y) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [loc?.x, loc?.y, loc?.maps, loc?.exits, loc?.attach],
   );
   const [viewMap, setViewMap] = useState<string | null>(null);
-  const [sel, setSel] = useState(0);
+  const [sel, setSel] = useState(-1); // -1: 고른 출구 없음
+  const [regionOpen, setRegionOpen] = useState(false);
+  const [regionSel, setRegionSel] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [listSel, setListSel] = useState(0);
   const [flyOpen, setFlyOpen] = useState(false);
   const [flySel, setFlySel] = useState(0);
   const mapId = viewMap ?? here?.mapId ?? null;
@@ -274,8 +283,13 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
     () => [...exits.filter((e) => !e.cross).map((exit): TmItem => ({ kind: "exit", exit })), ...(here && !atHere ? [{ kind: "here" } as TmItem] : [])],
     [exits, here, atHere],
   );
-  const cur = items[Math.min(sel, items.length - 1)];
-  const curSel = cur ? items.indexOf(cur) : 0;
+  const cur = sel >= 0 ? items[Math.min(sel, items.length - 1)] : undefined;
+  const curSel = cur ? items.indexOf(cur) : -1;
+  // 지역 전체 보기: 지금 보는 구간과 같은 지역의 바깥 구간들. 점은 내가 그 지역 바깥에 있을 때만.
+  const regionList = useMemo(() => (loc && info ? regionMaps(loc.maps, info.region) : []), [loc?.maps, info]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hereArea = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
+  const regionDot = loc && hereArea && regionList.some((m) => m.id === hereArea.id) ? { x: loc.x, y: loc.y } : null;
+  const regionOn = regionOpen && regionList.length > 0;
   const hereTown = here ? flyTownOfMap(here.mapId)?.id ?? null : null;
 
   const fly = useFly((r) => {
@@ -284,17 +298,67 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
     onBack();
   });
   const go = useCallback(
-    (id: string, from: string | null) => {
+    (id: string) => {
       setViewMap(id);
-      setSel(loc ? defaultExitIndex(exitsOf(loc.exits ?? [], loc.maps, id).filter((e) => !e.cross), from) : 0);
+      setSel(-1);
+      setRegionOpen(false);
       fly.clear();
     },
-    [loc, fly],
+    [fly],
   );
   const act = (it: TmItem | undefined) => {
     if (!it) return;
-    if (it.kind === "exit") go(it.exit.target, mapId);
-    else go(here!.mapId, null);
+    if (it.kind === "exit") go(it.exit.target);
+    else go(here!.mapId);
+  };
+  const entries = useMemo(() => (loc ? allMapEntries(loc.maps) : []), [loc?.maps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openList = () => {
+    if (entries.length === 0) return;
+    fly.clear();
+    setRegionOpen(false);
+    setListSel(Math.max(0, entries.findIndex((e) => e.id === mapId)));
+    setListOpen(true);
+  };
+  const listTo = (i: number) => {
+    const e = entries[i];
+    if (!e) return;
+    setListSel(i);
+    setViewMap(e.id);
+    setSel(-1);
+  };
+  const listDir = (dir: "up" | "right" | "down" | "left") => {
+    const n = entries.length;
+    if (dir === "up" || dir === "down") return listTo(stepIndex(listSel, n, dir === "up" ? -1 : 1));
+    // 좌우: 다음·이전 지역의 첫 지도(이전은 지금 지역 처음이 아니면 지금 지역 처음)
+    const g = entries[listSel]?.group;
+    const first = (name: string) => entries.findIndex((e) => e.group === name);
+    const groups = [...new Set(entries.map((e) => e.group))];
+    const gi = groups.indexOf(g ?? "");
+    if (dir === "right") return listTo(first(groups[(gi + 1) % groups.length]!));
+    const cur0 = first(g ?? "");
+    listTo(listSel !== cur0 ? cur0 : first(groups[(gi - 1 + groups.length) % groups.length]!));
+  };
+  const openRegion = () => {
+    if (regionList.length === 0) return;
+    fly.clear();
+    setListOpen(false);
+    setRegionSel(regionList.some((m) => m.id === mapId) ? mapId : regionList[0]!.id);
+    setRegionOpen(true);
+  };
+  const doDir = (dir: "up" | "right" | "down" | "left") => {
+    if (listOpen) return listDir(dir);
+    if (regionOn) {
+      const n = regionSel ? neighborMap(regionList, regionSel, dir) : null;
+      if (n) setRegionSel(n);
+      return;
+    }
+    if (flyOpen) return setFlySel(stepIndex(flySel, FLY_TOWNS.length, dir === "up" || dir === "left" ? -1 : 1));
+    if (!info) return;
+    const r = dirStep(exits.filter((e) => !e.cross), cur?.kind === "exit" ? cur.exit : null, dir, info.w, info.h);
+    if (!r) return;
+    if (r.action === "go") return go(r.exit.target);
+    const k = items.findIndex((it) => it.kind === "exit" && it.exit === r.exit);
+    if (k >= 0) setSel(k);
   };
   const openFly = () => {
     fly.clear();
@@ -312,15 +376,27 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!loc || !mapId || !info) return setWorldFocus(null);
     const dot = atHere ? here!.dot : null;
-    const indoorNow = !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
+    const rb = regionOn ? regionBounds(regionList) : null;
+    const rs = regionOn ? regionList.find((m) => m.id === regionSel) : undefined;
     setWorldFocus({
       mapId,
-      title: shortName(info.name, mapId),
+      title: rs ? `지역 전체 · ${shortName(rs.name, rs.id)}` : shortName(info.name, mapId),
+      ...(rb
+        ? {
+            region: {
+              maps: regionList.map((m) => ({ id: m.id, name: shortName(m.name, m.id), x: m.x, y: m.y, w: m.w, h: m.h })),
+              bounds: rb,
+              selected: regionSel ?? "",
+              dot: regionDot,
+              onSelect: (id: string) => setRegionSel(id),
+            },
+          }
+        : {}),
       w: info.w,
       h: info.h,
-      dot,
-      here: dot ? (indoorNow ? "동굴 안 · 표시는 입구" : "지금 여기") : null,
-      facing: dot && !indoorNow ? getFacing() ?? null : null,
+      dot: regionOn ? null : dot,
+      here: regionOn ? (regionDot ? "지금 여기" : null) : dot ? "지금 여기" : null,
+      facing: dot ? getFacing() ?? null : null,
       buildings,
       exits,
       selected: cur?.kind === "exit" ? exits.indexOf(cur.exit) : null,
@@ -329,22 +405,53 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
         if (k >= 0) setSel(k);
       },
     });
-  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, setWorldFocus]);
+  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, regionOn, regionList, regionSel, regionDot, setWorldFocus]);
   useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
 
-  const keys = useRef<{ onBack: () => void; step: (d: number) => void; act: () => void; tab: () => void }>({ onBack, step: () => {}, act: () => {}, tab: () => {} });
+  const keys = useRef<{ onBack: () => void; dir: (d: "up" | "right" | "down" | "left") => void; act: () => void; tab: () => void; space: () => void; region: () => void }>({ onBack, dir: () => {}, act: () => {}, tab: () => {}, space: () => {}, region: () => {} });
   keys.current = {
-    onBack: () => (flyOpen ? setFlyOpen(false) : onBack()),
-    step: (d) => (flyOpen ? setFlySel(stepIndex(flySel, FLY_TOWNS.length, d)) : setSel(stepIndex(curSel, items.length, d))),
-    act: () => (flyOpen ? doFly(flySel) : act(cur)),
-    tab: () => (flyOpen ? setFlyOpen(false) : openFly()),
+    onBack: () => {
+      if (flyOpen) setFlyOpen(false);
+      else if (listOpen) setListOpen(false);
+      else if (regionOn) setRegionOpen(false);
+      else if (here && !atHere) go(here.mapId);
+      else onBack();
+    },
+    dir: doDir,
+    act: () => {
+      if (flyOpen) doFly(flySel);
+      else if (listOpen) setListOpen(false);
+      else if (regionOn) regionSel && go(regionSel);
+      else act(cur);
+    },
+    tab: () => {
+      setListOpen(false);
+      if (regionOn) setRegionOpen(false);
+      if (flyOpen) setFlyOpen(false);
+      else openFly();
+    },
+    space: () => {
+      if (flyOpen) return;
+      if (listOpen) setListOpen(false);
+      else openList();
+    },
+    region: () => {
+      if (flyOpen) return;
+      if (regionOn) setRegionOpen(false);
+      else openRegion();
+    },
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       const dir = dirOf(e);
-      if (dir) keys.current.step(dir === "up" || dir === "left" ? -1 : 1);
+      if (dir) keys.current.dir(dir);
       else if (e.key === "Tab") keys.current.tab();
+      else if (isSpaceKey(e)) {
+        if (!e.repeat) keys.current.space();
+      } else if (isRegionKey(e)) {
+        if (!e.repeat) keys.current.region();
+      }
       else if (isA(e)) {
         if (!e.repeat) keys.current.act();
       } else if (isB(e)) keys.current.onBack();
@@ -357,7 +464,7 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
 
   const label = (it: TmItem) => (it.kind === "exit" ? exitLabel(it.exit) : "◎ 지금 위치로");
   const desc = !cur
-    ? loc?.exits ? "이 지역 안에서 더 넘겨 볼 구간이 없습니다." : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
+    ? loc?.exits ? (exits.some((e) => !e.cross) ? "방향키를 눌러 그 쪽 지도로 넘겨 봅니다." : "이 지역 안에서 더 넘겨 볼 구간이 없습니다.") : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
     : cur.kind === "exit"
       ? `${aLabel()} 키로 ${cur.exit.name} 지도를 넘겨 봅니다.`
       : "내가 서 있는 곳의 지도로 돌아옵니다.";
@@ -384,6 +491,49 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
       </SubScreen>
     );
   }
+  if (listOpen) {
+    const [from, to] = listWindow(entries.length, listSel, 9);
+    return (
+      <SubScreen title="타운맵" onBack={() => setListOpen(false)}>
+        <div className="tm-card">
+          <p className="tm-title">모든 지도 ({listSel + 1}/{entries.length})</p>
+          <ul className="tm-items" aria-label="모든 지도">
+            {from > 0 && <li className="tm-row">▲ 더 있음</li>}
+            {entries.slice(from, to).map((en, k) => {
+              const i = from + k;
+              return (
+                <li key={en.id}>
+                  <button className={i === listSel ? "btn tm-item on" : "btn tm-item"} onClick={() => listTo(i)}>
+                    {i === listSel ? "▶ " : ""}[{en.group}] {en.name}
+                    {en.indoor ? " (안)" : ""}
+                    {here?.mapId === en.id ? " · 지금 여기" : ""}
+                  </button>
+                </li>
+              );
+            })}
+            {to < entries.length && <li className="tm-row">▼ 더 있음</li>}
+          </ul>
+        </div>
+        <p className="hint">↑↓ 고르면 위 화면이 바뀜 · ◀▶ 지역 건너뛰기 · {aLabel()}·Space·{bLabel()} 닫기</p>
+      </SubScreen>
+    );
+  }
+  if (regionOn) {
+    const rs = regionList.find((m) => m.id === regionSel);
+    return (
+      <SubScreen title="타운맵" onBack={() => setRegionOpen(false)}>
+        <div className="tm-card">
+          <p className="tm-title">
+            지역 전체{rs ? ` · ${shortName(rs.name, rs.id)}` : ""}
+            {regionDot && <span className="tm-here">지금 여기</span>}
+          </p>
+          <p className="tm-row">{dirLabel()}로 구간을 고르고 {aLabel()} 로 그 지도를 자세히 봅니다.</p>
+          <button className="btn tm-flybtn" onClick={() => setRegionOpen(false)}>✕ 돌아가기 (R)</button>
+        </div>
+        <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 자세히 보기 · R·{bLabel()} 돌아가기</p>
+      </SubScreen>
+    );
+  }
   return (
     <SubScreen title="타운맵" onBack={onBack}>
       <div className="tm-card">
@@ -404,9 +554,11 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
           </ul>
         )}
         <p className="tm-row">{desc}</p>
+        {entries.length > 0 && <button className="btn tm-flybtn" onClick={openList}>☰ 모든 지도 (Space)</button>}
+        {regionList.length > 0 && <button className="btn tm-flybtn" onClick={openRegion}>▦ 지역 한 장 (R)</button>}
         <button className="btn tm-flybtn" onClick={openFly}>✈ 공중날기 (Tab)</button>
       </div>
-      <p className="hint">{dirLabel()}로 고르기 · {aLabel()} 선택 · Tab 공중날기 · {bLabel()} 돌아가기</p>
+      <p className="hint">{dirLabel()}로 그 쪽 지도 넘기기 · {aLabel()} 선택 · Space 모든 지도 · R 지역 한 장 · Tab 공중날기 · {bLabel()} {here && !atHere ? "지금 위치로" : "돌아가기"}</p>
     </SubScreen>
   );
 }
@@ -656,6 +808,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [bonusKeys, setBonusKeys] = useState<string[]>([]);
+  const [treasure, setTreasure] = useState(0);
   const [pocket, setPocket] = useState<PocketKey>("ball");
   const [sel, setSel] = useState<Record<string, number>>({});
   // 회복 물건을 쓸 때 고르는 파티(체력 표시)와 결과 문장
@@ -719,15 +873,17 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       return;
     }
     try {
-      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean }>("use_bag_item", { item: entry.id, creatureId: target.id });
+      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean; level?: number; learnable?: number }>("use_bag_item", { item: entry.id, creatureId: target.id });
       sfx("heal");
-      setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status } : m)));
-      setNote({ text: r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
+      setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status, ...(r.level ? { level: r.level } : {}) } : m)));
+      setNote({ text: r.level ? `${target.nameKo}의 레벨이 ${r.level}(으)로 올랐다!` : r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
       setReload((n) => n + 1);
       setPicking(null);
+      // 이상한사탕으로 레벨이 올랐으면 원작처럼 그 자리에서: 새 기술 배우기 → 진화 장면(Game 의 candy 흐름)
+      if (r.level) window.dispatchEvent(new CustomEvent<{ id: string; nameKo: string; speciesId: number; level: number }>("kant:candy-level", { detail: { id: target.id, nameKo: target.nameKo, speciesId: target.speciesId ?? 0, level: r.level } }));
     } catch (e) {
       sfx("deny");
-      const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
+      const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", max_level: "이미 최고 레벨이라 쓸 수 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
       setNote({ text: why[String(e)] ?? "쓸 수 없었다", err: true });
     }
   };
@@ -756,8 +912,12 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   };
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
-    invoke<{ items: { id: string; stack: boolean; count: number }[] }>("get_shop")
-      .then((s) => setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count]))))
+    invoke<{ progress: number }>("treasure_get").then((t) => setTreasure(t.progress)).catch(() => {});
+    invoke<{ items: { id: string; stack: boolean; count: number }[]; bonusKeys?: string[] }>("get_shop")
+      .then((s) => {
+        setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count])));
+        setBonusKeys(s.bonusKeys ?? []);
+      })
       .catch(() => {});
   }, [version, reload]);
   useEffect(() => {
@@ -776,7 +936,8 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         ]
       : pocket === "key"
       ? [
-          ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
+          ...[...owned, ...bonusKeys.filter((k) => !owned.includes(k))].flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
+          ...treasureMapEntries(treasure).map((t) => ({ ...t, sprite: "dex-certificate", count: null })), // 이스터에그 ④: 찾은 단서마다 한 줄
           ...(eggs > 0 && KEY_ITEM_INFO.egg ? [{ ...KEY_ITEM_INFO.egg, count: eggs }] : []),
         ]
       : [];
@@ -1015,8 +1176,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       .catch(() => {});
   }, [setBattle]);
   useEffect(() => {
-    invoke<{ items: { id: string; owned: boolean }[] }>("get_shop")
-      .then((s) => setOwned(s.items.filter((i) => i.owned).map((i) => i.id)))
+    invoke<{ items: { id: string; owned: boolean }[]; bonusKeys?: string[] }>("get_shop")
+      .then((s) => setOwned([...s.items.filter((i) => i.owned).map((i) => i.id), ...(s.bonusKeys ?? [])]))
       .catch(() => {});
   }, [setOwned]);
   // 채팅 화면에서는 메뉴 단축키를 끄기 위해 현재 화면을 ref 로도 들고 있다.
@@ -1026,6 +1187,40 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   // 홈 화면일 때만 위 화면 필드의 걷기 키(방향·B·자전거 키)를 켠다.
   const [evoQueue, setEvoQueue] = useState<EvoTarget<Creature>[]>([]);
   const evoRunning = evoQueue.length > 0;
+  // 이상한사탕 뒤 흐름: 기술 배우기(learn) → 진화 장면(evo) → 진화했으면 새 모습의 기술 배우기(learn2)
+  const [candy, setCandy] = useState<{ id: string; nameKo: string; speciesId: number; level: number; stage: "learn" | "evo" | "learn2" } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setCandy({ ...(e as CustomEvent<{ id: string; nameKo: string; speciesId: number; level: number }>).detail, stage: "learn" });
+    window.addEventListener("kant:candy-level", on);
+    return () => window.removeEventListener("kant:candy-level", on);
+  }, []);
+  const afterCandyLearn = () => {
+    const c = candy;
+    if (!c) return;
+    if (c.stage === "learn2") return setCandy(null);
+    void Promise.all([invoke<CreaturesState>("get_creatures"), invoke<EvolutionsResponse>("get_evolutions")])
+      .then(([cs, ev]) => {
+        const byId = new Map(cs.creatures.map((x) => [x.id, x]));
+        const party = (cs.party ?? []).map((id) => byId.get(id)).filter((x): x is Creature => !!x);
+        const targets = pickEvolutionTargets([c.id], party, ev.creatures);
+        if (targets.length > 0) {
+          setCandy({ ...c, stage: "evo" });
+          setEvoQueue(targets);
+        } else setCandy(null);
+      })
+      .catch(() => setCandy(null));
+  };
+  const afterCandyEvo = () => {
+    const c = candy;
+    if (!c || c.stage !== "evo") return;
+    void invoke<CreaturesState>("get_creatures")
+      .then((cs) => {
+        const now = cs.creatures.find((x) => x.id === c.id);
+        // 진화했으면(종이 바뀜) 새 모습이 이 레벨에 배우는 기술도 같은 식으로
+        setCandy(now && now.speciesId !== c.speciesId ? { ...c, nameKo: now.nameKo, speciesId: now.speciesId, stage: "learn2" } : null);
+      })
+      .catch(() => setCandy(null));
+  };
   useEffect(() => {
     setFieldKeysEnabled(screen === "home" && !place && !interior && !evoRunning);
     return () => setFieldKeysEnabled(false);
@@ -1085,7 +1280,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   const home = () => setScreen("home");
   if (battle) return <BattleScreen />;
-  if (evoRunning) return <PostBattleEvo queue={evoQueue} onDone={() => { setEvoQueue([]); setVersion((v) => v + 1); }} />;
+  if (evoRunning) return <PostBattleEvo queue={evoQueue} onDone={() => { setEvoQueue([]); setVersion((v) => v + 1); afterCandyEvo(); }} />;
+  if (candy && (candy.stage === "learn" || candy.stage === "learn2")) return <LearnFlow key={candy.stage} creature={candy} level={candy.level} onDone={() => { setVersion((v) => v + 1); afterCandyLearn(); }} />;
   if (!place && interior) return <InteriorHint name={interior.name} />;
   if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => {
     setPlace(null);

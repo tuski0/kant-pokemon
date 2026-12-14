@@ -1,8 +1,7 @@
-// 타운맵("지금 구간 한 장 + 출구")의 순수 계산: 지금 위치 → 보여 줄 구간과 점, 구간의 출구 목록·방향, 동굴 안이면 바깥 구간.
+// 타운맵("지금 구간 한 장 + 출구")의 순수 계산: 지금 위치 → 보여 줄 구간과 점, 구간의 출구 목록·방향. 동굴 안이면 지금 층 지도(2026-12-14 사용자 결정, 이전에는 바깥 구간).
 // 지도 연결(exits·attach)은 world.json 이 준다(packages/field/src/maplinks.ts).
 import type { MapAttach, MapExit, Spot } from "@kant/field";
 import { areaMapAt, type AreaMap } from "./worldAreas";
-import type { OutdoorHint } from "./fieldLoc";
 
 export type Side = "up" | "right" | "down" | "left";
 export const ARROW: Record<Side, string> = { up: "↑", right: "→", down: "↓", left: "←" };
@@ -114,41 +113,7 @@ const FACE_DEG: Record<Side, number> = { up: 0, right: 90, down: 180, left: 270 
 /** 바라보는 방향 화살표를 돌릴 각도. */
 export const faceDeg = (side: Side): number => FACE_DEG[side];
 
-const center = (s: Spot) => ({ x: s.x + Math.floor((s.w - 1) / 2), y: s.y + Math.floor((s.h - 1) / 2) });
-
-/**
- * 동굴·지하층(indoor) 지도 mapId 에서 나갈 수 있는 바깥 구간과 입구 칸. 안쪽 지도끼리의 워프를 따라 가장 가까운 바깥 지도를 찾는다.
- * 거리가 같은 입구가 여럿이면 마지막으로 서 있던 바깥 칸(hint)이 속한 지도 쪽, 그다음은 지도 파일 순서(출구 목록 순서).
- * 입구 자리가 여럿이면 hint 에 가장 가까운 자리, 없으면 첫 자리. 바깥으로 이어지는 길이 없으면 null.
- */
-export function outsideOf(maps: readonly AreaMap[], exits: readonly MapExit[], mapId: string, hint: OutdoorHint | null): { mapId: string; cell: { x: number; y: number } } | null {
-  const indoor = (id: string) => maps.find((m) => m.id === id)?.indoor === true;
-  const dist = new Map<string, number>([[mapId, 0]]);
-  const queue = [mapId];
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    for (const e of exits) if (e.map === cur && indoor(e.target) && !dist.has(e.target)) {
-      dist.set(e.target, dist.get(cur)! + 1);
-      queue.push(e.target);
-    }
-  }
-  let best: { e: MapExit; d: number; hit: boolean } | null = null;
-  for (const e of exits) {
-    const d = dist.get(e.target);
-    if (d === undefined || indoor(e.map)) continue;
-    const hit = hint?.mapId === e.map;
-    if (!best || d < best.d || (d === best.d && hit && !best.hit)) best = { e, d, hit };
-  }
-  if (!best) return null;
-  let spot = best.e.spots[0]!;
-  if (best.hit && hint) {
-    const dd = (s: Spot) => Math.abs(center(s).x - hint.x) + Math.abs(center(s).y - hint.y);
-    for (const s of best.e.spots) if (dd(s) < dd(spot)) spot = s;
-  }
-  return { mapId: best.e.map, cell: center(spot) };
-}
-
-/** 지금 위치로 보여 줄 구간과 내 위치 점(구간 안 칸 좌표, 없으면 null). 지도 밖이면 null. */
+/** 지금 위치로 보여 줄 구간과 내 위치 점(구간 안 칸 좌표, 없으면 null). 동굴·지하층도 그 층 지도 자신. 지도 밖이면 null. */
 export interface HereView {
   mapId: string;
   dot: { x: number; y: number } | null;
@@ -156,11 +121,10 @@ export interface HereView {
 
 export function hereView(
   maps: readonly AreaMap[],
-  exits: readonly MapExit[] | undefined,
+  _exits: readonly MapExit[] | undefined,
   attach: readonly MapAttach[] | undefined,
   x: number,
   y: number,
-  hint: OutdoorHint | null,
 ): HereView | null {
   const m = areaMapAt(maps as AreaMap[], x, y);
   if (!m) return null;
@@ -171,10 +135,6 @@ export function hereView(
   if (m.id.includes("-link")) {
     const base = m.id.replace(/-link.*$/, "");
     if (maps.some((q) => q.id === base)) return { mapId: base, dot: null };
-  }
-  if (m.indoor) {
-    const out = outsideOf(maps, exits ?? [], m.id, hint);
-    if (out) return { mapId: out.mapId, dot: out.cell };
   }
   return { mapId: m.id, dot: local };
 }
@@ -187,3 +147,96 @@ export function defaultExitIndex(list: readonly ViewExit[], cameFrom: string | n
 
 /** 선택 고리를 d(+1/-1)만큼 돌린다. */
 export const stepIndex = (i: number, n: number, d: number): number => (n <= 0 ? 0 : (((i + d) % n) + n) % n);
+
+const SIDE_VEC: Record<Side, [number, number]> = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
+/** (dx,dy) 가 방향 dir 쪽인가(그 방향 성분이 양수이고 다른 축 성분 이상). */
+const inDir = (dir: Side, dx: number, dy: number): boolean => {
+  const [vx, vy] = SIDE_VEC[dir];
+  const main = dx * vx + dy * vy;
+  const perp = Math.abs(dx * vy) + Math.abs(dy * vx);
+  return main > 0 && main >= perp;
+};
+
+export type DirStep = { action: "go"; exit: ViewExit } | { action: "select"; exit: ViewExit };
+
+/**
+ * 방향키 한 번의 결과(2026-12-14 사용자 결정, 커서 없이 방향키만). exits 는 넘겨 볼 수 있는 출구(다른 지역 이름표는 빼고)다.
+ * dir 쪽 출구 묶음 = 그 쪽 가장자리 출구 + 구간 가운데에서 그 방향에 있는 안쪽 출구(동굴 입구 등).
+ * 묶음이 가장자리 출구 하나뿐이면 바로 넘기고(go), 아니면 처음엔 첫 출구를 고르고 같은 방향을 또 누르면 다음 출구를 고른다(select, A 로 넘김). 묶음이 비면 null.
+ */
+export function dirStep(exits: readonly ViewExit[], cur: ViewExit | null, dir: Side, w: number, h: number): DirStep | null {
+  const group = exits.filter((e) => (e.side ? e.side === dir : inDir(dir, e.anchor.x + e.anchor.w / 2 - w / 2, e.anchor.y + e.anchor.h / 2 - h / 2)));
+  if (group.length === 0) return null;
+  if (group.length === 1 && group[0]!.side) return { action: "go", exit: group[0]! };
+  const i = cur ? group.indexOf(cur) : -1;
+  return { action: "select", exit: group[(i + 1) % group.length]! };
+}
+
+/** 지역 전체 보기에 넣을 구간: 같은 지역(region)의 바깥 지도. 동굴·실내(indoor)와 연결 조각(-link)은 뺀다. 지역이 없으면 빈 목록. */
+export function regionMaps(maps: readonly AreaMap[], region: string | undefined): AreaMap[] {
+  if (!region) return [];
+  return maps.filter((m) => m.region === region && !m.indoor && !m.id.includes("-link"));
+}
+
+/** 구간들을 모두 감싸는 월드 칸 사각형. */
+export function regionBounds(list: readonly AreaMap[]): { x: number; y: number; w: number; h: number } | null {
+  if (list.length === 0) return null;
+  const x = Math.min(...list.map((m) => m.x));
+  const y = Math.min(...list.map((m) => m.y));
+  const r = Math.max(...list.map((m) => m.x + m.w));
+  const b = Math.max(...list.map((m) => m.y + m.h));
+  return { x, y, w: r - x, h: b - y };
+}
+
+/** 지역 전체 보기에서 from 구간 기준 dir 쪽으로 가장 가까운 이웃 구간 id(중심 기준, 45° 안을 먼저, 없으면 그 쪽 아무거나). 없으면 null. */
+export function neighborMap(list: readonly AreaMap[], fromId: string, dir: Side): string | null {
+  const f = list.find((m) => m.id === fromId);
+  if (!f) return null;
+  const fx = f.x + f.w / 2;
+  const fy = f.y + f.h / 2;
+  const [vx, vy] = SIDE_VEC[dir];
+  let best: { id: string; score: number } | null = null;
+  let loose: { id: string; score: number } | null = null;
+  for (const m of list) {
+    if (m.id === f.id) continue;
+    const dx = m.x + m.w / 2 - fx;
+    const dy = m.y + m.h / 2 - fy;
+    const main = dx * vx + dy * vy;
+    if (main <= 0) continue;
+    const score = main + 2 * (Math.abs(dx * vy) + Math.abs(dy * vx));
+    if (inDir(dir, dx, dy)) {
+      if (!best || score < best.score) best = { id: m.id, score };
+    } else if (!loose || score < loose.score) loose = { id: m.id, score };
+  }
+  return (best ?? loose)?.id ?? null;
+}
+
+export interface MapEntry {
+  id: string;
+  /** 지역 이름("태초"·"연두"·"광장") */
+  group: string;
+  name: string;
+  indoor: boolean;
+}
+const GROUP_ORDER = ["plaza", "tc", "yd"];
+const GROUP_NAME: Record<string, string> = { plaza: "광장", tc: "태초", yd: "연두" };
+
+/** "모든 지도" 목록(2026-12-14 사용자 결정): 바깥·동굴·지하층 가리지 않고 모든 지도. 연결 조각(-link)과 시험 지도(_)만 뺀다. 지역(광장·태초·연두) 순, 같은 지역은 바깥 먼저 동굴·지하층은 뒤(파일 순서 유지). */
+export function allMapEntries(maps: readonly AreaMap[]): MapEntry[] {
+  const rank = (r: string | undefined) => {
+    const i = GROUP_ORDER.indexOf(r ?? "");
+    return i < 0 ? GROUP_ORDER.length : i;
+  };
+  return maps
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => !m.id.includes("-link") && !m.id.startsWith("_"))
+    .sort((a, b) => rank(a.m.region) - rank(b.m.region) || Number(!!a.m.indoor) - Number(!!b.m.indoor) || a.i - b.i)
+    .map(({ m }) => ({ id: m.id, group: GROUP_NAME[m.region ?? ""] ?? m.region ?? "기타", name: shortName(m.name, m.id), indoor: !!m.indoor }));
+}
+
+/** 목록에서 한 번에 보일 줄 창: 고른 줄이 가운데 오게(끝에서는 붙여서) size 줄. [시작, 끝) */
+export function listWindow(n: number, sel: number, size: number): [number, number] {
+  if (n <= size) return [0, n];
+  const start = Math.max(0, Math.min(n - size, sel - Math.floor(size / 2)));
+  return [start, start + size];
+}
