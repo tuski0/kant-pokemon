@@ -18,6 +18,7 @@
 //   (금빛 백화점 1~3층 deptStore1·2·3, 상점과 같은 글자·같은 점원 상점 화면: s 진열대  c 카운터  m 매트  U 위층 계단  D 아래층 계단(밟으면 `links` 가 가리키는 층으로))
 //   (금빛 시설 실내 — 방송탑 radioTower1·2, 철도역 stationHall·stationPlatform, 북문 gateNorth, 지하통로 undergroundW·E: 센터와 같은 글자 + U·D 계단 + r 열차 차체(막힘). 점원·안내원은 대사만 하거나 상점을 연다.)
 //   (금빛 체육관 gymGoldenrod) W 벽  g 바닥(걸음)  L 관장 자리(걸음)  b 큰 공 방석(막힘)  Q 석상(막힘, 안내)  m 매트
+//   (석영고원 포켓몬리그 로비 leagueLobby, 원작 HGSS 화면 그림 21x21칸) # 막힘(벽·난간·소파·기계·계단)  . 바닥  c 카운터(왼쪽 = 센터 간호사, 오른쪽 = 상점 점원)  m 매트(밖으로). 맨 위 가운데 문은 사천왕 첫 방 자리라 안내판(signs)으로 막아 둔다.
 export type InteriorKind =
   | "center"
   | "shop"
@@ -44,7 +45,8 @@ export type InteriorKind =
   | "gateNorth"
   | "undergroundW"
   | "undergroundE"
-  | "gymGoldenrod";
+  | "gymGoldenrod"
+  | "leagueLobby";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet" || k === "gymGoldenrod";
 /** 층 사이 계단(U·D)이 있어 트리거 글자가 m 말고도 있는 금빛시티 실내 */
@@ -893,6 +895,42 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 10, y: 13, text: "금빛 체육관 / 관장: 휘트니" },
     ],
   },
+  // 석영고원 포켓몬리그 로비(원작 HGSS 화면 336x346px 중 위 6px 를 뺀 336x336 = 21x21칸). 왼쪽 카운터 = 센터(간호사), 오른쪽 = 상점(점원), 아래 매트 = 바깥(석영고원). 맨 위 가운데 문(사천왕 첫 방)은 다음 단계 자리라 막고 안내만 한다.
+  leagueLobby: {
+    kind: "leagueLobby",
+    w: 21,
+    h: 21,
+    rows: [
+      "#####################",
+      "#####################",
+      "#####################",
+      ".#..#..#.....#..#..#.",
+      ".....................",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "######.#.....########",
+      "######.........######",
+      "######.........######",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "###ccccc#...###cc####",
+      "###..................",
+      "###................##",
+      "###................##",
+      "..........m........##",
+    ],
+    spawn: { x: 10, y: 19 },
+    bg: { src: "/interiors/league-lobby-hgss.png", x: 0, y: 6, w: 336, h: 336 },
+    npcs: [
+      { x: 5, y: 15, sheet: "nurse", facing: "down", opens: "center", nameKo: "간호사" },
+      { x: 15, y: 15, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" },
+    ],
+    signs: [{ x: 10, y: 2, text: "사천왕의 방으로 이어지는 문이다. 사천왕 도전은 아직 준비 중이다." }],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
@@ -908,6 +946,7 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
   if (interior === "goldenrod-gate-north") return "gateNorth";
   if (interior === "goldenrod-underground-w") return "undergroundW";
   if (interior === "goldenrod-underground-e") return "undergroundE";
+  if (interior === "league-lobby") return "leagueLobby"; // 이름에 "센터"가 있어도 일반 센터(center)가 아니다
   if (interior === "goldenrod-gym") return "gymGoldenrod"; // 이름에 "체육관"이 있어도 태초 체육관(gym)이 아니다
   if (name.includes("새싹탑")) return "sprout1";
   if (name.includes("아카데미")) return "academy";

@@ -192,6 +192,21 @@ describe("flyTo", () => {
     // 이미 금빛시티 안이면 옮기지 않는다
     expect(code(() => flyTo(db, data, w2, v2, acc, "jh-goldenrod", { x: 150, y: 90 }))).toBe("409 already_here");
   });
+  it("석영고원도 가 본 적 없으면 403 not_visited, 가 봤으면 포켓몬리그 로비 문 앞(문 칸 아래)으로 간다", () => {
+    const w2: FlyWorld = {
+      maps: [...world.maps, { id: "indigo-plateau", region: "plaza", x: 176, y: 46, w: 30, h: 24 }],
+      doors: [...world.doors, { x: 190, y: 51, name: "포켓몬리그 로비 (포켓몬센터)" }],
+    };
+    const v2 = new VisitTracker(db, w2, () => t);
+    addBadge();
+    addCreature("c1", 1, [{ moveId: FLY_MOVE_ID }]);
+    expect(code(() => flyTo(db, data, w2, v2, acc, "indigo-plateau"))).toBe("403 not_visited");
+    expect(townAt(w2, 190, 60)).toBe("indigo-plateau");
+    expect(centerFront(w2, "indigo-plateau")).toEqual({ x: 190, y: 52 });
+    v2.record(acc, 190, 60);
+    expect(flyTo(db, data, w2, v2, acc, "indigo-plateau")).toEqual({ ok: true, x: 190, y: 52, nameKo: "석영고원", byNameKo: "나는이" });
+    expect(code(() => flyTo(db, data, w2, v2, acc, "indigo-plateau", { x: 190, y: 60 }))).toBe("409 already_here");
+  });
   it("광장은 기록 없이 허용하고 센터 앞 좌표와 저장 위치를 돌려준다(기절해도 됨)", () => {
     addBadge();
     addCreature("c1", 3, [{ moveId: 1 }]);
