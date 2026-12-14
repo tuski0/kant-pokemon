@@ -17,7 +17,7 @@ const STATUS_TEXT: Record<string, string> = {
   psn: "독에 걸렸다!",
   tox: "맹독에 걸렸다!",
 };
-export const BALL_NAME: Record<string, string> = { "poke-ball": "몬스터볼", "great-ball": "슈퍼볼", "ultra-ball": "하이퍼볼" };
+export const BALL_NAME: Record<string, string> = { "poke-ball": "몬스터볼", "great-ball": "슈퍼볼", "ultra-ball": "하이퍼볼", "master-ball": "마스터볼" };
 const STAT_NAME: Record<string, string> = { atk: "공격", def: "방어", spa: "특수공격", spd: "특수방어", spe: "스피드", acc: "명중률", eva: "회피율" };
 
 /** 사건 하나를 화면에 보일 문장들로 바꾼다(문장은 새로 썼다). */

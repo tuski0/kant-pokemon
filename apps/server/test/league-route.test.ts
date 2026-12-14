@@ -77,3 +77,35 @@ describe("포켓몬리그 라우트: POST /trainer/start, GET /trainers, 필드 
     ws.close();
   });
 });
+
+describe("명예의 전당 라우트: GET /hall, POST /hall/finish", () => {
+  it("로그인 전엔 401, 다른 계정이 만든 기록도 읽을 수 있고(보상은 본인만), finish 는 우승한 도전만 끝낸다", async () => {
+    const db = openDb(":memory:");
+    runMigrations(db);
+    app = buildApp(db, { wsAuthTimeoutMs: 1000, wsPingIntervalMs: 60_000, gameData: data, moveData: moves });
+    await createAccount(db, "alice", "password123", "player", 0);
+    await createAccount(db, "bob", "password123", "player", 0);
+    await app.ready();
+    const login = async (loginId: string) => (await app.inject({ method: "POST", url: "/auth/login", payload: { loginId, password: "password123" } })).json() as LoginResponse;
+    const a = await login("alice");
+    const b = await login("bob");
+    const call = (t: LoginResponse, method: "POST" | "GET", url: string) => app.inject({ method, url, headers: { authorization: `Bearer ${t.token}` } });
+    expect((await app.inject({ method: "GET", url: "/hall" })).statusCode).toBe(401);
+    expect((await call(b, "GET", "/hall")).json()).toEqual({ entries: [] });
+    // alice 의 우승 한 줄(규칙 자체는 league.test.ts 가 시험한다)
+    db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, 0) ON CONFLICT(id) DO NOTHING`).run(a.account.id);
+    db.prepare(`INSERT INTO league_runs (account_id, step, started_at_ms) VALUES (?, 5, 0)`).run(a.account.id);
+    db.prepare(`INSERT INTO league_clears (account_id, cleared_at_ms, party_json, reward_input, reward_item) VALUES (?, 5000, ?, 20000, 'master-ball')`).run(a.account.id, JSON.stringify([{ speciesId: 7, level: 90 }]));
+    const seen = (await call(b, "GET", "/hall")).json() as { entries: { name: string; mine: boolean; party: { nameKo: string; level: number }[]; reward?: unknown }[] };
+    expect(seen.entries).toHaveLength(1);
+    expect(seen.entries[0]).toMatchObject({ name: "alice", mine: false, party: [{ nameKo: "종7", level: 90 }] });
+    expect(seen.entries[0]!.reward).toBeUndefined();
+    expect(((await call(a, "GET", "/hall")).json() as { entries: { reward?: unknown }[] }).entries[0]!.reward).toBeDefined();
+    // finish: 챔피언까지 이긴 도전(step 5)만 끝난다
+    expect((await call(b, "POST", "/hall/finish")).statusCode).toBe(200);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM league_runs`).get()).toEqual({ n: 1 });
+    expect((await call(a, "POST", "/hall/finish")).statusCode).toBe(200);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM league_runs`).get()).toEqual({ n: 0 });
+  });
+});
+
