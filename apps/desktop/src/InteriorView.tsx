@@ -550,7 +550,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
             held.current = [];
             sfx("select");
             const puz = it.puzzle ?? "kabuto";
-            if (sign.opens) setPlace({ kind: sign.opens, name: it.name, puzzle: it.puzzle });
+            if (sign.opens && sign.requires && !defeated.current?.includes(sign.requires)) say(sign.text); // 아직 열리지 않은 문
+            else if (sign.opens) setPlace({ kind: sign.opens, name: it.name, puzzle: it.puzzle });
             else if (sign.hidden && alphState.current.opened.includes(puz)) say("무너진 벽 너머로 안쪽 방이 이어져 있다.");
             else if (sign.hidden && alphState.current.solved.includes(puz) && !alphState.current.opened.includes(puz)) setPlace({ kind: "alphHidden", name: it.name, puzzle: puz });
             else say((it.puzzle && sign.byPuzzle?.[it.puzzle]) || sign.text);

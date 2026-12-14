@@ -16,7 +16,7 @@ import { TradeError, TradeManager } from "./trade.js";
 import { WildError, actWild, fishingTable, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "./wild.js";
 import { ShopError, bagCounts, buyItem, getShop, ownedItems } from "./shop.js";
 import { CenterError, healParty } from "./center.js";
-import { isLeagueTrainer, leagueActiveAccounts, leagueReset } from "./league.js";
+import { hallList, isLeagueTrainer, leagueActiveAccounts, leagueFinish, leagueReset } from "./league.js";
 import { BagError, useItemOn } from "./bag.js";
 import { grantTimeExp } from "./timeexp.js";
 import { buildRoster } from "./roster.js";
@@ -146,6 +146,8 @@ import {
   isTrainerId,
   isValidForm,
   SHOP_ITEMS,
+  HALL_PATH,
+  HALL_FINISH_PATH,
   type TrainerId,
   type TrainerOption,
   type TrainerResponse,
@@ -1313,6 +1315,20 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       if (e instanceof DexRewardError) return reply.code(e.status).send({ error: e.code });
       throw e;
     }
+  });
+
+  // ---- 명예의 전당(포켓몬리그 우승 기록) ----
+  app.get(HALL_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    return hallList(db, g.ctx.data, g.account.id);
+  });
+  app.post(HALL_FINISH_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    leagueFinish(db, g.account.id);
+    leagueActive.delete(g.account.id);
+    return { ok: true };
   });
 
   // ---- 진화 ----

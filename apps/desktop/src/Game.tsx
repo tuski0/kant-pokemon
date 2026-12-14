@@ -1003,7 +1003,7 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   // 가진 물건(러닝슈즈·자전거)을 미리 읽어 둔다: 필드에서 달리기·자전거 키를 쓸 수 있는지 정한다.
-  const { setOwned, battle, setBattle, place, setPlace, interior } = useUi();
+  const { setOwned, battle, setBattle, place, setPlace, interior, setInterior } = useUi();
   const battleRef = useRef(false);
   battleRef.current = !!battle;
   const placeRef = useRef(false);
@@ -1087,7 +1087,11 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   if (battle) return <BattleScreen />;
   if (evoRunning) return <PostBattleEvo queue={evoQueue} onDone={() => { setEvoQueue([]); setVersion((v) => v + 1); }} />;
   if (!place && interior) return <InteriorHint name={interior.name} />;
-  if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => setPlace(null)} />;
+  if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => {
+    setPlace(null);
+    // 전당 장면이 끝나면 포켓몬리그 로비 문 앞으로(원작처럼 처음 자리로 보내되 우리는 로비)
+    if (place.kind === "hallOfFame" && interior) setInterior({ ...interior, kind: "leagueLobby", name: "포켓몬리그 로비", arrive: { x: 10, y: 3 } });
+  }} />;
   switch (screen) {
     case "box":
       return <BoxScreen version={version} onBack={home} />;

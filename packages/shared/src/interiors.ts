@@ -93,8 +93,10 @@ export interface InteriorSign {
   x: number;
   y: number;
   text: string;
-  /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판) */
-  opens?: "alphPuzzle";
+  /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판, 전당 장면, 전당 기록판). */
+  opens?: "alphPuzzle" | "hallOfFame" | "hallBoard";
+  /** 있으면 이 트레이너 id 를 이긴 뒤에만 opens 가 열린다(그 전엔 text 안내). 전당 문 = 챔피언 목호. */
+  requires?: string;
   /** true 면 알프 퍼즐 방 맨 안쪽 벽 글씨 판: 그 퍼즐을 풀었으면 숨은 방을 여는 질문이 나오고, 이미 열렸으면 숨은 방 입구다. */
   hidden?: true;
   /** 퍼즐 방마다 다른 안내(키 = 퍼즐 id). 있으면 그 퍼즐 방에서는 text 대신 쓴다. */
@@ -937,6 +939,8 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 5, y: 15, sheet: "nurse", facing: "down", opens: "center", nameKo: "간호사" },
       { x: 15, y: 15, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" },
     ],
+    // 문 양옆 (9,2)·(11,2) 벽의 기록판 = 명예의 전당 목록(최근 우승자·파티, 누구나 본다)
+    signs: [9, 11].map((x) => ({ x, y: 2, text: "명예의 전당 기록판이다.", opens: "hallBoard" as const })),
     // 맨 위 가운데 문 (10,2) = 사천왕 일목의 방(도전 시작, 서버가 연전을 기록한다)
     links: [{ x: 10, y: 2, to: "leagueWill", arrive: { x: 7, y: 19 }, name: "사천왕 일목의 방" }],
   },
@@ -1170,11 +1174,8 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
     npcs: [
       { x: 11, y: 9, sheet: "lance", facing: "down", opens: null, nameKo: "챔피언 목호", line: "여기까지 올라온 트레이너는 오랜만이군. 나는 드래곤 포켓몬을 이끄는 챔피언 목호! 전력으로 상대하겠다!", trainerId: "league-lance", requires: "league-karen", afterLine: "훌륭하다. 너야말로 새로운 챔피언의 자격이 있다. 저 문 너머가 전당이다.", hidden: true },
     ],
-    signs: [
-      { x: 10, y: 6, text: "전당으로 이어지는 문이다. 전당은 아직 열리지 않는다." },
-      { x: 11, y: 6, text: "전당으로 이어지는 문이다. 전당은 아직 열리지 않는다." },
-      { x: 12, y: 6, text: "전당으로 이어지는 문이다. 전당은 아직 열리지 않는다." },
-    ],
+    // 전당 문: 챔피언 목호를 이기면 열려 전당 장면(파티 기록)이 된다. 장면이 끝나면 로비 문 앞으로 돌아간다.
+    signs: [10, 11, 12].map((x) => ({ x, y: 6, text: "전당으로 이어지는 문이다. 챔피언을 이겨야 열린다.", opens: "hallOfFame" as const, requires: "league-lance" })),
     links: [
       { x: 6, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
       { x: 7, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },

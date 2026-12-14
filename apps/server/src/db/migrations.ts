@@ -641,4 +641,22 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 43,
+    name: "hall_of_fame",
+    up(db) {
+      // 명예의 전당(2026-12-14): league_clears 한 줄 = 우승 한 번. party_json 은 그때 파티, reward_* 는 처음 우승이라 받은 보상(없으면 0·NULL).
+      // league_rewards 는 계정당 한 번만 주기 위한 표(PRIMARY KEY 로 재처리해도 두 번 못 준다).
+      const cols = columnNames(db, "league_clears");
+      if (!cols.has("party_json")) db.exec(`ALTER TABLE league_clears ADD COLUMN party_json TEXT`);
+      if (!cols.has("reward_input")) db.exec(`ALTER TABLE league_clears ADD COLUMN reward_input INTEGER NOT NULL DEFAULT 0`);
+      if (!cols.has("reward_item")) db.exec(`ALTER TABLE league_clears ADD COLUMN reward_item TEXT`);
+      db.exec(`CREATE INDEX IF NOT EXISTS league_clears_time ON league_clears(cleared_at_ms)`);
+      db.exec(`CREATE TABLE IF NOT EXISTS league_rewards (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        claimed_at_ms INTEGER NOT NULL
+      )`);
+      // 3단계에서 이미 우승 기록이 있는 계정은 보상을 받은 것으로 막지 않는다(그 기록엔 보상이 없었다) — 다음 우승이 첫 보상이 된다.
+    },
+  },
 ];

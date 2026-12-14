@@ -350,7 +350,7 @@ describe("실내 지도", () => {
     // 매트(10,20)는 걸어 닿고, 위 문 칸(10,2)은 걸어 닿는 링크 칸이다(사천왕 일목의 방, 도전은 서버가 기록)
     expect(def.rows[20]![10]).toBe("m");
     expect(r.has("10,20")).toBe(true);
-    expect(def.signs).toBeUndefined();
+    expect(def.signs!.every((s) => s.opens === "hallBoard")).toBe(true); // 문 양옆 전당 기록판 두 개만(4단계)
     expect(def.links).toEqual([{ x: 10, y: 2, to: "leagueWill", arrive: { x: 7, y: 19 }, name: "사천왕 일목의 방" }]);
     expect(r.has("10,2")).toBe(true);
     // 간호사는 센터, 점원은 상점을 연다. 각 카운터 앞(바라보고 위)에서 카운터 너머로 말을 건다.
@@ -393,7 +393,7 @@ describe("실내 지도", () => {
       const before = reachable([]);
       if (kind === "leagueChampion") {
         expect(ups).toHaveLength(0);
-        expect(def.signs!.length).toBeGreaterThan(0); // 전당 문은 4단계 전까지 안내판
+        expect(def.signs!.length).toBeGreaterThan(0); // 전당 문(챔피언 방)·안내판
       } else {
         expect(ups.length).toBeGreaterThan(0);
         const next = order[i + 1]![0];
@@ -545,5 +545,21 @@ describe("실내 지도", () => {
     // 석상은 막힌 칸이고 바라보면 안내가 나온다
     for (const s of def.signs ?? []) expect(col[s.y]![s.x]).toBe("#");
     expect(signInFront(def, 1, 12, "down")?.text).toContain("휘트니");
+  });
+});
+
+describe("명예의 전당 입구와 기록판", () => {
+  it("챔피언 방 맨 위 문 세 칸은 챔피언을 이겨야 열리는 전당 장면이고, 로비 기록판은 막힌 벽 칸 위에 있어 바라볼 수 있다", () => {
+    const champ = INTERIORS.leagueChampion;
+    const door = champ.signs!.filter((s) => s.opens === "hallOfFame");
+    expect(door.map((s) => [s.x, s.y, s.requires])).toEqual([[10, 6, "league-lance"], [11, 6, "league-lance"], [12, 6, "league-lance"]]);
+    const lobby = INTERIORS.leagueLobby;
+    const board = lobby.signs!.filter((s) => s.opens === "hallBoard");
+    expect(board).toHaveLength(2);
+    for (const s of board) {
+      expect(lobby.rows[s.y]![s.x]).toBe("#");
+      expect(signInFront(lobby, s.x, s.y + 1, "up")).toBe(s);
+      expect(s.requires).toBeUndefined(); // 기록판은 누구나 본다
+    }
   });
 });
