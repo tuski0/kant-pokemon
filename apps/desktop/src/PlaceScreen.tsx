@@ -4,6 +4,7 @@ import { PLAZA, type GymTrainersResponse } from "@kant/shared";
 import { ShopScreen } from "./ShopScreen";
 import { AlphPuzzlePlace } from "./AlphPuzzleScreen";
 import { AlphHiddenPlace } from "./AlphHiddenPlace";
+import { HallBoardPlace, HallOfFamePlace } from "./HallScreen";
 import { sfx } from "./sound";
 import { aLabel, arrowOf, isA, isB, useControls } from "./keymap";
 import { type Place, useUi } from "./ui";
@@ -126,5 +127,7 @@ export function PlaceScreen({ place, balance, onClose }: { place: Place; balance
   if (place.kind === "shop") return <ShopScreen balance={balance} onBack={onClose} />;
   if (place.kind === "alphPuzzle") return <AlphPuzzlePlace puzzle={place.puzzle ?? "kabuto"} onClose={onClose} />;
   if (place.kind === "alphHidden") return <AlphHiddenPlace puzzle={place.puzzle ?? "kabuto"} onClose={onClose} />;
+  if (place.kind === "hallOfFame") return <HallOfFamePlace onClose={onClose} />;
+  if (place.kind === "hallBoard") return <HallBoardPlace onClose={onClose} />;
   return <LockedScreen place={place} onClose={onClose} />;
 }

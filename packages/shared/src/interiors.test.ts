@@ -547,3 +547,19 @@ describe("실내 지도", () => {
     expect(signInFront(def, 1, 12, "down")?.text).toContain("휘트니");
   });
 });
+
+describe("명예의 전당 입구와 기록판", () => {
+  it("챔피언 방 맨 위 문 세 칸은 챔피언을 이겨야 열리는 전당 장면이고, 로비 기록판은 막힌 벽 칸 위에 있어 바라볼 수 있다", () => {
+    const champ = INTERIORS.leagueChampion;
+    const door = champ.signs!.filter((s) => s.opens === "hallOfFame");
+    expect(door.map((s) => [s.x, s.y, s.requires])).toEqual([[10, 6, "league-lance"], [11, 6, "league-lance"], [12, 6, "league-lance"]]);
+    const lobby = INTERIORS.leagueLobby;
+    const board = lobby.signs!.filter((s) => s.opens === "hallBoard");
+    expect(board).toHaveLength(2);
+    for (const s of board) {
+      expect(lobby.rows[s.y]![s.x]).toBe("#");
+      expect(signInFront(lobby, s.x, s.y + 1, "up")).toBe(s);
+      expect(s.requires).toBeUndefined(); // 기록판은 누구나 본다
+    }
+  });
+});

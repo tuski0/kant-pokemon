@@ -56,7 +56,7 @@ export type UiState = {
 export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number }; arrive?: { x: number; y: number }; puzzle?: AlphPuzzleId };
 
 /** healed: 전멸해서 센터로 옮겨진 경우(이미 회복되어 있다). */
-export type Place = { kind: "center" | "shop" | "locked" | "championRoad" | "alphPuzzle" | "alphHidden"; name: string; healed?: boolean; puzzle?: AlphPuzzleId };
+export type Place = { kind: "center" | "shop" | "locked" | "championRoad" | "alphPuzzle" | "alphHidden" | "hallOfFame" | "hallBoard"; name: string; healed?: boolean; puzzle?: AlphPuzzleId };
 
 /** 전투 화면 상태: 서버의 최신 상태(view)와, 사건을 차례로 보여 주는 동안의 표시용 값(disp). */
 export type BattleSession = {
