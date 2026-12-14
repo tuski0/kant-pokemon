@@ -127,6 +127,8 @@ type Sheets = Record<MoveMode, HTMLImageElement>;
 const ENCOUNTER_RATE = 0.1;
 const HERO_CELL = 48; // hero-*.png 한 칸(px)
 const HERO_FEET = 45; // 칸 위에서 발까지(px)
+/** 다른 플레이어 그림을 못 받았을 때 다시 받기까지 기다리는 시간(ms) */
+const SHEET_RETRY_MS = 5000;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -388,7 +390,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! });
           kickRef.current();
         })
-        .catch(() => sheetCache.current.set(trainer, "loading"));
+        // 한 번 실패하면 영영 "받는 중"으로 남아 그 플레이어가 안 보이던 문제(데리고 걷는 포켓몬만 혼자 보였다) — 잠시 뒤 다시 받는다.
+        .catch(() => window.setTimeout(() => sheetCache.current.delete(trainer), SHEET_RETRY_MS));
     }
     return null;
   };
@@ -538,6 +541,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }
     }
     for (const [oid, o] of others.current) {
+      // 플레이어 그림이 아직 없으면 데리고 걷는 포켓몬도 그리지 않는다(이름표 없는 포켓몬만 혼자 보이지 않게).
+      const sheets = sheetFor(o.trainer);
+      if (!sheets) continue;
       const rep = rosterRep.current.get(oid);
       if (o.follow && rep && canFollow(rep.speciesId) && o.w.mode !== "bike" && o.w.mode !== "surf") {
         const fsheet = followSheet(rep.speciesId, rep.shiny);
@@ -546,8 +552,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           if (!(fr.x * T - camX < -96 || fr.x * T - camX > cw + 96 || fr.y * T - camY < -96 || fr.y * T - camY > ch + 96)) actors.push(paintFollower(fsheet, o.follow));
         }
       }
-      const sheets = sheetFor(o.trainer);
-      if (!sheets) continue;
       const rr = otherRender(o.w, nowMs);
       if (rr.x * T - camX < -HERO_CELL || rr.x * T - camX > cw + HERO_CELL || rr.y * T - camY < -HERO_CELL || rr.y * T - camY > ch + HERO_CELL) continue;
       // 다른 플레이어의 층은 마지막 이동 방향으로 추정한다(걸음 절반 전에는 출발 칸, 뒤에는 도착 칸 기준).
