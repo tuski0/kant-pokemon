@@ -88,17 +88,35 @@ describe("포켓몬 고르기·확인", () => {
     const { container } = mount();
     start();
     await flush();
-    const panels = container.querySelectorAll("button.panel");
-    expect(panels).toHaveLength(6);
-    expect(container.textContent).toContain("베타");
-    expect(container.textContent).toContain("감마");
-    expect(container.textContent).not.toContain("알파"); // c0 은 파티 대표
-    expect((panels[0] as HTMLButtonElement).disabled).toBe(false);
+    const cells = container.querySelectorAll("button.pcbox-cell");
+    expect(cells).toHaveLength(30); // 박스 화면과 같은 30칸 격자
+    expect(container.textContent).toContain("박스 1 / 1");
+    expect(cells[0]!.getAttribute("aria-label")).toBe("베타");
+    expect(cells[1]!.getAttribute("aria-label")).toBe("감마");
+    expect(container.textContent).toContain("베타 Lv.11"); // 커서 칸 이름·레벨
+    expect(container.querySelector('[aria-label="알파"]')).toBeNull(); // c0 은 파티 대표
     invoke.mockImplementation((cmd) => Promise.resolve(cmd === "trade_offer" ? { view: view({ myOfferId: "c1", myMon: mon("베타") }), end: null } : creatures));
     key("KeyZ"); // 첫 칸 = 박스 첫 포켓몬(베타)
     await flush();
     expect(invoke).toHaveBeenCalledWith("trade_offer", { tradeId: "t1", creatureId: "c1" });
     expect(getTrade().trade?.myOfferId).toBe("c1");
+  });
+
+  it("방향키로 칸을 옮기고 박스 끝을 넘으면 다음 박스로 간다, 내놓은 칸엔 ⇄", async () => {
+    const two = { ...creatures, boxes: [creatures.boxes[0]!, { box: 2, slots: ["c0", ...Array<null>(29).fill(null)] }] };
+    invoke.mockImplementation((cmd) => Promise.resolve(cmd === "get_creatures" ? two : cmd === "get_server_url" ? "http://x" : {}));
+    const { container } = mount();
+    start();
+    await flush();
+    key("ArrowRight");
+    expect(container.textContent).toContain("감마 Lv.12");
+    for (let i = 0; i < 5; i++) key("ArrowRight"); // 1→6칸째, 한 번 더 = 다음 박스 첫 칸
+    expect(container.textContent).toContain("박스 2 / 2");
+    expect(container.textContent).toContain("알파 Lv.10");
+    key("ArrowLeft");
+    expect(container.textContent).toContain("박스 1 / 2");
+    act(() => handleTradeEvent({ type: "trade_update", view: view({ myOfferId: "c1", myMon: mon("베타") }) }));
+    expect(container.querySelector('[aria-label="베타 ⇄"]')).not.toBeNull();
   });
 
   it("박스가 비어 있으면 안내가 뜨고 아무것도 못 낸다", async () => {
@@ -163,7 +181,7 @@ describe("포켓몬 고르기·확인", () => {
     await flush();
     act(() => handleTradeEvent({ type: "trade_update", view: view({ phase: "confirm", myOfferId: "c1", foeChosen: true, myMon: mon("베타"), foeMon: mon("델타") }) }));
     key("KeyX");
-    expect(container.querySelectorAll("button.panel").length).toBe(6);
+    expect(container.querySelectorAll("button.pcbox-cell").length).toBe(30);
     expect(invoke).not.toHaveBeenCalledWith("trade_cancel", expect.anything());
   });
 

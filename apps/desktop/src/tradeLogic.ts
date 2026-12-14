@@ -106,31 +106,27 @@ export function endText(end: TradeEnd, partner: string): string {
   }
 }
 
-/** 고르는 화면 한 쪽에 보이는 포켓몬 수(2x3 칸). 박스 포켓몬은 여러 쪽으로 나눠 보인다. */
-export const TRADE_PAGE = 6;
+/** 박스 화면과 같은 격자: 가로 6칸, 한 박스 30칸. */
+export const TRADE_COLS = 6;
+export const TRADE_BOX_SIZE = 30;
 
 /**
- * 박스 포켓몬 목록(전체 total 마리)에서 방향키로 고른 칸을 옮긴다. 한 쪽(2x3) 안에서는 칸을 옮기고,
- * 쪽의 끝에서 아래·오른쪽이면 다음 쪽 첫 칸, 위·왼쪽이면 앞 쪽 마지막 칸으로 넘어간다. 갈 곳이 없으면 그대로.
+ * 박스 화면처럼 칸을 옮긴다(박스 번호는 1부터, 총 totalBoxes 개). 위·아래는 한 박스 안에서만,
+ * 왼쪽·오른쪽 끝을 넘으면 이전·다음 박스의 같은 줄 끝 칸으로 돌아 넘어간다.
  */
-export function moveBoxSel(sel: number, ak: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight", total: number): number {
-  const page = Math.floor(sel / TRADE_PAGE);
-  const local = sel % TRADE_PAGE;
-  const col = local % 2;
-  const row = Math.floor(local / 2);
-  let nCol = col;
-  let nRow = row;
-  if (ak === "ArrowLeft") nCol = col - 1;
-  else if (ak === "ArrowRight") nCol = col + 1;
-  else if (ak === "ArrowUp") nRow = row - 1;
-  else nRow = row + 1;
-  if (nCol >= 0 && nCol <= 1 && nRow >= 0 && nRow <= 2) {
-    const idx = page * TRADE_PAGE + nRow * 2 + nCol;
-    return idx < total ? idx : sel;
-  }
-  if ((ak === "ArrowDown" || ak === "ArrowRight") && (page + 1) * TRADE_PAGE < total) return (page + 1) * TRADE_PAGE;
-  if ((ak === "ArrowUp" || ak === "ArrowLeft") && page > 0) return page * TRADE_PAGE - 1;
-  return sel;
+export function moveBoxCursor(
+  box: number,
+  cur: number,
+  ak: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight",
+  totalBoxes: number,
+): { box: number; cur: number } {
+  const col = cur % TRADE_COLS;
+  const row = Math.floor(cur / TRADE_COLS);
+  const n = Math.max(1, totalBoxes);
+  if (ak === "ArrowLeft") return col > 0 ? { box, cur: cur - 1 } : { box: ((box - 2 + n) % n) + 1, cur: row * TRADE_COLS + TRADE_COLS - 1 };
+  if (ak === "ArrowRight") return col < TRADE_COLS - 1 ? { box, cur: cur + 1 } : { box: (box % n) + 1, cur: row * TRADE_COLS };
+  if (ak === "ArrowUp") return { box, cur: Math.max(0, cur - TRADE_COLS) };
+  return { box, cur: Math.min(TRADE_BOX_SIZE - 1, cur + TRADE_COLS) };
 }
 
 /** 확인 창 문장 */
