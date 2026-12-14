@@ -350,7 +350,7 @@ describe("실내 지도", () => {
     // 매트(10,20)는 걸어 닿고, 위 문 칸(10,2)은 걸어 닿는 링크 칸이다(사천왕 일목의 방, 도전은 서버가 기록)
     expect(def.rows[20]![10]).toBe("m");
     expect(r.has("10,20")).toBe(true);
-    expect(def.signs).toBeUndefined();
+    expect(def.signs!.every((s) => s.opens === "hallBoard")).toBe(true); // 문 양옆 전당 기록판 두 개만(4단계)
     expect(def.links).toEqual([{ x: 10, y: 2, to: "leagueWill", arrive: { x: 7, y: 19 }, name: "사천왕 일목의 방" }]);
     expect(r.has("10,2")).toBe(true);
     // 간호사는 센터, 점원은 상점을 연다. 각 카운터 앞(바라보고 위)에서 카운터 너머로 말을 건다.
@@ -393,7 +393,7 @@ describe("실내 지도", () => {
       const before = reachable([]);
       if (kind === "leagueChampion") {
         expect(ups).toHaveLength(0);
-        expect(def.signs!.length).toBeGreaterThan(0); // 전당 문은 4단계 전까지 안내판
+        expect(def.signs!.length).toBeGreaterThan(0); // 전당 문(챔피언 방)·안내판
       } else {
         expect(ups.length).toBeGreaterThan(0);
         const next = order[i + 1]![0];
