@@ -3,11 +3,15 @@ import type { Dir } from "@kant/field";
 import { areaMapAt, areaNameAt, type AreaMap } from "./worldAreas";
 
 /** world.json 의 워프: 월드 칸 (x,y)에 도착하면 (toX,toY)로 옮겨 서고 dir 쪽을 본다. */
-export type WarpCell = { x: number; y: number; toX: number; toY: number; dir: Dir };
+export type WarpCell = { x: number; y: number; toX: number; toY: number; dir: Dir; fall?: boolean };
 
 /** 어두워지는 시간과 밝아지는 시간(ms). 합쳐 약 0.4초. */
 export const WARP_OUT_MS = 200;
 export const WARP_IN_MS = 200;
+
+/** 구멍에 떨어질 때는 더 천천히(어두워지는 데 0.35초, 밝아지는 데 0.5초). */
+export const FALL_OUT_MS = 350;
+export const FALL_IN_MS = 500;
 
 /** (x,y)에 도착했을 때 적용할 워프. 없으면 null. */
 export function warpAt(warps: readonly WarpCell[] | undefined, x: number, y: number): WarpCell | null {
@@ -36,9 +40,11 @@ export type WarpFrame = {
 };
 
 /** 워프를 시작한 뒤 elapsedMs 가 지났을 때의 프레임. */
-export function warpFrame(elapsedMs: number): WarpFrame {
+export function warpFrame(elapsedMs: number, fall = false): WarpFrame {
   const t = Math.max(0, elapsedMs);
-  if (t < WARP_OUT_MS) return { stage: "out", opacity: t / WARP_OUT_MS, teleport: false };
-  if (t < WARP_OUT_MS + WARP_IN_MS) return { stage: "in", opacity: 1 - (t - WARP_OUT_MS) / WARP_IN_MS, teleport: true };
+  const out = fall ? FALL_OUT_MS : WARP_OUT_MS;
+  const inn = fall ? FALL_IN_MS : WARP_IN_MS;
+  if (t < out) return { stage: "out", opacity: t / out, teleport: false };
+  if (t < out + inn) return { stage: "in", opacity: 1 - (t - out) / inn, teleport: true };
   return { stage: "done", opacity: 0, teleport: true };
 }

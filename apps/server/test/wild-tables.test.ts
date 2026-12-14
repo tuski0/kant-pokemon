@@ -11,7 +11,7 @@ const has = existsSync(gdPath) && existsSync(mdPath);
 
 type Table = { id: number; weight: number; min: number; max: number }[];
 const all: [string, Table, [number, number]][] = [
-  ...Object.entries(ENCOUNTERS).map(([k, t]) => [`풀숲·동굴 section ${k}`, t, [8, 15]] as [string, Table, [number, number]]),
+  ...Object.entries(ENCOUNTERS).map(([k, t]) => [`풀숲·동굴 section ${k}`, t, [8, Number(k) >= 23 ? 20 : 15]] as [string, Table, [number, number]]), // 23~25 = 챔피언로드(종 다양, 상한 20)
   // 시간대 전용 종을 더한 아침·밤 표에도 같은 규칙을 적용한다(종 수 상한은 기본 표 상한 + 시간대 종 몇 마리)
   ...Object.keys(TIME_ENCOUNTERS).flatMap((k) =>
     (["morning", "night"] as const).map((p) => [`풀숲 section ${k} (${p})`, encounterTable(Number(k), p)!, [8, 15 + 4]] as [string, Table, [number, number]]),
