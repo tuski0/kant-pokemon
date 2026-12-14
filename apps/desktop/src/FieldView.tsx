@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { alphPuzzleOfDoor, interiorKindOfDoor, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { alphPuzzleOfDoor, interiorKindOfDoor, PLAZA, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { aLabel, dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel, useControls } from "./keymap";
 import { type FishingRun, startFishing } from "./fishing";
@@ -895,7 +895,22 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (surfing.current && dismounts(r.world.collision, arrived.x, arrived.y)) surfing.current = false; // 땅을 밟으면 내린다
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
         slideDir.current = !warp && !surfing.current && iceAt(r, arrived.x, arrived.y) && st.move ? st.move.dir : null;
-        if (warp) startWarp(r, warp);
+        // 챔피언로드 문: 서버가 아는 뱃지 수(서로 다른 뱃지)가 조건 이상일 때만 안으로 순간 이동하고, 모자라면 안내만 한다.
+        const gate = warp ? r.world.doors?.find((d) => d.x === arrived.x && d.y === arrived.y && d.interior === "champion-road-1") : undefined;
+        if (warp && gate) {
+          keys.current = { held: [], run: false, bike: keys.current.bike };
+          warping.current = true;
+          invoke<GymTrainersResponse>("trainers_get")
+            .then(({ badges, championRoadBadges: need = PLAZA.championRoadBadges }) => {
+              warping.current = false;
+              if (badges.length >= need) startWarp(r, warp);
+              else setPlace({ kind: "championRoad", name: gate.name });
+            })
+            .catch(() => {
+              warping.current = false;
+              setPlace({ kind: "championRoad", name: gate.name });
+            });
+        } else if (warp) startWarp(r, warp);
         else if (!trainerSight(r, arrived.x, arrived.y)) maybeEncounter(r, arrived.x, arrived.y);
         if (trainerBusy.current) slideDir.current = null;
       } else if (slideDir.current && !n.move) slideDir.current = null; // 막혀서 더 못 간다

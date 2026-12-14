@@ -336,6 +336,65 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 504, weight: 6, min: 20, max: 25 }, // 보르쥐
     { id: 506, weight: 6, min: 20, max: 25 }, // 요테리
   ],
+  // 23~25 = 챔피언로드 1·2·3층(지도 champion-road-1~3, 2026-12-14). 전 세대(1~5)가 섞인 동굴 바닥 표, Lv.70~90.
+  // 원작 챔피언로드(골뱃·근육몬·데구리·롱스톤·코뿌리 따위) 계열을 뼈대로 하고 위층일수록 최종 진화형·강한 종이 는다.
+  // 23 = 1층 Lv.70~78.
+  23: [
+    { id: 42, weight: 14, min: 70, max: 76 }, // 골뱃
+    { id: 169, weight: 5, min: 74, max: 78 }, // ★크로뱃
+    { id: 67, weight: 12, min: 70, max: 76 }, // 근육몬
+    { id: 68, weight: 4, min: 74, max: 78 }, // ★괴력몬
+    { id: 75, weight: 12, min: 70, max: 76 }, // 데구리
+    { id: 76, weight: 4, min: 74, max: 78 }, // ★딱구리
+    { id: 95, weight: 10, min: 70, max: 76 }, // 롱스톤
+    { id: 208, weight: 3, min: 74, max: 78 }, // ★강철톤
+    { id: 112, weight: 8, min: 72, max: 78 }, // 코뿌리
+    { id: 232, weight: 8, min: 70, max: 76 }, // 코리갑
+    { id: 217, weight: 8, min: 70, max: 76 }, // 링곰
+    { id: 302, weight: 5, min: 70, max: 74 }, // 깜까미
+    { id: 525, weight: 8, min: 70, max: 76 }, // 암트르
+    { id: 533, weight: 8, min: 70, max: 76 }, // 토쇠골
+  ],
+  // 24 = 2층 Lv.74~84.
+  24: [
+    { id: 169, weight: 10, min: 76, max: 82 }, // 크로뱃
+    { id: 68, weight: 10, min: 76, max: 82 }, // 괴력몬
+    { id: 76, weight: 10, min: 76, max: 82 }, // 딱구리
+    { id: 208, weight: 7, min: 76, max: 84 }, // 강철톤
+    { id: 112, weight: 8, min: 74, max: 80 }, // 코뿌리
+    { id: 464, weight: 3, min: 78, max: 84 }, // ★거대코뿌리
+    { id: 232, weight: 8, min: 74, max: 80 }, // 코리갑
+    { id: 217, weight: 8, min: 74, max: 80 }, // 링곰
+    { id: 526, weight: 8, min: 76, max: 82 }, // 기가이어스
+    { id: 534, weight: 8, min: 76, max: 82 }, // 노보청
+    { id: 476, weight: 6, min: 74, max: 80 }, // 대코파스
+    { id: 472, weight: 5, min: 76, max: 82 }, // 글라이온
+    { id: 297, weight: 6, min: 74, max: 80 }, // 하리뭉
+    { id: 359, weight: 3, min: 76, max: 82 }, // ★앱솔
+    { id: 303, weight: 5, min: 74, max: 80 }, // 입치트
+    { id: 248, weight: 2, min: 78, max: 84 }, // ★마기라스
+  ],
+  // 25 = 3층 Lv.80~90.
+  25: [
+    { id: 169, weight: 8, min: 82, max: 88 }, // 크로뱃
+    { id: 68, weight: 9, min: 82, max: 88 }, // 괴력몬
+    { id: 76, weight: 9, min: 82, max: 88 }, // 딱구리
+    { id: 208, weight: 8, min: 82, max: 90 }, // 강철톤
+    { id: 464, weight: 6, min: 84, max: 90 }, // 거대코뿌리
+    { id: 232, weight: 7, min: 80, max: 86 }, // 코리갑
+    { id: 217, weight: 7, min: 80, max: 86 }, // 링곰
+    { id: 248, weight: 4, min: 84, max: 90 }, // 마기라스
+    { id: 526, weight: 8, min: 82, max: 88 }, // 기가이어스
+    { id: 530, weight: 6, min: 82, max: 88 }, // 몰드류
+    { id: 534, weight: 8, min: 82, max: 88 }, // 노보청
+    { id: 476, weight: 6, min: 80, max: 86 }, // 대코파스
+    { id: 472, weight: 6, min: 82, max: 88 }, // 글라이온
+    { id: 297, weight: 6, min: 80, max: 86 }, // 하리뭉
+    { id: 359, weight: 4, min: 82, max: 88 }, // ★앱솔
+    { id: 306, weight: 5, min: 84, max: 90 }, // 보스로라
+    { id: 448, weight: 2, min: 84, max: 90 }, // ★루카리오
+    { id: 445, weight: 1, min: 86, max: 90 }, // ★한카리아스
+  ],
 };
 /**
  * 파도타기 중 바다에서 만나는 야생(2026-11-23 결정). 키는 구간 번호(④·⑤). 풀숲 표와 따로 둔 이유: 바다는 물 타입 중심이고

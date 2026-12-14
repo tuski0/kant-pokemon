@@ -93,8 +93,8 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
       "tc-town": [57, 133, 42, 28],
     };
     expect(Object.keys(before).length).toBe(45);
-    // 지도 폴더의 (밑줄로 시작하지 않는) 지도는 이 45장 + 금빛시티뿐이다. 새 지도가 생기면 이 시험이 알려 준다.
-    expect(all.map((m) => m.id).sort()).toEqual([...Object.keys(before), "jh-goldenrod"].sort());
+    // 지도 폴더의 (밑줄로 시작하지 않는) 지도는 이 45장 + 금빛시티 + 챔피언로드 1~3층뿐이다. 새 지도가 생기면 이 시험이 알려 준다.
+    expect(all.map((m) => m.id).sort()).toEqual([...Object.keys(before), "jh-goldenrod", "champion-road-1", "champion-road-2", "champion-road-3"].sort());
     for (const [id, [x, y, w, h]] of Object.entries(before)) {
       const m = all.find((g) => g.id === id)!;
       expect(lay.origins.get(id), `${id} 자리`).toEqual({ x, y });
