@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.12.4",
+    date: "2026-12-14",
+    items: [
+      "교환에서 내놓을 포켓몬을 고르는 화면이 박스 화면과 같은 모양이 되었습니다. 박스마다 30칸 격자로 포켓몬이 보이고, 방향키로 칸을 옮기며 격자 끝을 넘으면 이전·다음 박스로 넘어갑니다.",
+    ],
+  },
+  {
     version: "1.12.3",
     date: "2026-12-14",
     items: [

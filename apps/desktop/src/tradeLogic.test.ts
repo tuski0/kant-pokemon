@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TradeEnd, TradeMonInfo, TradeView } from "@kant/shared";
-import { INITIAL_TRADE, applyTradeEvent, applyTradeServerState, blocksFieldForTrade, confirmQuestion, endText, moveBoxSel, expireTradeUi, tradeErrorText } from "./tradeLogic";
+import { INITIAL_TRADE, applyTradeEvent, applyTradeServerState, blocksFieldForTrade, confirmQuestion, endText, moveBoxCursor, expireTradeUi, tradeErrorText } from "./tradeLogic";
 
 const mon = (nameKo: string, speciesId = 1): TradeMonInfo => ({ speciesId, nameKo, level: 20, nature: "성격", ability: "특성", types: [{ id: 1, nameKo: "노말" }] });
 const view = (o: Partial<TradeView> = {}): TradeView => ({
@@ -8,21 +8,20 @@ const view = (o: Partial<TradeView> = {}): TradeView => ({
 });
 const done: TradeEnd = { tradeId: "t1", result: "done", gave: { ...mon("알파"), id: "x" }, got: { ...mon("베타", 2), id: "y" } };
 
-describe("박스 포켓몬 고르기", () => {
-  it("한 쪽(2x3) 안에서는 칸을 옮기고, 끝에서는 앞뒤 쪽으로 넘어간다", () => {
-    // 14마리 = 3쪽(6, 6, 2)
-    expect(moveBoxSel(0, "ArrowRight", 14)).toBe(1);
-    expect(moveBoxSel(0, "ArrowDown", 14)).toBe(2);
-    expect(moveBoxSel(1, "ArrowLeft", 14)).toBe(0);
-    expect(moveBoxSel(5, "ArrowDown", 14)).toBe(6); // 쪽 맨 아래 → 다음 쪽 첫 칸
-    expect(moveBoxSel(5, "ArrowRight", 14)).toBe(6);
-    expect(moveBoxSel(6, "ArrowUp", 14)).toBe(5); // 다음 쪽 첫 칸에서 위 → 앞 쪽 마지막 칸
-    expect(moveBoxSel(6, "ArrowLeft", 14)).toBe(5);
-    expect(moveBoxSel(0, "ArrowUp", 14)).toBe(0); // 맨 처음 칸은 더 못 간다
-    expect(moveBoxSel(13, "ArrowDown", 14)).toBe(13); // 맨 끝 칸
-    expect(moveBoxSel(12, "ArrowDown", 14)).toBe(12); // 마지막 쪽에 아래 칸이 없다
-    expect(moveBoxSel(12, "ArrowRight", 14)).toBe(13);
-    expect(moveBoxSel(13, "ArrowRight", 14)).toBe(13); // 빈 칸으로는 못 간다
+describe("박스 칸 옮기기", () => {
+  it("박스 안에서는 칸을 옮기고, 위·아래 끝은 멈춘다", () => {
+    expect(moveBoxCursor(1, 0, "ArrowRight", 3)).toEqual({ box: 1, cur: 1 });
+    expect(moveBoxCursor(1, 0, "ArrowDown", 3)).toEqual({ box: 1, cur: 6 });
+    expect(moveBoxCursor(1, 6, "ArrowUp", 3)).toEqual({ box: 1, cur: 0 });
+    expect(moveBoxCursor(1, 2, "ArrowUp", 3)).toEqual({ box: 1, cur: 0 });
+    expect(moveBoxCursor(1, 29, "ArrowDown", 3)).toEqual({ box: 1, cur: 29 });
+  });
+  it("좌우 끝을 넘으면 이웃 박스의 같은 줄로 돌아 넘어간다", () => {
+    expect(moveBoxCursor(1, 5, "ArrowRight", 3)).toEqual({ box: 2, cur: 0 });
+    expect(moveBoxCursor(3, 11, "ArrowRight", 3)).toEqual({ box: 1, cur: 6 });
+    expect(moveBoxCursor(2, 6, "ArrowLeft", 3)).toEqual({ box: 1, cur: 11 });
+    expect(moveBoxCursor(1, 0, "ArrowLeft", 3)).toEqual({ box: 3, cur: 5 });
+    expect(moveBoxCursor(1, 0, "ArrowLeft", 1)).toEqual({ box: 1, cur: 5 });
   });
 });
 
