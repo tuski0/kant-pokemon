@@ -277,6 +277,8 @@ const FIELD_FILES: Record<string, string> = {
 /** 지역별 타운맵 축소 지도 world-mini-<region>.png (광장은 plaza, 나머지는 지도 `region:` 값 = 월드 지역 id) */
 const miniType = (name: string): string | undefined => (/^world-mini-[a-z]{2,8}\.png$/.test(name) ? "image/png" : undefined);
 /** 타운맵 구간 한 장 그림 map-<지도 id>.png (지도 id 는 소문자·숫자·하이픈) */
+/** 타운맵 지역 전체 배경 region-<지역>.png (원작 지역 지도 그림) */
+const regionPicType = (name: string): string | undefined => (/^region-[a-z]{2,8}\.png$/.test(name) ? "image/png" : undefined);
 const mapPicType = (name: string): string | undefined => (/^map-[a-z0-9]+(-[a-z0-9]+)*\.png$/.test(name) ? "image/png" : undefined);
 /** 바닥 그림 조각 world-base-<열>-<줄>.png (옛 앱은 world-base.png 한 장을 찾는다: 새 서버는 더 만들지 않으므로 앱을 같이 올려야 한다) */
 const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}-\d{1,3}\.png$/.test(name) ? "image/png" : undefined);
@@ -406,7 +408,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   registerUpdates(app, opts.updatesDir ?? null, opts.updatesBaseUrl ?? null);
   app.get("/field/:file", async (req, reply) => {
     const name = (req.params as { file: string }).file;
-    const type = FIELD_FILES[name] ?? baseTileType(name) ?? miniType(name) ?? mapPicType(name) ?? heroFileType(name);
+    const type = FIELD_FILES[name] ?? baseTileType(name) ?? miniType(name) ?? mapPicType(name) ?? regionPicType(name) ?? heroFileType(name);
     const file = fieldDir && type ? path.join(fieldDir, name) : null;
     if (!file || !fs.existsSync(file)) {
       reply.code(404);

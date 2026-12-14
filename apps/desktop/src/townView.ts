@@ -189,7 +189,7 @@ export function regionBounds(list: readonly AreaMap[]): { x: number; y: number; 
 }
 
 /** 지역 전체 보기에서 from 구간 기준 dir 쪽으로 가장 가까운 이웃 구간 id(중심 기준, 45° 안을 먼저, 없으면 그 쪽 아무거나). 없으면 null. */
-export function neighborMap(list: readonly AreaMap[], fromId: string, dir: Side): string | null {
+export function neighborMap(list: readonly { id: string; x: number; y: number; w: number; h: number }[], fromId: string, dir: Side): string | null {
   const f = list.find((m) => m.id === fromId);
   if (!f) return null;
   const fx = f.x + f.w / 2;

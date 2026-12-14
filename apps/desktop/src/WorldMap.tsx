@@ -21,11 +21,17 @@ export type WorldFocus = {
   buildings?: ViewBuilding[];
   /** 지역 전체 보기(있으면 구간 한 장 대신 이것을 그린다). 좌표는 월드 칸. */
   region?: {
+    /** 배경 그림(서버 region-<region>.png)과 그 크기(px) */
+    region: string;
+    w: number;
+    h: number;
+    /** 그림 위에 놓인 구간(그림 픽셀 좌표) */
     maps: { id: string; name: string; x: number; y: number; w: number; h: number }[];
-    bounds: { x: number; y: number; w: number; h: number };
+    /** 그림에 못 놓은 구간(가장자리 목록) */
+    unplaced: { id: string; name: string }[];
     /** 고른 구간 id */
     selected: string;
-    /** 내 위치 점(월드 칸 좌표). 바깥에 있을 때만 */
+    /** 내 위치 점(그림 픽셀 좌표). 지금 구간이 그림 위에 있을 때만 */
     dot: { x: number; y: number } | null;
     onSelect?: (id: string) => void;
   };
@@ -37,6 +43,40 @@ export type WorldFocus = {
 };
 
 const pct = (v: number, total: number) => `${(v / total) * 100}%`;
+
+/** 지역 전체: 원작 지역 지도 그림 배경 + 구간 사각형(고른 것만 이름 크게, 나머지는 마우스를 올리면) + 내 위치 점. 그림을 못 받으면 한 줄 안내. */
+function RegionView({ rg, url }: { rg: NonNullable<WorldFocus["region"]>; url: string | null }) {
+  const src = url ? `${url}/field/region-${rg.region}.png` : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && failed === src) return <div className="wm-mini-empty">지역 지도를 불러오지 못했습니다. 서버 갱신 전일 수 있습니다.</div>;
+  return (
+    <div className="wm-rg-wrap">
+      <div className="wm-mini-box wm-art" style={{ "--r": rg.w / rg.h } as CSSProperties}>
+        {src && <img src={src} alt="" draggable={false} onError={() => setFailed(src)} />}
+        {rg.maps.map((m) => (
+          <div
+            key={m.id}
+            className={m.id === rg.selected ? "wm-rg sel" : "wm-rg"}
+            style={{ left: pct(m.x, rg.w), top: pct(m.y, rg.h), width: pct(m.w, rg.w), height: pct(m.h, rg.h) }}
+            onClick={() => rg.onSelect?.(m.id)}
+          >
+            <span className="wm-rg-name">{m.name}</span>
+          </div>
+        ))}
+        {rg.dot && <i className="wm-mini-dot" style={{ left: pct(rg.dot.x, rg.w), top: pct(rg.dot.y, rg.h) }} />}
+      </div>
+      {rg.unplaced.length > 0 && (
+        <div className="wm-rg-list">
+          {rg.unplaced.map((u) => (
+            <span key={u.id} className={u.id === rg.selected ? "wm-rg-chip sel" : "wm-rg-chip"} onClick={() => rg.onSelect?.(u.id)}>
+              {u.name}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 const TX = { start: "0%", center: "-50%", end: "-100%" } as const;
 
 /** 위 화면: 지금 보는 구간의 실제 필드 그림(서버가 구워 둔 map-<id>.png)을 화면에 맞게 줄여 보이고, 출구마다 방향 이름표를 단다. */
@@ -64,20 +104,7 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
       </div>
       <div className="wm-mini">
         {rg ? (
-          <div className="wm-mini-box" style={{ "--r": rg.bounds.w / rg.bounds.h } as CSSProperties}>
-            {rg.maps.map((m) => (
-              <div
-                key={m.id}
-                className={m.id === rg.selected ? "wm-rg sel" : "wm-rg"}
-                style={{ left: pct(m.x - rg.bounds.x, rg.bounds.w), top: pct(m.y - rg.bounds.y, rg.bounds.h), width: pct(m.w, rg.bounds.w), height: pct(m.h, rg.bounds.h) }}
-                onClick={() => rg.onSelect?.(m.id)}
-              >
-                {url && <img src={`${url}/field/map-${m.id}.png`} alt="" draggable={false} loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />}
-                <span className="wm-rg-name">{m.name}</span>
-              </div>
-            ))}
-            {rg.dot && <i className="wm-mini-dot" style={{ left: pct(rg.dot.x + 0.5 - rg.bounds.x, rg.bounds.w), top: pct(rg.dot.y + 0.5 - rg.bounds.y, rg.bounds.h) }} />}
-          </div>
+          <RegionView rg={rg} url={url} />
         ) : (
           <>
         {src && failed === src ? (

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { artDot, regionArtOf } from "./townmap/regionArt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { MapExit } from "@kant/field";
@@ -112,13 +113,20 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     key("r");
     expect(focus.region.maps.map((m: any) => m.id).sort()).toEqual(["jh-2", "jh-3", "jh-4", "jh-town"]);
     expect(focus.region.selected).toBe("jh-3");
-    expect(focus.region.dot).toEqual({ x: 110, y: 10 });
-    expect(focus.region.bounds).toEqual({ x: 0, y: 0, w: 295, h: 225 });
-    key("ArrowRight");
-    expect(focus.region.selected).toBe("jh-4");
+    // 점 = 알프의 유적(50x52칸) 안 칸 (10,10) 비율로, 원작 연두 지도 그림 위 알프 사각형 안에 놓인다
+    const dot = artDot(regionArtOf("yd")!, "jh-3", { w: 50, h: 52 }, { x: 10, y: 10 })!;
+    expect(focus.region.dot).toEqual(dot);
+    expect(focus.region.region).toBe("yd");
+    expect([focus.region.w, focus.region.h]).toEqual([1961, 1316]);
+    expect(focus.region.unplaced).toEqual([]);
+    // 방향키 = 그림 위 사각형 중심 기준 이웃
+    key("ArrowUp");
+    const next = focus.region.selected;
+    expect(next).not.toBe("jh-3");
+    expect(focus.region.maps.some((m: any) => m.id === next)).toBe(true);
     key("z");
     expect(focus.region).toBeUndefined();
-    expect(focus.mapId).toBe("jh-4");
+    expect(focus.mapId).toBe(next);
     expect(focus.dot).toBeNull();
   });
   it("지역 전체 보기에서 R·B 는 돌아가고(타운맵은 닫지 않음), 지금 같은 구간부터 시작한다", () => {

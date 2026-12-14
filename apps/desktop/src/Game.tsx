@@ -48,7 +48,8 @@ import { useFly } from "./useFly";
 import { FLY_HERE_TEXT, FLY_TOWNS, type FlyDetail, flyTownOfMap } from "./flyTown";
 import { getFacing, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
-import { type ViewExit, allMapEntries, buildingsOf, listWindow, dirStep, exitLabel, exitsOf, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex } from "./townView";
+import { type ViewExit, allMapEntries, buildingsOf, listWindow, dirStep, exitLabel, exitsOf, hereView, neighborMap, regionMaps, shortName, stepIndex } from "./townView";
+import { artDot, placeMaps, regionArtOf } from "./townmap/regionArt";
 import { PERIOD_LABEL, useGameClock } from "./timePeriod";
 import type { TimePeriod } from "@kant/shared";
 import "./game.css";
@@ -286,9 +287,12 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   const cur = sel >= 0 ? items[Math.min(sel, items.length - 1)] : undefined;
   const curSel = cur ? items.indexOf(cur) : -1;
   // 지역 전체 보기: 지금 보는 구간과 같은 지역의 바깥 구간들. 점은 내가 그 지역 바깥에 있을 때만.
-  const regionList = useMemo(() => (loc && info ? regionMaps(loc.maps, info.region) : []), [loc?.maps, info]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 원작 지역 지도 그림이 있는 지역(연두·태초)만 R 보기가 열린다. 구간은 그림 위 자리표(townmap/regionArt.ts)에 놓고, 표에 없는 구간은 가장자리 목록으로.
+  const regionArt = regionArtOf(info?.region);
+  const regionList = useMemo(() => (loc && info && regionArt ? regionMaps(loc.maps, info.region) : []), [loc?.maps, info, regionArt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const regionPlaced = useMemo(() => (regionArt ? placeMaps(regionList, regionArt, (m) => shortName(m.name, m.id)) : null), [regionList, regionArt]);
   const hereArea = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
-  const regionDot = loc && hereArea && regionList.some((m) => m.id === hereArea.id) ? { x: loc.x, y: loc.y } : null;
+  const regionDot = loc && hereArea && regionArt ? artDot(regionArt, hereArea.id, hereArea, { x: loc.x - hereArea.x, y: loc.y - hereArea.y }) : null;
   const regionOn = regionOpen && regionList.length > 0;
   const hereTown = here ? flyTownOfMap(here.mapId)?.id ?? null : null;
 
@@ -348,7 +352,8 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   const doDir = (dir: "up" | "right" | "down" | "left") => {
     if (listOpen) return listDir(dir);
     if (regionOn) {
-      const n = regionSel ? neighborMap(regionList, regionSel, dir) : null;
+      // 그림 위 사각형 중심 기준 이웃. 고른 구간이 그림에 없으면(목록 구간) 그림 위 첫 구간부터.
+      const n = regionPlaced ? (regionSel && regionPlaced.placed.some((m) => m.id === regionSel) ? neighborMap(regionPlaced.placed, regionSel, dir) : regionPlaced.placed[0]?.id ?? null) : null;
       if (n) setRegionSel(n);
       return;
     }
@@ -376,16 +381,18 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!loc || !mapId || !info) return setWorldFocus(null);
     const dot = atHere ? here!.dot : null;
-    const rb = regionOn ? regionBounds(regionList) : null;
     const rs = regionOn ? regionList.find((m) => m.id === regionSel) : undefined;
     setWorldFocus({
       mapId,
       title: rs ? `지역 전체 · ${shortName(rs.name, rs.id)}` : shortName(info.name, mapId),
-      ...(rb
+      ...(regionOn && regionArt && regionPlaced && info?.region
         ? {
             region: {
-              maps: regionList.map((m) => ({ id: m.id, name: shortName(m.name, m.id), x: m.x, y: m.y, w: m.w, h: m.h })),
-              bounds: rb,
+              region: info.region,
+              w: regionArt.w,
+              h: regionArt.h,
+              maps: regionPlaced.placed,
+              unplaced: regionPlaced.unplaced,
               selected: regionSel ?? "",
               dot: regionDot,
               onSelect: (id: string) => setRegionSel(id),
@@ -405,7 +412,7 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
         if (k >= 0) setSel(k);
       },
     });
-  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, regionOn, regionList, regionSel, regionDot, setWorldFocus]);
+  }, [loc, mapId, info, exits, buildings, items, atHere, here, cur, regionOn, regionList, regionArt, regionPlaced, regionSel, regionDot, setWorldFocus]);
   useEffect(() => () => setWorldFocus(null), [setWorldFocus]);
 
   const keys = useRef<{ onBack: () => void; dir: (d: "up" | "right" | "down" | "left") => void; act: () => void; tab: () => void; space: () => void; region: () => void }>({ onBack, dir: () => {}, act: () => {}, tab: () => {}, space: () => {}, region: () => {} });
