@@ -331,14 +331,14 @@ describe("기절·강제 교체·종료와 저장", () => {
     expect(JSON.parse(row(a).moves_json!)[0].pp).toBe(34);
   });
 
-  it("대전이 끝나면 기절한 포켓몬이 파티 맨 뒤로 가고 새 대표가 바뀐다", () => {
+  it("대전이 끝나도 파티 순서는 그대로다", () => {
     const a1 = addCreature(A, 50, 0);
     const a2 = addCreature(A, 50, 1);
     addCreature(B, 50, 0);
     db.prepare(`UPDATE creatures SET cur_hp = 0 WHERE id = ?`).run(a1);
     begin();
     mgr.forfeit(B);
-    expect([row(a2).party_slot, row(a1).party_slot]).toEqual([0, 1]);
+    expect([row(a1).party_slot, row(a2).party_slot]).toEqual([0, 1]);
   });
 
   it("항복하면 즉시 패배하고, 그때까지의 HP 가 남는다", () => {

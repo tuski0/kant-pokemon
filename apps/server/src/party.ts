@@ -33,10 +33,21 @@ const placeOf = (r: PlaceRow): Place => ({ party_slot: r.party_slot, box_no: r.b
 const clear: Place = { party_slot: null, box_no: null, box_slot: null };
 const inPartyAt = (slot: number): Place => ({ party_slot: slot, box_no: null, box_slot: null });
 
-/** players.representative_creature_id 를 파티 0번에 맞춘다(옛 열을 읽는 곳을 위한 사본). */
+/**
+ * 보이는 대표(2026-12-14): 파티 1번부터 차례로 보아 체력이 0 보다 큰(cur_hp NULL = 가득) 첫 포켓몬, 모두 기절이면 1번.
+ * 플로팅 대표 창·필드 데리고 걷기·친구들 roster 가 이 값을 쓴다. 파티 순서는 바꾸지 않는다. 파티가 비면 null.
+ * 체력은 저장된 값에서 그때그때 계산하므로 회복·전투 종료 뒤에 따로 갱신할 필요가 없다.
+ */
+export function visibleRepresentativeId(db: Database.Database, accountId: string): string | null {
+  const party = db
+    .prepare(`SELECT id, cur_hp FROM creatures WHERE account_id = ? AND party_slot IS NOT NULL ORDER BY party_slot`)
+    .all(accountId) as { id: string; cur_hp: number | null }[];
+  return (party.find((r) => r.cur_hp === null || r.cur_hp > 0) ?? party[0])?.id ?? null;
+}
+
+/** players.representative_creature_id 를 보이는 대표에 맞춘다(옛 열을 읽는 곳을 위한 사본). */
 function syncRepresentative(db: Database.Database, accountId: string): void {
-  const r = db.prepare(`SELECT id FROM creatures WHERE account_id = ? AND party_slot = 0`).get(accountId) as { id: string } | undefined;
-  db.prepare(`UPDATE players SET representative_creature_id = ? WHERE id = ?`).run(r?.id ?? null, accountId);
+  db.prepare(`UPDATE players SET representative_creature_id = ? WHERE id = ?`).run(visibleRepresentativeId(db, accountId), accountId);
 }
 
 /** 새 개체의 위치 배정: 파티 빈칸이면 파티 끝, 아니면 번호가 가장 작은 박스의 첫 빈칸. 호출자의 트랜잭션 안에서 쓴다. */
@@ -136,25 +147,6 @@ export function setRepresentative(db: Database.Database, accountId: string, crea
     }
     syncRepresentative(db, accountId);
   })();
-}
-
-/**
- * 전투가 끝난 뒤 파티 정렬(2026-12-14): 체력 0 인 파티 포켓몬을 모두 맨 뒤로 보내고(서로의 원래 순서 유지)
- * 살아 있는 포켓몬은 원래 순서대로 앞으로 당긴다(안정 정렬). 새 대표 = 살아 있는 포켓몬 중 가장 앞.
- * cur_hp 가 NULL 이면 가득 찬 체력이다. 바뀐 게 없으면 아무것도 쓰지 않는다. 호출자의 트랜잭션 안에서 쓴다.
- * 전멸(모두 기절)이면 순서가 그대로다. 알은 포켓몬 행이 아니라 계정의 개수(players.eggs)라 파티 순서와 무관하다.
- */
-export function sortFaintedToBack(db: Database.Database, accountId: string): void {
-  const party = db
-    .prepare(`SELECT id, party_slot, cur_hp FROM creatures WHERE account_id = ? AND party_slot IS NOT NULL ORDER BY party_slot`)
-    .all(accountId) as { id: string; party_slot: number; cur_hp: number | null }[];
-  const alive = party.filter((r) => r.cur_hp === null || r.cur_hp > 0);
-  const order = [...alive, ...party.filter((r) => !(r.cur_hp === null || r.cur_hp > 0))];
-  if (order.every((r, i) => r.party_slot === i)) return;
-  // 같은 계정의 슬롯 유일 제약이 있을 수 있어 먼저 비운 뒤 다시 채운다.
-  for (const r of order) setPlace(db, r.id, clear);
-  order.forEach((r, i) => setPlace(db, r.id, inPartyAt(i)));
-  syncRepresentative(db, accountId);
 }
 
 export interface Layout {
