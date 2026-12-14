@@ -186,6 +186,11 @@ body {
 .wm-bld { position: absolute; padding: 0 3px; font-size: 9px; line-height: 12px; white-space: nowrap; color: #26324a; background: rgba(255, 255, 255, 0.82); border: 1px solid rgba(38, 50, 74, 0.6); pointer-events: none; }
 .wm-face { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid #ec4040; }
 .wm-mini-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #ffe800; border: 1px solid #26324a; border-radius: 50%; animation: wm-blink 0.8s steps(1) infinite; pointer-events: none; }
+.wm-rg { position: absolute; box-sizing: border-box; background: #5b6b86; border: 1px solid rgba(38, 50, 74, 0.8); overflow: hidden; cursor: pointer; }
+.wm-rg img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wm-rg.sel { border: 2px solid #ec4040; z-index: 1; animation: wm-blink 0.8s steps(1) infinite; }
+.wm-rg-name { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 3px; font-size: 10px; line-height: 13px; white-space: nowrap; color: #fff; background: rgba(38, 50, 74, 0.82); pointer-events: none; }
+.wm-rg.sel .wm-rg-name { color: #26324a; background: #ffe800; font-weight: 700; }
 .wm-mini-empty { flex: 1 1 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; text-align: center; color: #fff; font-size: 12px; }
 @keyframes wm-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
 

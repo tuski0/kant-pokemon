@@ -58,47 +58,93 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     expect(focus.mapId).toBe("jh-3");
     expect(focus.title).toBe("알프의 유적");
     expect(focus.dot).toEqual({ x: 10, y: 10 });
-    expect(rows(container)).toEqual(["▶ ↑ 42번도로", "→ 32번도로"]);
+    expect(rows(container)).toEqual(["↑ 42번도로", "→ 32번도로"]);
   });
-  it("방향키로 출구를 고르고 A 로 이웃 구간을 넘겨 본다(점 없음, 지금 위치로가 목록에 생긴다)", () => {
+  it("방향키를 누르면 그 쪽 가장자리 출구가 하나일 때 한 번에 넘어간다(점 없음, 지금 위치로가 목록에 생긴다)", () => {
     at(110, 10);
     const { container } = mount();
     key("ArrowRight");
-    expect(focus.selected).toBe(1);
-    key("z");
     expect(focus.mapId).toBe("jh-2");
     expect(focus.dot).toBeNull();
+    expect(focus.selected).toBeNull();
     expect(rows(container).at(-1)).toContain("지금 위치로");
   });
-  it("넘겨 본 구간은 방금 온 쪽이 아닌 출구를 먼저 고른다", () => {
+  it("그 쪽에 출구가 없으면 아무 일도 없고, 넘겨 본 구간에서 또 방향키로 계속 넘긴다", () => {
     at(110, 10);
     mount();
-    key("ArrowRight");
-    key("z"); // 32번도로로
-    expect(focus.exits.map((e: any) => e.target)).toEqual(["jh-town", "jh-3"]);
-    expect(focus.selected).toBe(0); // 방금 온 알프(jh-3)가 아닌 도라지시티
+    key("ArrowLeft");
+    expect(focus.mapId).toBe("jh-3");
+    key("ArrowRight"); // 32번도로
+    key("ArrowUp"); // 32번도로 위쪽 = 도라지시티
+    expect(focus.mapId).toBe("jh-town");
   });
-  it("지금 위치로 A 를 누르면 내 구간과 점으로 돌아온다", () => {
+  it("목록의 출구를 누르면(고르고 A) 넘겨 본다", () => {
     at(110, 10);
     const { container } = mount();
-    key("ArrowRight");
-    key("z");
-    const i = rows(container).findIndex((r) => r!.includes("지금 위치로"));
-    for (let k = 0; k < 5; k++) { if (rows(container)[i]!.startsWith("▶")) break; key("ArrowDown"); }
-    key("z");
-    expect(focus.mapId).toBe("jh-3");
-    expect(focus.dot).toEqual({ x: 10, y: 10 });
+    act(() => { fireEvent.click([...container.querySelectorAll(".tm-item")][1]!); });
+    expect(focus.mapId).toBe("jh-2");
   });
-  it("B 는 닫고, WASD 방식에서는 .(A)와 /(B)를 쓴다", () => {
+  it("B 는 넘겨 보는 중이면 지금 위치로 돌아오고, 지금 구간이면 닫는다", () => {
     at(110, 10);
     const { onBack } = mount();
+    key("ArrowRight");
+    key("x");
+    expect(onBack).not.toHaveBeenCalled();
+    expect(focus.mapId).toBe("jh-3");
+    expect(focus.dot).toEqual({ x: 10, y: 10 });
     key("x");
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+  it("WASD 방식에서는 d 가 오른쪽, .(A)·/(B)를 쓴다", () => {
+    at(110, 10);
+    const { onBack } = mount();
     setControls("wasd");
     key("d");
-    expect(focus.selected).toBe(1);
-    key(".");
     expect(focus.mapId).toBe("jh-2");
+    key("/");
+    expect(focus.mapId).toBe("jh-3");
+    key("/");
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+  it("R 로 지금 지역 전체를 한 장으로 본다(실내·연결 조각 제외, 점은 바깥에서만), 방향키로 구간을 고르고 A 로 자세히 보기", () => {
+    at(110, 10);
+    mount();
+    key("r");
+    expect(focus.region.maps.map((m: any) => m.id).sort()).toEqual(["jh-2", "jh-3", "jh-4", "jh-town"]);
+    expect(focus.region.selected).toBe("jh-3");
+    expect(focus.region.dot).toEqual({ x: 110, y: 10 });
+    expect(focus.region.bounds).toEqual({ x: 0, y: 0, w: 295, h: 225 });
+    key("ArrowRight");
+    expect(focus.region.selected).toBe("jh-4");
+    key("z");
+    expect(focus.region).toBeUndefined();
+    expect(focus.mapId).toBe("jh-4");
+    expect(focus.dot).toBeNull();
+  });
+  it("지역 전체 보기에서 R·B 는 돌아가고(타운맵은 닫지 않음), 지금 같은 구간부터 시작한다", () => {
+    at(110, 10);
+    const { onBack } = mount();
+    key("r");
+    key("x");
+    expect(focus.region).toBeUndefined();
+    key("r");
+    key("r");
+    expect(focus.region).toBeUndefined();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+  it("Space 로 모든 지도 목록(바깥·동굴 포함, 연결 조각 제외)을 열고 ↑↓ 로 고르면 위 화면이 그 지도로 바뀐다", () => {
+    at(110, 10);
+    const { container, onBack } = mount();
+    key("Space");
+    const list = () => [...container.querySelectorAll('[aria-label="모든 지도"] .tm-item')].map((b) => b.textContent);
+    expect(list()[0]).toBe("[광장] 광장");
+    expect(list().some((r) => r!.includes("[연두] 알프의 유적") && r!.includes("지금 여기"))).toBe(true);
+    key("ArrowDown");
+    expect(focus.mapId).not.toBe("jh-3");
+    key("ArrowRight"); // 다음 지역으로
+    key("z");
+    expect(container.querySelector('[aria-label="모든 지도"]')).toBeNull();
+    expect(onBack).not.toHaveBeenCalled();
   });
   it("Tab 으로 공중날기 마을 목록을 열고 방향키로 골라 A 로 서버에 요청한 뒤 닫는다", async () => {
     at(110, 10);
@@ -145,8 +191,10 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     at(10, 10);
     const { container } = mount();
     expect(focus.exits.map((e: any) => [e.name, e.cross])).toEqual([["32번도로", false], ["광장", true]]);
-    expect(rows(container)).toEqual(["▶ ↓ 32번도로"]);
-    expect(focus.selected).toBe(0);
+    expect(rows(container)).toEqual(["↓ 32번도로"]);
+    expect(focus.selected).toBeNull();
+    key("ArrowLeft"); // 광장은 다른 지역이라 넘기지 않는다
+    expect(focus.mapId).toBe("jh-town");
   });
   it("건물 이름이 위 화면에 가고(집·준비 중 꼬리 정리), 다른 지역으로 넘겨 보는 마을 버튼은 없다", () => {
     at(10, 10);
