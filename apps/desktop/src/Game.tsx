@@ -44,7 +44,7 @@ import { getOverlay, setQuickOpen, setQuickSender } from "./chatOverlay";
 import { HmTeach, ownedHms } from "./HmTeach";
 import { useFly } from "./useFly";
 import { FLY_HERE_TEXT, FLY_TOWNS, type FlyDetail, flyTownOfMap } from "./flyTown";
-import { getFacing, getOutdoorHint, useFieldLoc } from "./fieldLoc";
+import { getFacing, useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
 import { type ViewExit, buildingsOf, defaultExitIndex, exitLabel, exitsOf, hereView, shortName, stepIndex } from "./townView";
 import { PERIOD_LABEL, useGameClock } from "./timePeriod";
@@ -257,7 +257,7 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   const { setWorldFocus, place, interior } = useUi();
   const loc = useFieldLoc();
   const here = useMemo(
-    () => (loc ? hereView(loc.maps, loc.exits, loc.attach, loc.x, loc.y, getOutdoorHint()) : null),
+    () => (loc ? hereView(loc.maps, loc.exits, loc.attach, loc.x, loc.y) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [loc?.x, loc?.y, loc?.maps, loc?.exits, loc?.attach],
   );
@@ -312,15 +312,14 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!loc || !mapId || !info) return setWorldFocus(null);
     const dot = atHere ? here!.dot : null;
-    const indoorNow = !!areaMapAt(loc.maps, loc.x, loc.y)?.indoor;
     setWorldFocus({
       mapId,
       title: shortName(info.name, mapId),
       w: info.w,
       h: info.h,
       dot,
-      here: dot ? (indoorNow ? "동굴 안 · 표시는 입구" : "지금 여기") : null,
-      facing: dot && !indoorNow ? getFacing() ?? null : null,
+      here: dot ? "지금 여기" : null,
+      facing: dot ? getFacing() ?? null : null,
       buildings,
       exits,
       selected: cur?.kind === "exit" ? exits.indexOf(cur.exit) : null,

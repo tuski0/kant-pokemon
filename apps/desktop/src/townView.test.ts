@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapAttach, MapExit } from "@kant/field";
 import type { AreaMap } from "./worldAreas";
-import { ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, hereView, outsideOf, shortName, stepIndex, tagAnchor } from "./townView";
+import { ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, hereView, shortName, stepIndex, tagAnchor } from "./townView";
 
 const maps: AreaMap[] = [
   { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
@@ -68,47 +68,19 @@ describe("exitsOf", () => {
   });
 });
 
-describe("outsideOf(동굴 안 → 바깥 구간)", () => {
-  it("입구 하나뿐이면 그 입구 자리(가운데 칸)", () => {
-    expect(outsideOf(maps, exits, "jh-4-cave", null)).toEqual({ mapId: "jh-4", cell: { x: 17, y: 9 } });
-  });
-  it("입구가 둘이면 마지막 바깥 칸이 속한 쪽, 없으면 파일 순서 첫째", () => {
-    expect(outsideOf(maps, exits, "tc-cave-1", null)!.mapId).toBe("tc-3");
-    expect(outsideOf(maps, exits, "tc-cave-1", { mapId: "tc-4", x: 18, y: 1 })).toEqual({ mapId: "tc-4", cell: { x: 18, y: 0 } });
-  });
-  it("같은 바깥 지도의 입구가 여럿이면 마지막 바깥 칸에 가장 가까운 입구", () => {
-    expect(outsideOf(maps, exits, "jh-4-cave", { mapId: "jh-4", x: 74, y: 10 })!.cell).toEqual({ x: 74, y: 9 });
-  });
-  it("바깥으로 이어지는 길이 없으면 null", () => {
-    expect(outsideOf(maps, [], "jh-4-cave", null)).toBeNull();
-  });
-  it("안쪽 지도끼리 이어진 지하층도 가장 가까운 바깥을 찾는다", () => {
-    const m2: AreaMap[] = [...maps, { id: "b1", section: "6", indoor: true, x: 0, y: 0, w: 5, h: 5 }, { id: "b2", section: "6", indoor: true, x: 0, y: 0, w: 5, h: 5 }];
-    const e2: MapExit[] = [
-      { map: "tc-4", target: "b1", kind: "warp", spots: [sp(5, 50)] },
-      { map: "b1", target: "b2", kind: "warp", spots: [sp(1, 1)] },
-      { map: "b2", target: "b1", kind: "warp", spots: [sp(2, 2)] },
-    ];
-    expect(outsideOf(m2, e2, "b2", null)).toEqual({ mapId: "tc-4", cell: { x: 5, y: 50 } });
-  });
-});
-
 describe("hereView", () => {
   it("바깥 지도에 서 있으면 그 지도와 지도 안 칸", () => {
-    expect(hereView(maps, exits, attach, 60, 10, null)).toEqual({ mapId: "jh-3", dot: { x: 10, y: 10 } });
+    expect(hereView(maps, exits, attach, 60, 10)).toEqual({ mapId: "jh-3", dot: { x: 10, y: 10 } });
   });
   it("지도 밖이면 null", () => {
-    expect(hereView(maps, exits, attach, 150, 10, null)).toBeNull();
+    expect(hereView(maps, exits, attach, 150, 10)).toBeNull();
   });
-  it("동굴 안이면 바깥 지도와 입구 칸", () => {
-    expect(hereView(maps, exits, attach, 310, 10, null)).toEqual({ mapId: "jh-4", dot: { x: 17, y: 9 } });
+  it("동굴 안이면 그 층 지도와 지도 안 칸", () => {
+    expect(hereView(maps, exits, attach, 310, 10)).toEqual({ mapId: "jh-4-cave", dot: { x: 10, y: 10 } });
   });
   it("연결 조각 위면 붙은 가장자리에 점, 자리 정보가 없으면 본 지도만", () => {
-    expect(hereView(maps, exits, attach, 701, 1, null)).toEqual({ mapId: "tc-4", dot: { x: 18, y: 0 } });
-    expect(hereView(maps, exits, [], 701, 1, null)).toEqual({ mapId: "tc-4", dot: null });
-  });
-  it("옛 서버(출구 정보 없음)의 동굴은 그 동굴 자신을 보인다", () => {
-    expect(hereView(maps, undefined, undefined, 310, 10, null)).toEqual({ mapId: "jh-4-cave", dot: { x: 10, y: 10 } });
+    expect(hereView(maps, exits, attach, 701, 1)).toEqual({ mapId: "tc-4", dot: { x: 18, y: 0 } });
+    expect(hereView(maps, exits, [], 701, 1)).toEqual({ mapId: "tc-4", dot: null });
   });
 });
 

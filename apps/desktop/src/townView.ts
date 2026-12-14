@@ -1,8 +1,7 @@
-// 타운맵("지금 구간 한 장 + 출구")의 순수 계산: 지금 위치 → 보여 줄 구간과 점, 구간의 출구 목록·방향, 동굴 안이면 바깥 구간.
+// 타운맵("지금 구간 한 장 + 출구")의 순수 계산: 지금 위치 → 보여 줄 구간과 점, 구간의 출구 목록·방향. 동굴 안이면 지금 층 지도(2026-12-14 사용자 결정, 이전에는 바깥 구간).
 // 지도 연결(exits·attach)은 world.json 이 준다(packages/field/src/maplinks.ts).
 import type { MapAttach, MapExit, Spot } from "@kant/field";
 import { areaMapAt, type AreaMap } from "./worldAreas";
-import type { OutdoorHint } from "./fieldLoc";
 
 export type Side = "up" | "right" | "down" | "left";
 export const ARROW: Record<Side, string> = { up: "↑", right: "→", down: "↓", left: "←" };
@@ -114,41 +113,7 @@ const FACE_DEG: Record<Side, number> = { up: 0, right: 90, down: 180, left: 270 
 /** 바라보는 방향 화살표를 돌릴 각도. */
 export const faceDeg = (side: Side): number => FACE_DEG[side];
 
-const center = (s: Spot) => ({ x: s.x + Math.floor((s.w - 1) / 2), y: s.y + Math.floor((s.h - 1) / 2) });
-
-/**
- * 동굴·지하층(indoor) 지도 mapId 에서 나갈 수 있는 바깥 구간과 입구 칸. 안쪽 지도끼리의 워프를 따라 가장 가까운 바깥 지도를 찾는다.
- * 거리가 같은 입구가 여럿이면 마지막으로 서 있던 바깥 칸(hint)이 속한 지도 쪽, 그다음은 지도 파일 순서(출구 목록 순서).
- * 입구 자리가 여럿이면 hint 에 가장 가까운 자리, 없으면 첫 자리. 바깥으로 이어지는 길이 없으면 null.
- */
-export function outsideOf(maps: readonly AreaMap[], exits: readonly MapExit[], mapId: string, hint: OutdoorHint | null): { mapId: string; cell: { x: number; y: number } } | null {
-  const indoor = (id: string) => maps.find((m) => m.id === id)?.indoor === true;
-  const dist = new Map<string, number>([[mapId, 0]]);
-  const queue = [mapId];
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    for (const e of exits) if (e.map === cur && indoor(e.target) && !dist.has(e.target)) {
-      dist.set(e.target, dist.get(cur)! + 1);
-      queue.push(e.target);
-    }
-  }
-  let best: { e: MapExit; d: number; hit: boolean } | null = null;
-  for (const e of exits) {
-    const d = dist.get(e.target);
-    if (d === undefined || indoor(e.map)) continue;
-    const hit = hint?.mapId === e.map;
-    if (!best || d < best.d || (d === best.d && hit && !best.hit)) best = { e, d, hit };
-  }
-  if (!best) return null;
-  let spot = best.e.spots[0]!;
-  if (best.hit && hint) {
-    const dd = (s: Spot) => Math.abs(center(s).x - hint.x) + Math.abs(center(s).y - hint.y);
-    for (const s of best.e.spots) if (dd(s) < dd(spot)) spot = s;
-  }
-  return { mapId: best.e.map, cell: center(spot) };
-}
-
-/** 지금 위치로 보여 줄 구간과 내 위치 점(구간 안 칸 좌표, 없으면 null). 지도 밖이면 null. */
+/** 지금 위치로 보여 줄 구간과 내 위치 점(구간 안 칸 좌표, 없으면 null). 동굴·지하층도 그 층 지도 자신. 지도 밖이면 null. */
 export interface HereView {
   mapId: string;
   dot: { x: number; y: number } | null;
@@ -156,11 +121,10 @@ export interface HereView {
 
 export function hereView(
   maps: readonly AreaMap[],
-  exits: readonly MapExit[] | undefined,
+  _exits: readonly MapExit[] | undefined,
   attach: readonly MapAttach[] | undefined,
   x: number,
   y: number,
-  hint: OutdoorHint | null,
 ): HereView | null {
   const m = areaMapAt(maps as AreaMap[], x, y);
   if (!m) return null;
@@ -171,10 +135,6 @@ export function hereView(
   if (m.id.includes("-link")) {
     const base = m.id.replace(/-link.*$/, "");
     if (maps.some((q) => q.id === base)) return { mapId: base, dot: null };
-  }
-  if (m.indoor) {
-    const out = outsideOf(maps, exits ?? [], m.id, hint);
-    if (out) return { mapId: out.mapId, dot: out.cell };
   }
   return { mapId: m.id, dot: local };
 }
