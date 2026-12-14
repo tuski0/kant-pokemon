@@ -19,11 +19,13 @@ if (mapId) {
   const col = buildCollision(mapToScene(parseMap(readFileSync(`maps/${mapId}.map`, "utf8"))));
   for (let ty = y0!; ty < y1!; ty++) for (let tx = x0!; tx < x1!; tx++) {
     const c = col[ty]?.[tx];
-    if (c !== "#") continue;
-    // 막힌 칸: 모서리 작은 빨간 점만(그림을 가리지 않게)
-    for (let dy = 0; dy < 8; dy++) for (let dx = 0; dx < 8; dx++) {
+    const rgb = c === "#" ? [255, 0, 0] : "v<>".includes(c ?? "#") ? [255, 140, 0] : c === "^" ? [0, 255, 0] : c === "~" ? [0, 120, 255] : null;
+    if (!rgb) continue;
+    // 막힌 칸(빨강)·턱(주황)·계단(초록)·물(파랑): 모서리 작은 점만(그림을 가리지 않게)
+    const sz = k! >= 3 ? 8 : 5;
+    for (let dy = 0; dy < sz; dy++) for (let dx = 0; dx < sz; dx++) {
       const i = (((ty - y0!) * T + 2 + dy) * img.w + (tx - x0!) * T + 2 + dx) * 4;
-      img.data[i] = 255; img.data[i + 1] = 0; img.data[i + 2] = 0;
+      img.data[i] = rgb[0]!; img.data[i + 1] = rgb[1]!; img.data[i + 2] = rgb[2]!;
     }
   }
 }
