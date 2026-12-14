@@ -872,12 +872,14 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       return;
     }
     try {
-      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean; level?: number }>("use_bag_item", { item: entry.id, creatureId: target.id });
+      const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean; level?: number; learnable?: number }>("use_bag_item", { item: entry.id, creatureId: target.id });
       sfx("heal");
       setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status, ...(r.level ? { level: r.level } : {}) } : m)));
-      setNote({ text: r.level ? `${target.nameKo}의 레벨이 ${r.level}(으)로 올랐다!` : r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
+      setNote({ text: r.level ? `${target.nameKo}의 레벨이 ${r.level}(으)로 올랐다!${r.learnable ? " 새로 떠올릴 수 있는 기술이 생겼다! (포켓몬 → 기술 관리)" : ""}` : r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
       setReload((n) => n + 1);
       setPicking(null);
+      // 이상한사탕으로 레벨이 올랐으면 전투 레벨업 뒤와 같이: 레벨 진화를 할 수 있으면 진화 장면을 바로 묻는다(아니요로 취소할 수 있다).
+      if (r.level) window.dispatchEvent(new CustomEvent<string[]>("kant:battle-levelups", { detail: [target.id] }));
     } catch (e) {
       sfx("deny");
       const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", max_level: "이미 최고 레벨이라 쓸 수 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };

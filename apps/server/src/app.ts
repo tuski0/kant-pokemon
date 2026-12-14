@@ -10,6 +10,7 @@ import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.
 import { loadBerries, pickBerry, pickedToday } from "./berries.js";
 import { claimDevroomCertificate } from "./devroom.js";
 import { getTreasure, loadTreasureCells, searchTreasure } from "./treasure.js";
+import { loadRareBallWorld, pickRareBall, rollRareBall, type RareBallForce } from "./rareball.js";
 import { claimEventGift, currentEvent, loadEventNpcCell } from "./events.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
@@ -160,6 +161,8 @@ import {
   DEVROOM_CERT_PATH,
   TREASURE_PATH,
   TREASURE_SEARCH_PATH,
+  RAREBALL_PICK_PATH,
+  RAREBALL_ROLL_PATH,
   EVENT_GIFT_PATH,
   type EventKind,
   type TimePeriod,
@@ -252,6 +255,8 @@ export interface BuildAppOptions {
   periodOverride?: TimePeriod;
   /** 이벤트를 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_EVENT). 기본은 서버 한국 시간 날짜. */
   eventOverride?: EventKind | null;
+  /** 희귀 아이템볼을 고정한다(시험·화면 확인용, 환경 변수 KANT_FORCE_RAREBALL): 확률 100%·그 내용·하루 제한 무시. */
+  rareBallForce?: RareBallForce | null;
 }
 
 export interface BuiltApp extends FastifyInstance {
@@ -1145,6 +1150,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       return wildErr(e, reply);
     }
   });
+  // 이스터에그 ⑤ 희귀 아이템볼: 구간에 들어설 때 앱이 굴려 보고(서버가 3%·칸·내용 판정), 서버가 발급한 id 로만 줍는다
+  const rareWorld = loadRareBallWorld(fieldDir);
+  app.post(RAREBALL_ROLL_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return rollRareBall(db, rareWorld, rng, account.id, ((req.body ?? {}) as { mapId?: unknown }).mapId, presence.positionOf(account.id), chatClock.now(), opts.rareBallForce);
+  });
+  app.post(RAREBALL_PICK_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return pickRareBall(db, g.account.id, ((req.body ?? {}) as { id?: unknown }).id, presence.positionOf(g.account.id), chatClock.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
   app.post(BERRY_PICK_PATH, async (req, reply) => {
     const g = wildGate(req, reply);
     if (!g) return reply;
@@ -1415,7 +1438,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duelLocked(g.account.id, reply)) return reply;
     const b = (req.body ?? {}) as { item?: unknown; creatureId?: unknown };
     try {
-      return useItemOn(db, g.data, g.account.id, b.item, b.creatureId);
+      return useItemOn(db, g.data, g.account.id, b.item, b.creatureId, opts.moveData ?? null);
     } catch (e) {
       if (e instanceof BagError) return reply.code(e.status).send({ error: e.code });
       throw e;

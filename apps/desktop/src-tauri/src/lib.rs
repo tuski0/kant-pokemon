@@ -139,6 +139,8 @@ pub fn run() {
             town::pickup_take,
             town::berries_get,
             town::berry_pick,
+            town::rareball_roll,
+            town::rareball_pick,
             town::event_gift,
             town::devroom_certificate,
             town::treasure_get,

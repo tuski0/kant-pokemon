@@ -37,6 +37,7 @@ import { canFollow, followCell, followOther, followReaction, followRect, followS
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
 import { treasureError, treasureInFront, treasureText } from "./treasure";
+import { isRareCell, outdoorMapId, rareCell, rareErrorText, rareIdOf, rarePickText } from "./rareBall";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -312,6 +313,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerN = useRef(0);
   useEffect(() => () => void (bannerTimer.current && clearTimeout(bannerTimer.current)), []);
+  useEffect(() => () => void (rareTimer.current && clearTimeout(rareTimer.current)), []);
   // 타운맵이 내 방향 화살표를 그리려고 읽는다.
   useEffect(() => {
     setFacingSource(() => walk.current?.facing);
@@ -343,6 +345,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const smashBusy = useRef(false);
   const takenPickups = useRef(new Set<string>());
   const pickupBusy = useRef(false);
+  /** 이스터에그 ⑤ 희귀 아이템볼: 서버가 이 구간에서 나에게만 내려 준 볼(없으면 null)과 지금 구간 id. 구간을 나가면 지운다. */
+  const rareBall = useRef<{ id: string; x: number; y: number } | null>(null);
+  const rareMap = useRef<string | null>(null);
+  const rareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const berryDay = useRef(new BerryDay());
   const berryBusy = useRef(false);
   const treasureBusy = useRef(false);
@@ -360,7 +366,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
   const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
   const bouldersNow = (r: Resources): TreeCell[] => (r.boulderImg ? boulderCells(r.world.boulders, boulderMoves.current) : []);
-  const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? standingPickups(r.world.pickups, takenPickups.current) : []);
+  const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? [...standingPickups(r.world.pickups, takenPickups.current), ...rareCell(rareBall.current)] : []);
   /** 열매나무: 그림이 있을 때만 서고, 따기 전·후 모두 길을 막는다. */
   const berriesNow = (r: Resources): BerryCell[] => (r.berryImg ? (r.world.berries ?? []) : []);
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
@@ -827,6 +833,24 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const maps = r.world.maps ?? [];
     setExitHint(caveExitHint(maps, r.world.warps, x, y));
     setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics, doors: r.world.doors });
+    // 구간이 바뀌면 이전 볼은 사라지고, 새 바깥·동굴 구간이면 서버에 굴려 달라고 한다(서버가 내 위치를 알도록 잠깐 기다린 뒤).
+    const mapId = outdoorMapId(maps, x, y);
+    if (mapId !== rareMap.current) {
+      rareMap.current = mapId;
+      rareBall.current = null;
+      if (rareTimer.current) clearTimeout(rareTimer.current);
+      if (mapId) {
+        rareTimer.current = setTimeout(() => {
+          invoke<{ ball: { id: string; x: number; y: number } | null }>("rareball_roll", { mapId })
+            .then((v) => {
+              if (rareMap.current !== mapId) return;
+              rareBall.current = v.ball;
+              if (v.ball && !raf.current) drawRef.current();
+            })
+            .catch(() => {});
+        }, 700);
+      }
+    }
     const b = bannerFor(lastArea.current, areaNameAt(maps, x, y));
     lastArea.current = b.last;
     if (!b.show) return;
@@ -1158,6 +1182,27 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (pickupBusy.current) return true;
     pickupBusy.current = true;
     keys.current = { held: [], run: false, bike: keys.current.bike };
+    if (isRareCell(p)) {
+      invoke<{ nameKo: string }>("rareball_pick", { id: rareIdOf(p) })
+        .then((v) => {
+          sfx("pop");
+          rareBall.current = null;
+          if (!raf.current) drawRef.current();
+          say(rarePickText(v));
+        })
+        .catch((e: unknown) => {
+          sfx("deny");
+          if (String(e) === "gone" || String(e) === "not_found") {
+            rareBall.current = null;
+            if (!raf.current) drawRef.current();
+          }
+          say(rareErrorText(e));
+        })
+        .finally(() => {
+          pickupBusy.current = false;
+        });
+      return true;
+    }
     invoke<PickupTakeResponse>("pickup_take", { id: p.id })
       .then((v) => {
         sfx("pop");
