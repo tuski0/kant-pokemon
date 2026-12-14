@@ -32,7 +32,7 @@ export function hatchEgg(
       | undefined;
     if (seen) return JSON.parse(seen.result_json) as EggHatchResponse;
 
-    const p = db.prepare(`SELECT input_balance, eggs FROM players WHERE id = ?`).get(accountId) as { input_balance: number; eggs: number } | undefined;
+    const p = db.prepare(`SELECT input_balance, eggs, shiny_eggs FROM players WHERE id = ?`).get(accountId) as { input_balance: number; eggs: number; shiny_eggs: number } | undefined;
     if (!p || p.eggs < 1) throw new HatchError("no_egg", 409);
     if (p.input_balance < EGG_HATCH_COST) throw new HatchError("not_enough_input", 400, p.input_balance);
 
@@ -47,8 +47,10 @@ export function hatchEgg(
 
     const balance = p.input_balance - EGG_HATCH_COST;
     const eggs = p.eggs - 1;
-    db.prepare(`UPDATE players SET input_balance = ?, eggs = ? WHERE id = ?`).run(balance, eggs, accountId);
-    const id = insertCreature(db, data, accountId, speciesId, "egg", rng, nowMs, HATCH_LEVEL);
+    // 이스터에그 ④ 보물찾기의 이로치 확정 알이 있으면 먼저 쓰고 이로치로 부화시킨다(일반 알과 섞여도 보장된다).
+    const shinyEgg = p.shiny_eggs > 0;
+    db.prepare(`UPDATE players SET input_balance = ?, eggs = ?, shiny_eggs = ? WHERE id = ?`).run(balance, eggs, shinyEgg ? p.shiny_eggs - 1 : 0, accountId);
+    const id = insertCreature(db, data, accountId, speciesId, "egg", rng, nowMs, HATCH_LEVEL, shinyEgg ? true : undefined);
     const row = db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Parameters<typeof toCreature>[1];
     const result: EggHatchResponse = { creature: toCreature(data, row), inputBalance: balance, eggs };
     db.prepare(`INSERT INTO egg_hatches (account_id, request_id, result_json, created_at_ms) VALUES (?, ?, ?, ?)`).run(

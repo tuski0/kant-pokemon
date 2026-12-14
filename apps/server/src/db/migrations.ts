@@ -697,4 +697,17 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 47,
+    name: "treasure_hunt",
+    up(db) {
+      // 이스터에그 ④ 보물찾기(2026-12-14): 진행(찾은 칸 수, 계정당 한 줄)과 이로치 확정 알 수. shiny_eggs ≤ eggs 이고 부화 때 먼저 쓴다.
+      db.exec(`CREATE TABLE IF NOT EXISTS treasure_progress (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        progress INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )`);
+      db.exec(`ALTER TABLE players ADD COLUMN shiny_eggs INTEGER NOT NULL DEFAULT 0`);
+    },
+  },
 ];
