@@ -24,7 +24,7 @@ export function deleteAccount(db: Database.Database, accountId: string, requeste
     run(`DELETE FROM input_batches WHERE player_id = ?`);
     run(`DELETE FROM starter_offers WHERE account_id = ?`); // creatures 를 가리키므로 먼저
     run(`DELETE FROM creatures WHERE account_id = ?`);
-    for (const t of ["sessions", "password_reset_codes", "box_opens", "actions", "player_items", "wild_battles", "player_bag", "shop_requests", "badges", "trainer_defeats", "visited_towns"]) {
+    for (const t of ["sessions", "password_reset_codes", "box_opens", "actions", "player_items", "wild_battles", "player_bag", "shop_requests", "badges", "trainer_defeats", "red_defeats", "visited_towns"]) {
       run(`DELETE FROM ${t} WHERE account_id = ?`);
     }
     run(`DELETE FROM players WHERE id = ?`);

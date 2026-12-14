@@ -31,5 +31,5 @@ export function hallSteps(entry: HallEntry): HallStep[] {
 
 /** 기록판 위 화면 글: 이름·날짜와 파티 줄 */
 export function hallDetail(e: HallEntry): string {
-  return `${e.name} · ${hallDate(e.clearedAtMs)}\n${e.party.map(hallMemberLabel).join(" / ") || "(파티 기록 없음)"}`;
+  return `${e.name}${e.redBeaten ? " ✦레드를 이긴 트레이너" : ""} · ${hallDate(e.clearedAtMs)}\n${e.party.map(hallMemberLabel).join(" / ") || "(파티 기록 없음)"}`;
 }

@@ -30,6 +30,7 @@ import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, 
 import { nearTiles, nextTile } from "./baseTiles";
 import { eventNow, syncedNowMs, tintFor, useGameClock } from "./timePeriod";
 import { drawWeather, weatherAmount, WEATHER_FRAME_MS, type WeatherKind } from "./weather";
+import { redNpcFor } from "./redNpc";
 import { effectiveWeather, eventGiftError, eventGiftText, eventNpcFor, isEventNpc } from "./eventNpc";
 import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
@@ -367,6 +368,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const legendsNow = (r: Resources) => (r.world.legendaries ?? []).filter((l) => !legendCaught.current.has(l.id));
   // 필드 트레이너: 이긴 목록(서버 기록, 받기 전엔 시야를 쓰지 않는다)·옮겨 선 자리·보는 방향·"!"·그림(시트별)
   const trainerDefeated = useRef<Set<string> | null>(null);
+  const redOpen = useRef(false);
   const trainerMoved = useRef(new Map<string, { x: number; y: number }>());
   const trainerFace = useRef(new Map<string, Dir>());
   const trainerExclaim = useRef<string | null>(null);
@@ -380,6 +382,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const plaza = r.world.maps?.find((m) => m.id === "plaza");
     const ev = eventNpcFor(eventNow(), plaza ?? null);
     if (ev) list.push({ ...ev, ...(trainerFace.current.has(ev.id) ? { dir: trainerFace.current.get(ev.id)! } : {}) });
+    // 이스터에그 ②: 포켓몬리그 우승 계정(서버 redOpen)에게만 은빛산 정상에 레드가 선다.
+    const red = redNpcFor(redOpen.current, r.world.maps?.find((m) => m.id === "jh-5-top") ?? null);
+    if (red) list.push({ ...red, ...(trainerFace.current.has(red.id) ? { dir: trainerFace.current.get(red.id)! } : {}) });
     return list;
   };
   // 얼음 미끄러짐: 얼음 칸에 도착하면 같은 방향으로 계속 걷는다(막히거나 얼음이 끝나면 멈춘다, 도중 방향키는 무시)
@@ -1306,6 +1311,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     invoke<GymTrainersResponse>("trainers_get")
       .then((r) => {
         trainerDefeated.current = new Set(r.defeated);
+        redOpen.current = r.redOpen === true;
       })
       .catch(() => {});
   };

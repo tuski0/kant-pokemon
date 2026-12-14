@@ -48,6 +48,9 @@ pub struct Pal {
     /// 대표 포켓몬이 이로치(친구 창이 이로치 그림을 쓴다). 옛 서버 메시지에는 없어 기본 false.
     #[serde(default)]
     shiny: bool,
+    /// 은빛산 정상의 레드를 이긴 적이 있다(친구 창 칭호). 옛 서버 메시지에는 없어 기본 false.
+    #[serde(rename = "redBeaten", default)]
+    red_beaten: bool,
 }
 
 /// 화면에 보낼 정보(id 는 보내지 않는다).
@@ -62,11 +65,13 @@ pub struct PalInfo {
     form: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     shiny: bool,
+    #[serde(rename = "redBeaten", skip_serializing_if = "std::ops::Not::not")]
+    red_beaten: bool,
 }
 
 impl From<&Pal> for PalInfo {
     fn from(p: &Pal) -> Self {
-        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box, form: p.form.clone(), shiny: p.shiny }
+        Self { name: p.name.clone(), species_id: p.species_id, has_box: p.has_box, form: p.form.clone(), shiny: p.shiny, red_beaten: p.red_beaten }
     }
 }
 
@@ -383,7 +388,7 @@ mod tests {
     use super::*;
 
     fn pal(id: &str, name: &str, sp: i64) -> Pal {
-        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false, form: None, shiny: false }
+        Pal { id: id.into(), name: name.into(), species_id: sp, has_box: false, form: None, shiny: false, red_beaten: false }
     }
 
     #[test]
@@ -437,6 +442,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parse_roster(&v3), Some(vec![Pal { shiny: true, ..pal("p1", "나", 25) }]));
+        // 레드를 이긴 친구(이스터에그 ②)
+        let v4 = serde_json::json!({"type":"roster","players":[{"id":"p1","name":"나","speciesId":25,"redBeaten":true}]});
+        assert_eq!(parse_roster(&v4), Some(vec![Pal { red_beaten: true, ..pal("p1", "나", 25) }]));
         assert!(!pal("p1", "나", 25).shiny);
         let other: serde_json::Value = serde_json::from_str(r#"{"type":"presence"}"#).unwrap();
         assert_eq!(parse_roster(&other), None);

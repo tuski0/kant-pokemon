@@ -120,7 +120,7 @@ export function HallBoardPlace({ onClose }: { onClose: () => void }) {
         {(entries ?? []).map((e, n) => (
           <li key={e.id} ref={n === cur ? curRef : undefined}>
             <button className={n === cur ? "dexbw-row hall-row on" : "dexbw-row hall-row"} onClick={() => setSel(n)}>
-              <span className="dexbw-name">{e.mine ? "★ " : ""}{e.name}</span>
+              <span className="dexbw-name">{e.mine ? "★ " : ""}{e.name}{e.redBeaten && <small className="hall-red" title="레드를 이긴 트레이너"> ✦레드</small>}</span>
               <span className="dexbw-no hall-date">{hallDate(e.clearedAtMs)}</span>
               <span className="hall-party">
                 {e.party.map((m, k) => (

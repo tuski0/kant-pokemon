@@ -673,4 +673,17 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 45,
+    name: "red_defeats",
+    up(db) {
+      // 이스터에그 ② 은빛산 정상의 레드(2026-12-14): 보상 없이 기록만. 처음 이긴 시각·마지막 시각·횟수.
+      db.exec(`CREATE TABLE IF NOT EXISTS red_defeats (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        first_at_ms INTEGER NOT NULL,
+        last_at_ms INTEGER NOT NULL,
+        wins INTEGER NOT NULL
+      )`);
+    },
+  },
 ];
