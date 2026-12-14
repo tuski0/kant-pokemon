@@ -36,6 +36,7 @@ import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
+import { treasureError, treasureInFront, treasureText } from "./treasure";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
 type WorldJson = {
@@ -344,6 +345,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const pickupBusy = useRef(false);
   const berryDay = useRef(new BerryDay());
   const berryBusy = useRef(false);
+  const treasureBusy = useRef(false);
   // 괴력으로 민 바위(처음 자리 키 → 지금 자리, 메모리만: 앱을 다시 켜면 제자리)와 폭포 이동 중 표시
   const boulderMoves = useRef(new Map<string, TreeCell>());
   const boulderBusy = useRef(false);
@@ -1209,6 +1211,31 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
     return true;
   };
+  // 이스터에그 ④ 보물찾기: 단서 칸을 바라보고 A. 차례·위치·보상은 서버가 판정하고, 차례가 아니면 아무 반응이 없다.
+  const treasureFront = (): boolean => {
+    const st = walk.current;
+    const r = res.current;
+    if (!st || st.move || !r) return false;
+    const spot = treasureInFront(r.world.maps, { x: st.x, y: st.y, facing: st.facing });
+    if (spot === null) return false;
+    if (treasureBusy.current) return true;
+    treasureBusy.current = true;
+    invoke<Parameters<typeof treasureText>[0]>("treasure_search", { spot })
+      .then((v) => {
+        const text = treasureText(v);
+        if (!text) return;
+        sfx("pop");
+        say(text);
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(treasureError(e));
+      })
+      .finally(() => {
+        treasureBusy.current = false;
+      });
+    return true;
+  };
   // 낚시: 낚싯대를 들고 물가를 바라보고 v(WASD 방식 m). 던짐은 저절로 넘어가고, 1~3초 뒤 입질이 오면 약 2초 안에 끌어올리기 키(방향키 방식 A, WASD 방식 m)를 눌러야 걸린다(흐름은 fishing.ts).
   // 낚싯대·물 칸·위치는 서버가 확인하고, 나오는 포켓몬도 서버가 구간 낚시 표로 정한다.
   const fishFront = (): boolean => {
@@ -1820,7 +1847,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         keys.current.run = true;
         kick();
       } else if (isA(e) && !e.repeat) {
-        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !climbFront() && !pickupFront() && !berryFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
+        if (!cutFront() && !smashFront() && !pushFront() && !fallFront() && !climbFront() && !pickupFront() && !berryFront() && !treasureFront() && !surfFront() && !legendFront() && !trainerFront() && !followFront()) talkFront();
       } else if (isFishKey(e) && !e.repeat) {
         fishFront();
       } else if (isBikeKey(e) && !e.repeat && !surfing.current && ownedRef.current.includes("bicycle")) {

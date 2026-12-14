@@ -7,6 +7,7 @@
 //   `league=<0~4>` = 포켓몬리그에서 그만큼 이긴 것으로 기록(4 = 카렌까지 이김, 다음은 챔피언). 리그 로비·방 안에 있을 때 쓴다(밖으로 나가면 서버가 지운다).
 //   `league-clear` = 우승 기록 한 줄(보상 없음, 은빛산 정상의 레드가 열림).
 //   `dex=all` = 열린 세대(1~5) 도감을 전부 잡은 것으로 기록(이스터에그 ③ 개발자 방의 도감 완성 증서 시험용, 환상 포함).
+//   `treasure=<0~7>` = 보물찾기 진행을 그 칸 수로 맞춘다(0 = 처음, 6 = 마지막 보물 자리 직전, 7 = 끝. 보상은 주지 않는다. 이스터에그 ④ 시험용).
 //   예) pnpm dev:grant tuski badge=all league=4
 // 켜 둔 서버와 같은 DB 를 쓰므로(WAL) 서버를 끄지 않아도 된다. 운영 DB 에는 쓰지 않는다.
 import { loadConfig } from "./config.js";
@@ -54,6 +55,15 @@ for (const item of items) {
   if (ap) {
     db.prepare(`INSERT OR IGNORE INTO alph_puzzles (account_id, puzzle_id, solved_at_ms) VALUES (?, ?, ?)`).run(acc.id, ap[1], Date.now());
     console.log(`${login} 알프 퍼즐 ${ap[1]} 푼 것으로 기록`);
+    continue;
+  }
+  const tr = /^treasure=([0-7])$/.exec(item);
+  if (tr) {
+    db.prepare(
+      `INSERT INTO treasure_progress (account_id, progress, updated_at_ms) VALUES (?, ?, ?)
+       ON CONFLICT(account_id) DO UPDATE SET progress = excluded.progress, updated_at_ms = excluded.updated_at_ms`,
+    ).run(acc.id, Number(tr[1]), Date.now());
+    console.log(`${login} 보물찾기 진행 ${tr[1]}/7 로 기록`);
     continue;
   }
   const bd = /^badge=(boulder|zephyr|plain|all)$/.exec(item);

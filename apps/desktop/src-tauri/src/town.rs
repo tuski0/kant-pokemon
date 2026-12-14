@@ -136,6 +136,21 @@ pub async fn devroom_certificate(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/devroom/certificate", Some(serde_json::json!({}))).await
 }
 
+/// 이스터에그 ④ 보물찾기: 진행(찾은 칸 수).
+#[tauri::command]
+pub async fn treasure_get(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/treasure", None).await
+}
+
+/// 보물찾기 칸 조사(`spot` 0~6). 차례·위치·보상은 서버가 판정하고 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn treasure_search(app: AppHandle, spot: u32) -> Result<Value, String> {
+    if spot > 6 {
+        return Err("invalid_spot".to_string());
+    }
+    crate::creature::call(app, "POST", "/treasure/search", Some(serde_json::json!({ "spot": spot }))).await
+}
+
 /// 알프의 유적 퍼즐: 푼 목록.
 #[tauri::command]
 pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {

@@ -17,6 +17,7 @@ import {
   useServerUrl,
   type EggHatchResponse,
 } from "./hooks";
+import { treasureMapEntries } from "./treasure";
 import { useUi } from "./ui";
 import { setFieldKeysEnabled } from "./fieldInput";
 import { type PanelAction, type PartyMode, PARTY_SLOTS, backStep, menuItems, movePanel, partyErrorText, wrapPage } from "./party";
@@ -807,6 +808,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const [eggs, setEggs] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [bonusKeys, setBonusKeys] = useState<string[]>([]);
+  const [treasure, setTreasure] = useState(0);
   const [pocket, setPocket] = useState<PocketKey>("ball");
   const [sel, setSel] = useState<Record<string, number>>({});
   // 회복 물건을 쓸 때 고르는 파티(체력 표시)와 결과 문장
@@ -907,6 +909,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   };
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
+    invoke<{ progress: number }>("treasure_get").then((t) => setTreasure(t.progress)).catch(() => {});
     invoke<{ items: { id: string; stack: boolean; count: number }[]; bonusKeys?: string[] }>("get_shop")
       .then((s) => {
         setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count])));
@@ -931,6 +934,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       : pocket === "key"
       ? [
           ...[...owned, ...bonusKeys.filter((k) => !owned.includes(k))].flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
+          ...treasureMapEntries(treasure).map((t) => ({ ...t, sprite: "dex-certificate", count: null })), // 이스터에그 ④: 찾은 단서마다 한 줄
           ...(eggs > 0 && KEY_ITEM_INFO.egg ? [{ ...KEY_ITEM_INFO.egg, count: eggs }] : []),
         ]
       : [];

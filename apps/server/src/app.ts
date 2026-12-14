@@ -9,6 +9,7 @@ import { loadRockClimbWorld, rockClimbCheck } from "./rockClimb.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadBerries, pickBerry, pickedToday } from "./berries.js";
 import { claimDevroomCertificate } from "./devroom.js";
+import { getTreasure, loadTreasureCells, searchTreasure } from "./treasure.js";
 import { claimEventGift, currentEvent, loadEventNpcCell } from "./events.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
@@ -157,6 +158,8 @@ import {
   TIME_PATH,
   timePeriodAt,
   DEVROOM_CERT_PATH,
+  TREASURE_PATH,
+  TREASURE_SEARCH_PATH,
   EVENT_GIFT_PATH,
   type EventKind,
   type TimePeriod,
@@ -1120,6 +1123,24 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
       return claimDevroomCertificate(db, g.ctx.data, g.account.id, chatClock.now());
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  // 이스터에그 ④ 보물찾기: 진행 보기·칸 조사(순서 강제, 마지막 보상은 한 트랜잭션·한 번)
+  const treasureCells = loadTreasureCells(fieldDir);
+  app.get(TREASURE_PATH, async (req, reply) => {
+    const account = requireRole(db, req, reply, "player");
+    if (!account) return reply;
+    return getTreasure(db, account.id);
+  });
+  app.post(TREASURE_SEARCH_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return searchTreasure(db, treasureCells, g.account.id, ((req.body ?? {}) as { spot?: unknown }).spot, presence.positionOf(g.account.id), chatClock.now());
     } catch (e) {
       return wildErr(e, reply);
     }

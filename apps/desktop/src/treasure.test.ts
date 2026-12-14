@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { TREASURE_CLUES, TREASURE_SPOTS } from "@kant/shared";
+import { treasureCells, treasureError, treasureInFront, treasureMapEntries, treasureText } from "./treasure";
+
+const maps = TREASURE_SPOTS.map((s, i) => ({ id: s.map, x: 1000 * (i + 1), y: 500 })).filter((m, i, a) => a.findIndex((n) => n.id === m.id) === i);
+
+describe("보물찾기 앱 도우미", () => {
+  it("바라보는 앞 칸이 조사 칸일 때만 번호를 돌려준다(방향·칸 일치)", () => {
+    const c = treasureCells(maps)[1]!;
+    expect(treasureInFront(maps, { x: c.x, y: c.y + 1, facing: "up" })).toBe(1);
+    expect(treasureInFront(maps, { x: c.x - 1, y: c.y, facing: "right" })).toBe(1);
+    expect(treasureInFront(maps, { x: c.x, y: c.y + 1, facing: "down" })).toBeNull();
+    expect(treasureInFront(maps, { x: 0, y: 0, facing: "up" })).toBeNull();
+    expect(treasureInFront(undefined, { x: 0, y: 0, facing: "up" })).toBeNull();
+  });
+  it("nothing 은 반응 없음, found·again 은 단서 문장, 보상이면 입력·알 안내를 덧붙인다", () => {
+    expect(treasureText({ status: "nothing", spot: 3 })).toBeNull();
+    expect(treasureText({ status: "found", spot: 0 })).toBe(TREASURE_CLUES[0]);
+    expect(treasureText({ status: "again", spot: 2 })).toBe(TREASURE_CLUES[2]);
+    expect(treasureText({ status: "again", spot: 6 })).toContain("이미 찾았다");
+    expect(treasureText({ status: "found", spot: 6, reward: { input: 10000, shinyEgg: true } })).toContain("10,000회");
+  });
+  it("오류 문구와 가방 지도 줄(찾은 단서만, 보물 칸 제외)", () => {
+    expect(treasureError("too_far")).toContain("가까이");
+    expect(treasureError("x")).toBe("서버에 연결할 수 없습니다");
+    expect(treasureMapEntries(0)).toEqual([]);
+    expect(treasureMapEntries(3).map((e) => e.desc)).toEqual(TREASURE_CLUES.slice(0, 3));
+    expect(treasureMapEntries(7)).toHaveLength(6);
+  });
+});
