@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TREASURE_CLUES, TREASURE_SPOTS } from "@kant/shared";
-import { treasureCells, treasureError, treasureInFront, treasureMapEntries, treasureText } from "./treasure";
+import { sparkleCell, treasureCells, treasureError, treasureInFront, treasureMapEntries, treasureText } from "./treasure";
 
 const maps = TREASURE_SPOTS.map((s, i) => ({ id: s.map, x: 1000 * (i + 1), y: 500 })).filter((m, i, a) => a.findIndex((n) => n.id === m.id) === i);
 
@@ -26,5 +26,19 @@ describe("보물찾기 앱 도우미", () => {
     expect(treasureMapEntries(0)).toEqual([]);
     expect(treasureMapEntries(3).map((e) => e.desc)).toEqual(TREASURE_CLUES.slice(0, 3));
     expect(treasureMapEntries(7)).toHaveLength(6);
+  });
+  it("반짝임 칸: 지금 차례(1~6번)이고 5칸 이내일 때만(경계 포함), 0번·끝·멀면 없음", () => {
+    const c = treasureCells(maps)[2]!;
+    expect(sparkleCell(maps, 2, { x: c.x + 5, y: c.y })).toEqual(c);
+    expect(sparkleCell(maps, 2, { x: c.x + 3, y: c.y + 2 })).toEqual(c);
+    expect(sparkleCell(maps, 2, { x: c.x + 6, y: c.y })).toBeNull();
+    expect(sparkleCell(maps, 2, { x: c.x + 3, y: c.y + 3 })).toBeNull(); // 맨해튼 6
+    const s0 = treasureCells(maps)[0]!;
+    expect(sparkleCell(maps, 0, s0)).toBeNull(); // 표지판은 반짝임 없음
+    const last = treasureCells(maps)[6]!;
+    expect(sparkleCell(maps, 6, last)).toEqual(last);
+    expect(sparkleCell(maps, 7, last)).toBeNull(); // 끝났으면 없음
+    expect(sparkleCell(maps, 3, c)).not.toEqual(c); // 차례가 바뀌면 다음 칸으로 옮겨 간다
+    expect(sparkleCell(undefined, 2, c)).toBeNull();
   });
 });

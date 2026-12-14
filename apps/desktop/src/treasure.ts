@@ -42,3 +42,40 @@ export function treasureMapEntries(progress: number): { id: string; nameKo: stri
   const n = Math.min(progress, TREASURE_STEPS - 1);
   return Array.from({ length: n }, (_, i) => ({ id: `treasure-map-${i + 1}`, nameKo: `보물 지도 단서 ${i + 1}`, desc: TREASURE_CLUES[i]! }));
 }
+
+/** 지금 차례인 칸이 내 위치에서 이 거리(맨해튼) 안이면 반짝인다. */
+export const TREASURE_SPARKLE_RANGE = 5;
+
+/**
+ * 반짝일 칸(월드 칸 좌표): 지금 차례인 칸(번호 = progress)이 1~6번이고 내 위치에서 5칸 안일 때만.
+ * 0번(광장 표지판)은 눈에 보이니 반짝이지 않고, 끝났으면(progress ≥ 7) 없다. 나에게만 보이며 서버에는 아무것도 묻지 않는다.
+ */
+export function sparkleCell(maps: readonly MapPos[] | undefined, progress: number, me: { x: number; y: number }): { x: number; y: number } | null {
+  if (!Number.isInteger(progress) || progress < 1 || progress >= TREASURE_STEPS) return null;
+  const c = treasureCells(maps)[progress];
+  if (!c) return null;
+  return Math.abs(c.x - me.x) + Math.abs(c.y - me.y) <= TREASURE_SPARKLE_RANGE ? c : null;
+}
+
+/** 1초에 한 번쯤 깜박이는 작은 반짝임(원작 숨은 아이템 느낌). 중심 (cx, cy) 는 CSS 픽셀, T 는 칸 크기. */
+export function drawSparkle(ctx: CanvasRenderingContext2D, cx: number, cy: number, T: number, ms: number): void {
+  const ph = (ms % 1000) / 1000;
+  const a = Math.max(0, Math.sin(ph * Math.PI)) ** 2; // 0 → 1 → 0, 1초 주기
+  if (a < 0.05) return;
+  const r = T * 0.32 * (0.5 + 0.5 * a);
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = "#fff8c4";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx + r * 0.22, cy - r * 0.22);
+  ctx.lineTo(cx + r, cy);
+  ctx.lineTo(cx + r * 0.22, cy + r * 0.22);
+  ctx.lineTo(cx, cy + r);
+  ctx.lineTo(cx - r * 0.22, cy + r * 0.22);
+  ctx.lineTo(cx - r, cy);
+  ctx.lineTo(cx - r * 0.22, cy - r * 0.22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
