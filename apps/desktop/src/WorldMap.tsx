@@ -137,6 +137,7 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
                   onClick={() => !e.cross && focus.onSelect?.(i)}
                 >
                   {exitLabel(e)}
+                  {i === focus.selected && !e.cross && <b className="wm-go"> A ▶</b>}
                 </span>
               );
             })}
