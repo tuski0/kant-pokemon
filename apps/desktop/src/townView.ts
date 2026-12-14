@@ -157,19 +157,30 @@ const inDir = (dir: Side, dx: number, dy: number): boolean => {
   return main > 0 && main >= perp;
 };
 
-export type DirStep = { action: "go"; exit: ViewExit } | { action: "select"; exit: ViewExit };
-
 /**
- * 방향키 한 번의 결과(2026-12-14 사용자 결정, 커서 없이 방향키만). exits 는 넘겨 볼 수 있는 출구(다른 지역 이름표는 빼고)다.
- * dir 쪽 출구 묶음 = 그 쪽 가장자리 출구 + 구간 가운데에서 그 방향에 있는 안쪽 출구(동굴 입구 등).
- * 묶음이 가장자리 출구 하나뿐이면 바로 넘기고(go), 아니면 처음엔 첫 출구를 고르고 같은 방향을 또 누르면 다음 출구를 고른다(select, A 로 넘김). 묶음이 비면 null.
+ * 방향키 한 번의 결과(2026-12-14 사용자 피드백: 방향키는 고르기만 하고 절대 지도를 넘기지 않는다, 넘기기는 A).
+ * 출발점 = 지금 고른 출구 가운데(없으면 내 위치 점 from, 그것도 없으면 구간 가운데)에서 dir 쪽으로 가장 가까운 다른 출구:
+ * 45° 안(그 방향 성분이 다른 축 이상)을 먼저, 없으면 그 쪽(성분 양수) 아무거나. 그 쪽에 없으면 null(그대로).
+ * exits 는 넘겨 볼 수 있는 출구(다른 지역 이름표는 뺀 것)다.
  */
-export function dirStep(exits: readonly ViewExit[], cur: ViewExit | null, dir: Side, w: number, h: number): DirStep | null {
-  const group = exits.filter((e) => (e.side ? e.side === dir : inDir(dir, e.anchor.x + e.anchor.w / 2 - w / 2, e.anchor.y + e.anchor.h / 2 - h / 2)));
-  if (group.length === 0) return null;
-  if (group.length === 1 && group[0]!.side) return { action: "go", exit: group[0]! };
-  const i = cur ? group.indexOf(cur) : -1;
-  return { action: "select", exit: group[(i + 1) % group.length]! };
+export function pickExit(exits: readonly ViewExit[], cur: ViewExit | null, from: { x: number; y: number } | null, dir: Side, w: number, h: number): ViewExit | null {
+  const ox = cur ? cur.anchor.x + cur.anchor.w / 2 : from ? from.x + 0.5 : w / 2;
+  const oy = cur ? cur.anchor.y + cur.anchor.h / 2 : from ? from.y + 0.5 : h / 2;
+  const [vx, vy] = SIDE_VEC[dir];
+  let best: { e: ViewExit; score: number } | null = null;
+  let loose: { e: ViewExit; score: number } | null = null;
+  for (const e of exits) {
+    if (e === cur) continue;
+    const dx = e.anchor.x + e.anchor.w / 2 - ox;
+    const dy = e.anchor.y + e.anchor.h / 2 - oy;
+    const main = dx * vx + dy * vy;
+    if (main <= 0) continue;
+    const score = main + 2 * (Math.abs(dx * vy) + Math.abs(dy * vx));
+    if (inDir(dir, dx, dy)) {
+      if (!best || score < best.score) best = { e, score };
+    } else if (!loose || score < loose.score) loose = { e, score };
+  }
+  return (best ?? loose)?.e ?? null;
 }
 
 /** 지역 전체 보기에 넣을 구간: 같은 지역(region)의 바깥 지도. 동굴·실내(indoor)와 연결 조각(-link)은 뺀다. 지역이 없으면 빈 목록. */
@@ -189,7 +200,7 @@ export function regionBounds(list: readonly AreaMap[]): { x: number; y: number; 
 }
 
 /** 지역 전체 보기에서 from 구간 기준 dir 쪽으로 가장 가까운 이웃 구간 id(중심 기준, 45° 안을 먼저, 없으면 그 쪽 아무거나). 없으면 null. */
-export function neighborMap(list: readonly AreaMap[], fromId: string, dir: Side): string | null {
+export function neighborMap(list: readonly { id: string; x: number; y: number; w: number; h: number }[], fromId: string, dir: Side): string | null {
   const f = list.find((m) => m.id === fromId);
   if (!f) return null;
   const fx = f.x + f.w / 2;

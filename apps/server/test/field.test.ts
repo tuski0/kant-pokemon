@@ -65,6 +65,17 @@ describe("/field", () => {
       expect((await app.inject({ method: "GET", url: u })).statusCode, u).toBe(404);
     }
   });
+  it("타운맵 지역 지도 그림(region-<지역>.png)을 내려주고 이상한 이름은 막는다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    fs.writeFileSync(path.join(dir, "region-yd.png"), Buffer.from([1, 2]));
+    const app = mk(dir);
+    const r = await app.inject({ method: "GET", url: "/field/region-yd.png" });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("image/png");
+    for (const u of ["/field/region-.png", "/field/region-YD.png", "/field/region-yd.png.bak", "/field/region-tc.png"]) {
+      expect((await app.inject({ method: "GET", url: u })).statusCode, u).toBe(404);
+    }
+  });
   it("풀베기 나무 그림(tree-cut.png)도 내려준다", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
     fs.writeFileSync(path.join(dir, "tree-cut.png"), Buffer.from([7]));

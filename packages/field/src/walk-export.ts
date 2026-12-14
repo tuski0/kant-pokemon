@@ -11,7 +11,7 @@
 //   hero-<id>-walk/run/bike.png  주인공 9명 시트(4방향 x 4프레임, 칸 48px)
 //   npc-<id>.png               실내 NPC 시트(같은 형식)
 // 연결(connect)로 이어진 지도 덩어리 중 태초마을(tc-town)이 든 덩어리를 한 좌표계에 놓고, 둘레를 나무로 채운다.
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blit, downscaleBox, makeImg, readPng, scaleNearest, writePng, type Img } from "./png.js";
@@ -35,6 +35,8 @@ const mapsDir = join(here, "../maps");
 const outDir = process.env.KANT_WALK_OUT ?? join(root, "data/generated/walk");
 const HERO_DIR = join(root, "data/assets/overworld/ultimate-gen4/Ultimate Gen 4 Overworlds Pack/All Official Overworlds");
 const G5_DIR = join(root, "data/assets/overworld/gen5-in-gen4/OW PACK");
+/** 지도 `region:` 값 → 원작 지역 지도 그림 파일(출처: archives.bulbagarden.net JohtoMap.png·HGSS_Kanto.png) */
+const REGION_ART_FILES: Record<string, string> = { yd: "HGSS_JohtoMap.png", tc: "HGSS_Kanto.png" };
 const gen4 = (n: string, suffix = "") => join(HERO_DIR, `${n}${suffix}.png`);
 const gen5 = (dir: string, who: "Boy" | "Girl") => ({
   walk: join(G5_DIR, dir, `trProtag_${who}Walk.png`),
@@ -387,6 +389,11 @@ function main(): void {
   // 타운맵용 축소 지도(내 위치는 앱이 점으로 겹쳐 그린다). 전체 한 장과 지역마다 한 장.
   writePng(join(outDir, "world-mini.png"), baseTiles.mini);
   for (const r of regionMinis) writePng(join(outDir, `world-mini-${r.key}.png`), r.img);
+  // 타운맵 '지역 전체'(R) 배경: 원작 HGSS 지역 지도 그림을 그대로 내보낸다(region-<지도 region: 값>.png). 구간 자리는 앱 쪽 apps/desktop/src/townmap/regionArt.ts.
+  for (const [key, file] of Object.entries(REGION_ART_FILES)) {
+    const src = join(root, "data/assets/maps/hgss/townmap", file);
+    if (existsSync(src)) copyFileSync(src, join(outDir, `region-${key}.png`));
+  }
 
   // 주인공 시트: 256x256(칸 64px, 행 아래·왼쪽·오른쪽·위 x 4프레임) -> 192x192(칸 48px). 없는 상태는 만들지 않는다(화면이 걷기 그림으로 대신한다).
   const made: string[] = [];
