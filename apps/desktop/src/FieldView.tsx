@@ -36,7 +36,7 @@ import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
 import { areaMapAt } from "./worldAreas";
-import { treasureError, treasureInFront, treasureText } from "./treasure";
+import { drawSparkle, sparkleCell, treasureError, treasureInFront, treasureText } from "./treasure";
 import { isRareCell, outdoorMapId, rareCell, rareErrorText, rareIdOf, rarePickText } from "./rareBall";
 
 type SpriteInfo = { ax: number; ay: number; w: number; h: number; ox: number; oy: number };
@@ -289,6 +289,49 @@ function WeatherLayer() {
   return <canvas ref={ref} className="weather-layer" aria-hidden="true" />;
 }
 
+/** 이스터에그 ④: 지금 차례인 보물찾기 칸이 5칸 안이면 그 칸에 작은 반짝임(나에게만). 날씨 캔버스처럼 초당 20번(WEATHER_FRAME_MS)으로 묶어 그리고, 차례 칸이 가까울 때만 그린다. */
+function TreasureSparkle({ walkRef, resRef, progressRef }: { walkRef: RefObject<WalkState | null>; resRef: RefObject<Resources | null>; progressRef: RefObject<number> }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    let last = 0;
+    let raf = 0;
+    let shown = false;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden || t - last < WEATHER_FRAME_MS) return;
+      last = t;
+      const st = walkRef.current;
+      const r = resRef.current;
+      const cell = st && r ? sparkleCell(r.world.maps, progressRef.current ?? 0, st) : null;
+      if (!cell || !st || !r) {
+        if (shown) c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+        shown = false;
+        return;
+      }
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const T = r.world.tile;
+      const pos = renderPos(st);
+      const cam = cameraOrigin(pos.x, pos.y, T, w, h);
+      ctx.clearRect(0, 0, w, h);
+      drawSparkle(ctx, cell.x * T + T / 2 - cam.x, cell.y * T + T / 2 - cam.y, T, Date.now());
+      shown = true;
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [walkRef, resRef, progressRef]);
+  return <canvas ref={ref} className="weather-layer" aria-hidden="true" />;
+}
+
 export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallbackLabel: string }) {
   const url = useServerUrl();
   const fieldInputOn = useFieldKeysEnabled();
@@ -352,6 +395,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const berryDay = useRef(new BerryDay());
   const berryBusy = useRef(false);
   const treasureBusy = useRef(false);
+  const treasureProgress = useRef(0); // 서버 진행(보물찾기 반짝임 칸 계산용)
   // 괴력으로 민 바위(처음 자리 키 → 지금 자리, 메모리만: 앱을 다시 켜면 제자리)와 폭포 이동 중 표시
   const boulderMoves = useRef(new Map<string, TreeCell>());
   const boulderBusy = useRef(false);
@@ -1265,8 +1309,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     if (spot === null) return false;
     if (treasureBusy.current) return true;
     treasureBusy.current = true;
-    invoke<Parameters<typeof treasureText>[0]>("treasure_search", { spot })
+    invoke<Parameters<typeof treasureText>[0] & { progress: number }>("treasure_search", { spot })
       .then((v) => {
+        treasureProgress.current = v.progress;
         const text = treasureText(v);
         if (!text) return;
         sfx("pop");
@@ -1763,6 +1808,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (!raf.current) drawRef.current();
       })
       .catch(() => {});
+    invoke<{ progress: number }>("treasure_get")
+      .then((t) => {
+        treasureProgress.current = t.progress;
+      })
+      .catch(() => {});
     // 오늘 딴 열매나무(옛 서버는 404 라 무시)
     invoke<{ picked: string[]; day: number }>("berries_get")
       .then((r) => {
@@ -1925,6 +1975,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       <canvas ref={canvasRef} className="field-canvas" />
       <TimeTint url={url} lightRef={lightRef} />
       <WeatherLayer />
+      <TreasureSparkle walkRef={walk} resRef={res} progressRef={treasureProgress} />
       {banner && <div key={banner.n} className="area-banner">{banner.name}</div>}
       {ready && fieldInputOn && climbHint && <div className="field-action-hint"><kbd>{aLabel().toUpperCase()}</kbd> 암벽오르기 확인</div>}
       {ready && fieldInputOn && !climbHint && exitHint && <div className="field-action-hint">{exitHint}</div>}
