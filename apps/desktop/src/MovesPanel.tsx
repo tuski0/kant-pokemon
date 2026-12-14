@@ -6,6 +6,7 @@ import { TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { sfx } from "./sound";
 import { aLabel, arrowOf, bLabel, isA, isB, useControls } from "./keymap";
 import { isTyping } from "./typing";
+import { ForgetList, MoveCompare } from "./MoveForget";
 
 const CLS_KO = { physical: "물리", special: "특수", status: "변화" } as const;
 const ERRORS: Record<string, string> = {
@@ -145,18 +146,10 @@ export function MovesPanel({ creatureId, nameKo, onClose }: { creatureId: string
               </button>
             </li>
           ))}
-        {phase === "forget" &&
-          data.current.map((m, i) => (
-            <li key={m.moveId}>
-              <button className={i === fSel ? "bs-move on" : "bs-move"} onClick={() => (setFSel(i), void act.current.learn(target!, i))}>
-                <span className="bs-type" style={{ background: TYPE_COLOR[m.typeId] ?? "#999" }}>{TYPE_KO[m.typeId] ?? "?"}</span>
-                <span className="bs-mname">{m.nameKo}</span>
-                <span className="bs-pp">잊기</span>
-              </button>
-            </li>
-          ))}
+        {phase === "forget" && <ForgetList current={data.current} sel={fSel} onSel={setFSel} onPick={(i) => void act.current.learn(target!, i)} />}
         {rows.length === 0 && <li className="hint">아는 기술이 없다</li>}
       </ul>
+      {phase === "forget" && target && <MoveCompare forget={data.current[fSel]} incoming={target} />}
       {cur && phase === "list" && <p className="moves-info">{info(cur)}</p>}
       {msg && <p className={msg.err ? "moves-note err" : "moves-note"}>{msg.text}</p>}
       <p className="hint moves-hint">{phase === "confirm" ? `${aLabel()} 예 · ${bLabel()} 아니요` : phase === "list" ? `▲ ▼ 고르기 · ${aLabel()} 로 떠올려 배우기 · ${bLabel()} 돌아가기` : `▲ ▼ · ${aLabel()} 로 잊고 배우기 · ${bLabel()} 포기`}</p>

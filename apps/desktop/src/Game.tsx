@@ -25,6 +25,7 @@ import { ChatScreen, useChat } from "./ChatScreen";
 import { ShopScreen } from "./ShopScreen";
 import { EvolveFlow } from "./EvolveFlow";
 import { PostBattleEvo } from "./PostBattleEvo";
+import { LearnFlow } from "./LearnFlow";
 import { type EvoTarget, pickEvolutionTargets } from "./evoTargets";
 import { PartyPanel } from "./PartyPanel";
 import { BoxScreen } from "./BoxScreen";
@@ -875,11 +876,11 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
       const r = await invoke<{ hp: number; maxHp: number; status: string | null; healed: number; cured: boolean; revived: boolean; level?: number; learnable?: number }>("use_bag_item", { item: entry.id, creatureId: target.id });
       sfx("heal");
       setParty((p) => p.map((m) => (m.id === target.id ? { ...m, hp: r.hp, status: r.status, ...(r.level ? { level: r.level } : {}) } : m)));
-      setNote({ text: r.level ? `${target.nameKo}의 레벨이 ${r.level}(으)로 올랐다!${r.learnable ? " 새로 떠올릴 수 있는 기술이 생겼다! (포켓몬 → 기술 관리)" : ""}` : r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
+      setNote({ text: r.level ? `${target.nameKo}의 레벨이 ${r.level}(으)로 올랐다!` : r.revived ? `${target.nameKo}이(가) 되살아났다!` : r.healed > 0 ? `${target.nameKo}의 체력이 ${r.healed} 회복되었다!` : `${target.nameKo}의 상태이상이 나았다!`, err: false });
       setReload((n) => n + 1);
       setPicking(null);
-      // 이상한사탕으로 레벨이 올랐으면 전투 레벨업 뒤와 같이: 레벨 진화를 할 수 있으면 진화 장면을 바로 묻는다(아니요로 취소할 수 있다).
-      if (r.level) window.dispatchEvent(new CustomEvent<string[]>("kant:battle-levelups", { detail: [target.id] }));
+      // 이상한사탕으로 레벨이 올랐으면 원작처럼 그 자리에서: 새 기술 배우기 → 진화 장면(Game 의 candy 흐름)
+      if (r.level) window.dispatchEvent(new CustomEvent<{ id: string; nameKo: string; speciesId: number; level: number }>("kant:candy-level", { detail: { id: target.id, nameKo: target.nameKo, speciesId: target.speciesId ?? 0, level: r.level } }));
     } catch (e) {
       sfx("deny");
       const why: Record<string, string> = { full: "체력이 가득 차 있어서 쓸 수 없다", fainted: "쓰러진 포켓몬에게는 쓸 수 없다", no_effect: "써도 효과가 없을 것 같다", no_item: "그 물건이 없다", max_level: "이미 최고 레벨이라 쓸 수 없다", battle_active: "전투 중에는 쓸 수 없다", not_usable: "여기서는 쓸 수 없는 물건이다" };
@@ -1186,6 +1187,40 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
   // 홈 화면일 때만 위 화면 필드의 걷기 키(방향·B·자전거 키)를 켠다.
   const [evoQueue, setEvoQueue] = useState<EvoTarget<Creature>[]>([]);
   const evoRunning = evoQueue.length > 0;
+  // 이상한사탕 뒤 흐름: 기술 배우기(learn) → 진화 장면(evo) → 진화했으면 새 모습의 기술 배우기(learn2)
+  const [candy, setCandy] = useState<{ id: string; nameKo: string; speciesId: number; level: number; stage: "learn" | "evo" | "learn2" } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setCandy({ ...(e as CustomEvent<{ id: string; nameKo: string; speciesId: number; level: number }>).detail, stage: "learn" });
+    window.addEventListener("kant:candy-level", on);
+    return () => window.removeEventListener("kant:candy-level", on);
+  }, []);
+  const afterCandyLearn = () => {
+    const c = candy;
+    if (!c) return;
+    if (c.stage === "learn2") return setCandy(null);
+    void Promise.all([invoke<CreaturesState>("get_creatures"), invoke<EvolutionsResponse>("get_evolutions")])
+      .then(([cs, ev]) => {
+        const byId = new Map(cs.creatures.map((x) => [x.id, x]));
+        const party = (cs.party ?? []).map((id) => byId.get(id)).filter((x): x is Creature => !!x);
+        const targets = pickEvolutionTargets([c.id], party, ev.creatures);
+        if (targets.length > 0) {
+          setCandy({ ...c, stage: "evo" });
+          setEvoQueue(targets);
+        } else setCandy(null);
+      })
+      .catch(() => setCandy(null));
+  };
+  const afterCandyEvo = () => {
+    const c = candy;
+    if (!c || c.stage !== "evo") return;
+    void invoke<CreaturesState>("get_creatures")
+      .then((cs) => {
+        const now = cs.creatures.find((x) => x.id === c.id);
+        // 진화했으면(종이 바뀜) 새 모습이 이 레벨에 배우는 기술도 같은 식으로
+        setCandy(now && now.speciesId !== c.speciesId ? { ...c, nameKo: now.nameKo, speciesId: now.speciesId, stage: "learn2" } : null);
+      })
+      .catch(() => setCandy(null));
+  };
   useEffect(() => {
     setFieldKeysEnabled(screen === "home" && !place && !interior && !evoRunning);
     return () => setFieldKeysEnabled(false);
@@ -1245,7 +1280,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
 
   const home = () => setScreen("home");
   if (battle) return <BattleScreen />;
-  if (evoRunning) return <PostBattleEvo queue={evoQueue} onDone={() => { setEvoQueue([]); setVersion((v) => v + 1); }} />;
+  if (evoRunning) return <PostBattleEvo queue={evoQueue} onDone={() => { setEvoQueue([]); setVersion((v) => v + 1); afterCandyEvo(); }} />;
+  if (candy && (candy.stage === "learn" || candy.stage === "learn2")) return <LearnFlow key={candy.stage} creature={candy} level={candy.level} onDone={() => { setVersion((v) => v + 1); afterCandyLearn(); }} />;
   if (!place && interior) return <InteriorHint name={interior.name} />;
   if (place) return <PlaceScreen place={place} balance={input ? input.count : null} onClose={() => {
     setPlace(null);
