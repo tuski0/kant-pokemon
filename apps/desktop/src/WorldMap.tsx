@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useServerUrl } from "./hooks";
 import { type Side, type ViewBuilding, type ViewExit, exitLabel, faceDeg, tagAnchor } from "./townView";
 
@@ -32,8 +32,10 @@ const TX = { start: "0%", center: "-50%", end: "-100%" } as const;
 /** 위 화면: 지금 보는 구간의 실제 필드 그림(서버가 구워 둔 map-<id>.png)을 화면에 맞게 줄여 보이고, 출구마다 방향 이름표를 단다. */
 export function WorldMapView({ focus }: { focus: WorldFocus }) {
   const url = useServerUrl();
+  // 서버 주소는 처음 그릴 때 아직 비어 있다(앱에 묻는 중). 그때 그림을 그리면 앱 안의 없는 주소를 불러 실패하고,
+  // 그 실패가 이 구간에 남아 다른 구간에 갔다 와야 보이던 문제가 있었다 — 주소를 받은 뒤에만 그리고, 실패는 그림 주소별로 기억한다.
+  const src = url ? `${url}/field/map-${focus.mapId}.png` : null;
   const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => setFailed(null), [focus.mapId]);
   const { w, h } = focus;
   return (
     <div className="worldmap">
@@ -50,11 +52,11 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
         </span>
       </div>
       <div className="wm-mini">
-        {failed === focus.mapId ? (
+        {src && failed === src ? (
           <div className="wm-mini-empty">지도 그림을 불러오지 못했습니다. 서버 갱신 전일 수 있습니다.</div>
         ) : (
           <div className="wm-mini-box" style={{ "--r": w / h } as CSSProperties}>
-            <img src={`${url}/field/map-${focus.mapId}.png`} alt={focus.title} draggable={false} onError={() => setFailed(focus.mapId)} />
+            {src && <img src={src} alt={focus.title} draggable={false} onError={() => setFailed(src)} />}
             {focus.exits.map((e, i) =>
               e.spots.map((s, k) => (
                 <i

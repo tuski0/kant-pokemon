@@ -25,6 +25,17 @@ describe("WorldMapView(구간 한 장 + 출구)", () => {
     const tags = [...container.querySelectorAll(".wm-tag")].map((t) => t.textContent);
     expect(tags).toEqual(["↑ 42번도로", "→ 32번도로"]);
   });
+  it("서버 주소를 받기 전에는 그림을 그리지 않는다(첫 화면이 '불러오지 못함'에 갇히던 문제), 실패는 그 그림에만 남는다", async () => {
+    const { container, findByAltText, rerender } = render(<WorldMapView focus={focus()} />);
+    expect(container.querySelector(".wm-mini-box img")).toBeNull();
+    expect(container.querySelector(".wm-mini-empty")).toBeNull();
+    const img = await findByAltText("알프의 유적");
+    expect(img.getAttribute("src")).toBe("http://s/field/map-jh-3.png");
+    fireEvent.error(img);
+    expect(container.querySelector(".wm-mini-empty")).not.toBeNull();
+    rerender(<WorldMapView focus={focus({ mapId: "jh-4", title: "42번도로" })} />);
+    expect((await findByAltText("42번도로")).getAttribute("src")).toBe("http://s/field/map-jh-4.png");
+  });
   it("고른 출구만 강조하고 내 위치 점은 칸 가운데 백분율에 찍는다", () => {
     const { container } = render(<WorldMapView focus={focus({ selected: 1 })} />);
     const tags = container.querySelectorAll(".wm-tag");
@@ -58,9 +69,9 @@ describe("WorldMapView(구간 한 장 + 출구)", () => {
     fireEvent.click(container.querySelectorAll(".wm-tag")[1]!);
     expect(onSelect).toHaveBeenCalledWith(1);
   });
-  it("그림을 못 불러오면 안내만 보인다", () => {
-    const { container } = render(<WorldMapView focus={focus()} />);
-    fireEvent.error(container.querySelector("img")!);
+  it("그림을 못 불러오면 안내만 보인다", async () => {
+    const { container, findByAltText } = render(<WorldMapView focus={focus()} />);
+    fireEvent.error(await findByAltText("알프의 유적"));
     expect(container.querySelector(".wm-mini-empty")?.textContent).toContain("지도 그림을 불러오지 못했습니다");
     expect(container.querySelector("img")).toBeNull();
   });
