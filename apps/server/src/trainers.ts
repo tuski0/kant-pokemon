@@ -20,6 +20,8 @@ export interface TrainerDef {
   teams: [number, number][][];
   /** 포켓몬리그 사천왕·챔피언(2026-12-14): 연전 순서(index 0=일목…4=목호)와 방의 대표 타입 id. 팀은 teams[0] 한 줄뿐이고 도전자 레벨·뱃지로 바뀌지 않는다(고정). 기록은 trainer_defeats 가 아니라 league_runs 다. */
   league?: { index: number; typeId: number };
+  /** 이스터에그 ② 레드: 팀이 고정(뱃지·도전자 레벨로 안 바뀜)이고 리그 AI 를 쓴다. 연전·전당과는 무관. */
+  fixed?: boolean;
   /** 관장 전용: 도전자가 표보다 훨씬 강할 때(LEADER_EXTRA_GAP 레벨 이상) 팀 끝에 더하는 같은 진화 계열 종(레벨은 팀 최고 레벨) */
   extra?: number;
 }
@@ -132,6 +134,8 @@ export const TRAINER_DEFS: TrainerDef[] = [
   { id: "league-karen", nameKo: "사천왕 카렌", gymId: "league", league: { index: 3, typeId: 17 }, teams: [[[430, 79], [197, 80], [229, 80], [359, 81], [248, 82]]] },
   // 목호(드래곤): 330 플라이곤, 230 킹드라, 373 보만다, 612 액스라이즈, 445 한카리아스, 635 삼삼드래(에이스). 원작 에이스 망나뇽(149)은 이 게임의 학습표에 드래곤 타입 공격 기술이 없어(용의분노=고정 피해뿐) 같은 드래곤 에이스 삼삼드래로 바꿨다.
   { id: "league-lance", nameKo: "챔피언 목호", gymId: "league", league: { index: 4, typeId: 16 }, teams: [[[330, 88], [230, 88], [373, 90], [612, 90], [445, 91], [635, 92]]] },
+  // 이스터에그 ② 은빛산 정상의 레드(2026-12-14): 원작 HGSS 팀(피카츄 81·에브이 73·잠만보 75·이상해꽃 77·리자몽 77·거북왕 77)을 레벨 비율 유지로 +7. 종: 25 피카츄, 196 에브이, 143 잠만보, 3 이상해꽃, 6 리자몽, 9 거북왕. 출전 순서는 원작과 같다.
+  { id: "red", nameKo: "레드", gymId: "red", fixed: true, teams: [[[25, 88], [196, 80], [143, 82], [3, 84], [6, 84], [9, 84]]] },
   // 도라지시티 새싹탑(2026-12-07, 원작 HGSS: 수행자들 + 꼭대기 장로 리). 수준은 도라지 체육관 트레이너와 같은 표(뱃지 수 기준)이고, 종은 원작 새싹탑 출현(모다피 계열·부엉이·고오스 계열)에서 골랐다.
   // 종 번호: 69 모다피, 70 우츠동, 71 우츠보트, 163 부우부, 164 야부엉, 92 고오스, 93 고우스트, 19 꼬렛, 20 레트라. 장로 리는 원작에서 비전머신 플래시를 주지만, 이 게임은 플래시 CD 를 팔콘이 이미 주므로 다른 기술머신 CD(tm-92 맹독)와 입력 횟수를 준다.
   { id: "tower-1a", nameKo: "수행자", gymId: "jh-tower", teams: [[[69, 6], [69, 6]], [[69, 10], [69, 10]], [[69, 14], [70, 15]], [[69, 19], [70, 20], [70, 21]], [[70, 27], [70, 28], [71, 29]]] },
@@ -174,7 +178,7 @@ export const trainerDef = (id: unknown): TrainerDef | undefined => (typeof id ==
  * 관장은 도전자가 표보다 LEADER_EXTRA_GAP 레벨 이상 높고 팀이 LEADER_MAX_TEAM 마리 미만이면 extra 종 한 마리를 더 데려온다.
  */
 export const teamFor = (def: TrainerDef, badgeCount: number, challengerTopLevel = 0): [number, number][] => {
-  if (def.league) return def.teams[0]!.map(([sp, lv]): [number, number] => [sp, lv]); // 포켓몬리그 팀은 고정
+  if (def.league || def.fixed) return def.teams[0]!.map(([sp, lv]): [number, number] => [sp, lv]); // 포켓몬리그 팀은 고정
   const base = def.teams[Math.min(Math.max(0, badgeCount), def.teams.length - 1)]!;
   const baseTop = Math.max(...base.map(([, lv]) => lv));
   const offset = def.leader ? LEADER_LEVEL_OFFSET : TRAINER_LEVEL_OFFSET;

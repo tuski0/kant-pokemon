@@ -5,6 +5,7 @@
 //   `alph-solved=<퍼즐>` = 알프 퍼즐을 푼 것으로 기록(kabuto·aerodactyl·hooh·omanyte, 숨은 방 시험용). 예) pnpm dev:grant tuski alph-solved=kabuto escape-rope
 //   `badge=<뱃지>` = 뱃지를 받은 것으로 기록(boulder·zephyr·plain, `badge=all` 은 셋 다 — 챔피언로드 시험용).
 //   `league=<0~4>` = 포켓몬리그에서 그만큼 이긴 것으로 기록(4 = 카렌까지 이김, 다음은 챔피언). 리그 로비·방 안에 있을 때 쓴다(밖으로 나가면 서버가 지운다).
+//   `league-clear` = 우승 기록 한 줄(보상 없음, 은빛산 정상의 레드가 열림).
 //   예) pnpm dev:grant tuski badge=all league=4
 // 켜 둔 서버와 같은 DB 를 쓰므로(WAL) 서버를 끄지 않아도 된다. 운영 DB 에는 쓰지 않는다.
 import { loadConfig } from "./config.js";
@@ -57,6 +58,12 @@ for (const item of items) {
     const ids = bd[1] === "all" ? ["boulder", "zephyr", "plain"] : [bd[1]!];
     for (const b of ids) db.prepare(`INSERT OR IGNORE INTO badges (account_id, badge_id, earned_at_ms) VALUES (?, ?, ?)`).run(acc.id, b, Date.now());
     console.log(`${login} 뱃지 ${ids.join("·")} 기록`);
+    continue;
+  }
+  if (item === "league-clear") {
+    // 이스터에그 ② 시험용: 우승 기록 한 줄(전당·레드가 열린다). 보상은 주지 않는다.
+    db.prepare(`INSERT INTO league_clears (account_id, cleared_at_ms, party_json, reward_input, reward_item) VALUES (?, ?, '[]', 0, NULL)`).run(acc.id, Date.now());
+    console.log(`${login} 포켓몬리그 우승 기록 추가(은빛산 정상에 레드가 선다)`);
     continue;
   }
   const lg = /^league=([0-4])$/.exec(item);

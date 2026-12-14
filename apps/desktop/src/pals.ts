@@ -11,7 +11,7 @@ import { REACT_MS, randomTilt, reactKeyframes } from "./reactMotion";
 import { createShaker } from "./palShake";
 import { giftDoneShort, giftErrorShort } from "./boxGift";
 
-type Info = { name: string; speciesId: number; hasBox: boolean; form?: string; shiny?: boolean };
+type Info = { name: string; speciesId: number; hasBox: boolean; form?: string; shiny?: boolean; redBeaten?: boolean };
 const card = document.querySelector<HTMLDivElement>("#pal")!;
 const img = card.querySelector("img")!;
 const nameEl = card.querySelector("span")!;
@@ -73,8 +73,11 @@ ball.addEventListener("click", async () => {
 function render() {
   renderBall();
   if (!info || !serverUrl) return;
-  const { name, speciesId, form, shiny } = info;
+  const { name: rawName, speciesId, form, shiny, redBeaten } = info;
+  // 레드를 이긴 트레이너(이스터에그 ②)는 이름 앞에 별표
+  const name = redBeaten ? `★ ${rawName}` : rawName;
   nameEl.textContent = name;
+  nameEl.title = redBeaten ? "레드를 이긴 트레이너" : "";
   // 평소엔 5세대 정지 그림, 친구가 치면 움직이는 그림(petSprite.ts). 창 높이는 그림에 맞추고(닉네임은 겹쳐 뜬다),
   // 폭은 닉네임이 들어가도록 그림보다 넓을 수 있다.
   void sprite.show(serverUrl, speciesId, form, shiny).then((size) => {

@@ -185,6 +185,8 @@ export interface RosterEntry {
   shiny?: boolean;
   /** 이 사람이 열지 않은 상자를 가지고 있다(친구가 대신 열어 줄 수 있다). */
   hasBox: boolean;
+  /** 은빛산 정상의 레드를 이긴 적이 있다(이스터에그 ②, 친구 창 칭호). 아니면 없음 */
+  redBeaten?: true;
 }
 
 // ---- 상자 시간 (서버가 유효 실행 시간을 잰다) ----
@@ -674,6 +676,8 @@ export interface HallEntry {
   party: HallMember[];
   /** 내 기록이면 true */
   mine: boolean;
+  /** 이 계정이 레드를 이긴 적이 있다(이스터에그 ②). 아니면 없음 */
+  redBeaten?: true;
   /** 내 기록이고 이 우승에서 처음 보상을 받았으면 보상 내용 */
   reward?: { input: number; items: { item: string; nameKo: string; qty: number }[] };
 }
@@ -782,7 +786,12 @@ export interface GymTrainersResponse {
   badges: string[];
   /** 이긴 트레이너 id(이긴 트레이너와는 다시 싸우지 못한다) */
   defeated: string[];
+  /** 포켓몬리그 우승 계정에게만 true: 은빛산 정상에 레드가 선다(이스터에그 ②). 이전 서버 응답에는 없다. */
+  redOpen?: boolean;
 }
+/** 이스터에그 ②: 은빛산 정상의 레드. 서버 트레이너 id, 서는 칸(지도 jh-5-top 안쪽 좌표, 원작 HGSS 자리, 길 끝). */
+export const RED_TRAINER_ID = "red";
+export const RED_SPOT = { map: "jh-5-top", x: 20, y: 2 } as const;
 export interface TrainerStartRequest {
   trainerId: string;
 }

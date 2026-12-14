@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { LoadedGameData } from "@kant/gamedata";
 import { LEAGUE_FIRST_CLEAR, SHOP_ITEMS, type HallEntry, type HallMember, type HallResponse } from "@kant/shared";
+import { redBeaten } from "./red.js";
 import { TRAINER_DEFS, trainerDef } from "./trainers.js";
 
 /**
@@ -94,7 +95,8 @@ export function hallList(db: Database.Database, data: LoadedGameData, accountId:
       (m): HallMember => ({ speciesId: m.speciesId, nameKo: data.speciesById.get(m.speciesId)?.nameKo ?? `#${m.speciesId}`, level: m.level, ...(m.shiny ? { shiny: true } : {}), ...(m.form ? { form: m.form } : {}) }),
     );
     const mine = r.account_id === accountId;
-    return { id: r.id, name: r.name, clearedAtMs: r.at, party, mine, ...(mine && r.ritem ? { reward: { input: r.rin, items: [{ item: r.ritem, nameKo: masterBallName(), qty: LEAGUE_FIRST_CLEAR.qty }] } } : {}) };
+    const red = redBeaten(db, r.account_id);
+    return { id: r.id, name: r.name, clearedAtMs: r.at, party, mine, ...(red ? { redBeaten: true as const } : {}), ...(mine && r.ritem ? { reward: { input: r.rin, items: [{ item: r.ritem, nameKo: masterBallName(), qty: LEAGUE_FIRST_CLEAR.qty }] } } : {}) };
   });
   return { entries };
 }

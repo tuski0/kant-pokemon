@@ -425,6 +425,8 @@ function main(): void {
     { id: "bruno", src: gen4("NPC_173_Elite_Four_Bruno") },
     { id: "karen", src: gen4("NPC_174_Elite_Four_Karen") },
     { id: "lance", src: gen4("NPC_181_Champion_Lance") },
+    // 이스터에그 ②: 은빛산 정상의 레드(원작 HGSS 겉모습, 필드 트레이너 시트)
+    { id: "red", src: gen4("NPC_180_Champion_Red") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);
