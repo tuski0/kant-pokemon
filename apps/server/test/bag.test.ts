@@ -71,3 +71,32 @@ describe("가방에서 회복 물건 쓰기", () => {
     expect(err(() => useItemOn(db, data, acc, "potion", "c"))?.code).toBe("battle_active");
   });
 });
+
+describe("이상한사탕", () => {
+  const row = () => db.prepare(`SELECT level, exp, cur_hp FROM creatures WHERE id = 'c'`).get() as { level: number; exp: number; cur_hp: number | null };
+  it("레벨이 1 오르고 경험치는 새 레벨 시작값, 체력은 늘어난 만큼 오르며 사탕이 하나 줄어든다", () => {
+    addCreature("c", 20, null);
+    give("rare-candy", 2);
+    const r = useItemOn(db, data, acc, "rare-candy", "c");
+    expect(r).toMatchObject({ level: 51, left: 1, healed: 0 });
+    expect(r.hp).toBeGreaterThan(20);
+    expect(r.maxHp).toBeGreaterThanOrEqual(r.hp);
+    expect(row()).toMatchObject({ level: 51, exp: FAKE_EXPERIENCE["medium-fast"][50], cur_hp: r.hp });
+    expect(qty("rare-candy")).toBe(1);
+  });
+  it("쓰러진 포켓몬도 레벨은 오르지만 체력은 0 그대로", () => {
+    addCreature("c", 0, null);
+    give("rare-candy", 1);
+    expect(useItemOn(db, data, acc, "rare-candy", "c")).toMatchObject({ level: 51, hp: 0 });
+  });
+  it("최고 레벨이면 거절하고 소모하지 않는다, 없으면 no_item", () => {
+    addCreature("c", 10, null);
+    db.prepare(`UPDATE creatures SET level = 99 WHERE id = 'c'`).run();
+    give("rare-candy", 1);
+    expect(err(() => useItemOn(db, data, acc, "rare-candy", "c"))?.code).toBe("max_level");
+    expect(qty("rare-candy")).toBe(1);
+    db.prepare(`UPDATE creatures SET level = 10 WHERE id = 'c'`).run();
+    db.prepare(`UPDATE player_bag SET qty = 0`).run();
+    expect(err(() => useItemOn(db, data, acc, "rare-candy", "c"))?.code).toBe("no_item");
+  });
+});

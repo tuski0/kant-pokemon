@@ -124,6 +124,12 @@ pub async fn berry_pick(app: AppHandle, id: String) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/berry/pick", Some(serde_json::json!({ "id": id }))).await
 }
 
+/// 광장 이벤트 NPC(크리스마스·새해)에게 선물을 받는다. 기간·위치·올해 이미 받았는지는 서버가 확인하고(이미 받았으면 `already: true`) 오류 코드를 그대로 전달한다.
+#[tauri::command]
+pub async fn event_gift(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/event/gift", Some(serde_json::json!({}))).await
+}
+
 /// 알프의 유적 퍼즐: 푼 목록.
 #[tauri::command]
 pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {

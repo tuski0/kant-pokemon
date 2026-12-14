@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { alphPuzzleOfDoor, interiorKindOfDoor, PLAZA, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { alphPuzzleOfDoor, interiorKindOfDoor, PLAZA, timePeriodAt, type EventGiftResponse, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { aLabel, dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel, useControls } from "./keymap";
 import { type FishingRun, startFishing } from "./fishing";
@@ -28,8 +28,9 @@ import { BOULDER_STUCK_TEXT, boulderCells, boulderInFront, boulderPushTarget, cl
 import { approachCells, dirToward, fieldTrainerError, NPC_ROW, isTalker, opposite as oppositeDir, sightedFieldTrainer, trainerBlockCells, trainerInFront, type FieldTrainer } from "./fieldTrainers";
 import { dismounts, fishErrorText, isWaterCell, surfErrorText, surfSuccessText, waterInFront } from "./surfWater";
 import { nearTiles, nextTile } from "./baseTiles";
-import { syncedNowMs, tintFor, useGameClock } from "./timePeriod";
+import { eventNow, syncedNowMs, tintFor, useGameClock } from "./timePeriod";
 import { drawWeather, weatherAmount, WEATHER_FRAME_MS, type WeatherKind } from "./weather";
+import { effectiveWeather, eventGiftError, eventGiftText, eventNpcFor, isEventNpc } from "./eventNpc";
 import { drawNightLights, type NightLight } from "./nightLights";
 import { canFollow, followCell, followOther, followReaction, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { useFieldLoc } from "./fieldLoc";
@@ -240,14 +241,19 @@ function TimeTint({ url, lightRef }: { url: string; lightRef: RefObject<HTMLCanv
 function WeatherLayer() {
   const loc = useFieldLoc();
   const area = loc ? areaMapAt(loc.maps, loc.x, loc.y) : null;
-  const kind: WeatherKind | null = area && !area.indoor ? (area.weather ?? null) : null;
+  // 광장은 이벤트 기간에 눈(크리스마스)·불꽃(새해)이 덧씌워진다. 어느 쪽인지는 프레임마다 판정한다(자정에 저절로 바뀐다).
+  const outdoor = !!area && !area.indoor;
+  const areaId = area?.id;
+  const mapWeather = area?.weather;
+  const watch = outdoor && (!!mapWeather || areaId === "plaza");
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!kind) return;
+    if (!watch) return;
     const c = ref.current;
     if (!c) return;
     let last = 0;
     let raf = 0;
+    let shown = false;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       if (document.hidden || t - last < WEATHER_FRAME_MS) return;
@@ -262,12 +268,21 @@ function WeatherLayer() {
       const ctx = c.getContext("2d");
       if (!ctx) return;
       const ms = syncedNowMs();
-      drawWeather(ctx, kind, w, h, ms, weatherAmount(kind, ms));
+      const k = effectiveWeather(areaId, mapWeather, eventNow());
+      if (!k) {
+        if (shown) ctx.clearRect(0, 0, w, h);
+        shown = false;
+        return;
+      }
+      shown = true;
+      // 불꽃은 낮에는 약하게(0.5), 밤에는 또렷하게
+      const amount = k === "fireworks" ? (timePeriodAt(ms) === "night" ? 1 : 0.5) : weatherAmount(k, ms);
+      drawWeather(ctx, k, w, h, ms, amount);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [kind]);
-  if (!kind) return null;
+  }, [watch, areaId, mapWeather]);
+  if (!watch) return null;
   return <canvas ref={ref} className="weather-layer" aria-hidden="true" />;
 }
 
@@ -359,7 +374,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const trainerTimers = useRef<number[]>([]);
   const trainerSheets = useRef(new Map<string, HTMLImageElement | "loading">());
   /** 지금 서 있는 필드 트레이너(걸어온 자리 반영) */
-  const trainersNow = (r: Resources): FieldTrainer[] => (r.world.trainers ?? []).map((t) => ({ ...t, ...(trainerMoved.current.get(t.id) ?? {}) }));
+  const trainersNow = (r: Resources): FieldTrainer[] => {
+    const list = (r.world.trainers ?? []).map((t) => ({ ...t, ...(trainerMoved.current.get(t.id) ?? {}) }));
+    // 이스터에그 ①: 크리스마스·새해 기간에만 광장에 서는 이벤트 NPC(산타·새해 인사). 기간은 서버 시각(KST)이라 자정에 저절로 나타나고 사라진다.
+    const plaza = r.world.maps?.find((m) => m.id === "plaza");
+    const ev = eventNpcFor(eventNow(), plaza ?? null);
+    if (ev) list.push({ ...ev, ...(trainerFace.current.has(ev.id) ? { dir: trainerFace.current.get(ev.id)! } : {}) });
+    return list;
+  };
   // 얼음 미끄러짐: 얼음 칸에 도착하면 같은 방향으로 계속 걷는다(막히거나 얼음이 끝나면 멈춘다, 도중 방향키는 무시)
   const slideDir = useRef<Dir | null>(null);
   const iceCache = useRef<{ w: WorldJson | null; s: Set<string> }>({ w: null, s: new Set() });
@@ -1336,6 +1358,26 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     }, 500);
     return true;
   };
+  // 이벤트 NPC 선물: 기간·위치·올해 받았는지는 서버가 확인한다(이미 받았으면 인사만). 재전송해도 두 번 받지 않는다.
+  const giftBusy = useRef(false);
+  const eventGift = (fallback: string) => {
+    const ev = eventNow();
+    if (!ev) return say(fallback);
+    if (giftBusy.current) return;
+    giftBusy.current = true;
+    invoke<EventGiftResponse>("event_gift")
+      .then((v) => {
+        if (!v.already) sfx("pop");
+        say(eventGiftText(v.event, v));
+      })
+      .catch((e: unknown) => {
+        sfx("deny");
+        say(eventGiftError(e));
+      })
+      .finally(() => {
+        giftBusy.current = false;
+      });
+  };
   // 바로 앞이 트레이너·말 거는 사람이면 말을 건다(이기기 전이면 대사 뒤 싸움, 이긴 뒤엔 이긴 뒤 대사).
   const trainerFront = (): boolean => {
     const st = walk.current;
@@ -1347,7 +1389,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     keys.current = { held: [], run: false, bike: keys.current.bike };
     trainerFace.current.set(t.id, dirToward(t.x, t.y, st.x, st.y));
     drawRef.current();
-    if (isTalker(t)) say(t.line);
+    if (isEventNpc(t)) eventGift(t.line);
+    else if (isTalker(t)) say(t.line);
     else if (trainerDefeated.current?.has(t.id)) say(t.afterLine);
     else if (!trainerDefeated.current) say("...");
     else {

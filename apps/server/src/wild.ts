@@ -862,7 +862,7 @@ export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView 
 }
 
 const BALLS = ["poke-ball", "great-ball", "ultra-ball", "master-ball"];
-const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => i.cat === "heal" || i.cat === "status").map((i) => i.id);
+const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => (i.cat === "heal" || i.cat === "status") && !(i as { levelUp?: boolean }).levelUp).map((i) => i.id);
 
 function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
   const bag = bagCounts(db, accountId);

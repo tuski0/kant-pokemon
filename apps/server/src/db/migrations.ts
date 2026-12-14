@@ -659,4 +659,18 @@ export const migrations: Migration[] = [
       // 3단계에서 이미 우승 기록이 있는 계정은 보상을 받은 것으로 막지 않는다(그 기록엔 보상이 없었다) — 다음 우승이 첫 보상이 된다.
     },
   },
+  {
+    version: 44,
+    name: "event_gifts",
+    up(db) {
+      // 이스터에그 ① 크리스마스·새해 선물(2026-12-14): 계정당 이벤트·해(KST)마다 한 번. PRIMARY KEY 가 재처리·재전송에도 두 번 지급을 막는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS event_gifts (
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        event TEXT NOT NULL,
+        year INTEGER NOT NULL,
+        claimed_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (account_id, event, year)
+      )`);
+    },
+  },
 ];
