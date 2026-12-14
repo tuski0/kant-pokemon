@@ -285,7 +285,7 @@ function main(): void {
     m.warps.map((w) => {
       const from = wx(m.id, w);
       const to = wx(w.target, w.to);
-      return { x: from.x, y: from.y, toX: to.x, toY: to.y, dir: w.dir };
+      return { x: from.x, y: from.y, toX: to.x, toY: to.y, dir: w.dir, ...(w.fall ? { fall: true } : {}) };
     }),
   );
   // 풀베기 나무: 월드 칸 좌표. 충돌 격자에는 넣지 않는다(앱이 동적으로 막고, 베면 사라진다).

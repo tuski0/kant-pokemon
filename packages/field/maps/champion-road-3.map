@@ -13,11 +13,11 @@ warp: 5,10 -> champion-road-2 8,6 down
 warp: 54,13 -> champion-road-2 57,9 down
 warp: 49,26 -> champion-road-2 52,22 down
 warp: 25,30 -> champion-road-2 29,27 down
-warp: 20,9 -> champion-road-2 23,4 down
-warp: 26,24 -> champion-road-2 29,21 down
-warp: 29,29 -> champion-road-2 32,26 down
-warp: 56,17 -> champion-road-2 59,14 down
-warp: 55,28 -> champion-road-2 58,25 down
+hole: 20,9 -> champion-road-2 23,4
+hole: 26,24 -> champion-road-2 29,21
+hole: 29,29 -> champion-road-2 32,26
+hole: 56,17 -> champion-road-2 59,14
+hole: 55,28 -> champion-road-2 58,25
 world: 215,58
 rock: 33,19
 rock: 33,20

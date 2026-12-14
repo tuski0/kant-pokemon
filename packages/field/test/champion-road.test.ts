@@ -92,6 +92,9 @@ describe("챔피언로드 1F·2F·3F (원작 HGSS 그림 지도)", () => {
     const holes: [number, number, number, number][] = [[20, 9, 23, 4], [26, 24, 29, 21], [29, 29, 32, 26], [56, 17, 59, 14], [55, 28, 58, 25]];
     const ladders3 = new Set(["5,10", "54,13", "49,26", "25,30"]);
     expect(f3.warps.filter((w) => !ladders3.has(`${w.x},${w.y}`)).map((w) => [w.x, w.y, w.to.x, w.to.y])).toEqual(holes);
+    // `hole:` 지시어로 만든 칸만 fall 표시가 붙고, 사다리(warp:)는 붙지 않는다
+    expect(f3.warps.filter((w) => w.fall).length).toBe(5);
+    expect(f3.warps.filter((w) => ladders3.has(`${w.x},${w.y}`)).every((w) => !w.fall)).toBe(true);
     for (const [hx, hy, lx, ly] of holes) {
       const w = warpAt("champion-road-3", hx, hy)!;
       expect(w.target).toBe("champion-road-2");
@@ -138,5 +141,13 @@ describe("챔피언로드 1F·2F·3F (원작 HGSS 그림 지도)", () => {
   it("3F 바위깨기 바위 일곱은 걸을 수 있는 칸에 선다", () => {
     expect(f3.rocks.length).toBe(7);
     for (const r of f3.rocks) expect(walkable("champion-road-3", r.x, r.y), `(${r.x},${r.y})`).toBe(true);
+  });
+
+  it("hole: 형식이 틀리면 오류, 맞으면 방향 down·fall 로 읽는다", () => {
+    const base = "id: t\nname: t\n";
+    const tail = "ground:\n..\nend\n";
+    expect(() => parseMap(`${base}hole: 1,2 champion-road-2 3,4\n${tail}`)).toThrow(/hole 형식 오류/);
+    const m = parseMap(`${base}hole: 1,2 -> champion-road-2 3,4\n${tail}`);
+    expect(m.warps).toEqual([{ x: 1, y: 2, target: "champion-road-2", to: { x: 3, y: 4 }, dir: "down", fall: true }]);
   });
 });

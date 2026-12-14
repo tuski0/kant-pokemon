@@ -809,7 +809,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const t0 = performance.now();
       let moved = false;
       const step = () => {
-        const f = warpFrame(performance.now() - t0);
+        const f = warpFrame(performance.now() - t0, w.fall);
         if (f.teleport && !moved) {
           moved = true;
           if (!keepSurf) surfing.current = false;
@@ -823,6 +823,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (f.stage === "done") {
           warping.current = false;
           kickRef.current();
+          if (w.fall) say("구멍에 떨어졌다!");
           onDone?.();
         } else requestAnimationFrame(step);
       };
