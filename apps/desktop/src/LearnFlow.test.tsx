@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { keyInit } from "./testKeys";
 
-const mk = (id: number) => ({ moveId: id, nameKo: `기술${id}`, typeId: 1, cls: "physical", power: 40, accuracy: 100, pp: 10, curPp: 10 });
+const mk = (id: number) => ({ moveId: id, nameKo: `기술${id}`, desc: `설명${id}`, typeId: 1, cls: "physical", power: 40, accuracy: 100, pp: 10, curPp: 10 });
 let have = 2;
 let learnable: unknown[] = [];
 const view = () => ({ creatureId: "a", nameKo: "가", level: 20, current: Array.from({ length: have }, (_, i) => mk(i + 1)), learnable });
@@ -76,7 +76,14 @@ describe("LearnFlow(이상한사탕 기술 배우기)", () => {
     await key("ArrowDown");
     expect(container.textContent).toContain("잊을 기술 · 기술2");
     expect(container.textContent).toContain("새 기술 · 기술9");
+    expect(container.textContent).toContain("설명2");
+    await key("z"); // 고르기 → 한 번 더 확인
+    expect(learnCalls()).toEqual([]);
+    expect(container.textContent).toContain("기술2을(를) 잊고 기술9을(를) 배울까요?");
+    await key("x"); // 아니요 → 목록으로
+    expect(container.textContent).toContain("잊을 기술을 고르세요");
     await key("z");
+    await key("z"); // 예
     expect(learnCalls()).toEqual([{ creatureId: "a", moveId: 9, forgetSlot: 1 }]);
     expect(last().text).toContain("기술을 잊고");
     await act(async () => { last().onAdvance!(); });

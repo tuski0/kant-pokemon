@@ -14,7 +14,7 @@ const mv = (id: number): MoveInfo => ({
   id, identifier: `m${id}`, nameKo: `기술${id}`, typeId: 1, power: 40, pp: 10 + id, accuracy: 100, priority: 0, damageClass: "physical", target: 10, metaCategory: 0,
   ailment: 0, ailmentChance: 0, flinchChance: 0, statChance: 0, drain: 0, healing: 0, critRate: 0, minHits: null, maxHits: null, statChanges: [],
 });
-const list = [1, 2, 3, 4, 5, 6, 15, 19].map(mv);
+const list = [1, 2, 3, 4, 5, 6, 15, 19].map((id) => (id === 3 ? { ...mv(id), flavorKo: "설명문 3" } : mv(id)));
 const moves = {
   moves: list,
   learnsets: { "1": [[1, 1], [5, 2], [10, 3], [15, 4], [20, 5], [30, 6]] },
@@ -51,6 +51,12 @@ describe("기술 관리", () => {
     expect(r.current.map((m) => m.moveId)).toEqual([2, 3, 4, 5]);
     expect(r.learnable.map((m) => [m.moveId, m.level])).toEqual([[1, 1]]);
     expect(r.current[0]).toMatchObject({ nameKo: "기술2", pp: 12, curPp: 12, cls: "physical", power: 40 });
+  });
+  it("기술 설명(flavorKo)이 있으면 desc 로 싣고, 없으면 필드를 뺀다", () => {
+    add(20);
+    const r = getMoves(db, data, moves, acc, "c");
+    expect(r.current.find((m) => m.moveId === 3)?.desc).toBe("설명문 3");
+    expect(r.current.find((m) => m.moveId === 2)).not.toHaveProperty("desc");
   });
   it("칸이 비어 있으면 바로 배운다", () => {
     add(10);

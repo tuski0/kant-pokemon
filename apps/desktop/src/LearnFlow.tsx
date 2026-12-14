@@ -14,7 +14,7 @@ export function newMovesAt(data: CreatureMovesResponse, level: number): MoveDeta
   return data.learnable.filter((l) => l.level === level && !l.cost);
 }
 
-type Phase = "load" | "start" | "msg" | "ask" | "forget" | "done";
+type Phase = "load" | "start" | "msg" | "ask" | "forget" | "forgetConfirm" | "done";
 
 /**
  * 이상한사탕으로 레벨이 오른 뒤 원작처럼 그 자리에서 기술 배우기: 새 기술마다 차례로
@@ -94,7 +94,7 @@ export function LearnFlow({ creature, level, onDone }: { creature: { id: string;
   const act = useRef({ learn, giveUp });
   act.current = { learn, giveUp };
   useEffect(() => {
-    if (phase !== "ask" && phase !== "forget") return;
+    if (phase !== "ask" && phase !== "forget" && phase !== "forgetConfirm") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || !cur || !data) return;
       const k = arrowOf(e);
@@ -107,9 +107,13 @@ export function LearnFlow({ creature, level, onDone }: { creature: { id: string;
           } else act.current.giveUp(cur);
         } else if (isB(e)) act.current.giveUp(cur);
         else return;
+      } else if (phase === "forgetConfirm") {
+        if (isA(e) && !e.repeat) void act.current.learn(cur, fSel);
+        else if (isB(e)) setPhase("forget");
+        else return;
       } else {
         if (k === "ArrowUp" || k === "ArrowDown") setFSel((n) => Math.min(data.current.length - 1, Math.max(0, n + (k === "ArrowDown" ? 1 : -1))));
-        else if (isA(e) && !e.repeat) void act.current.learn(cur, fSel);
+        else if (isA(e) && !e.repeat) setPhase("forgetConfirm");
         else if (isB(e)) act.current.giveUp(cur);
         else return;
       }
@@ -131,16 +135,17 @@ export function LearnFlow({ creature, level, onDone }: { creature: { id: string;
         </div>
       </div>
     );
-  if (phase === "forget" && cur && data)
+  if ((phase === "forget" || phase === "forgetConfirm") && cur && data)
     return (
       <div className="party">
         <div className="moves">
           <p className="moves-title">{creature.nameKo} · {cur.nameKo}을(를) 배우려면 잊을 기술을 고르세요</p>
+          {phase === "forgetConfirm" && data.current[fSel] && <p className="moves-note">{data.current[fSel]!.nameKo}을(를) 잊고 {cur.nameKo}을(를) 배울까요? ({aLabel()} 예 · {bLabel()} 아니요)</p>}
           <ul className="moves-list">
-            <ForgetList current={data.current} sel={fSel} onSel={setFSel} onPick={(n) => void learn(cur, n)} />
+            <ForgetList current={data.current} sel={fSel} onSel={setFSel} onPick={() => setPhase("forgetConfirm")} />
           </ul>
           <MoveCompare forget={data.current[fSel]} incoming={cur} />
-          <p className="hint moves-hint">▲ ▼ · {aLabel()} 로 잊고 배우기 · {bLabel()} 포기</p>
+          <p className="hint moves-hint">{phase === "forgetConfirm" ? `${aLabel()} 예 · ${bLabel()} 아니요` : `▲ ▼ · ${aLabel()} 로 고르기 · ${bLabel()} 포기`}</p>
         </div>
       </div>
     );

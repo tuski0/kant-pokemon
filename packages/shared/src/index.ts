@@ -932,6 +932,8 @@ export interface MoveDetail {
   accuracy: number | null;
   /** 기본 PP(최대) */
   pp: number;
+  /** 한국어 기술 설명(기술머신 CD 설명과 같은 출처). 옛 서버·자료가 없으면 없다 */
+  desc?: string;
 }
 export interface MoveSlotView extends MoveDetail {
   /** 지금 남은 PP */
