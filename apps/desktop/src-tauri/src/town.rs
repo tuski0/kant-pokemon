@@ -223,6 +223,18 @@ pub async fn claim_dex_reward(app: AppHandle, generation: u32, stage: String) ->
     Ok(resp)
 }
 
+/// 명예의 전당 목록(최근 순, 로그인한 누구나)
+#[tauri::command]
+pub async fn get_hall(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "GET", "/hall", None).await
+}
+
+/// 전당 장면이 끝났다: 챔피언까지 이긴 리그 도전을 끝낸다(다음 도전은 일목부터).
+#[tauri::command]
+pub async fn hall_finish(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/hall/finish", None).await
+}
+
 #[tauri::command]
 pub async fn get_evolutions(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "GET", "/evolutions", None).await

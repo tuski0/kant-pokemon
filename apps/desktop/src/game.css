@@ -278,3 +278,8 @@
 .digi-morning .digi-period { color: #c9a06a; }
 .digi-night .digi-time { color: #7fb6ff; text-shadow: 0 0 6px rgba(127,182,255,0.7); }
 .digi-night .digi-period { color: #7f9cc8; }
+
+/* 명예의 전당 기록판(로비): 이름·날짜·파티 그림 한 줄 */
+.hall-row { flex-wrap: wrap; row-gap: 2px; }
+.hall-date { width: auto; }
+.hall-party { display: flex; gap: 0; width: 100%; }

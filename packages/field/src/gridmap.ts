@@ -21,6 +21,7 @@
 //                                  마지막 낱말은 도착 뒤 바라보는 방향(선택, 기본 up). 워프 칸은 걸을 수 있는 칸이어야 하고(가장자리여도 된다),
 //                                  도착 칸은 대상 지도 안의 걸을 수 있는 칸이며 워프 칸이 아니어야 한다.
 //                                  워프로만 이어진 지도 덩어리는 월드에서 본 월드 오른쪽에 따로 놓인다(layoutAll).
+//   hole: 20,9 -> champion-road-2 23,4   구멍(챔피언로드 3F 등): warp 와 같은 규칙(도착 칸 위 방향 down 고정)이지만 밟으면 떨어지는 연출(느린 페이드)로 아래층 칸에 내려선다. 한 방향이라 되돌아오는 워프는 필요 없다.
 //   sign: 22,7 안내 글            글자 S 칸에 붙는 표지판 글(짧게)
 //   surf: yes                     (선택) 파도타기로 건너는 바다 지도. 이 지도의 검증(도달 가능성·연결 칸)은 물 칸('~')도 걸을 수 있는 칸으로 본다.
 //                                  물 가장자리 칸을 connect 로 잇는 것도 이 지시어가 있을 때만 허용된다(가장자리의 물은 연결이 아니어도 된다 - 앱이 막는다).
@@ -122,6 +123,8 @@ export interface WarpDef extends Pt {
   to: Pt;
   /** 도착 뒤 바라보는 방향 */
   dir: Dir;
+  /** `hole:` 로 만든 구멍이면 true — 밟으면 떨어진다(느린 페이드). 한 방향이며 도착 칸에서 되돌아오는 워프가 없어도 된다 */
+  fall?: boolean;
 }
 export interface SignDef extends Pt {
   text: string;
@@ -371,6 +374,12 @@ export function parseMap(text: string): GridMap {
         const wm = /^(-?\d+,-?\d+)\s*->\s*(\S+)\s+(-?\d+,-?\d+)(?:\s+(up|down|left|right))?$/.exec(val);
         if (!wm) throw new MapSyntaxError(`warp 형식 오류: ${line}`);
         map.warps.push({ ...pt(wm[1]!, line), target: wm[2]!, to: pt(wm[3]!, line), dir: (wm[4] as Dir | undefined) ?? "up" });
+        break;
+      }
+      case "hole": {
+        const hm = /^(-?\d+,-?\d+)\s*->\s*(\S+)\s+(-?\d+,-?\d+)$/.exec(val);
+        if (!hm) throw new MapSyntaxError(`hole 형식 오류: ${line}`);
+        map.warps.push({ ...pt(hm[1]!, line), target: hm[2]!, to: pt(hm[3]!, line), dir: "down", fall: true });
         break;
       }
       case "sign": {

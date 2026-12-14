@@ -9,6 +9,8 @@ import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
 import { bagCounts, useBagItem } from "./shop.js";
 import { teamFor, trainerDef } from "./trainers.js";
+import { LeagueError, leagueDefeatedIds, leagueEnter, leagueReset, leagueWin } from "./league.js";
+import { leagueMoveset, smartAction } from "./leagueAi.js";
 import { insertCreature, rollShiny, toCreature } from "./starter.js";
 
 export class WildError extends Error {
@@ -335,6 +337,65 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 396, weight: 8, min: 20, max: 25 }, // 찌르꼬
     { id: 504, weight: 6, min: 20, max: 25 }, // 보르쥐
     { id: 506, weight: 6, min: 20, max: 25 }, // 요테리
+  ],
+  // 23~25 = 챔피언로드 1·2·3층(지도 champion-road-1~3, 2026-12-14). 전 세대(1~5)가 섞인 동굴 바닥 표, Lv.70~90.
+  // 원작 챔피언로드(골뱃·근육몬·데구리·롱스톤·코뿌리 따위) 계열을 뼈대로 하고 위층일수록 최종 진화형·강한 종이 는다.
+  // 23 = 1층 Lv.70~78.
+  23: [
+    { id: 42, weight: 14, min: 70, max: 76 }, // 골뱃
+    { id: 169, weight: 5, min: 74, max: 78 }, // ★크로뱃
+    { id: 67, weight: 12, min: 70, max: 76 }, // 근육몬
+    { id: 68, weight: 4, min: 74, max: 78 }, // ★괴력몬
+    { id: 75, weight: 12, min: 70, max: 76 }, // 데구리
+    { id: 76, weight: 4, min: 74, max: 78 }, // ★딱구리
+    { id: 95, weight: 10, min: 70, max: 76 }, // 롱스톤
+    { id: 208, weight: 3, min: 74, max: 78 }, // ★강철톤
+    { id: 112, weight: 8, min: 72, max: 78 }, // 코뿌리
+    { id: 232, weight: 8, min: 70, max: 76 }, // 코리갑
+    { id: 217, weight: 8, min: 70, max: 76 }, // 링곰
+    { id: 302, weight: 5, min: 70, max: 74 }, // 깜까미
+    { id: 525, weight: 8, min: 70, max: 76 }, // 암트르
+    { id: 533, weight: 8, min: 70, max: 76 }, // 토쇠골
+  ],
+  // 24 = 2층 Lv.74~84.
+  24: [
+    { id: 169, weight: 10, min: 76, max: 82 }, // 크로뱃
+    { id: 68, weight: 10, min: 76, max: 82 }, // 괴력몬
+    { id: 76, weight: 10, min: 76, max: 82 }, // 딱구리
+    { id: 208, weight: 7, min: 76, max: 84 }, // 강철톤
+    { id: 112, weight: 8, min: 74, max: 80 }, // 코뿌리
+    { id: 464, weight: 3, min: 78, max: 84 }, // ★거대코뿌리
+    { id: 232, weight: 8, min: 74, max: 80 }, // 코리갑
+    { id: 217, weight: 8, min: 74, max: 80 }, // 링곰
+    { id: 526, weight: 8, min: 76, max: 82 }, // 기가이어스
+    { id: 534, weight: 8, min: 76, max: 82 }, // 노보청
+    { id: 476, weight: 6, min: 74, max: 80 }, // 대코파스
+    { id: 472, weight: 5, min: 76, max: 82 }, // 글라이온
+    { id: 297, weight: 6, min: 74, max: 80 }, // 하리뭉
+    { id: 359, weight: 3, min: 76, max: 82 }, // ★앱솔
+    { id: 303, weight: 5, min: 74, max: 80 }, // 입치트
+    { id: 248, weight: 2, min: 78, max: 84 }, // ★마기라스
+  ],
+  // 25 = 3층 Lv.80~90.
+  25: [
+    { id: 169, weight: 8, min: 82, max: 88 }, // 크로뱃
+    { id: 68, weight: 9, min: 82, max: 88 }, // 괴력몬
+    { id: 76, weight: 9, min: 82, max: 88 }, // 딱구리
+    { id: 208, weight: 8, min: 82, max: 90 }, // 강철톤
+    { id: 464, weight: 6, min: 84, max: 90 }, // 거대코뿌리
+    { id: 232, weight: 7, min: 80, max: 86 }, // 코리갑
+    { id: 217, weight: 7, min: 80, max: 86 }, // 링곰
+    { id: 248, weight: 4, min: 84, max: 90 }, // 마기라스
+    { id: 526, weight: 8, min: 82, max: 88 }, // 기가이어스
+    { id: 530, weight: 6, min: 82, max: 88 }, // 몰드류
+    { id: 534, weight: 8, min: 82, max: 88 }, // 노보청
+    { id: 476, weight: 6, min: 80, max: 86 }, // 대코파스
+    { id: 472, weight: 6, min: 82, max: 88 }, // 글라이온
+    { id: 297, weight: 6, min: 80, max: 86 }, // 하리뭉
+    { id: 359, weight: 4, min: 82, max: 88 }, // ★앱솔
+    { id: 306, weight: 5, min: 84, max: 90 }, // 보스로라
+    { id: 448, weight: 2, min: 84, max: 90 }, // ★루카리오
+    { id: 445, weight: 1, min: 86, max: 90 }, // ★한카리아스
   ],
 };
 /**
@@ -730,6 +791,24 @@ function enemyMon(ctx: WildCtx, speciesId: number, level: number, wild = false, 
   });
 }
 
+/** 포켓몬리그 포켓몬: 개체값 전부 31, 노력치 능력치마다 64, 강한 공격 기술로 짠 기술 4개. */
+function leagueMon(ctx: WildCtx, speciesId: number, level: number): Mon {
+  const sp = ctx.data.speciesById.get(speciesId)!;
+  const ivs: StatValues = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+  const evs: StatValues = { hp: 64, atk: 64, def: 64, spa: 64, spd: 64, spe: 64 };
+  return makeMon({ speciesId, nameKo: sp.nameKo, level, types: sp.types, stats: calcStats(sp.baseStats, ivs, evs, level, undefined), moves: leagueMoveset(ctx.moves, speciesId, level, sp.types) });
+}
+
+/** 상대 행동: 리그 전투면 예상 피해를 따져 고르고, 아니면 PP 남은 기술 중 무작위. */
+function enemyAction(ctx: WildCtx, st: BattleState, data: Parameters<typeof runTurn>[2], smart: boolean, defender = st.sides[0].active): Action {
+  const foe = st.sides[1];
+  const eMon = foe.mons[foe.active]!;
+  if (smart) return smartAction(eMon, st.sides[0].mons[defender]!, data, ctx.rng);
+  const usable = eMon.moves.map((m, i) => (m.pp > 0 ? i : -1)).filter((i) => i >= 0);
+  return { kind: "move", slot: usable.length > 0 ? usable[ctx.rng.int(usable.length)]! : 0 };
+}
+const isSmart = (s: Saved): boolean => !!s.meta.trainer && !!trainerDef(s.meta.trainer.id)?.league;
+
 function pickEncounter(rng: Rng, section: number, sea = false, period: TimePeriod = "day") {
   const table = sea ? seaTable(section, period) : encounterTable(section, period);
   if (!table) throw new WildError(400, "invalid_section");
@@ -782,7 +861,7 @@ export function monView(ctx: WildCtx, m: Mon, creatureId?: string): WildMonView 
   };
 }
 
-const BALLS = ["poke-ball", "great-ball", "ultra-ball"];
+const BALLS = ["poke-ball", "great-ball", "ultra-ball", "master-ball"];
 const HEAL_ITEMS: string[] = SHOP_ITEMS.filter((i) => i.cat === "heal" || i.cat === "status").map((i) => i.id);
 
 function view(db: Database.Database, accountId: string, ctx: WildCtx, s: Saved, result: WildBattleView["result"]): WildBattleView {
@@ -836,7 +915,8 @@ export function getTrainers(db: Database.Database, accountId: string): GymTraine
   return {
     championRoadBadges: PLAZA.championRoadBadges,
     badges: (db.prepare(`SELECT badge_id FROM badges WHERE account_id = ? ORDER BY earned_at_ms, badge_id`).all(accountId) as { badge_id: string }[]).map((r) => r.badge_id),
-    defeated: (db.prepare(`SELECT trainer_id FROM trainer_defeats WHERE account_id = ? ORDER BY defeated_at_ms, trainer_id`).all(accountId) as { trainer_id: string }[]).map((r) => r.trainer_id),
+    // 포켓몬리그는 도전 중인 연전에서 이긴 방만 합쳐 보낸다(league-*, 리그를 나가면 사라진다).
+    defeated: [...(db.prepare(`SELECT trainer_id FROM trainer_defeats WHERE account_id = ? ORDER BY defeated_at_ms, trainer_id`).all(accountId) as { trainer_id: string }[]).map((r) => r.trainer_id), ...leagueDefeatedIds(db, accountId)],
   };
 }
 
@@ -846,15 +926,23 @@ export function startTrainer(db: Database.Database, ctx: WildCtx, accountId: str
   if (!def) throw new WildError(400, "invalid_trainer");
   return db.transaction(() => {
     if (load(db, accountId)) throw new WildError(409, "battle_active");
-    if (db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.id)) throw new WildError(409, "already_defeated");
-    if (def.requires && !db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.requires)) throw new WildError(409, "order_required", { needs: def.requires });
+    if (def.league) {
+      // 포켓몬리그: 순서·도전 시작은 league_runs 가 기준(체육관과 달리 이긴 기록은 trainer_defeats 에 남지 않는다)
+      try {
+        leagueEnter(db, accountId, def.id, ctx.now());
+      } catch (e) {
+        if (e instanceof LeagueError) throw new WildError(e.status, e.code, e.extra);
+        throw e;
+      }
+    } else if (db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.id)) throw new WildError(409, "already_defeated");
+    if (!def.league && def.requires && !db.prepare(`SELECT 1 FROM trainer_defeats WHERE account_id = ? AND trainer_id = ?`).get(accountId, def.requires)) throw new WildError(409, "order_required", { needs: def.requires });
     const ids = getLayout(db, accountId).party;
     if (ids.length === 0) throw new WildError(400, "no_party");
     const rows = ids.map((id) => db.prepare(`SELECT * FROM creatures WHERE id = ?`).get(id) as Row);
     const mons = rows.map((r) => playerMon(ctx, r, toCreature(ctx.data, r as never)));
     if (!mons.some((m) => m.hp > 0)) throw new WildError(400, "party_fainted");
     const topLevel = Math.max(...rows.map((r) => r.level));
-    const foes = teamFor(def, badgeCount(db, accountId), topLevel).map(([sp, lv]) => enemyMon(ctx, sp, lv));
+    const foes = teamFor(def, badgeCount(db, accountId), topLevel).map(([sp, lv]) => (def.league ? leagueMon(ctx, sp, lv) : enemyMon(ctx, sp, lv)));
     const saved: Saved = { state: newBattle(mons, foes), meta: { section: 0, creatureIds: ids, attempts: 0, trainer: { id: def.id, nameKo: def.nameKo } } };
     save(db, accountId, saved, ctx.now());
     return { battle: view(db, accountId, ctx, saved, null), events: [] };
@@ -1033,6 +1121,8 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
     events.push({ type: "wiped" });
   }
   if (result === "win" && trainer) grantTrainerReward(db, ctx, accountId, trainer.id, events);
+  // 포켓몬리그에서 지거나 비기면 도전이 끝난다(일목부터 다시). 전멸 처리는 위의 기존 규칙을 따른다.
+  if (result !== "win" && trainer && trainerDef(trainer.id)?.league) leagueReset(db, accountId);
   db.prepare(`DELETE FROM wild_battles WHERE account_id = ?`).run(accountId);
 }
 
@@ -1041,6 +1131,11 @@ function grantTrainerReward(db: Database.Database, ctx: WildCtx, accountId: stri
   const def = trainerDef(trainerId);
   if (!def) return;
   const now = ctx.now();
+  if (def.league) {
+    // 포켓몬리그: 보상 없이 연전 진행만 기록한다(한 번만 올라간다)
+    leagueWin(db, accountId, def.id, now);
+    return;
+  }
   if (db.prepare(`INSERT OR IGNORE INTO trainer_defeats (account_id, trainer_id, defeated_at_ms) VALUES (?, ?, ?)`).run(accountId, trainerId, now).changes !== 1) return;
   const L = def.leader ?? def.bonus;
   if (!L) return;
@@ -1090,7 +1185,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       m.hp = r.hp;
       m.status = r.status as Mon["status"];
       events.push({ type: "item", item, index: idx, nameKo: m.nameKo, hp: r.hp, status: m.status, healed: r.healed, cured: r.cured, revived: r.revived } satisfies BattleEvent);
-      events.push(...enemyOnly(ctx, st, battleData));
+      events.push(...enemyOnly(ctx, st, battleData, isSmart(s)));
     } else if (a.kind === "ball") {
       if (trainer) throw new WildError(400, "trainer_battle");
       const item = a.item;
@@ -1109,7 +1204,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
         result = "caught";
       } else {
         events.push({ type: "broke" } satisfies BattleEvent);
-        events.push(...enemyOnly(ctx, st, battleData));
+        events.push(...enemyOnly(ctx, st, battleData, false));
       }
     } else if (a?.kind === "run") {
       if (trainer) throw new WildError(400, "trainer_battle");
@@ -1120,7 +1215,7 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
       const ok = ps >= es || f > 255 || ctx.rng.int(256) < f;
       events.push({ type: "run", ok } satisfies BattleEvent);
       if (ok) result = "fled";
-      else events.push(...enemyOnly(ctx, st, battleData));
+      else events.push(...enemyOnly(ctx, st, battleData, false));
     } else if (a?.kind === "move" || a?.kind === "switch") {
       let pa: Action;
       if (a.kind === "move") {
@@ -1139,9 +1234,8 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
         if (typeof to !== "number" || !Number.isInteger(to) || !me.mons[to] || me.mons[to]!.hp <= 0 || to === me.active) throw new WildError(400, "invalid_action");
         pa = { kind: "switch", to };
       }
-      const eMon = foe.mons[foe.active]!;
-      const usable = eMon.moves.map((m, i) => (m.pp > 0 ? i : -1)).filter((i) => i >= 0);
-      const ea: Action = { kind: "move", slot: usable.length > 0 ? usable[ctx.rng.int(usable.length)]! : 0 };
+      // 교체·기술 행동 뒤 상대 행동(교체해 나온 포켓몬이 상대가 되므로 행동은 이 시점에 고른다)
+      const ea: Action = enemyAction(ctx, st, battleData, isSmart(s), pa.kind === "switch" ? pa.to : me.active);
       events.push(...runTurn(st, [pa, ea], battleData, ctx.rng));
     } else throw new WildError(400, "invalid_action");
 
@@ -1159,8 +1253,6 @@ export function actWild(db: Database.Database, ctx: WildCtx, accountId: string, 
 }
 
 /** 도망에 실패한 턴: 상대만 공격한다. */
-function enemyOnly(ctx: WildCtx, st: BattleState, data: Parameters<typeof runTurn>[2]): BattleEvent[] {
-  const eMon = st.sides[1].mons[st.sides[1].active]!;
-  const usable = eMon.moves.map((m, i) => (m.pp > 0 ? i : -1)).filter((i) => i >= 0);
-  return runTurn(st, [null, { kind: "move", slot: usable.length > 0 ? usable[ctx.rng.int(usable.length)]! : 0 }], data, ctx.rng);
+function enemyOnly(ctx: WildCtx, st: BattleState, data: Parameters<typeof runTurn>[2], smart: boolean): BattleEvent[] {
+  return runTurn(st, [null, enemyAction(ctx, st, data, smart)], data, ctx.rng);
 }

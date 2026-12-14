@@ -1,0 +1,42 @@
+# HGSS 석영고원(Indigo Plateau) 바깥 원작 그림(480x391px, 격자 시작 0,1px → 30x24칸)을 바닥으로 쓴 지도(챔피언로드 2단계, 2026-12-14).
+# 아래 절벽 틈(모래)은 챔피언로드 3층 출구와 이어지고, 맨 위 건물 문(14,5)은 포켓몬리그 로비(센터·상점)로 들어간다. 가운데 길은 아치 두 개 밑을 지난다(걷는 칸은 gen-indigo.py 의 사각형 목록, 눈으로 읽음).
+id: indigo-plateau
+name: 석영고원
+region: plaza
+section: town
+start: 14,20
+world: 176,46
+bg: maps/hgss/Indigo_Plateau_HGSS.png 0,1
+legend: . = grassHgss
+legend: B = ruinGroundBlock
+warp: 13,21 -> champion-road-3 38,7 down
+warp: 14,21 -> champion-road-3 38,7 down
+warp: 15,21 -> champion-road-3 38,7 down
+building: closedExit 14,5
+door: 14,5 -> league-lobby 포켓몬리그 로비 (포켓몬센터)
+ground:
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBB.BBBBBBBBBBBBBBB
+BBBBBBBBB...........BBBBBBBBBB
+BBBBBBBBB.......B...BBBBBBBBBB
+BBBBBBBBB...........BBBBBBBBBB
+BBBBBBBBB...........BBBBBBBBBB
+BBBBBBBBB..B.....B..BBBBBBBBBB
+BBBBBBBBB..B.....B..BBBBBBBBBB
+BBBBBBBBB..B.....B..BBBBBBBBBB
+BBBBBBBBB.BB.....BB.BBBBBBBBBB
+BBBBBBBBB.BB.....BB.BBBBBBBBBB
+BBBBBBBBB...........BBBBBBBBBB
+BBBBBBBBB..B.....B..BBBBBBBBBB
+BBBBBBBBB..B.....B..BBBBBBBBBB
+BBBBBBBBB..B.....B..BBBBBBBBBB
+BBBBBBBBB.BB.....BB.BBBBBBBBBB
+BBBBBBBBB.BB.....BB.BBBBBBBBBB
+BBBBBBBBBBBBB...BBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+end

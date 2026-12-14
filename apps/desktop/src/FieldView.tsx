@@ -9,7 +9,7 @@ import { splitFloor } from "./fieldFloor";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
-import { alphPuzzleOfDoor, interiorKindOfDoor, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { alphPuzzleOfDoor, interiorKindOfDoor, PLAZA, type GymTrainersResponse, type LegendariesResponse, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { sfx } from "./sound";
 import { aLabel, dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCode, isRunKey, reelLabel, useControls } from "./keymap";
 import { type FishingRun, startFishing } from "./fishing";
@@ -127,6 +127,8 @@ type Sheets = Record<MoveMode, HTMLImageElement>;
 const ENCOUNTER_RATE = 0.1;
 const HERO_CELL = 48; // hero-*.png 한 칸(px)
 const HERO_FEET = 45; // 칸 위에서 발까지(px)
+/** 다른 플레이어 그림을 못 받았을 때 다시 받기까지 기다리는 시간(ms) */
+const SHEET_RETRY_MS = 5000;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -388,7 +390,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           sheetCache.current.set(trainer, { walk: walk!, run: run!, bike: bike!, surf: surf ?? walk! });
           kickRef.current();
         })
-        .catch(() => sheetCache.current.set(trainer, "loading"));
+        // 한 번 실패하면 영영 "받는 중"으로 남아 그 플레이어가 안 보이던 문제(데리고 걷는 포켓몬만 혼자 보였다) — 잠시 뒤 다시 받는다.
+        .catch(() => window.setTimeout(() => sheetCache.current.delete(trainer), SHEET_RETRY_MS));
     }
     return null;
   };
@@ -538,6 +541,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }
     }
     for (const [oid, o] of others.current) {
+      // 플레이어 그림이 아직 없으면 데리고 걷는 포켓몬도 그리지 않는다(이름표 없는 포켓몬만 혼자 보이지 않게).
+      const sheets = sheetFor(o.trainer);
+      if (!sheets) continue;
       const rep = rosterRep.current.get(oid);
       if (o.follow && rep && canFollow(rep.speciesId) && o.w.mode !== "bike" && o.w.mode !== "surf") {
         const fsheet = followSheet(rep.speciesId, rep.shiny);
@@ -546,8 +552,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           if (!(fr.x * T - camX < -96 || fr.x * T - camX > cw + 96 || fr.y * T - camY < -96 || fr.y * T - camY > ch + 96)) actors.push(paintFollower(fsheet, o.follow));
         }
       }
-      const sheets = sheetFor(o.trainer);
-      if (!sheets) continue;
       const rr = otherRender(o.w, nowMs);
       if (rr.x * T - camX < -HERO_CELL || rr.x * T - camX > cw + HERO_CELL || rr.y * T - camY < -HERO_CELL || rr.y * T - camY > ch + HERO_CELL) continue;
       // 다른 플레이어의 층은 마지막 이동 방향으로 추정한다(걸음 절반 전에는 출발 칸, 뒤에는 도착 칸 기준).
@@ -809,7 +813,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const t0 = performance.now();
       let moved = false;
       const step = () => {
-        const f = warpFrame(performance.now() - t0);
+        const f = warpFrame(performance.now() - t0, w.fall);
         if (f.teleport && !moved) {
           moved = true;
           if (!keepSurf) surfing.current = false;
@@ -823,6 +827,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (f.stage === "done") {
           warping.current = false;
           kickRef.current();
+          if (w.fall) say("구멍에 떨어졌다!");
           onDone?.();
         } else requestAnimationFrame(step);
       };
@@ -895,7 +900,22 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (surfing.current && dismounts(r.world.collision, arrived.x, arrived.y)) surfing.current = false; // 땅을 밟으면 내린다
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
         slideDir.current = !warp && !surfing.current && iceAt(r, arrived.x, arrived.y) && st.move ? st.move.dir : null;
-        if (warp) startWarp(r, warp);
+        // 챔피언로드 문: 서버가 아는 뱃지 수(서로 다른 뱃지)가 조건 이상일 때만 안으로 순간 이동하고, 모자라면 안내만 한다.
+        const gate = warp ? r.world.doors?.find((d) => d.x === arrived.x && d.y === arrived.y && d.interior === "champion-road-1") : undefined;
+        if (warp && gate) {
+          keys.current = { held: [], run: false, bike: keys.current.bike };
+          warping.current = true;
+          invoke<GymTrainersResponse>("trainers_get")
+            .then(({ badges, championRoadBadges: need = PLAZA.championRoadBadges }) => {
+              warping.current = false;
+              if (badges.length >= need) startWarp(r, warp);
+              else setPlace({ kind: "championRoad", name: gate.name });
+            })
+            .catch(() => {
+              warping.current = false;
+              setPlace({ kind: "championRoad", name: gate.name });
+            });
+        } else if (warp) startWarp(r, warp);
         else if (!trainerSight(r, arrived.x, arrived.y)) maybeEncounter(r, arrived.x, arrived.y);
         if (trainerBusy.current) slideDir.current = null;
       } else if (slideDir.current && !n.move) slideDir.current = null; // 막혀서 더 못 간다

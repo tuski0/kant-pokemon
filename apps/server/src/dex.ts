@@ -8,7 +8,7 @@ export const DEX_REWARD_PATH = "/pokedex/reward";
 /** 세대 완성 보상. 완성의 물건은 마스터볼 1개이고, 게임에 마스터볼이 없으면 상점에서 파는 가장 비싼 볼 10개다. */
 export const DEX_REWARD_INPUT: Record<DexRewardStage, number> = { half: 2000, full: 10000 };
 export function dexFullItems(): { item: string; nameKo: string; qty: number }[] {
-  const master = (SHOP_ITEMS as readonly { id: string; nameKo: string }[]).find((i) => i.id === "master-ball");
+  const master = (SHOP_ITEMS as readonly { id: string; nameKo: string }[]).find((i) => i.id === "master-ball" && !("noShop" in i)); // 상점에 파는 마스터볼이 아니면(리그 우승 보상 전용) 도감 보상은 그대로 볼 10개
   if (master) return [{ item: master.id, nameKo: master.nameKo, qty: 1 }];
   const balls = SHOP_ITEMS.filter((i) => i.cat === "ball");
   const best = balls.reduce((a, b) => (b.price > a.price ? b : a));

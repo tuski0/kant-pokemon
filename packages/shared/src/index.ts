@@ -517,6 +517,8 @@ export const SHOP_ITEMS = [
   { id: "poke-ball", nameKo: "몬스터볼", price: 400, hint: "야생 포켓몬에게 던져 잡는 볼", stack: true, cat: "ball" },
   { id: "great-ball", nameKo: "슈퍼볼", price: 1200, hint: "몬스터볼보다 잘 잡히는 볼", stack: true, cat: "ball" },
   { id: "ultra-ball", nameKo: "하이퍼볼", price: 2400, hint: "슈퍼볼보다 더 잘 잡히는 볼", stack: true, cat: "ball" },
+  // 마스터볼(2026-12-14): 포켓몬리그 우승 보상으로만 얻는다(noShop). 반드시 잡힌다.
+  { id: "master-ball", nameKo: "마스터볼", price: 0, hint: "어떤 포켓몬이든 반드시 잡을 수 있는 볼", stack: true, cat: "ball", noShop: true },
   // 회복약
   { id: "potion", nameKo: "상처약", price: 600, hint: "포켓몬의 체력을 20 회복한다", stack: true, cat: "heal", heal: 20 },
   { id: "super-potion", nameKo: "좋은상처약", price: 1400, hint: "포켓몬의 체력을 50 회복한다", stack: true, cat: "heal", heal: 50 },
@@ -652,6 +654,34 @@ export interface DexRewardResponse {
   /** 지급 뒤 입력 횟수 잔액 */
   balance: number;
 }
+// ---- 명예의 전당(2026-12-14, 챔피언로드 4단계) ----
+export const HALL_PATH = "/hall";
+export const HALL_FINISH_PATH = "/hall/finish";
+export interface HallMember {
+  speciesId: number;
+  nameKo: string;
+  level: number;
+  shiny?: boolean;
+  form?: string;
+}
+export interface HallEntry {
+  id: number;
+  /** 트레이너 이름(없으면 로그인 ID) */
+  name: string;
+  clearedAtMs: number;
+  party: HallMember[];
+  /** 내 기록이면 true */
+  mine: boolean;
+  /** 내 기록이고 이 우승에서 처음 보상을 받았으면 보상 내용 */
+  reward?: { input: number; items: { item: string; nameKo: string; qty: number }[] };
+}
+/** GET /hall: 최근 우승 기록(최근 순, 최대 50). 로그인한 누구나 읽는다. */
+export interface HallResponse {
+  entries: HallEntry[];
+}
+/** 우승 보상: 계정당 처음 한 번만. */
+export const LEAGUE_FIRST_CLEAR = { input: 20000, item: "master-ball", qty: 1 } as const;
+
 /** 진화 요청 본문: 어느 진화형으로 갈지 도감 번호. 오류 코드: not_ready(400), no_item(400), battle_active(409), creature_not_found(404), invalid_request(400). */
 export interface EvolveRequest {
   to: number;
@@ -985,8 +1015,8 @@ export interface FieldMoveResponse {
 
 // ---- 공중날기(타운맵 순간이동) ----
 export const FLY_PATH = "/fly";
-/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을, jh-town = 도라지시티, jh-goldenrod = 금빛시티. */
-export type FlyTownId = "plaza" | "tc-town" | "jh-town" | "jh-goldenrod";
+/** 공중날기 도착지로 쓸 수 있는 마을 id(월드 지도 구간 id 와 같다). plaza = 광장, tc-town = 태초마을, jh-town = 도라지시티, jh-goldenrod = 금빛시티, indigo-plateau = 석영고원(도착은 포켓몬리그 로비 문 앞). */
+export type FlyTownId = "plaza" | "tc-town" | "jh-town" | "jh-goldenrod" | "indigo-plateau";
 export interface FlyRequest {
   town: FlyTownId;
 }

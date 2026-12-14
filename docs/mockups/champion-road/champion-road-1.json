@@ -1,0 +1,42 @@
+{
+ "id": "champion-road-1",
+ "name": "챔피언로드 1층",
+ "section": "23",
+ "bg": "maps/hgss/champion-road-1f-clean.png",
+ "ox": 6,
+ "oy": 1,
+ "cols": 42,
+ "rows": 49,
+ "class": "vr-1f-class.txt",
+ "start": [
+  34,
+  46
+ ],
+ "comment": "HGSS 챔피언로드 1F(Victory Road 1F) 원작 그림(692x787px, 격자 시작 6,1px → 42x49칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/champion-road/vr-1f-class.txt. 아래 오른쪽 빛 = 입구(광장 문), 왼쪽 위 사다리 = 2층. 가운데 세로 나무다리, 돌계단 셋. 바닥 어디서나 야생이 나온다(구간 23).",
+ "warps": [
+  {
+   "at": [
+    34,
+    47
+   ],
+   "to": "plaza 19,7 down"
+  },
+  {
+   "at": [
+    7,
+    7
+   ],
+   "to": "champion-road-2 8,18 down"
+  }
+ ],
+ "extra": [
+  "world: 268,0",
+  "boulder: 12,15",
+  "boulder: 13,16",
+  "boulder: 31,41"
+ ],
+ "surf": false,
+ "encounter": true,
+ "region": "plaza",
+ "indoor": true
+}

@@ -1,0 +1,66 @@
+# HGSS 챔피언로드 3F 원작 그림(1052x566px, 격자 시작 7,3px → 65x35칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/champion-road/vr-3f-class.txt. 구덩이 사다리 넷 = 2층 벽 사다리, 구멍 다섯 = 2층 착지 자리(한 방향, 바위로 메우지 않음), 위 가운데 빛 = 출구(석영고원 indigo-plateau 로 워프)(구간 25).
+id: champion-road-3
+name: 챔피언로드 3층
+region: plaza
+section: 25
+indoor: yes
+start: 38,8
+bg: maps/hgss/champion-road-3f-clean.png 7,3
+legend: . = grassHgss
+legend: B = ruinGroundBlock
+legend: N = sea
+warp: 5,10 -> champion-road-2 8,6 down
+warp: 54,13 -> champion-road-2 57,9 down
+warp: 49,26 -> champion-road-2 52,22 down
+warp: 25,30 -> champion-road-2 29,27 down
+hole: 20,9 -> champion-road-2 23,4
+hole: 26,24 -> champion-road-2 29,21
+hole: 29,29 -> champion-road-2 32,26
+hole: 56,17 -> champion-road-2 59,14
+hole: 55,28 -> champion-road-2 58,25
+world: 215,58
+rock: 33,19
+rock: 33,20
+rock: 33,21
+rock: 43,9
+rock: 42,11
+rock: 45,11
+rock: 47,10
+warp: 38,6 -> indigo-plateau 14,20 up
+ground:
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBB,,,,BB,,,,,BBBBBBB,.,,BBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBB,,,,BBB,,,,BBBBBB,,,,,BBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBB,BB,,,BBB,,,B,BB,,,,BBBBBB,,,,,BBBBBBBBBBBBBBBBBBBBBBBB
+BBBB,,,,,,,,,,,,BBB,.BB,,,,,,,BBBBBB,,,,,B,,,,B,,,BBBBBBBBBBBBBBB
+BBBB,.,,,,,,,,,,BBB,,,,,,,,,,,BBBBBB,,,,,B,,,,,,,,BBBBBBBBBBBBBBB
+BBBB,,,,,,,,,,,,BBB,,,,,BB,,,,BBBBBB,,,,,B,,,,,,,,B,,,,,,,,,BBBBB
+BBBB,,,,,,,,,,,,BBB,,,,,BB,,,,BBBBBB,,,,,B,,,,,,,,B,,,B,,,,,BBBBB
+BBBBBBBBBBB,,,,,,,B,,,,,BBB,,,B,,,,,,,,,,B,,,,,,,,B,,,.,,,,,BBBBB
+BBBBBBBBBBB,,,,,,,,,,,,,BBB,,,,,,,,,,,,,,B,,,,,,,,B,,,,,,,,,BBBBB
+BBBBBBBBBBB,,,,,,,,,,,BBBBB,,,,,,,,,,,,,,B,,,,,,,,BBBB,,,,,,BBBBB
+BBBBBBBBBBBBBBBBBBB,,,BBBBB,,,B,,,,,,,,,,B,,,,,,,,B,BB,,,,,,BBBBB
+BBBBBBBBBBBBBBBBBBB,,BBBBBB,,,,,,,B,,,,,,,,,,,,,,,B,,,,,.,,,BBBBB
+BBBBBBBBBBBBBBB,BBB,,BBBBBB,,,,,,,B,,,,,,,,,,,,,,,B,,,,,,,,,BBBBB
+BBBBBBBBBBBBBBB,,,,,,,,,,,,,,,,,,,B,,,BBBBBBBBBBBBB,,,,,,,BBBBBBB
+BBBBBBBBBBBBBB,,,,,,,,,,,,,,,,BBB,B,,,BBBBBBB,,,,,,,,,,,,,,,BBBBB
+BBBBBBBBBBB,,B,,,,,,,,,,,,,,,,BBB,B,,,BBBBBBB,,,,,,,,,,,,,,,BBBBB
+BBBBBBBBBBB,,,,,,B,,,,,,,,,,,,,,B,B,,,BBBBBBB,,,,,,,,,,,,,,,BBBBB
+BBBBBBBBBBB,,,,,,B,,,,,,,,,,,,,,,,B,,,BBBBBBBBBB,,,BBBBBBBBBBBBBB
+BBBBBBBBBBB,,,,,,BBBBBBB,,.,,,,,,,,,,,BBBBBBBBBB,,,BBBBBBBB,BBBBB
+BBBBBBBBBBB,,,,,,BBBBBBB,,,,,,,,,,,,,,BBBBBBBBBB,B,,,,,,,,,,BBBBB
+BBBBBBBBBBB,,,,,,,,,,,,B,,,,,,,,,,,,,,BBBBBBBBBB,.,,,,,,,,,,BBBBB
+BBBBBBBBBBB,,,,,,,,,,,,BBBBB,,,,BBBBBBBBBBBBBBBB,,,,,,,,,,,,BBBBB
+BBBBBBBBBBB,,,,,,,,,,,,,,,,B,,,,BBBBBBBBBBBBBBBBBB,,,,,.,,,,BBBBB
+BBBBBBBBBBBBBBBBBBBBB,,,,,,B,.,,BBBBBBBBBBBBBBBBBB,,,,,,,,,,BBBBB
+BBBBBBBBBBBBBBBBBBBBB,,,,.,BBB,BBBBBBBBBBBBBBBBBBBB,,,,,,,,,BBBBB
+BBBBBBBBBBBBBBBBBBBBB,,,,,,BBBBBBBBBBBBBBBBBBBBBBBB,,,,,,,,,BBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+end

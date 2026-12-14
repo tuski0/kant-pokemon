@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WARP_IN_MS, WARP_OUT_MS, warpAt, warpFrame, type WarpCell } from "./warp";
+import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, warpAt, warpFrame, type WarpCell } from "./warp";
 
 const warps: WarpCell[] = [
   { x: 100, y: 15, toX: 139, toY: 52, dir: "up" },
@@ -44,5 +44,14 @@ describe("warpFrame", () => {
       if (seen) expect(f.teleport).toBe(true);
       seen ||= f.teleport;
     }
+  });
+});
+
+describe("warpFrame (구멍 낙하)", () => {
+  it("fall 이면 더 천천히 어두워졌다 밝아진다", () => {
+    expect(warpFrame(FALL_OUT_MS / 2, true)).toEqual({ stage: "out", opacity: 0.5, teleport: false });
+    expect(warpFrame(FALL_OUT_MS, true).teleport).toBe(true);
+    expect(warpFrame(FALL_OUT_MS + FALL_IN_MS, true).stage).toBe("done");
+    expect(warpFrame(WARP_OUT_MS + WARP_IN_MS, true).stage).toBe("in"); // 일반 워프 길이로는 아직 안 끝남
   });
 });

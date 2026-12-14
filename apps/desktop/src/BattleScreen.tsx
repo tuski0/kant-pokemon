@@ -558,7 +558,7 @@ export function BattleScreen() {
           {bagEntries.length === 0 && <p className="hint">이 종류의 물건이 없습니다</p>}
           {bagEntries.map((b, i) => (
             <button key={b.item} className={i === sel ? "bs-move on" : "bs-move"} disabled={busy} onClick={() => (setSel(i), choose(i))}>
-              <img src={`${url}/sprites/items/${b.item}.png`} width={24} height={24} alt="" style={{ imageRendering: "pixelated" }} onError={(e) => ((e.currentTarget.style.visibility = "hidden"))} />
+              {url && <img src={`${url}/sprites/items/${b.item}.png`} width={24} height={24} alt="" style={{ imageRendering: "pixelated" }} onError={(e) => ((e.currentTarget.style.visibility = "hidden"))} />}
               <span className="bs-mname">{b.nameKo}</span>
               <span className="bs-pp">×{b.count}</span>
             </button>

@@ -179,7 +179,7 @@ describe("포획", () => {
     cid = addCreature(50, 0);
     startWild(db, ctx, acc, 1);
     expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "poke-ball", turn: turnNow() }))?.code).toBe("no_ball");
-    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "master-ball", turn: turnNow() }))?.code).toBe("invalid_action");
+    expect(err(() => actWild(db, ctx, acc, { kind: "ball", item: "dusk-ball", turn: turnNow() }))?.code).toBe("invalid_action");
   });
   it("잡으면 볼 하나를 쓰고 파티에 들어오며 전투가 끝난다", () => {
     cid = addCreature(50, 0);

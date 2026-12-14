@@ -3,7 +3,7 @@ import { FLY_TOWNS, flyArriveText, flyErrorText, flyTownOfMap } from "./flyTown"
 
 describe("공중날기 마을", () => {
   it("광장·태초마을·도라지시티·금빛시티는 지도 id 와 같은 마을 id, 그 밖의 지도는 null", () => {
-    expect(FLY_TOWNS.map((t) => t.id)).toEqual(["plaza", "tc-town", "jh-town", "jh-goldenrod"]);
+    expect(FLY_TOWNS.map((t) => t.id)).toEqual(["plaza", "tc-town", "jh-town", "jh-goldenrod", "indigo-plateau"]);
     expect(flyTownOfMap("jh-goldenrod")?.nameKo).toBe("금빛시티");
     expect(flyTownOfMap("jh-town")?.nameKo).toBe("도라지시티");
     expect(flyTownOfMap("tc-town")?.id).toBe("tc-town");

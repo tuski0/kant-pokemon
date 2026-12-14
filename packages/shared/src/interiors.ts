@@ -18,6 +18,8 @@
 //   (금빛 백화점 1~3층 deptStore1·2·3, 상점과 같은 글자·같은 점원 상점 화면: s 진열대  c 카운터  m 매트  U 위층 계단  D 아래층 계단(밟으면 `links` 가 가리키는 층으로))
 //   (금빛 시설 실내 — 방송탑 radioTower1·2, 철도역 stationHall·stationPlatform, 북문 gateNorth, 지하통로 undergroundW·E: 센터와 같은 글자 + U·D 계단 + r 열차 차체(막힘). 점원·안내원은 대사만 하거나 상점을 연다.)
 //   (금빛 체육관 gymGoldenrod) W 벽  g 바닥(걸음)  L 관장 자리(걸음)  b 큰 공 방석(막힘)  Q 석상(막힘, 안내)  m 매트
+//   (포켓몬리그 연전 방 leagueWill·Koga·Bruno·Karen·Champion, 원작 HGSS 그림) # 막힘  . 바닥  U 다음 방 문(links requires = 앞 방 트레이너를 이겨야 열림)  D 앞 방·로비로 돌아가는 문. 방 주인은 npcs(트레이너 id league-*), 그림에 이미 있는 사람은 hidden.
+//   (석영고원 포켓몬리그 로비 leagueLobby, 원작 HGSS 화면 그림 21x21칸) # 막힘(벽·난간·소파·기계·계단)  . 바닥  c 카운터(왼쪽 = 센터 간호사, 오른쪽 = 상점 점원)  m 매트(밖으로). 맨 위 가운데 문 (10,2) 은 사천왕 일목의 방으로 이어진다(links).
 export type InteriorKind =
   | "center"
   | "shop"
@@ -44,7 +46,13 @@ export type InteriorKind =
   | "gateNorth"
   | "undergroundW"
   | "undergroundE"
-  | "gymGoldenrod";
+  | "gymGoldenrod"
+  | "leagueLobby"
+  | "leagueWill"
+  | "leagueKoga"
+  | "leagueBruno"
+  | "leagueKaren"
+  | "leagueChampion";
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet" || k === "gymGoldenrod";
 /** 층 사이 계단(U·D)이 있어 트리거 글자가 m 말고도 있는 금빛시티 실내 */
@@ -52,14 +60,16 @@ const STAIR_KINDS: ReadonlySet<InteriorKind> = new Set<InteriorKind>(["deptStore
 /** 새싹탑 층(수행자 트레이너 시야 전투·장로 대전, 층 사이 사다리) */
 export const isTowerKind = (k: InteriorKind): boolean => k === "sprout1" || k === "sprout2" || k === "sprout3";
 /** 트레이너 시야 전투가 있는 실내(체육관·새싹탑) */
-export const hasTrainers = (k: InteriorKind): boolean => isGymKind(k) || isTowerKind(k);
+export const hasTrainers = (k: InteriorKind): boolean => isGymKind(k) || isTowerKind(k) || isLeagueRoom(k);
+/** 포켓몬리그 연전 방(사천왕 4명·챔피언, 이기면 열리는 문 U·앞 방/로비로 돌아가는 D). 이긴 방은 서버가 league_runs 로 기억한다. */
+export const isLeagueRoom = (k: InteriorKind): boolean => k === "leagueWill" || k === "leagueKoga" || k === "leagueBruno" || k === "leagueKaren" || k === "leagueChampion";
 export type InteriorDir = "up" | "down" | "left" | "right";
 
 export interface InteriorNpc {
   x: number;
   y: number;
   /** /field/npc-<sheet>.png */
-  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster" | "sage" | "whitney" | "lass" | "beauty";
+  sheet: "nurse" | "clerk" | "leader" | "trainer" | "trainer2" | "guide" | "falkner" | "youngster" | "sage" | "whitney" | "lass" | "beauty" | "will" | "koga" | "bruno" | "karen" | "lance";
   facing: InteriorDir;
   /** 말을 걸면 여는 화면. null 이면 line 대사만 보인다. */
   opens: "center" | "shop" | null;
@@ -83,8 +93,10 @@ export interface InteriorSign {
   x: number;
   y: number;
   text: string;
-  /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판) */
-  opens?: "alphPuzzle";
+  /** 있으면 안내 대신 이 화면을 연다(알프 퍼즐 돌판, 전당 장면, 전당 기록판). */
+  opens?: "alphPuzzle" | "hallOfFame" | "hallBoard";
+  /** 있으면 이 트레이너 id 를 이긴 뒤에만 opens 가 열린다(그 전엔 text 안내). 전당 문 = 챔피언 목호. */
+  requires?: string;
   /** true 면 알프 퍼즐 방 맨 안쪽 벽 글씨 판: 그 퍼즐을 풀었으면 숨은 방을 여는 질문이 나오고, 이미 열렸으면 숨은 방 입구다. */
   hidden?: true;
   /** 퍼즐 방마다 다른 안내(키 = 퍼즐 id). 있으면 그 퍼즐 방에서는 text 대신 쓴다. */
@@ -113,7 +125,7 @@ export interface InteriorDef {
    */
   exitTo?: string;
   /** 밟으면 다른 층으로 옮기는 칸(새싹탑 사다리). arrive 는 도착 칸(밟는 칸이 아니어야 되튕기지 않는다). */
-  links?: { x: number; y: number; to: InteriorKind; arrive: { x: number; y: number }; name: string }[];
+  links?: { x: number; y: number; to: InteriorKind; arrive: { x: number; y: number }; name: string; /** 있으면 이 트레이너 id 를 이긴 뒤에만 열리는 문(포켓몬리그 방 문). 이기기 전엔 막힌 칸이다. */ requires?: string }[];
 }
 
 /** 방 안에서 줍는 아이템(그림 없는 몬스터볼로 그린다). items.cells 에 id 가 있는 칸을 서버 줍기 표로 모은다. */
@@ -893,6 +905,292 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 10, y: 13, text: "금빛 체육관 / 관장: 휘트니" },
     ],
   },
+  // 석영고원 포켓몬리그 로비(원작 HGSS 화면 336x346px 중 위 6px 를 뺀 336x336 = 21x21칸). 왼쪽 카운터 = 센터(간호사), 오른쪽 = 상점(점원), 아래 매트 = 바깥(석영고원). 맨 위 가운데 문 (10,2) 은 사천왕 일목의 방으로 이어진다.
+  leagueLobby: {
+    kind: "leagueLobby",
+    w: 21,
+    h: 21,
+    rows: [
+      "#####################",
+      "#####################",
+      "##########.##########",
+      ".#..#..#.....#..#..#.",
+      ".....................",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "######.#.....########",
+      "######.........######",
+      "######.........######",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "#########...#########",
+      "###ccccc#...###cc####",
+      "###..................",
+      "###................##",
+      "###................##",
+      "..........m........##",
+    ],
+    spawn: { x: 10, y: 19 },
+    bg: { src: "/interiors/league-lobby-hgss.png", x: 0, y: 6, w: 336, h: 336 },
+    npcs: [
+      { x: 5, y: 15, sheet: "nurse", facing: "down", opens: "center", nameKo: "간호사" },
+      { x: 15, y: 15, sheet: "clerk", facing: "down", opens: "shop", nameKo: "점원" },
+    ],
+    // 문 양옆 (9,2)·(11,2) 벽의 기록판 = 명예의 전당 목록(최근 우승자·파티, 누구나 본다)
+    signs: [9, 11].map((x) => ({ x, y: 2, text: "명예의 전당 기록판이다.", opens: "hallBoard" as const })),
+    // 맨 위 가운데 문 (10,2) = 사천왕 일목의 방(도전 시작, 서버가 연전을 기록한다)
+    links: [{ x: 10, y: 2, to: "leagueWill", arrive: { x: 7, y: 19 }, name: "사천왕 일목의 방" }],
+  },
+  // 포켓몬리그 첫째 방: 사천왕 일목(에스퍼). 원작 HGSS 그림(251x371) 중 (2,6)부터 240x336 = 15x21칸. 아래 D = 로비로, 위 U = 이기면 열리는 독수의 방 문.
+  leagueWill: {
+    kind: "leagueWill",
+    w: 15,
+    h: 21,
+    rows: [
+      "###############",
+      "###############",
+      "###############",
+      "######UUU######",
+      "######...######",
+      "###.........###",
+      "###.........###",
+      "######...######",
+      "######...######",
+      "###.........###",
+      "###.........###",
+      "####........###",
+      "####........###",
+      "####........###",
+      "######...######",
+      "######...######",
+      "######...######",
+      "#######..######",
+      "#######..######",
+      "######...######",
+      "####DDDDDDDD###",
+    ],
+    spawn: { x: 7, y: 19 },
+    bg: { src: "/interiors/Will_Room_HGSS.png", x: 2, y: 6, w: 240, h: 336 },
+    npcs: [
+      { x: 7, y: 11, sheet: "will", facing: "down", opens: null, nameKo: "사천왕 일목", line: "나는 포켓몬리그 사천왕 일목. 에스퍼의 힘으로 너의 앞날을 읽었다. 여기서 쓰러질 운명이야!", trainerId: "league-will", afterLine: "…내 예지가 틀렸군. 다음 방으로 가라, 독수가 기다린다." },
+    ],
+    links: [
+      { x: 4, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 5, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 6, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 7, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 8, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 9, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 10, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 11, y: 20, to: "leagueLobby", arrive: { x: 10, y: 3 }, name: "포켓몬리그 로비" },
+      { x: 6, y: 3, to: "leagueKoga", arrive: { x: 10, y: 22 }, name: "사천왕 독수의 방", requires: "league-will" },
+      { x: 7, y: 3, to: "leagueKoga", arrive: { x: 10, y: 22 }, name: "사천왕 독수의 방", requires: "league-will" },
+      { x: 8, y: 3, to: "leagueKoga", arrive: { x: 10, y: 22 }, name: "사천왕 독수의 방", requires: "league-will" },
+    ],
+  },
+  // 포켓몬리그 둘째 방: 사천왕 독수(독). 원작 HGSS 그림(321x410) 중 (1,5)부터 304x384 = 19x24칸(독수는 그림 속에 있다).
+  leagueKoga: {
+    kind: "leagueKoga",
+    w: 19,
+    h: 24,
+    rows: [
+      "###################",
+      "###################",
+      "###################",
+      "###################",
+      "###################",
+      "###################",
+      "#########UUU#######",
+      "#########...#######",
+      "#########...#######",
+      "#########...#######",
+      "#########...#######",
+      "#########...#######",
+      "#####..........####",
+      "#####..........####",
+      "#####..........####",
+      "#####..........####",
+      "#####..........####",
+      "#####..........####",
+      "#####..........####",
+      "#########..########",
+      "#########..########",
+      "#########..########",
+      "########.....######",
+      "########DDDDD######",
+    ],
+    spawn: { x: 10, y: 22 },
+    bg: { src: "/interiors/Koga_Room_HGSS.png", x: 1, y: 5, w: 304, h: 384 },
+    npcs: [
+      { x: 10, y: 14, sheet: "koga", facing: "down", opens: null, nameKo: "사천왕 독수", line: "닌자의 독은 소리 없이 퍼진다. 쉬엄쉬엄 걸어온 것을 후회하게 해 주지!", trainerId: "league-koga", requires: "league-will", afterLine: "허허, 졌구나… 다음 방의 시바는 몸으로 부딪치는 사내다.", hidden: true },
+    ],
+    links: [
+      { x: 8, y: 23, to: "leagueWill", arrive: { x: 7, y: 4 }, name: "사천왕 일목의 방" },
+      { x: 9, y: 23, to: "leagueWill", arrive: { x: 7, y: 4 }, name: "사천왕 일목의 방" },
+      { x: 10, y: 23, to: "leagueWill", arrive: { x: 7, y: 4 }, name: "사천왕 일목의 방" },
+      { x: 11, y: 23, to: "leagueWill", arrive: { x: 7, y: 4 }, name: "사천왕 일목의 방" },
+      { x: 12, y: 23, to: "leagueWill", arrive: { x: 7, y: 4 }, name: "사천왕 일목의 방" },
+      { x: 9, y: 6, to: "leagueBruno", arrive: { x: 10, y: 20 }, name: "사천왕 시바의 방", requires: "league-koga" },
+      { x: 10, y: 6, to: "leagueBruno", arrive: { x: 10, y: 20 }, name: "사천왕 시바의 방", requires: "league-koga" },
+      { x: 11, y: 6, to: "leagueBruno", arrive: { x: 10, y: 20 }, name: "사천왕 시바의 방", requires: "league-koga" },
+    ],
+  },
+  // 포켓몬리그 셋째 방: 사천왕 시바(격투). 원작 HGSS 그림(367x358) 중 (3,5)부터 352x352 = 22x22칸(시바는 그림 속에 있다).
+  leagueBruno: {
+    kind: "leagueBruno",
+    w: 22,
+    h: 22,
+    rows: [
+      "######################",
+      "######################",
+      "######################",
+      "######################",
+      "######################",
+      "##########UU##########",
+      "######..........######",
+      "######..........######",
+      "##########..##########",
+      "##########..##########",
+      "######..........######",
+      "######..........######",
+      "#######....#...#######",
+      "#######........#######",
+      "##########..##########",
+      "##########..##########",
+      "##########..##########",
+      "##########..##########",
+      "##########..##########",
+      "##########..##########",
+      "##########..##########",
+      "######DDDDDDDDDD######",
+    ],
+    spawn: { x: 10, y: 20 },
+    bg: { src: "/interiors/Bruno_Room_HGSS.png", x: 3, y: 5, w: 352, h: 352 },
+    npcs: [
+      { x: 10, y: 12, sheet: "bruno", facing: "down", opens: null, nameKo: "사천왕 시바", line: "나와 내 포켓몬은 단련으로 여기까지 왔다. 너의 의지, 주먹으로 확인해 보겠다!", trainerId: "league-bruno", requires: "league-koga", afterLine: "훌륭한 투지다. 다음은 카렌, 마음을 꿰뚫어 보는 상대다.", hidden: true },
+    ],
+    links: [
+      { x: 6, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 7, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 8, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 9, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 10, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 11, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 12, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 13, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 14, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 15, y: 21, to: "leagueKoga", arrive: { x: 10, y: 7 }, name: "사천왕 독수의 방" },
+      { x: 10, y: 5, to: "leagueKaren", arrive: { x: 8, y: 19 }, name: "사천왕 카렌의 방", requires: "league-bruno" },
+      { x: 11, y: 5, to: "leagueKaren", arrive: { x: 8, y: 19 }, name: "사천왕 카렌의 방", requires: "league-bruno" },
+    ],
+  },
+  // 포켓몬리그 넷째 방: 사천왕 카렌(악). 원작 HGSS 그림(298x354) 중 (1,5)부터 288x336 = 18x21칸(카렌은 그림 속에 있다).
+  leagueKaren: {
+    kind: "leagueKaren",
+    w: 18,
+    h: 21,
+    rows: [
+      "##################",
+      "##################",
+      "##################",
+      "##################",
+      "########UU########",
+      "####..........####",
+      "####..........####",
+      "########..########",
+      "########..########",
+      "#####.........####",
+      "#####.........####",
+      "#####....#....####",
+      "#####.........####",
+      "#####.........####",
+      "########..########",
+      "########..########",
+      "########..########",
+      "########..########",
+      "########..########",
+      "########..########",
+      "#####DDDDDDDDD####",
+    ],
+    spawn: { x: 8, y: 19 },
+    bg: { src: "/interiors/Karen_Room_HGSS.png", x: 1, y: 5, w: 288, h: 336 },
+    npcs: [
+      { x: 8, y: 11, sheet: "karen", facing: "down", opens: null, nameKo: "사천왕 카렌", line: "강한 포켓몬, 약한 포켓몬… 그런 건 사람이 멋대로 정한 것. 진짜 강한 트레이너는 좋아하는 포켓몬으로 이기는 법이지.", trainerId: "league-karen", requires: "league-bruno", afterLine: "후후, 마음에 드는 싸움이었어. 이제 챔피언만 남았다.", hidden: true },
+    ],
+    links: [
+      { x: 5, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 6, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 7, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 8, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 9, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 10, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 11, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 12, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 13, y: 20, to: "leagueBruno", arrive: { x: 10, y: 6 }, name: "사천왕 시바의 방" },
+      { x: 8, y: 4, to: "leagueChampion", arrive: { x: 11, y: 26 }, name: "챔피언 목호의 방", requires: "league-karen" },
+      { x: 9, y: 4, to: "leagueChampion", arrive: { x: 11, y: 26 }, name: "챔피언 목호의 방", requires: "league-karen" },
+    ],
+  },
+  // 포켓몬리그 챔피언의 방: 챔피언 목호(드래곤). 원작 HGSS 그림(385x462) 중 (9,5)부터 368x448 = 23x28칸(목호는 그림 속에 있다). 맨 위 문은 전당 자리라 막고 안내만 한다(4단계에서 연다).
+  leagueChampion: {
+    kind: "leagueChampion",
+    w: 23,
+    h: 28,
+    rows: [
+      "#######################",
+      "#######################",
+      "#######################",
+      "#######################",
+      "#######################",
+      "#######################",
+      "#######################",
+      "########.......########",
+      "########.......########",
+      "########.......########",
+      "########.......########",
+      "########.......########",
+      "######.###...###..#####",
+      "######.###...###..#####",
+      "######.###...###..#####",
+      "######............#####",
+      "######............#####",
+      "######..#.....#...#####",
+      "######..#.....#...#####",
+      "######............#####",
+      "######............#####",
+      "######..#.....#...#####",
+      "######..#.....#...#####",
+      "######............#####",
+      "##########...##########",
+      "##########...##########",
+      "##########...##########",
+      "######DDDDDDDDDDDD#####",
+    ],
+    spawn: { x: 11, y: 26 },
+    bg: { src: "/interiors/Champion_Room_HGSS.png", x: 9, y: 5, w: 368, h: 448 },
+    npcs: [
+      { x: 11, y: 9, sheet: "lance", facing: "down", opens: null, nameKo: "챔피언 목호", line: "여기까지 올라온 트레이너는 오랜만이군. 나는 드래곤 포켓몬을 이끄는 챔피언 목호! 전력으로 상대하겠다!", trainerId: "league-lance", requires: "league-karen", afterLine: "훌륭하다. 너야말로 새로운 챔피언의 자격이 있다. 저 문 너머가 전당이다.", hidden: true },
+    ],
+    // 전당 문: 챔피언 목호를 이기면 열려 전당 장면(파티 기록)이 된다. 장면이 끝나면 로비 문 앞으로 돌아간다.
+    signs: [10, 11, 12].map((x) => ({ x, y: 6, text: "전당으로 이어지는 문이다. 챔피언을 이겨야 열린다.", opens: "hallOfFame" as const, requires: "league-lance" })),
+    links: [
+      { x: 6, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 7, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 8, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 9, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 10, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 11, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 12, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 13, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 14, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 15, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 16, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+      { x: 17, y: 27, to: "leagueKaren", arrive: { x: 8, y: 5 }, name: "사천왕 카렌의 방" },
+    ],
+  },
 };
 
 /** 건물 이름(지도의 door 줄)으로 들어갈 수 있는 실내를 정한다. 아직 실내가 없는 건물은 null. */
@@ -908,6 +1206,7 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
   if (interior === "goldenrod-gate-north") return "gateNorth";
   if (interior === "goldenrod-underground-w") return "undergroundW";
   if (interior === "goldenrod-underground-e") return "undergroundE";
+  if (interior === "league-lobby") return "leagueLobby"; // 이름에 "센터"가 있어도 일반 센터(center)가 아니다
   if (interior === "goldenrod-gym") return "gymGoldenrod"; // 이름에 "체육관"이 있어도 태초 체육관(gym)이 아니다
   if (name.includes("새싹탑")) return "sprout1";
   if (name.includes("아카데미")) return "academy";
@@ -922,12 +1221,14 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
 
 /** 밟으면 다른 곳으로 가는 칸의 글자: 매트(m, 밖으로)와, 알프 지하 홀의 사다리 아래(U)·지하 입구 방의 사다리 구멍(D)·숨은 방의 위 구멍(H). 체육관의 D 는 계단 꾸밈이라 여기 없다. */
 export function interiorTriggerChars(kind: InteriorKind): string {
+  if (isLeagueRoom(kind)) return "D"; // 돌아가는 문(걸어 닿아야 한다). 앞으로 가는 문 U 는 이기기 전엔 막혀 있다.
   if (STAIR_KINDS.has(kind)) return "mUD";
   return kind === "alphHall" ? "mU" : kind === "alphEntrance" ? "mD" : kind === "alphHidden" ? "mH" : isTowerKind(kind) ? "mU" : "m";
 }
 
 /** 종류마다 걸을 수 있는 칸 글자(나머지는 막힘). */
 function walkChars(kind: InteriorKind): string {
+  if (isLeagueRoom(kind)) return ".UD";
   if (kind === "gym") return "gsDm";
   if (kind === "gymViolet") return "wLm";
   if (kind === "gymGoldenrod") return "gLm";
@@ -945,7 +1246,7 @@ export function interiorCollision(def: InteriorDef): string[] {
   return def.rows.map((row, y) =>
     row
       .split("")
-      .map((c, x) => (walkChars(def.kind).includes(c) && !def.npcs.some((n) => n.x === x && n.y === y) ? "." : "#"))
+      .map((c, x) => (walkChars(def.kind).includes(c) && !def.npcs.some((n) => n.x === x && n.y === y) && !def.links?.some((l) => l.requires && l.x === x && l.y === y) ? "." : "#"))
       .join(""),
   );
 }
@@ -954,8 +1255,10 @@ export function interiorCollision(def: InteriorDef): string[] {
  * 상태를 반영한 충돌 격자(알프 숨은 아이템 방): 숨은 방이 열렸으면 퍼즐 방 벽 글씨 칸이 걸을 수 있고(입구), 이미 주운 몬스터볼 칸(items.cells 번호)은 걸을 수 있다.
  * 그 밖에는 interiorCollision 과 같다.
  */
-export function interiorCollisionNow(def: InteriorDef, state: { wallOpen?: boolean; pickedItems?: readonly number[] }): string[] {
+export function interiorCollisionNow(def: InteriorDef, state: { wallOpen?: boolean; pickedItems?: readonly number[]; defeated?: readonly string[] }): string[] {
   const col = interiorCollision(def).map((r) => r.split(""));
+  // 포켓몬리그 방 문: 앞 방 트레이너를 이겼으면 문 칸이 열린다(서버가 연전 진행을 기억하고 GET /trainers 가 defeated 로 알려 준다)
+  for (const l of def.links ?? []) if (l.requires && state.defeated?.includes(l.requires)) col[l.y]![l.x] = ".";
   if (state.wallOpen && def.kind === "alphPuzzle") for (const s of def.signs ?? []) if (s.hidden) col[s.y]![s.x] = ".";
   for (const i of state.pickedItems ?? []) {
     const c = def.items?.cells[i];

@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { leagueReset } from "./league.js";
 
 export class CenterError extends Error {
   constructor(
@@ -19,6 +20,8 @@ export function healParty(db: Database.Database, accountId: string): { healed: n
       const moves = r.moves_json ? (JSON.parse(r.moves_json) as { moveId: number; pp: number; maxPp: number }[]) : null;
       upd.run(moves ? JSON.stringify(moves.map((m) => ({ ...m, pp: m.maxPp }))) : null, r.id);
     }
+    // 포켓몬리그 연전 중 센터에서 회복하면 도전이 끝난다(원작: 연전은 회복 없이 이어 간다)
+    leagueReset(db, accountId);
     return { healed: rows.length };
   })();
 }

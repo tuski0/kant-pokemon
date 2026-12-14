@@ -104,6 +104,6 @@ describe("indoor 지시어", () => {
   it("동굴·지하층 지도에만 indoor 가 있다", () => {
     const dir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
     const ind = readdirSync(dir).filter((f) => f.endsWith(".map")).filter((f) => parseMap(readFileSync(join(dir, f), "utf8")).indoor).map((f) => f.replace(".map", ""));
-    expect(ind).toEqual(["jh-4-base", "jh-4-cave", "jh-4-low", "jh-4-up", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-dark-1", "jh-dark-2", "jh-union-1f", "jh-union-b1f-s", "jh-union-b1f", "jh-union-b2f", "tc-5-cave-1e", "tc-5-cave-1w", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1"]);
+    expect(ind).toEqual(["champion-road-1", "champion-road-2", "champion-road-3", "jh-4-base", "jh-4-cave", "jh-4-low", "jh-4-up", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-dark-1", "jh-dark-2", "jh-union-1f", "jh-union-b1f-s", "jh-union-b1f", "jh-union-b2f", "tc-5-cave-1e", "tc-5-cave-1w", "tc-5-cave-b1", "tc-5-cave-b2", "tc-5-cave-b3", "tc-5-cave-b4", "tc-cave-1"]);
   });
 });
