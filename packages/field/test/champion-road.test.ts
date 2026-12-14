@@ -90,7 +90,7 @@ describe("챔피언로드 1F·2F·3F (원작 HGSS 그림 지도)", () => {
 
   it("3F 구멍 다섯은 2F 착지 칸으로 한 방향만 떨어지고, 착지 칸에서 사다리로 3F 에 다시 올라갈 수 있다", () => {
     const holes: [number, number, number, number][] = [[20, 9, 23, 4], [26, 24, 29, 21], [29, 29, 32, 26], [56, 17, 59, 14], [55, 28, 58, 25]];
-    const ladders3 = new Set(["5,10", "54,13", "49,26", "25,30"]);
+    const ladders3 = new Set(["5,10", "54,13", "49,26", "25,30", "38,6"]); // 38,6 은 석영고원 출구 워프
     expect(f3.warps.filter((w) => !ladders3.has(`${w.x},${w.y}`)).map((w) => [w.x, w.y, w.to.x, w.to.y])).toEqual(holes);
     // `hole:` 지시어로 만든 칸만 fall 표시가 붙고, 사다리(warp:)는 붙지 않는다
     expect(f3.warps.filter((w) => w.fall).length).toBe(5);
@@ -122,8 +122,9 @@ describe("챔피언로드 1F·2F·3F (원작 HGSS 그림 지도)", () => {
     expect(reach({ id: "champion-road-1", x: 34, y: 46 }, true).has("champion-road-3:38,6")).toBe(true);
   });
 
-  it("출구(38,6)는 석영고원이 열릴 때까지 닫아 두고 안내만 한다", () => {
-    expect(f3.doors.map((d) => [d.x, d.y, d.interior])).toEqual([[38, 6, "champion-road-exit"]]);
+  it("출구(38,6)는 석영고원(indigo-plateau)으로 가는 워프이고 문은 없다", () => {
+    expect(f3.doors).toEqual([]);
+    expect(warpAt("champion-road-3", 38, 6)).toMatchObject({ target: "indigo-plateau", to: { x: 14, y: 20 } });
     expect(walkable("champion-road-3", 38, 6)).toBe(true);
     expect(walkable("champion-road-3", 38, 7)).toBe(true);
   });

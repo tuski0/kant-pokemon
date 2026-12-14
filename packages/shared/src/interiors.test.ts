@@ -339,6 +339,29 @@ describe("실내 지도", () => {
       for (const n of def.npcs) expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true);
     }
   });
+  it("석영고원 포켓몬리그 로비: 문 id 로 열리고(이름에 센터가 있어도 일반 센터가 아니다), 왼쪽 카운터 너머 간호사·오른쪽 카운터 너머 점원에게 말을 걸 수 있고, 아래 매트로 나가고, 위 문은 안내판으로 막혀 있다", () => {
+    expect(interiorKindOfDoor("포켓몬리그 로비 (포켓몬센터)", "league-lobby")).toBe("leagueLobby");
+    const def = INTERIORS.leagueLobby;
+    expect([def.w, def.h, def.rows.length, def.rows.every((r) => r.length === 21)]).toEqual([21, 21, 21, true]);
+    expect(def.bg).toMatchObject({ src: "/interiors/league-lobby-hgss.png", w: 336, h: 336 });
+    const col = interiorCollision(def);
+    const r = reach(def, def.spawn);
+    col.forEach((row, y) => row.split("").forEach((c, x) => { if (c === ".") expect(r.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
+    // 매트(10,20)는 걸어 닿고, 막힌 위 문 칸은 안내판(바라보고 A)으로만 만난다
+    expect(def.rows[20]![10]).toBe("m");
+    expect(r.has("10,20")).toBe(true);
+    expect(def.signs!.some((s) => s.x === 10 && s.y === 2 && /준비 중/.test(s.text))).toBe(true);
+    expect(signInFront(def, 10, 3, "up")?.text).toContain("준비 중");
+    expect(r.has("10,3")).toBe(true);
+    // 간호사는 센터, 점원은 상점을 연다. 각 카운터 앞(바라보고 위)에서 카운터 너머로 말을 건다.
+    const nurse = def.npcs.find((n) => n.opens === "center")!;
+    const clerk = def.npcs.find((n) => n.opens === "shop")!;
+    expect(nurse.x).toBeLessThan(10);
+    expect(clerk.x).toBeGreaterThan(10);
+    expect(r.has(`${nurse.x},${nurse.y + 2}`) && npcInFront(def, nurse.x, nurse.y + 2, "up")).toBe(nurse);
+    expect(r.has(`${clerk.x},${clerk.y + 2}`) && npcInFront(def, clerk.x, clerk.y + 2, "up")).toBe(clerk);
+    expect(def.npcs.length).toBe(2);
+  });
   it("금빛 백화점 1층: 문 id 로 열리고, 매트에서 걸어 카운터 너머 점원에게 상점 화면을 연다", () => {
     expect(interiorKindOfDoor("금빛 백화점 1층", "goldenrod-dept-1f")).toBe("deptStore1");
     const def = INTERIORS.deptStore1;
