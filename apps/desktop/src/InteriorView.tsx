@@ -80,6 +80,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       puzzle,
       wallOpen: it?.kind === "alphPuzzle" && alphState.current.opened.includes(puzzle),
       pickedItems: it?.kind === "alphHidden" ? pickedBallIndexes(puzzle, takenIds.current) : pickedCellIndexes(it?.kind, takenIds.current),
+      defeated: defeated.current ?? [], // 포켓몬리그 방 문은 앞 방 트레이너를 이겨야 열린다(서버 기록)
     };
   };
   const refreshAlph = () => {

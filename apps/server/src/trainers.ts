@@ -18,6 +18,8 @@ export interface TrainerDef {
   bonus?: { input: number; items: { item: string; qty: number }[] };
   /** teams[뱃지 수] = 내보내는 순서대로의 [종 번호, 레벨] */
   teams: [number, number][][];
+  /** 포켓몬리그 사천왕·챔피언(2026-12-14): 연전 순서(index 0=일목…4=목호)와 방의 대표 타입 id. 팀은 teams[0] 한 줄뿐이고 도전자 레벨·뱃지로 바뀌지 않는다(고정). 기록은 trainer_defeats 가 아니라 league_runs 다. */
+  league?: { index: number; typeId: number };
   /** 관장 전용: 도전자가 표보다 훨씬 강할 때(LEADER_EXTRA_GAP 레벨 이상) 팀 끝에 더하는 같은 진화 계열 종(레벨은 팀 최고 레벨) */
   extra?: number;
 }
@@ -119,6 +121,17 @@ export const TRAINER_DEFS: TrainerDef[] = [
       [[36, 38], [241, 40]],
     ],
   },
+  // ---- 포켓몬리그(2026-12-14, 챔피언로드 3단계): 원작 HGSS 인물·타입 그대로, 팀은 1~5세대 같은 타입으로 새로 짰다. 연전 규칙은 league.ts. 타입 id: 14 에스퍼, 4 독, 2 격투, 17 악, 16 드래곤. ----
+  // 일목(에스퍼): 178 네이티오, 199 야도킹, 282 가디안, 579 라이샤, 65 후딘
+  { id: "league-will", nameKo: "사천왕 일목", gymId: "league", league: { index: 0, typeId: 14 }, teams: [[[178, 79], [199, 79], [282, 80], [579, 81], [65, 82]]] },
+  // 독수(독): 168 아리아도스, 49 도나리, 89 질뻐기, 452 헬가, 169 크로뱃
+  { id: "league-koga", nameKo: "사천왕 독수", gymId: "league", league: { index: 1, typeId: 4 }, teams: [[[168, 78], [49, 79], [89, 80], [452, 81], [169, 82]]] },
+  // 시바(격투): 106 시라소몬, 107 홍수몬, 237 카포에라, 68 괴력몬, 448 루카리오
+  { id: "league-bruno", nameKo: "사천왕 시바", gymId: "league", league: { index: 2, typeId: 2 }, teams: [[[106, 79], [107, 79], [237, 80], [68, 81], [448, 82]]] },
+  // 카렌(악): 430 돈크로우, 197 블래키, 229 헬가(헬가는 악·불꽃), 359 앱솔, 248 마기라스
+  { id: "league-karen", nameKo: "사천왕 카렌", gymId: "league", league: { index: 3, typeId: 17 }, teams: [[[430, 79], [197, 80], [229, 80], [359, 81], [248, 82]]] },
+  // 목호(드래곤): 330 플라이곤, 230 킹드라, 373 보만다, 612 액스라이즈, 445 한카리아스, 635 삼삼드래(에이스). 원작 에이스 망나뇽(149)은 이 게임의 학습표에 드래곤 타입 공격 기술이 없어(용의분노=고정 피해뿐) 같은 드래곤 에이스 삼삼드래로 바꿨다.
+  { id: "league-lance", nameKo: "챔피언 목호", gymId: "league", league: { index: 4, typeId: 16 }, teams: [[[330, 88], [230, 88], [373, 90], [612, 90], [445, 91], [635, 92]]] },
   // 도라지시티 새싹탑(2026-12-07, 원작 HGSS: 수행자들 + 꼭대기 장로 리). 수준은 도라지 체육관 트레이너와 같은 표(뱃지 수 기준)이고, 종은 원작 새싹탑 출현(모다피 계열·부엉이·고오스 계열)에서 골랐다.
   // 종 번호: 69 모다피, 70 우츠동, 71 우츠보트, 163 부우부, 164 야부엉, 92 고오스, 93 고우스트, 19 꼬렛, 20 레트라. 장로 리는 원작에서 비전머신 플래시를 주지만, 이 게임은 플래시 CD 를 팔콘이 이미 주므로 다른 기술머신 CD(tm-92 맹독)와 입력 횟수를 준다.
   { id: "tower-1a", nameKo: "수행자", gymId: "jh-tower", teams: [[[69, 6], [69, 6]], [[69, 10], [69, 10]], [[69, 14], [70, 15]], [[69, 19], [70, 20], [70, 21]], [[70, 27], [70, 28], [71, 29]]] },
@@ -161,6 +174,7 @@ export const trainerDef = (id: unknown): TrainerDef | undefined => (typeof id ==
  * 관장은 도전자가 표보다 LEADER_EXTRA_GAP 레벨 이상 높고 팀이 LEADER_MAX_TEAM 마리 미만이면 extra 종 한 마리를 더 데려온다.
  */
 export const teamFor = (def: TrainerDef, badgeCount: number, challengerTopLevel = 0): [number, number][] => {
+  if (def.league) return def.teams[0]!.map(([sp, lv]): [number, number] => [sp, lv]); // 포켓몬리그 팀은 고정
   const base = def.teams[Math.min(Math.max(0, badgeCount), def.teams.length - 1)]!;
   const baseTop = Math.max(...base.map(([, lv]) => lv));
   const offset = def.leader ? LEADER_LEVEL_OFFSET : TRAINER_LEVEL_OFFSET;

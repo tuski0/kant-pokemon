@@ -419,6 +419,12 @@ function main(): void {
     { id: "whitney", src: gen4("NPC_157_Gym_Leader_Whitney") },
     { id: "lass", src: gen4("NPC_025_Lass") },
     { id: "beauty", src: gen4("NPC_044_Beauty") },
+    // 포켓몬리그 사천왕·챔피언(2026-12-14, 챔피언로드 3단계): Ultimate Gen4 겉모습 시트(원작 HGSS 인물). 방 그림 속에 이미 있는 사람은 InteriorNpc.hidden 으로 그리지 않지만 시트는 같이 내보낸다.
+    { id: "will", src: gen4("NPC_171_Elite_Four_Will") },
+    { id: "koga", src: gen4("NPC_172_Elite_Four_Koga") },
+    { id: "bruno", src: gen4("NPC_173_Elite_Four_Bruno") },
+    { id: "karen", src: gen4("NPC_174_Elite_Four_Karen") },
+    { id: "lance", src: gen4("NPC_181_Champion_Lance") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);

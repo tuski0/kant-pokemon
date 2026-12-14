@@ -339,7 +339,7 @@ describe("실내 지도", () => {
       for (const n of def.npcs) expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => r.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true);
     }
   });
-  it("석영고원 포켓몬리그 로비: 문 id 로 열리고(이름에 센터가 있어도 일반 센터가 아니다), 왼쪽 카운터 너머 간호사·오른쪽 카운터 너머 점원에게 말을 걸 수 있고, 아래 매트로 나가고, 위 문은 안내판으로 막혀 있다", () => {
+  it("석영고원 포켓몬리그 로비: 문 id 로 열리고(이름에 센터가 있어도 일반 센터가 아니다), 왼쪽 카운터 너머 간호사·오른쪽 카운터 너머 점원에게 말을 걸 수 있고, 아래 매트로 나가고, 위 문은 사천왕 일목의 방으로 이어진다", () => {
     expect(interiorKindOfDoor("포켓몬리그 로비 (포켓몬센터)", "league-lobby")).toBe("leagueLobby");
     const def = INTERIORS.leagueLobby;
     expect([def.w, def.h, def.rows.length, def.rows.every((r) => r.length === 21)]).toEqual([21, 21, 21, true]);
@@ -347,12 +347,12 @@ describe("실내 지도", () => {
     const col = interiorCollision(def);
     const r = reach(def, def.spawn);
     col.forEach((row, y) => row.split("").forEach((c, x) => { if (c === ".") expect(r.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
-    // 매트(10,20)는 걸어 닿고, 막힌 위 문 칸은 안내판(바라보고 A)으로만 만난다
+    // 매트(10,20)는 걸어 닿고, 위 문 칸(10,2)은 걸어 닿는 링크 칸이다(사천왕 일목의 방, 도전은 서버가 기록)
     expect(def.rows[20]![10]).toBe("m");
     expect(r.has("10,20")).toBe(true);
-    expect(def.signs!.some((s) => s.x === 10 && s.y === 2 && /준비 중/.test(s.text))).toBe(true);
-    expect(signInFront(def, 10, 3, "up")?.text).toContain("준비 중");
-    expect(r.has("10,3")).toBe(true);
+    expect(def.signs).toBeUndefined();
+    expect(def.links).toEqual([{ x: 10, y: 2, to: "leagueWill", arrive: { x: 7, y: 19 }, name: "사천왕 일목의 방" }]);
+    expect(r.has("10,2")).toBe(true);
     // 간호사는 센터, 점원은 상점을 연다. 각 카운터 앞(바라보고 위)에서 카운터 너머로 말을 건다.
     const nurse = def.npcs.find((n) => n.opens === "center")!;
     const clerk = def.npcs.find((n) => n.opens === "shop")!;
@@ -361,6 +361,68 @@ describe("실내 지도", () => {
     expect(r.has(`${nurse.x},${nurse.y + 2}`) && npcInFront(def, nurse.x, nurse.y + 2, "up")).toBe(nurse);
     expect(r.has(`${clerk.x},${clerk.y + 2}`) && npcInFront(def, clerk.x, clerk.y + 2, "up")).toBe(clerk);
     expect(def.npcs.length).toBe(2);
+  });
+  it("포켓몬리그 연전 방 5개: 원작 그림 배경 크기·문 연결(앞으로 가는 U 는 이기기 전엔 막힘, 이기면 열림)·방 주인 트레이너 순서", () => {
+    const order = [
+      ["leagueWill", "will", 15, 21, "Will_Room_HGSS.png", "league-will", undefined],
+      ["leagueKoga", "koga", 19, 24, "Koga_Room_HGSS.png", "league-koga", "league-will"],
+      ["leagueBruno", "bruno", 22, 22, "Bruno_Room_HGSS.png", "league-bruno", "league-koga"],
+      ["leagueKaren", "karen", 18, 21, "Karen_Room_HGSS.png", "league-karen", "league-bruno"],
+      ["leagueChampion", "lance", 23, 28, "Champion_Room_HGSS.png", "league-lance", "league-karen"],
+    ] as const;
+    order.forEach(([kind, sheet, w, h, png, trainerId, requires], i) => {
+      const def = INTERIORS[kind];
+      expect([def.w, def.h]).toEqual([w, h]);
+      expect(def.bg).toEqual({ src: `/interiors/${png}`, x: expect.any(Number), y: expect.any(Number), w: w * 16, h: h * 16 });
+      const npc = def.npcs.find((n) => n.trainerId)!;
+      expect([def.npcs.length, npc.trainerId, npc.requires, npc.sheet, npc.sight]).toEqual([1, trainerId, requires, sheet, undefined]);
+      // 닫힌 문(requires)은 이기기 전엔 막혀 있고, 이기면 걸어 닿는다. 돌아가는 문(D)은 늘 걸어 닿는다.
+      const ups = (def.links ?? []).filter((l) => l.requires);
+      const reachable = (defeated: string[]) => {
+        const col = interiorCollisionNow(def, { defeated });
+        const seen = new Set<string>();
+        const q: [number, number][] = [[def.spawn.x, def.spawn.y]];
+        while (q.length) {
+          const [x, y] = q.pop()!;
+          if (seen.has(`${x},${y}`) || col[y]?.[x] !== ".") continue;
+          seen.add(`${x},${y}`);
+          q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+        }
+        return seen;
+      };
+      const before = reachable([]);
+      if (kind === "leagueChampion") {
+        expect(ups).toHaveLength(0);
+        expect(def.signs!.length).toBeGreaterThan(0); // 전당 문은 4단계 전까지 안내판
+      } else {
+        expect(ups.length).toBeGreaterThan(0);
+        const next = order[i + 1]![0];
+        for (const l of ups) {
+          expect([l.to, l.requires]).toEqual([next, trainerId]);
+          expect(before.has(`${l.x},${l.y}`)).toBe(false);
+          expect(reachable([trainerId]).has(`${l.x},${l.y}`)).toBe(true);
+          expect(def.rows[l.y]![l.x]).toBe("U");
+          // 도착 칸은 다음 방의 spawn 이고 밟는 칸이 아니다
+          expect(l.arrive).toEqual(INTERIORS[next].spawn);
+        }
+      }
+      // 돌아가는 문: 앞 방(첫 방은 로비)의 위 문 바로 아래 칸으로. 도착 칸은 걸을 수 있고 링크 칸이 아니다.
+      const downs = (def.links ?? []).filter((l) => !l.requires);
+      expect(downs.length).toBeGreaterThan(0);
+      for (const l of downs) {
+        expect(before.has(`${l.x},${l.y}`)).toBe(true);
+        expect(l.to).toBe(i === 0 ? "leagueLobby" : order[i - 1]![0]);
+        const target = INTERIORS[l.to];
+        expect(interiorCollision(target)[l.arrive.y]![l.arrive.x]).toBe(".");
+        expect(target.links?.some((t) => t.x === l.arrive.x && t.y === l.arrive.y)).toBe(false);
+      }
+      // 방 주인에게 말 걸 수 있는 칸에 걸어 닿는다
+      expect([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => before.has(`${npc.x + dx!},${npc.y + dy!}`))).toBe(true);
+      // 칸 막힘: 방 주인 칸은 막혀 있다
+      expect(interiorCollision(def)[npc.y]![npc.x]).toBe("#");
+    });
+    // 로비 → 일목 방은 이긴 기록 없이 열려 있다
+    expect(INTERIORS.leagueLobby.links![0]!.requires).toBeUndefined();
   });
   it("금빛 백화점 1층: 문 id 로 열리고, 매트에서 걸어 카운터 너머 점원에게 상점 화면을 연다", () => {
     expect(interiorKindOfDoor("금빛 백화점 1층", "goldenrod-dept-1f")).toBe("deptStore1");
