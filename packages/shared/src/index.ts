@@ -732,6 +732,8 @@ export interface ShopResponse {
   balance: number;
   /** stack 물건은 count(가진 개수), 아니면 owned */
   items: { id: ShopItemId; nameKo: string; price: number; hint: string; stack: boolean; cat: ShopCategory; owned: boolean; count: number }[];
+  /** 상점에서 팔지 않지만 가진 중요한 물건 id(도감 완성 증서). 가방 중요한 물건 주머니에 보인다. */
+  bonusKeys?: string[];
 }
 export interface ShopBuyRequest {
   item: string;
@@ -756,6 +758,7 @@ export const KEY_ITEM_INFO: Record<string, BagItemInfo> = {
   "running-shoes": { id: "running-shoes", nameKo: "러닝슈즈", sprite: "running-shoes", desc: "발이 가벼워지는 신발이다. x 를 누른 채 움직이면 달릴 수 있다." },
   bicycle: { id: "bicycle", nameKo: "자전거", sprite: "bicycle", desc: "아주 빠르게 달리는 자전거다. c 를 누르면 타고 내릴 수 있다." },
   "fishing-rod": { id: "fishing-rod", nameKo: "낚싯대", sprite: "old-rod", desc: "물가를 바라보고 v 키(WASD 방식은 m)를 누르면 낚시를 할 수 있다. 입질이 오면 바로 키보드 A 키(WASD 방식은 m 한 번 더)로 끌어올리자." },
+  "dex-certificate": { id: "dex-certificate", nameKo: "도감 완성 증서", sprite: "dex-certificate", desc: "모든 포켓몬을 만난 기념으로 받은 증서. 쓸 수는 없지만 자랑스럽다." },
   egg: { id: "egg", nameKo: "알", sprite: "egg", desc: "전설·환상 포켓몬이 태어나는 알이다. A 키로 부화시킨다(입력 2,000회)." },
 };
 
@@ -1082,6 +1085,16 @@ export function eventAt(ms: number): EventKind | null {
 }
 /** 선물이 해마다 한 번인 기준 해(KST). 크리스마스·새해는 서로 다른 이벤트라 해가 같아도 따로 받는다. */
 export const kstYear = (ms: number): number => new Date(ms + 9 * 3600 * 1000).getUTCFullYear();
+// ---- 이스터에그 ③ 개발자 방(2026-12-14): 도감 완성 증서 ----
+export const DEVROOM_CERT_PATH = "/devroom/certificate";
+/** 가방 중요한 물건 id. 상점에는 없고 개발자 방 '만든 사람'만 준다(계정당 한 번). */
+export const DEX_CERTIFICATE_ITEM = "dex-certificate";
+export interface DevroomCertResponse {
+  ok: true;
+  /** true 면 이미 받았다(아무것도 더 주지 않는다). */
+  already: boolean;
+}
+/** 오류 코드: not_complete(409, 열린 세대 도감을 환상 제외 전부 채우지 않았다), battle_active·duel_active·trade_active(409). */
 export const EVENT_GIFT_PATH = "/event/gift";
 /** 이벤트 NPC 가 서는 칸: 광장 지도 안쪽 좌표(센터 문 앞 길가, 길을 막지 않는다). 월드 좌표는 world.json 의 plaza 지도 위치를 더한다. */
 export const EVENT_NPC_LOCAL = { x: 12, y: 10 } as const;

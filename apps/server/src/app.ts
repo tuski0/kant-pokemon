@@ -8,6 +8,7 @@ import { SurfState, loadSurfWorld } from "./surf.js";
 import { loadRockClimbWorld, rockClimbCheck } from "./rockClimb.js";
 import { caughtLegendaries, loadLegendaries, startLegendary } from "./legendary.js";
 import { loadBerries, pickBerry, pickedToday } from "./berries.js";
+import { claimDevroomCertificate } from "./devroom.js";
 import { claimEventGift, currentEvent, loadEventNpcCell } from "./events.js";
 import { alphHiddenSpots, interiorSpots, loadPickups, takenPickups, takePickup } from "./pickups.js";
 import { AlphError, openHiddenRoom, pickHallUnown, solvePuzzle, solvedPuzzles } from "./alph.js";
@@ -155,6 +156,7 @@ import {
   type TrainerSetRequest,
   TIME_PATH,
   timePeriodAt,
+  DEVROOM_CERT_PATH,
   EVENT_GIFT_PATH,
   type EventKind,
   type TimePeriod,
@@ -1106,6 +1108,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (trades?.busy(account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
       return claimEventGift(db, account.id, presence.positionOf(account.id), eventNpcCell, chatClock.now(), opts.eventOverride);
+    } catch (e) {
+      return wildErr(e, reply);
+    }
+  });
+  // 이스터에그 ③: 개발자 방 '만든 사람' — 도감 완성 증서(계정당 한 번)
+  app.post(DEVROOM_CERT_PATH, async (req, reply) => {
+    const g = wildGate(req, reply);
+    if (!g) return reply;
+    if (duels?.busy(g.account.id)) return reply.code(409).send({ error: "duel_active" });
+    if (trades?.busy(g.account.id)) return reply.code(409).send({ error: "trade_active" });
+    try {
+      return claimDevroomCertificate(db, g.ctx.data, g.account.id, chatClock.now());
     } catch (e) {
       return wildErr(e, reply);
     }

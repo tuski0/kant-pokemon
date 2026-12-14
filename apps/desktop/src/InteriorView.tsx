@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
-import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, hasTrainers, interiorCollisionNow, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, hasTrainers, interiorCollisionNow, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type DevroomCertResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -12,6 +12,7 @@ import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
 import { startSession } from "./BattleScreen";
 import { pickedBallIndexes } from "./alphHidden";
 import { drawPickupBall, pickedCellIndexes } from "./interiorPickups";
+import { devroomCertError, devroomCertText } from "./devroomText";
 import { pickupErrorText, pickupSuccessText } from "./rockSmash";
 import { canFollow, followCell, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { type OtherWalker } from "@kant/field";
@@ -478,7 +479,17 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (!live.current.interior) return;
       held.current = [];
       sfx("select");
-      if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name, puzzle: live.current.interior.puzzle });
+      if (npc.action === "devCertificate") {
+        // 이스터에그 ③: 이야기를 들려준 뒤 서버에 증서를 요청한다(완성·이미 받음 판정은 서버).
+        sayThen(npc.line ?? "", () =>
+          invoke<DevroomCertResponse>("devroom_certificate")
+            .then((r) => {
+              if (!r.already) sfx("pop");
+              say(devroomCertText(r));
+            })
+            .catch((e: unknown) => say(devroomCertError(e))),
+        );
+      } else if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name, puzzle: live.current.interior.puzzle });
       else if (npc.trainerId) {
         const done = defeated.current?.includes(npc.trainerId);
         const d = INTERIORS[live.current.interior.kind];

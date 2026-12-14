@@ -130,6 +130,12 @@ pub async fn event_gift(app: AppHandle) -> Result<Value, String> {
     crate::creature::call(app, "POST", "/event/gift", Some(serde_json::json!({}))).await
 }
 
+/// 개발자 방 '만든 사람'에게 도감 완성 증서를 받는다. 도감 완성 여부·이미 받았는지는 서버가 확인하고(이미 받았으면 `already: true`) 오류 코드(`not_complete` 등)를 그대로 전달한다.
+#[tauri::command]
+pub async fn devroom_certificate(app: AppHandle) -> Result<Value, String> {
+    crate::creature::call(app, "POST", "/devroom/certificate", Some(serde_json::json!({}))).await
+}
+
 /// 알프의 유적 퍼즐: 푼 목록.
 #[tauri::command]
 pub async fn alph_puzzles_get(app: AppHandle) -> Result<Value, String> {

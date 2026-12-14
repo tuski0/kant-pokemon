@@ -686,4 +686,15 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 46,
+    name: "devroom_certificates",
+    up(db) {
+      // 이스터에그 ③ 개발자 방(2026-12-14): 도감 완성 증서를 받은 기록(계정당 한 번). 증서 물건은 player_items 에 같이 넣는다.
+      db.exec(`CREATE TABLE IF NOT EXISTS devroom_certificates (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+        claimed_at_ms INTEGER NOT NULL
+      )`);
+    },
+  },
 ];
