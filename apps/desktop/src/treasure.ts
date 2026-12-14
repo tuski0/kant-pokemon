@@ -60,25 +60,34 @@ export function sparkleCell(maps: readonly MapPos[] | undefined, progress: numbe
   return Math.abs(c.x - me.x) + Math.abs(c.y - me.y) <= TREASURE_SPARKLE_RANGE ? c : null;
 }
 
-/** 1초에 한 번쯤 깜박이는 작은 반짝임(원작 숨은 아이템 느낌). 중심 (cx, cy) 는 CSS 픽셀, T 는 칸 크기. */
+/** 1초에 한 번쯤 깜박이는 반짝임(원작 숨은 아이템 느낌). 잘 보이도록 은은한 빛 번짐 + 테두리 있는 큰 별이고, 완전히 꺼지지 않고(밝기 0.4~1) 맥박처럼 커졌다 작아진다. 중심 (cx, cy) 는 CSS 픽셀, T 는 칸 크기. */
 export function drawSparkle(ctx: CanvasRenderingContext2D, cx: number, cy: number, T: number, ms: number): void {
   const ph = (ms % 1000) / 1000;
-  const a = Math.max(0, Math.sin(ph * Math.PI)) ** 2; // 0 → 1 → 0, 1초 주기
-  if (a < 0.05) return;
-  const r = T * 0.32 * (0.5 + 0.5 * a);
+  const pulse = Math.sin(ph * Math.PI) ** 2; // 0 → 1 → 0
+  const a = 0.4 + 0.6 * pulse;
+  const r = T * (0.38 + 0.2 * pulse);
   ctx.save();
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.6);
+  g.addColorStop(0, `rgba(255,248,170,${0.55 * a})`);
+  g.addColorStop(1, "rgba(255,248,170,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - r * 1.6, cy - r * 1.6, r * 3.2, r * 3.2);
   ctx.globalAlpha = a;
-  ctx.fillStyle = "#fff8c4";
   ctx.beginPath();
+  const k = 0.24;
   ctx.moveTo(cx, cy - r);
-  ctx.lineTo(cx + r * 0.22, cy - r * 0.22);
+  ctx.lineTo(cx + r * k, cy - r * k);
   ctx.lineTo(cx + r, cy);
-  ctx.lineTo(cx + r * 0.22, cy + r * 0.22);
+  ctx.lineTo(cx + r * k, cy + r * k);
   ctx.lineTo(cx, cy + r);
-  ctx.lineTo(cx - r * 0.22, cy + r * 0.22);
+  ctx.lineTo(cx - r * k, cy + r * k);
   ctx.lineTo(cx - r, cy);
-  ctx.lineTo(cx - r * 0.22, cy - r * 0.22);
+  ctx.lineTo(cx - r * k, cy - r * k);
   ctx.closePath();
+  ctx.fillStyle = "#fffbd0";
   ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#d8a21a";
+  ctx.stroke();
   ctx.restore();
 }
