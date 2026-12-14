@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapAttach, MapExit } from "@kant/field";
 import type { AreaMap } from "./worldAreas";
-import { ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, dirStep, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex, tagAnchor } from "./townView";
+import { allMapEntries, listWindow, ARROW, buildingsOf, defaultExitIndex, exitLabel, exitSide, exitsOf, dirStep, hereView, neighborMap, regionBounds, regionMaps, shortName, stepIndex, tagAnchor } from "./townView";
 
 const maps: AreaMap[] = [
   { id: "jh-2", name: "연두 ② 32번도로", section: "8", x: 0, y: 100, w: 34, h: 125 },
@@ -161,5 +161,21 @@ describe("방향키·지역 전체 보기 계산", () => {
     expect(neighborMap(list, "c", "up")).toBe("n");
     expect(neighborMap(list, "c", "down")).toBe("s");
     expect(neighborMap(list, "c", "left")).toBeNull();
+  });
+});
+
+describe("모든 지도 목록", () => {
+  const m = (id: string, region: string, extra: any = {}): any => ({ id, name: id, region, section: "1", x: 0, y: 0, w: 5, h: 5, ...extra });
+  it("지역 순(광장·태초·연두), 바깥 먼저 동굴 뒤, 연결 조각·시험 지도는 뺀다", () => {
+    const r = allMapEntries([m("jh-a", "yd"), m("tc-cave", "tc", { indoor: true }), m("tc-x-link-h", "tc"), m("tc-1", "tc"), m("plaza", "plaza"), m("_t", "test"), m("jh-cave", "yd", { indoor: true })]);
+    expect(r.map((e) => e.id)).toEqual(["plaza", "tc-1", "tc-cave", "jh-a", "jh-cave"]);
+    expect(r.map((e) => e.group)).toEqual(["광장", "태초", "태초", "연두", "연두"]);
+    expect(r[2]!.indoor).toBe(true);
+  });
+  it("줄 창은 고른 줄을 가운데에 두고 끝에서는 붙인다", () => {
+    expect(listWindow(5, 2, 9)).toEqual([0, 5]);
+    expect(listWindow(40, 0, 9)).toEqual([0, 9]);
+    expect(listWindow(40, 20, 9)).toEqual([16, 25]);
+    expect(listWindow(40, 39, 9)).toEqual([31, 40]);
   });
 });

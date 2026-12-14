@@ -106,10 +106,10 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     key("/");
     expect(onBack).toHaveBeenCalledTimes(1);
   });
-  it("Space 로 지금 지역 전체를 한 장으로 본다(실내·연결 조각 제외, 점은 바깥에서만), 방향키로 구간을 고르고 A 로 자세히 보기", () => {
+  it("R 로 지금 지역 전체를 한 장으로 본다(실내·연결 조각 제외, 점은 바깥에서만), 방향키로 구간을 고르고 A 로 자세히 보기", () => {
     at(110, 10);
     mount();
-    key("Space");
+    key("r");
     expect(focus.region.maps.map((m: any) => m.id).sort()).toEqual(["jh-2", "jh-3", "jh-4", "jh-town"]);
     expect(focus.region.selected).toBe("jh-3");
     expect(focus.region.dot).toEqual({ x: 110, y: 10 });
@@ -121,15 +121,29 @@ describe("TownMapScreen(지금 구간 한 장 + 출구)", () => {
     expect(focus.mapId).toBe("jh-4");
     expect(focus.dot).toBeNull();
   });
-  it("지역 전체 보기에서 Space·B 는 돌아가고(타운맵은 닫지 않음), 지금 같은 구간부터 시작한다", () => {
+  it("지역 전체 보기에서 R·B 는 돌아가고(타운맵은 닫지 않음), 지금 같은 구간부터 시작한다", () => {
     at(110, 10);
     const { onBack } = mount();
-    key("Space");
+    key("r");
     key("x");
     expect(focus.region).toBeUndefined();
-    key("Space");
-    key("Space");
+    key("r");
+    key("r");
     expect(focus.region).toBeUndefined();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+  it("Space 로 모든 지도 목록(바깥·동굴 포함, 연결 조각 제외)을 열고 ↑↓ 로 고르면 위 화면이 그 지도로 바뀐다", () => {
+    at(110, 10);
+    const { container, onBack } = mount();
+    key("Space");
+    const list = () => [...container.querySelectorAll('[aria-label="모든 지도"] .tm-item')].map((b) => b.textContent);
+    expect(list()[0]).toBe("[광장] 광장");
+    expect(list().some((r) => r!.includes("[연두] 알프의 유적") && r!.includes("지금 여기"))).toBe(true);
+    key("ArrowDown");
+    expect(focus.mapId).not.toBe("jh-3");
+    key("ArrowRight"); // 다음 지역으로
+    key("z");
+    expect(container.querySelector('[aria-label="모든 지도"]')).toBeNull();
     expect(onBack).not.toHaveBeenCalled();
   });
   it("Tab 으로 공중날기 마을 목록을 열고 방향키로 골라 A 로 서버에 요청한 뒤 닫는다", async () => {

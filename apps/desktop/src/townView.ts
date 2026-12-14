@@ -210,3 +210,33 @@ export function neighborMap(list: readonly AreaMap[], fromId: string, dir: Side)
   }
   return (best ?? loose)?.id ?? null;
 }
+
+export interface MapEntry {
+  id: string;
+  /** 지역 이름("태초"·"연두"·"광장") */
+  group: string;
+  name: string;
+  indoor: boolean;
+}
+const GROUP_ORDER = ["plaza", "tc", "yd"];
+const GROUP_NAME: Record<string, string> = { plaza: "광장", tc: "태초", yd: "연두" };
+
+/** "모든 지도" 목록(2026-12-14 사용자 결정): 바깥·동굴·지하층 가리지 않고 모든 지도. 연결 조각(-link)과 시험 지도(_)만 뺀다. 지역(광장·태초·연두) 순, 같은 지역은 바깥 먼저 동굴·지하층은 뒤(파일 순서 유지). */
+export function allMapEntries(maps: readonly AreaMap[]): MapEntry[] {
+  const rank = (r: string | undefined) => {
+    const i = GROUP_ORDER.indexOf(r ?? "");
+    return i < 0 ? GROUP_ORDER.length : i;
+  };
+  return maps
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => !m.id.includes("-link") && !m.id.startsWith("_"))
+    .sort((a, b) => rank(a.m.region) - rank(b.m.region) || Number(!!a.m.indoor) - Number(!!b.m.indoor) || a.i - b.i)
+    .map(({ m }) => ({ id: m.id, group: GROUP_NAME[m.region ?? ""] ?? m.region ?? "기타", name: shortName(m.name, m.id), indoor: !!m.indoor }));
+}
+
+/** 목록에서 한 번에 보일 줄 창: 고른 줄이 가운데 오게(끝에서는 붙여서) size 줄. [시작, 끝) */
+export function listWindow(n: number, sel: number, size: number): [number, number] {
+  if (n <= size) return [0, n];
+  const start = Math.max(0, Math.min(n - size, sel - Math.floor(size / 2)));
+  return [start, start + size];
+}
