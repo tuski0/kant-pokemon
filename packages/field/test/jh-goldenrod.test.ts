@@ -147,6 +147,7 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
       [63, 39, "goldenrod-dept-1f"], [64, 39, "goldenrod-dept-1f"], [15, 23, "goldenrod-radio-tower"], [51, 39, "goldenrod-center"],
       [65, 13, "goldenrod-gym"], [47, 24, "goldenrod-station"], [40, 37, "goldenrod-underground-w"], [72, 34, "goldenrod-underground-e"],
       [57, 6, "goldenrod-gate-north"], [58, 6, "goldenrod-gate-north"], [59, 6, "goldenrod-gate-north"],
+      [75, 13, "goldenrod-devroom"],
     ]);
     expect(gold.exits).toEqual([]);
     expect(gold.connects).toEqual([]);
@@ -169,7 +170,8 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
         if (!WALK.includes(col[y]![x]!)) continue;
         const island = x >= 8 && x <= 22 && y >= 21;
         const northRoad = x >= 56 && x <= 68 && y >= 6;
-        expect(island || northRoad || col[y]![x] === "D", `(${x},${y}) 범위 밖 걷는 칸`).toBe(true); // 문 칸(철도역 (47,24) 등)은 예외
+        const devroomYard = x >= 69 && x <= 76 && y >= 14 && y <= 17; // 이스터에그 ③ 개발자 방 앞마당(체육관 앞 광장 동쪽)
+        expect(island || northRoad || devroomYard || col[y]![x] === "D", `(${x},${y}) 범위 밖 걷는 칸`).toBe(true); // 문 칸(철도역 (47,24) 등)은 예외
       }
     }
     // 가장자리는 워프 칸 말고는 막혀 있다

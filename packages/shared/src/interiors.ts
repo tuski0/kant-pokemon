@@ -47,6 +47,7 @@ export type InteriorKind =
   | "undergroundW"
   | "undergroundE"
   | "gymGoldenrod"
+  | "devRoom"
   | "leagueLobby"
   | "leagueWill"
   | "leagueKoga"
@@ -84,6 +85,8 @@ export interface InteriorNpc {
   sight?: boolean;
   /** 이긴 뒤 말을 걸면 나오는 대사 */
   afterLine?: string;
+  /** 말을 걸면 서버에 요청하는 동작(이스터에그 ③ 개발자 방: 도감 완성 증서 받기). opens·trainerId 와 함께 쓰지 않는다. line 은 완성 전 대사 대신 서버 응답에 따라 앱이 정한다. */
+  action?: "devCertificate";
   /** true 면 그림(sheet)을 그리지 않는다(배경 그림에 이미 그려진 사람). 말 걸기·막힘은 그대로다. */
   hidden?: boolean;
 }
@@ -233,6 +236,34 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 0, y: 3, sheet: "guide", facing: "down", opens: null, hidden: true, nameKo: "수석 연구원", line: "여기는 알프 연구소다. 유적 벽의 무늬가 전부 같은 모양의 문자처럼 보여서, 그 뜻을 몇 해째 조사하고 있지." },
       { x: 7, y: 3, sheet: "nurse", facing: "down", opens: null, hidden: true, nameKo: "연구원", line: "유적 안쪽 방마다 슬라이드 퍼즐이 있어. 그걸 풀면 땅 밑에서 이상한 소리가 난다고 보고가 올라왔어." },
       { x: 8, y: 5, sheet: "clerk", facing: "left", opens: null, hidden: true, nameKo: "전시 담당", line: "이 진열대는 유적에서 나온 화석이다. 투구와 암나이트, 프테라까지 전부 아주 오래전 포켓몬의 것이지." },
+    ],
+  },
+  // ---- 이스터에그 ③ 개발자 방(2026-12-14): 금빛시티 체육관 옆 작은 집. 원작 HGSS 알프 연구소 화면(책상·컴퓨터)을 배경으로 쓰고 사람은 이름 없는 가상 인물이다. 앞 셋은 그림 안에 이미 있는 사람 자리(hidden). ----
+  devRoom: {
+    kind: "devRoom",
+    w: 11,
+    h: 10,
+    rows: [
+      "###########",
+      "###########",
+      "TTTT..KBBBB",
+      "..o........",
+      "...rhFFrrFF",
+      "...rhFFrrFF",
+      "...rrFFrrFF",
+      "...rrrrrrrr",
+      "P.........P",
+      "P..mm.....P",
+    ],
+    spawn: { x: 3, y: 8 },
+    bg: { src: "/interiors/alph-lab-hgss.png", x: 3, y: 1, w: 176, h: 160 },
+    npcs: [
+      { x: 0, y: 3, sheet: "guide", facing: "down", opens: null, action: "devCertificate", hidden: true, nameKo: "만든 사람", line: "이 게임은 키보드를 두드린 횟수로 상자를 열어요. 일하는 시간이 곧 모험이 되면 재밌겠다 싶어서 시작했죠. …도감을 전부 채우면 나한테 와 봐요." },
+      { x: 7, y: 3, sheet: "nurse", facing: "down", opens: null, hidden: true, nameKo: "지도 그리는 사람", line: "금빛시티 지도는 원작 그림을 그대로 깔고, 그 위에 '걸을 수 있는 칸'만 한 칸씩 눈으로 읽어서 표시했어요. 벽에 부딪히는 칸 하나 찾느라 밤을 새운 적도 있죠." },
+      { x: 8, y: 5, sheet: "clerk", facing: "left", opens: null, hidden: true, nameKo: "시험하는 사람", line: "버그를 찾는 게 내 일이에요. 어제도 포켓몬이 벽 속으로 걸어 들어갔답니다. 다행히 지금은 안 그래요. …아마도요." },
+      { x: 4, y: 3, sheet: "lass", facing: "down", opens: null, nameKo: "그림 고르는 사람", line: "포켓몬 그림은 세대별로 모양을 맞추느라 한참 걸렸어요. 이로치는 3%예요. 저는 아직 한 번도 못 봤어요." },
+      { x: 1, y: 8, sheet: "youngster", facing: "right", opens: null, nameKo: "고양이를 데려온 사람", line: "오늘은 집에 두고 왔지만, 회의 시간엔 우리 고양이가 제일 열심히 들어요. 가끔 키보드 위로 올라오는데, 그것도 입력 횟수로 세는지는 비밀." },
+      { x: 9, y: 8, sheet: "trainer", facing: "left", opens: null, nameKo: "입력 세는 사람", line: "키는 몇 번 눌렀는지만 세요. 뭘 쳤는지는 몰라요. 약속!" },
     ],
   },
   // 알프의 유적 퍼즐 방(투구·프테라 공용, 원작 HGSS 퍼즐 방 화면 176x240px = 11x15칸 그대로, 2026-11-30). 퍼즐 id 는 들어온 문(`jh-3-puzzle-<id>`)이 정한다. 벽 글씨 안내는 byPuzzle 로 방마다 다르다.
@@ -1207,6 +1238,7 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
   if (interior === "goldenrod-underground-w") return "undergroundW";
   if (interior === "goldenrod-underground-e") return "undergroundE";
   if (interior === "league-lobby") return "leagueLobby"; // 이름에 "센터"가 있어도 일반 센터(center)가 아니다
+  if (interior === "goldenrod-devroom") return "devRoom";
   if (interior === "goldenrod-gym") return "gymGoldenrod"; // 이름에 "체육관"이 있어도 태초 체육관(gym)이 아니다
   if (name.includes("새싹탑")) return "sprout1";
   if (name.includes("아카데미")) return "academy";

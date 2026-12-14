@@ -140,6 +140,7 @@ pub fn run() {
             town::berries_get,
             town::berry_pick,
             town::event_gift,
+            town::devroom_certificate,
             town::alph_puzzles_get,
             town::alph_puzzle_solve,
             town::alph_hidden_open,

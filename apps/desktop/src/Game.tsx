@@ -806,6 +806,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   const { owned, setBagView } = useUi();
   const [eggs, setEggs] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [bonusKeys, setBonusKeys] = useState<string[]>([]);
   const [pocket, setPocket] = useState<PocketKey>("ball");
   const [sel, setSel] = useState<Record<string, number>>({});
   // 회복 물건을 쓸 때 고르는 파티(체력 표시)와 결과 문장
@@ -906,8 +907,11 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   };
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
-    invoke<{ items: { id: string; stack: boolean; count: number }[] }>("get_shop")
-      .then((s) => setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count]))))
+    invoke<{ items: { id: string; stack: boolean; count: number }[]; bonusKeys?: string[] }>("get_shop")
+      .then((s) => {
+        setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count])));
+        setBonusKeys(s.bonusKeys ?? []);
+      })
       .catch(() => {});
   }, [version, reload]);
   useEffect(() => {
@@ -926,7 +930,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
         ]
       : pocket === "key"
       ? [
-          ...owned.flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
+          ...[...owned, ...bonusKeys.filter((k) => !owned.includes(k))].flatMap((id) => (KEY_ITEM_INFO[id] ? [{ ...KEY_ITEM_INFO[id]!, count: null }] : [])),
           ...(eggs > 0 && KEY_ITEM_INFO.egg ? [{ ...KEY_ITEM_INFO.egg, count: eggs }] : []),
         ]
       : [];
@@ -1165,8 +1169,8 @@ export function Game({ loginId, onLogout, loggingOut }: { loginId: string; onLog
       .catch(() => {});
   }, [setBattle]);
   useEffect(() => {
-    invoke<{ items: { id: string; owned: boolean }[] }>("get_shop")
-      .then((s) => setOwned(s.items.filter((i) => i.owned).map((i) => i.id)))
+    invoke<{ items: { id: string; owned: boolean }[]; bonusKeys?: string[] }>("get_shop")
+      .then((s) => setOwned([...s.items.filter((i) => i.owned).map((i) => i.id), ...(s.bonusKeys ?? [])]))
       .catch(() => {});
   }, [setOwned]);
   // 채팅 화면에서는 메뉴 단축키를 끄기 위해 현재 화면을 ref 로도 들고 있다.
