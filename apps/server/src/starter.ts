@@ -6,7 +6,7 @@ import { isValidForm, MAX_STARTER_REROLLS, STARTER_LEVEL, STARTER_POKE_BALLS, ty
 import { NEW_PLAYER_GRACE_MS } from "./inputs.js";
 import { calcStats } from "./stats.js";
 import { expForLevel, expToNext } from "./experience.js";
-import { getLayout, placeNewCreature } from "./party.js";
+import { getLayout, placeNewCreature, visibleRepresentativeId } from "./party.js";
 
 /** 0 이상 maxExclusive 미만의 정수. 운영에서는 crypto.randomInt, 테스트에서는 결정적 값을 주입한다. */
 export type RandomInt = (maxExclusive: number) => number;
@@ -236,5 +236,5 @@ export function listCreatures(
     .prepare(`SELECT * FROM creatures WHERE account_id = ? ORDER BY created_at_ms, id`)
     .all(accountId) as CreatureRow[];
   const layout = getLayout(db, accountId);
-  return { representativeId: layout.party[0] ?? null, creatures: rows.map((r) => toCreature(data, r)), ...layout };
+  return { representativeId: visibleRepresentativeId(db, accountId), creatures: rows.map((r) => toCreature(data, r)), ...layout };
 }

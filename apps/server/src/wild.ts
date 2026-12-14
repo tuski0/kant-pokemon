@@ -5,7 +5,7 @@ import { BALL_MULTIPLIER, catchValue, throwBall, type Action, type BattleEvent, 
 import type { LoadedGameData, LoadedMoveData } from "@kant/gamedata";
 import { MAX_LEVEL, PLAZA, cdMoveIdOf, SHOP_ITEMS, applyItem, disobeys, obedienceCap, pickDisobeyKind, type GymTrainersResponse, type StatValues, type TimePeriod, type TrainerRewardEvent, type WildBattleView, type WildMonView, type WildResponse } from "@kant/shared";
 import { expForLevel } from "./experience.js";
-import { getLayout, sortFaintedToBack } from "./party.js";
+import { getLayout } from "./party.js";
 import { calcStats } from "./stats.js";
 import { bagCounts, useBagItem } from "./shop.js";
 import { teamFor, trainerDef } from "./trainers.js";
@@ -1125,8 +1125,6 @@ function finishAndSave(db: Database.Database, ctx: WildCtx, accountId: string, s
     }
     events.push({ type: "wiped" });
   }
-  // 전투가 끝났으니 기절한 포켓몬은 파티 맨 뒤로(전멸이면 위에서 전원 회복돼 순서가 그대로). 새 대표 = 살아 있는 맨 앞.
-  sortFaintedToBack(db, accountId);
   if (result === "win" && trainer) grantTrainerReward(db, ctx, accountId, trainer.id, events);
   // 포켓몬리그에서 지거나 비기면 도전이 끝난다(일목부터 다시). 전멸 처리는 위의 기존 규칙을 따른다.
   if (result !== "win" && trainer && trainerDef(trainer.id)?.league) leagueReset(db, accountId);

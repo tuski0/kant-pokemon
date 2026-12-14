@@ -216,7 +216,7 @@ pub async fn wild_action(app: AppHandle, action: Value) -> Result<Value, String>
     let resp = crate::creature::call(app.clone(), "POST", "/wild/action", Some(action)).await?;
     // 관장 승리 보상(입력 횟수)이 있으면 서버 잔액으로 화면의 입력 횟수를 맞춘다.
     sync_balance(&app, &resp);
-    // 전투가 끝났으면(battle 이 null 이거나 result 가 있음) 기절한 포켓몬이 파티 맨 뒤로 가 대표가 바뀌었을 수 있다.
+    // 전투가 끝났으면(battle 이 null 이거나 result 가 있음) 1번이 기절해 보이는 대표(파티에서 체력이 남은 첫 포켓몬)가 바뀌었을 수 있다.
     let battle = resp.get("battle");
     if battle.is_none_or(Value::is_null) || battle.and_then(|b| b.get("result")).is_some_and(|r| !r.is_null()) {
         crate::creature::refresh_representative(&app);
@@ -244,12 +244,18 @@ fn sync_balance(app: &AppHandle, resp: &Value) {
 
 #[tauri::command]
 pub async fn center_heal(app: AppHandle) -> Result<Value, String> {
-    crate::creature::call(app, "POST", "/center/heal", Some(serde_json::json!({}))).await
+    let resp = crate::creature::call(app.clone(), "POST", "/center/heal", Some(serde_json::json!({}))).await?;
+    // 회복하면 1번이 다시 살아나 보이는 대표가 바뀔 수 있다.
+    crate::creature::refresh_representative(&app);
+    Ok(resp)
 }
 
 #[tauri::command]
 pub async fn use_bag_item(app: AppHandle, item: String, creature_id: String) -> Result<Value, String> {
-    crate::creature::call(app, "POST", "/bag/use", Some(serde_json::json!({ "item": item, "creatureId": creature_id }))).await
+    let resp = crate::creature::call(app.clone(), "POST", "/bag/use", Some(serde_json::json!({ "item": item, "creatureId": creature_id }))).await?;
+    // 기력의조각 등으로 1번이 살아나면 보이는 대표가 바뀐다.
+    crate::creature::refresh_representative(&app);
+    Ok(resp)
 }
 
 #[tauri::command]

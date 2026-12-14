@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.12.3",
+    date: "2026-12-14",
+    items: [
+      "파티 순서는 더 이상 바뀌지 않습니다. 대표 포켓몬이 기절하면 파티 1번부터 차례로 기절하지 않은 첫 포켓몬이 바탕화면 창과 데리고 걷는 포켓몬으로 나오고, 회복하면 다시 1번으로 돌아옵니다.",
+    ],
+  },
+  {
     version: "1.12.2",
     date: "2026-12-14",
     items: [
