@@ -93,8 +93,8 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
       "tc-town": [57, 133, 42, 28],
     };
     expect(Object.keys(before).length).toBe(45);
-    // 지도 폴더의 (밑줄로 시작하지 않는) 지도는 이 45장 + 금빛시티 + 챔피언로드 1~3층 + 석영고원뿐이다. 새 지도가 생기면 이 시험이 알려 준다.
-    expect(all.map((m) => m.id).sort()).toEqual([...Object.keys(before), "jh-goldenrod", "champion-road-1", "champion-road-2", "champion-road-3", "indigo-plateau"].sort());
+    // 지도 폴더의 (밑줄로 시작하지 않는) 지도는 이 45장 + 금빛시티 + 챔피언로드 1~3층 + 석영고원 + 바람못마을이다. 새 지도가 생기면 이 시험이 알려 준다.
+    expect(all.map((m) => m.id).sort()).toEqual([...Object.keys(before), "jh-goldenrod", "champion-road-1", "champion-road-2", "champion-road-3", "indigo-plateau", "jh-windpond"].sort());
     for (const [id, [x, y, w, h]] of Object.entries(before)) {
       const m = all.find((g) => g.id === id)!;
       expect(lay.origins.get(id), `${id} 자리`).toEqual({ x, y });
@@ -109,6 +109,26 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
     for (const id of Object.keys(before)) expect(without.origins.get(id), `${id} 금빛시티 없이`).toEqual(lay.origins.get(id));
     // 연결로만 놓았을 때(고정 없이)는 따로 덩어리다: 고정이 바꾸는 것은 금빛시티 덩어리뿐
     expect(layoutWorld(all).groups.get("jh-goldenrod")).not.toBe(layoutWorld(all).groups.get("plaza"));
+  });
+  it("바람못마을: 광장 북동쪽에서 왕복하고 센터와 쉼터에 걸어갈 수 있다", () => {
+    const village = load("jh-windpond");
+    expect(layoutAll(all, "tc-town").origins.get(village.id)).toEqual({ x: 64, y: 32 });
+    const outside = reach(plaza, [plaza.start.x, plaza.start.y]);
+    const inside = reach(village, [village.start.x, village.start.y]);
+    const incoming = plaza.warps.filter((w) => w.target === village.id);
+    expect(incoming).toHaveLength(2);
+    for (const w of incoming) {
+      expect(outside.has(`${w.x},${w.y}`)).toBe(true);
+      expect(inside.has(`${w.to.x},${w.to.y}`)).toBe(true);
+      const back = village.warps.find((v) => v.x === w.to.x && v.y === w.to.y + 1);
+      expect(back).toMatchObject({ target: "plaza", to: { x: w.x, y: w.y + 1 } });
+      expect(inside.has(`${back!.x},${back!.y}`)).toBe(true);
+    }
+    expect(inside.has("6,7")).toBe(true);
+    expect(inside.has("17,8")).toBe(true);
+    const col = buildCollision(mapToScene(village));
+    expect(col[3]![16]).toBe("~");
+    expect(col[4]![6]).toBe("#");
   });
   it("광장 남동 길(32~33,29)과 남문 밖 풀밭 길(57~58,53)이 워프로 왕복한다", () => {
     const toGold = plaza.warps.filter((w) => w.target === "jh-goldenrod");

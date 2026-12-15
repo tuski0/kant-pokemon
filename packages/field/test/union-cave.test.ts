@@ -85,6 +85,15 @@ describe("유니온동굴 지도", () => {
     expect(byId("jh-union-b1f").rocks).toEqual([{ x: 8, y: 12 }]);
     expect(byId("jh-union-1f").rocks.length + byId("jh-union-b1f-s").rocks.length + byId("jh-union-b2f").rocks.length).toBe(0);
   });
+  it("B1F: 바위 턱은 아래로 뛰어내릴 수 있지만 역방향으로는 통과하지 못한다", () => {
+    const { col, heights } = colOf("jh-union-b1f");
+    for (const x of [13, 14, 15]) {
+      expect(stepOnGrid(col, x, 12, "down", heights)).toEqual({ x, y: 14 });
+      expect(stepOnGrid(col, x, 14, "up", heights)).toBeNull();
+      const blockedLanding = col.map((row, y) => y === 14 ? row.slice(0, x) + "#" + row.slice(x + 1) : row);
+      expect(stepOnGrid(blockedLanding, x, 12, "down", heights)).toBeNull();
+    }
+  });
   it("1F 남쪽 출구(원작 33번도로 쪽)는 33번도로(jh-r33)로 이어진다(2026-12-07): 문 칸 없이 워프", () => {
     const m = byId("jh-union-1f");
     expect(m.doors).toEqual([]);

@@ -30,6 +30,7 @@ trainer: 8,6 right tc-sf-4 trainer 보더 태그 | 어이, 거기! 시선이 마
 # 괴력 바위(원작처럼 괴력 포켓몬으로 민다: 뱃지 1개 이상 + 파티에 괴력)
 boulder: 26,16
 boulder: 29,19
+# 나무다리는 배경의 두 줄에서 벽 경계를 가로지른다.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRRRRRRRRRRRRR
@@ -49,8 +50,8 @@ RRR:,,,,iiiiii,,,,,,,,.R..L.:...Riiiiiiiii.:...;:....RRR
 RRR.,,,,iiiiii,,,,,,,,.R..:.;..:Riiiiiiiii;...L..;.:.RRR
 RRR.,,,,iiiiii,,,,,,,,.R:....:;.Riiiiiiiii..;....:.;.RRR
 RRR.,,,,,,,,,,,,,,,,,,:R.;.:....Riiiiiiiii:...;:....:RRR
-RRR.,,,,,,,,,,,,,,,,,,.R.:.;..BBRBBBBBBBBBB..:..;.:..RRR
-RRR:,,,,,,,,,,,,,,,,,,;R....:;BBRBBBBBBBBBB,,,,,,,,..RRR
+RRR.,,,,,,,,,,,,,,,,,,.R.:.;..BBBBBBBBBBBBB..:..;.:..RRR
+RRR:,,,,,,,,,,,,,,,,,,;R....:;BBBBBBBBBBBBB,,,,,,,,..RRR
 RRR;,,,,,,,,,,,,,,L,,,.R;.:....;R,,,,,,,,,,,,,,,,,,:;RRR
 RRR.,,,,,,,,L,,,,,,,,,.R:.;..:..R,,,,,,,,,,,,L,,,,,..RRR
 RRRR,,,,,,,,,,,,,,,,,,:R...:;...R,,,,,,,,,,,,,,,,,,RRRRR

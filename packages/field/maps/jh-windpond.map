@@ -1,0 +1,31 @@
+# 바람못마을: 3세대의 작은 시골 마을을 참고한 짧은 휴식 장소.
+id: jh-windpond
+name: 바람못마을
+region: yd
+section: town
+start: 10,12
+world: 64,32
+legend: T = treeHgss
+legend: . = grassHgss
+building: center 5,2
+door: 6,6 -> windpond-center 바람못 포켓몬센터
+warp: 10,13 -> plaza 26,1 down
+warp: 11,13 -> plaza 27,1 down
+sign: 6,9 ↓ 광장. 북쪽 센터에서는 포켓몬을 쉬게 할 수 있다.
+sign: 17,9 바람못 쉼터. 바람이 멎으면 물 위에 나무 그림자가 비친다.
+ground:
+TTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTT
+TT.*+.....*+*+.~~~~~~.TT
+TT.+*.....*+*+.~~~~~~.TT
+TT.............~~~~~~.TT
+TT.............~~~~~~.TT
+TT............f*+f*+f*TT
+TT....=============...TT
+TT....=============...TT
+TT....S....==....S....TT
+TT.*+f*+f..==.........TT
+TT.........==....*+f*+TT
+TTTTTTTTTT==TTTTTTTTTTTT
+TTTTTTTTTT==TTTTTTTTTTTT
+end
