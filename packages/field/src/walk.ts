@@ -65,6 +65,15 @@ export function initialWalk(x: number, y: number, facing: Dir = "down"): WalkSta
   return { x, y, facing, move: null, turn: 0, idleMs: 1000, leg: 0 };
 }
 
+/** 계단도 저장 가능한 바닥이다. 실내 진입 때 저장되는 문 칸은 통상 퇴장 위치인 문 앞으로 돌려준다. */
+export function resumeFieldCell(collision: string[], saved: { x: number; y: number } | null): { x: number; y: number } | null {
+  if (!saved) return null;
+  const { x, y } = saved;
+  const cell = collision[y]?.[x] ?? "#";
+  if (cell === "D") return ".g^".includes(collision[y + 1]?.[x] ?? "#") ? { x, y: y + 1 } : null;
+  return ".g^~".includes(cell) ? saved : null;
+}
+
 export function modeOf(input: Pick<WalkInput, "run" | "bike">): MoveMode {
   return input.bike ? "bike" : input.run ? "run" : "walk";
 }
@@ -115,6 +124,32 @@ export function advance(prev: WalkState, world: WalkWorld, input: WalkInput, dtM
     };
   }
   return st;
+}
+
+/**
+ * 필드 화면은 한 프레임에 하나의 출발과 하나의 도착만 처리한다.
+ * 프레임이 길어도 새로 시작한 걸음은 다음 프레임에서 끝내고, 점프·하차·워프 등은
+ * 해당 칸의 처리가 끝나기 전에 다음 걸음을 시작하지 않는다. 남은 시간은 다음 프레임에 쓴다.
+ */
+export function advanceFrame(
+  st: WalkState, world: WalkWorld, input: WalkInput, dt: number,
+  pauseAt: (x: number, y: number) => boolean,
+): { state: WalkState; carry: number } {
+  const m = st.move;
+  const remaining = m ? m.duration - m.elapsed : 0;
+  const stop = m && dt >= remaining && (
+    m.jump || (m.mode === "surf" && world.collision[m.toY]?.[m.toX] !== "~") || pauseAt(m.toX, m.toY)
+  );
+  const used = Math.min(dt, remaining + (stop ? 0 : STEP_MS.bike - 1));
+  return { state: advance(st, world, input, used), carry: dt - used };
+}
+
+/** 승선은 바라보던 물 칸이 현재도 비어 있고 다리 아래층까지 걸을 수 있을 때만 시작한다. */
+export function boardSurfStep(st: WalkState, world: WalkWorld, water: { x: number; y: number }): WalkState | null {
+  if (st.move || st.layer === 1 || world.collision[water.y]?.[water.x] !== "~") return null;
+  const next = advance({ ...st, turn: 0 }, { ...world, surf: true }, { dir: st.facing, run: false, bike: false }, 1);
+  const m = next.move;
+  return m && !m.jump && m.toX === water.x && m.toY === water.y && m.toLayer === 0 ? next : null;
 }
 
 /** 그릴 위치(칸 단위 소수)와 점프 높이(칸 단위). */

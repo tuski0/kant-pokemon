@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
 import { PRESENCE_MAX_COORD, PRESENCE_RANGE, type PresencePos } from "@kant/shared";
 import type { WsRegistry } from "./ws-registry.js";
+import { arrivalLayer, type PresenceWorld, type Traversal } from "./fieldPosition.js";
+import type { Layer } from "@kant/field";
 
 const DIRS = new Set(["up", "down", "left", "right"]);
 const MODES = new Set(["walk", "run", "bike", "surf"]);
@@ -11,6 +13,8 @@ interface Entry extends PresencePos {
   name: string;
   trainer: string | null;
   at: number;
+  layer: Layer;
+  traversal?: Traversal;
 }
 
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) =>
@@ -26,6 +30,8 @@ export class Presence {
     private now: () => number = Date.now,
     /** 칸 보고를 받을 때마다 부르는 곳(가 본 마을 기록). 메모리 확인만 하고 처음일 때만 DB 를 쓴다. */
     private onCell: ((id: string, x: number, y: number) => void) | null = null,
+    private world: PresenceWorld | null = null,
+    private surfing: (id: string) => boolean = () => false,
   ) {}
 
   static parse(v: unknown): PresencePos | null {
@@ -51,20 +57,32 @@ export class Presence {
     return { type: "presence" as const, id, name: e.name, trainer: e.trainer, x: e.x, y: e.y, dir: e.dir, mode: e.mode, ms: e.ms };
   }
 
+  /** 비전머신 조건을 통과한 현재 칸에서만 특수 이동을 허용한다. */
+  allowTraversal(id: string, move: Traversal) {
+    const from = this.entries.get(id);
+    if (from) from.traversal = move;
+  }
+
   update(id: string, raw: unknown) {
     const pos = Presence.parse(raw);
     if (!pos) return;
-    this.onCell?.(id, pos.x, pos.y);
     const t = this.now();
     const prev = this.entries.get(id);
-    if (prev && pos.ms > 0 && t - prev.at < MIN_GAP_MS) return;
+    const layer = this.world ? arrivalLayer(this.world, prev, pos, this.surfing(id)) : 0;
+    if (layer === null) return;
+    this.onCell?.(id, pos.x, pos.y);
+    // 한 번에 여러 걸음이 와도 다음 걸음을 검사할 기준 칸은 놓치지 않는다.
+    // 중계에만 간격을 적용하고, 범위를 벗어나는 경우에는 퇴장 알림을 보낸다.
+    const quiet = prev && pos.ms > 0 && t - prev.at < MIN_GAP_MS;
     const who = prev ? { name: prev.name, trainer: prev.trainer } : this.who(id);
-    const cur: Entry = { ...pos, ...who, at: t };
+    const cur: Entry = { ...pos, ...who, at: quiet ? prev.at : t, layer };
+    if (prev && prev.x === pos.x && prev.y === pos.y) cur.traversal = prev.traversal;
     this.entries.set(id, cur);
     for (const [other, o] of this.entries) {
       if (other === id) continue;
       const inNew = near(cur, o);
       const inOld = prev ? near(prev, o) : false;
+      if (quiet && inOld === inNew) continue;
       if (inNew) {
         this.reg.sendToAccount(other, this.view(id, cur));
         if (!inOld) this.reg.sendToAccount(id, this.view(other, o));
@@ -73,6 +91,7 @@ export class Presence {
         this.reg.sendToAccount(id, { type: "presence_leave", id: other });
       }
     }
+    return cur;
   }
 
   /** 중계 중인 마지막 위치(없으면 null). 파도타기·전설 포켓몬의 위치 확인에 쓴다. */

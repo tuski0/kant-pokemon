@@ -270,6 +270,9 @@ importers:
       '@kant/battle':
         specifier: workspace:*
         version: link:../../packages/battle
+      '@kant/field':
+        specifier: workspace:*
+        version: link:../../packages/field
       '@kant/gamedata':
         specifier: workspace:*
         version: link:../../packages/gamedata

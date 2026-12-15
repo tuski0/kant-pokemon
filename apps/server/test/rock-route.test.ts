@@ -76,6 +76,8 @@ describe("바위깨기·줍기 라우트", () => {
     await pos(0);
     expect((await call("GET", "/pickups")).json()).toEqual({ taken: [] });
     expect((await call("POST", "/pickup/take", { id: "alph-potion" })).json()).toEqual({ error: "too_far" });
+    await pos(1);
+    await pos(2);
     await pos(3);
     expect((await call("POST", "/pickup/take", { id: "alph-potion" })).json()).toEqual({ ok: true, item: "potion", nameKo: "상처약", qty: 1 });
     expect((await call("POST", "/pickup/take", { id: "alph-potion" })).json()).toEqual({ error: "already_taken" });

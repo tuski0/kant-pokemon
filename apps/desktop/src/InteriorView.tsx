@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { advance, currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
+import { currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
+import { advanceInterior } from "./interiorWalk";
 import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, hasTrainers, interiorCollisionNow, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type DevroomCertResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
@@ -306,9 +307,9 @@ export function InteriorView({ visible }: { visible: boolean }) {
       const { visible: vis, interior: it } = live.current;
       if (!st || !vis || !it) return;
       const d = INTERIORS[it.kind];
-      const dt = Math.min(now - last.current, 100);
-      last.current = now;
-      const n = advance(st, { collision: interiorCollisionNow(d, roomState()), heights: d.rows.map((r) => r.split("").map(() => 0)) }, { dir: live.current.place || phase.current !== "idle" ? null : currentDir(held.current), run: false, bike: false }, dt);
+      const dir = live.current.place || phase.current !== "idle" ? null : currentDir(held.current);
+      const { next: n, last: consumed } = advanceInterior(st, interiorCollisionNow(d, roomState()), dir, last.current, now);
+      last.current = consumed;
       walk.current = n;
       if (n.move) {
         const mk = `${n.move.fromX},${n.move.fromY},${n.move.toX},${n.move.toY}`;

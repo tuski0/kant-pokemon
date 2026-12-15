@@ -255,6 +255,50 @@ describe("실내 지도", () => {
     }
     return seen;
   };
+  it("태초 체육관 안내원이 입구 석상을 가로막지 않는다", () => {
+    const d = INTERIORS.gym;
+    const seen = reach(d, d.spawn, { through: "m" });
+    for (const point of ["3,20", "8,20", "9,17"]) expect(seen.has(point), point).toBe(true);
+    expect(signInFront(d, 3, 20, "left")?.text).toContain("관장: 웅");
+    expect(npcInFront(d, 9, 17, "right")?.sheet).toBe("guide");
+  });
+  it("개발자 방 카펫은 연구소와 같고 여섯 명 모두 옆에 서서 대화할 수 있다", () => {
+    const d = INTERIORS.devRoom;
+    const col = interiorCollision(d);
+    const seen = reach(d, d.spawn, { through: "m" });
+    expect(d.bg).toEqual(INTERIORS.alphLab.bg);
+    d.rows.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c === "r" && !d.npcs.some(n => n.x === x && n.y === y)) expect(col[y]![x]).toBe(".");
+      if ("Fho".includes(c)) expect(col[y]![x]).toBe("#");
+    }));
+    for (const n of d.npcs) {
+      expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${n.x + dx!},${n.y + dy!}`))).toBe(true);
+    }
+  });
+  it("차량을 통과하지 않고 승강장에서 행선지 표시판을 읽는다", () => {
+    const d = INTERIORS.stationPlatform;
+    expect(reach(d, d.spawn).has("8,4")).toBe(true);
+    expect(signInFront(d, 8, 4, "up")?.text).toContain("행선지");
+    expect(interiorCollision(d)[3]![8]).toBe("#");
+  });
+  it("알프 입구의 돌, 새싹탑 3층 난간과 리그 기둥은 막고 그 옆 바닥은 연다", () => {
+    const entrance = interiorCollision(INTERIORS.alphEntrance);
+    expect(entrance[6]!.slice(9, 11)).toBe("##");
+    expect(entrance[7]![6]).toBe(".");
+    const tower = interiorCollision(INTERIORS.sprout3);
+    for (const y of [10, 11, 12, 13, 14, 15]) {
+      expect(tower[y]![6]).toBe("#");
+      expect(tower[y]![15]).toBe("#");
+      expect(tower[y]![8]).toBe(".");
+    }
+    const will = interiorCollision(INTERIORS.leagueWill);
+    expect(will[12]![3]).toBe(".");
+    expect(will[18]!.slice(6, 9)).toBe("#.#");
+    const champ = INTERIORS.leagueChampion;
+    const path = reach(champ, champ.spawn, { through: "D" });
+    for (const p of ["6,9", "16,9", "11,25", "11,10", "11,7", "11,27"]) expect(path.has(p), p).toBe(true);
+    for (const p of ["17,16", "17,20", "10,24", "12,25", "11,9"]) expect(path.has(p), p).toBe(false);
+  });
   it("도라지 문은 실내 id 나 이름으로 새싹탑·아카데미·주민 집이 된다", () => {
     expect(interiorKindOfDoor("새싹탑", "jh-town-tower")).toBe("sprout1");
     expect(interiorKindOfDoor("도라지 아카데미", "jh-town-academy")).toBe("academy");

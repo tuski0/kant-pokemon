@@ -56,14 +56,19 @@ describe("파도타기 라우트: POST /field-move surf, POST /wild/start sea", 
     await app.ready();
     const lr = (await app.inject({ method: "POST", url: "/auth/login", payload: { loginId: "alice", password: "password123" } })).json() as LoginResponse;
     const acc = lr.account.id;
-    const ws = await app.injectWS("/ws");
-    const got: { type: string }[] = [];
-    ws.on("message", (d: Buffer) => got.push(JSON.parse(d.toString())));
-    ws.send(JSON.stringify({ type: "auth", token: lr.token }));
-    for (let i = 0; i < 300 && !got.some((m) => m.type === "ready"); i++) await new Promise((r) => setTimeout(r, 10));
+    const connect = async () => {
+      const socket = await app.injectWS("/ws");
+      const got: { type: string }[] = [];
+      socket.on("message", (d: Buffer) => got.push(JSON.parse(d.toString())));
+      socket.send(JSON.stringify({ type: "auth", token: lr.token }));
+      for (let i = 0; i < 300 && !got.some((m) => m.type === "ready"); i++) await new Promise((r) => setTimeout(r, 10));
+      expect(app.wsRegistry.isConnected(acc)).toBe(true);
+      return socket;
+    };
+    let ws = await connect();
     const call = (method: "POST", url: string, payload: object) => app.inject({ method, url, headers: { authorization: `Bearer ${lr.token}` }, payload });
-    const pos = async (x: number) => {
-      ws.send(JSON.stringify({ type: "pos", x, y: 0, dir: "right", mode: "walk", ms: 0 }));
+    const pos = async (x: number, dir = "right", mode = "surf", ms = 223) => {
+      ws.send(JSON.stringify({ type: "pos", x, y: 0, dir, mode, ms }));
       await new Promise((r) => setTimeout(r, 40));
     };
     db.prepare(`INSERT INTO players (id, input_balance, last_input_sync_ms) VALUES (?, 0, 0) ON CONFLICT(id) DO NOTHING`).run(acc);
@@ -73,13 +78,19 @@ describe("파도타기 라우트: POST /field-move surf, POST /wild/start sea", 
        VALUES ('c1', ?, 7, 50, ?, 1, 1, 0, 31, 31, 31, 31, 31, 31, 'starter', 0, 0, ?)`,
     ).run(acc, FAKE_EXPERIENCE["medium-fast"][49], JSON.stringify([{ moveId: FIELD_MOVE_IDS.surf, pp: 15, maxPp: 15 }, { moveId: 1, pp: 35, maxPp: 35 }]));
 
-    await pos(1); // 땅 끝
+    await pos(1, "right", "walk", 0); // 땅 끝
     expect((await call("POST", "/wild/start", { section: 4, sea: true })).json()).toEqual({ error: "not_surfing" });
     expect((await call("POST", "/field-move", { move: "surf", x: 1, y: 0 })).json()).toEqual({ error: "not_water" });
     expect((await call("POST", "/field-move", { move: "surf", x: 5, y: 0 })).json()).toEqual({ error: "too_far" });
     expect((await call("POST", "/field-move", { move: "surf", x: 2, y: 0 })).json()).toEqual({ ok: true, byNameKo: "종7" });
     // 물 위로 나가기 전(아직 땅 칸 위치)에는 바다 만남이 안 된다
     expect((await call("POST", "/wild/start", { section: 4, sea: true })).json()).toEqual({ error: "not_surfing" });
+    await pos(2);
+    ws.close();
+    for (let i = 0; i < 300 && app.wsRegistry.isConnected(acc); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(app.wsRegistry.isConnected(acc)).toBe(false);
+    ws = await connect();
+    await pos(2, "right", "surf", 0); // 기존 소켓의 마지막 위치 자동 재전송
     await pos(3);
     const r = await call("POST", "/wild/start", { section: 4, sea: true });
     expect(r.statusCode).toBe(200);
@@ -87,7 +98,8 @@ describe("파도타기 라우트: POST /field-move surf, POST /wild/start sea", 
     expect(anyPeriodSea(4).some((e) => e.id === enemy.speciesId && enemy.level >= e.min && enemy.level <= e.max)).toBe(true);
     // 땅을 밟으면 내린다
     db.prepare(`DELETE FROM wild_battles WHERE account_id = ?`).run(acc);
-    await pos(1);
+    await pos(2, "left");
+    await pos(1, "left");
     expect((await call("POST", "/wild/start", { section: 4, sea: true })).json()).toEqual({ error: "not_surfing" });
     ws.close();
   });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { advance, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
+import { advanceFrame, boardSurfStep, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, resumeFieldCell, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
 import { fieldKeysEnabled, useFieldKeysEnabled } from "./fieldInput";
 import { blockOccupied, blockedCells } from "./fieldBlock";
 import { giftToastLines } from "./boxGift";
@@ -967,6 +967,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       });
   };
 
+  // 일반 걸음과 파도타기 승선이 같은 임시 장애물을 보게 한다.
+  const collisionNow = (r: Resources, st: WalkState) => {
+    const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
+    return blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...berriesNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r))]), mine);
+  };
+
   const tick = useCallback(
     (now: number) => {
       raf.current = 0;
@@ -974,13 +980,15 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const st = walk.current;
       if (!r || !st || !visibleRef.current || warping.current) return;
       const dt = Math.min(now - last.current, 100);
-      last.current = now;
       const inp = slideDir.current && !surfing.current ? { ...input(), dir: slideDir.current, run: false, bike: false } : input();
       // 다른 플레이어가 있는 칸은 막는다(내가 서 있는 칸·도착 칸은 제외해 겹쳤을 때 빠져나갈 수 있다).
-      const mine = [{ x: st.x, y: st.y }, ...(st.move ? [{ x: st.move.toX, y: st.move.toY }] : [])];
-      const collision = blockOccupied(r.world.collision, blockedCells([...others.current.values()].map((o) => o.w), [...treesNow(r), ...rocksNow(r), ...bouldersNow(r), ...pickupsNow(r), ...berriesNow(r), ...legendsNow(r), ...trainerBlockCells(trainersNow(r))]), mine);
-      walk.current = advance(st, { collision, heights: r.heights, surf: surfing.current, bridges: r.world.bridges }, inp, dt);
+      const collision = collisionNow(r, st);
+      const frame = advanceFrame(st, { collision, heights: r.heights, surf: surfing.current, bridges: r.world.bridges }, inp, dt, (x, y) =>
+        !!warpAt(r.world.warps, x, y) || r.world.collision[y]?.[x] === "D" || iceAt(r, x, y) || !!slideDir.current);
+      last.current = now - frame.carry;
+      walk.current = frame.state;
       const n = walk.current;
+      if (!n.move && st.move && surfing.current && dismounts(r.world.collision, n.x, n.y)) surfing.current = false;
       announce(n, inp);
       // 데리고 걷기: 내가 한 칸 걸음을 시작하면 포켓몬은 내가 있던 칸으로 같은 시간 동안 걸어간다.
       if (n.move) {
@@ -994,7 +1002,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const arrived = st.move && (!n.move || n.move.toX !== st.move.toX || n.move.toY !== st.move.toY) ? { x: st.move.toX, y: st.move.toY } : null;
       if (arrived) {
         reportCell(r, arrived.x, arrived.y);
-        if (surfing.current && dismounts(r.world.collision, arrived.x, arrived.y)) surfing.current = false; // 땅을 밟으면 내린다
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
         slideDir.current = !warp && !surfing.current && iceAt(r, arrived.x, arrived.y) && st.move ? st.move.dir : null;
         // 챔피언로드 문: 서버가 아는 뱃지 수(서로 다른 뱃지)가 조건 이상일 때만 안으로 순간 이동하고, 모자라면 안내만 한다.
@@ -1021,7 +1028,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const othersMoving = [...others.current.values()].some((o) => o.w.ms > 0 && t - o.w.t0 < o.w.ms + 50);
       const fw = follower.current;
       const followerMoving = !!fw && fw.ms > 0 && t - fw.t0 < fw.ms + 50;
-      if (n.move || inp.dir || n.turn > 0 || othersMoving || followerMoving) raf.current = requestAnimationFrame(tick);
+      if (n.move || inp.dir || slideDir.current || n.turn > 0 || othersMoving || followerMoving) raf.current = requestAnimationFrame(tick);
     },
     [draw, announce, reportCell, startWarp],
   );
@@ -1385,6 +1392,9 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const water = waterInFront(r.world.collision, { x: st.x, y: st.y, facing: st.facing });
     if (!water) return false;
     if (surfBusy.current) return true;
+    // 다리 위에서 물속으로 내려가거나 다리 끝에서 갑판 아래로 들어갈 수 없다.
+    const board = (rr: Resources, cur: WalkState) => boardSurfStep(cur, { collision: collisionNow(rr, cur), heights: rr.heights, bridges: rr.world.bridges }, water);
+    if (!board(r, st)) return false;
     surfBusy.current = true;
     keys.current = { held: [], run: false, bike: keys.current.bike };
     invoke<{ ok: true; byNameKo: string }>("field_move", { move: "surf", x: water.x, y: water.y })
@@ -1400,10 +1410,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
             const cur = walk.current;
             const rr = res.current;
             if (!cur || !rr) return;
+            const next = board(rr, cur);
+            if (!next) {
+              sentKey.current = "";
+              announce(cur, input());
+              return;
+            }
             surfing.current = true;
             keys.current.bike = false; // 자전거는 내려놓는다
             // 바라보던 물 칸으로 한 걸음 나간다
-            walk.current = advance(cur, { collision: rr.world.collision, heights: rr.heights, surf: true }, { dir: cur.facing, run: false, bike: false }, 1);
+            walk.current = next;
             kickRef.current();
           },
         });
@@ -1708,14 +1724,28 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         res.current = r;
         // 바다 위에서 끝냈다면 그 칸에서 이어 간다(파도타기 중으로 서버에 다시 알린다. 안 되면 땅으로 걸어 나가면 된다).
         const onWater = !!saved && isWaterCell(r.world.collision, saved.x, saved.y);
-        const spot = saved && (walkable(r.world, saved.x, saved.y) || onWater) ? saved : plazaCenter(r.world);
+        const spot = resumeFieldCell(r.world.collision, saved) ?? plazaCenter(r.world);
         walk.current = initialWalk(spot.x, spot.y);
         reportCell(r, spot.x, spot.y);
+        surfing.current = onWater;
         sentKey.current = "";
         announce(walk.current, input());
         if (onWater && saved) {
-          surfing.current = true;
-          invoke("field_move", { move: "surf", x: saved.x, y: saved.y }).catch(() => (surfing.current = false));
+          // send_position은 전송 대기열에 들어간다. HTTP 요청이 첫 위치보다 빨랐을 때만 재시도한다.
+          for (const delay of [0, 200, 500]) {
+            if (delay) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+            if (dead) return;
+            try {
+              await invoke("field_move", { move: "surf", x: saved.x, y: saved.y });
+              break;
+            } catch (error) {
+              if (dead) return;
+              if (String(error) === "no_position" && delay !== 500) continue;
+              surfing.current = false;
+              break;
+            }
+          }
+          if (dead) return;
         }
         if (r.tileCells > 0) {
           // 첫 화면에 걸리는 둘레 조각만 기다린다. 못 받은 조각은 비워 두고 아래 뒤 받기에서 다시 시도한다.

@@ -46,6 +46,18 @@ export class SurfState {
     return this.on.has(accountId);
   }
 
+  /** 재연결 후 서버가 수락한 물 위의 위치에서만, 최초 승선과 같은 조건으로 상태를 복구한다. */
+  resume(db: Database.Database, data: LoadedGameData, accountId: string): void {
+    if (this.active(accountId)) return;
+    const p = this.posOf(accountId);
+    if (!p || !this.world?.isWater(p.x, p.y)) return;
+    try {
+      this.board(db, data, accountId, p);
+    } catch (error) {
+      if (!(error instanceof FieldMoveError)) throw error;
+    }
+  }
+
   /** 칸 보고. 물이 아닌 칸에 서 있으면 파도타기를 끝낸다. */
   observe(accountId: string, x: number, y: number): void {
     if (this.on.has(accountId) && this.world && !this.world.isWater(x, y)) this.on.delete(accountId);

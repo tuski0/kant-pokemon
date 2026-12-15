@@ -1,6 +1,7 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
+import { loadPresenceWorld } from "./fieldPosition.js";
 import { KeyRelay } from "./keyrelay.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
@@ -310,7 +311,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const presence: Presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => {
     visits.record(id, x, y);
     surf.observe(id, x, y);
-  });
+  }, loadPresenceWorld(fieldDir), (id) => surf.active(id));
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -1369,8 +1370,13 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
       // 파도타기는 올라탈 물 칸을 서버가 확인하고 상태를 기억한다(나머지 기술은 조건만 확인).
       if (body.move === "surf") return surf.board(db, g.data, g.account.id, { x: body.x, y: body.y });
       // 암벽오르기는 조건에 더해 내 위치가 암벽 앞인지도 서버가 확인한다.
-      if (body.move === "rockclimb") return rockClimbCheck(db, g.data, rockClimbWorld, g.account.id, presence.positionOf(g.account.id));
+      if (body.move === "rockclimb") {
+        const result = rockClimbCheck(db, g.data, rockClimbWorld, g.account.id, presence.positionOf(g.account.id));
+        presence.allowTraversal(g.account.id, "rockclimb");
+        return result;
+      }
       const res = fieldMove(db, g.data, g.account.id, body.move);
+      if (body.move === "waterfall") presence.allowTraversal(g.account.id, "waterfall");
       // 바위깨기: 부술 때 약 30% 로 꼬마돌이 튀어나온다(서버가 굴려 표를 주고, 앱이 바로 야생 전투 시작을 요청한다).
       if (body.move === "rock") {
         const ctx = wildCtx();
@@ -1729,7 +1735,12 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
         else if (msg?.type === "pause") boxTimer.setPaused(accountId, ws, true);
         else if (msg?.type === "resume") boxTimer.setPaused(accountId, ws, false);
         else if (msg?.type === "pos") {
-          presence.update(accountId, msg);
+          const accepted = presence.update(accountId, msg);
+          if (!accepted) return;
+          // 소켓 재연결 시 앱은 마지막 위치만 재전송한다. 물 위였다면 기존 승선 조건을 다시 확인한다.
+          if (accepted.mode === "surf" && accepted.layer === 0 && gameData && !trades?.active(accountId) && !duels?.inDuel(accountId)) {
+            surf.resume(db, gameData, accountId);
+          }
           if (leagueActive.delete(accountId)) leagueReset(db, accountId); // 포켓몬리그 연전 중 필드로 나갔다
         }
         else if (msg?.type === "pos_hide") presence.leave(accountId);
