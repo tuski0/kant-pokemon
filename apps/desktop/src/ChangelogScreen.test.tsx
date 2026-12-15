@@ -39,7 +39,7 @@ describe("ChangelogScreen", () => {
     await flush();
     const heads = Array.from(document.querySelectorAll(".cl-ver h3")).map((h) => h.textContent ?? "");
     expect(heads.length).toBe(CHANGELOG.length);
-    expect(heads[0]).toContain("v1.12.4");
+    expect(heads[0]).toContain(versionLabel(CHANGELOG[0]!.version));
     expect(heads[heads.length - 1]).toContain("v0.1.0");
     expect(document.querySelector(".cl-now")?.textContent).toContain("v1.12.4");
     expect(document.querySelector(".cl-ver.cur h3")?.textContent).toContain("v1.12.4");

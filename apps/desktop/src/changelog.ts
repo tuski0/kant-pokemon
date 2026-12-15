@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.0",
+    date: "2026-12-16",
+    items: [
+      "광장 북동쪽에 바람못마을이 열렸습니다. 연못 옆에서 쉬거나 포켓몬센터에 들른 뒤 광장으로 돌아올 수 있습니다.",
+      "유니온동굴 지하 1층의 바위 턱은 아래로만 뛰어내릴 수 있습니다. 쌍둥이섬 나무다리와 동굴·실내에서 그림과 어긋나던 길을 고쳤습니다.",
+    ],
+  },
+  {
     version: "1.12.4",
     date: "2026-12-14",
     items: [
