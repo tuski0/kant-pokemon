@@ -39,6 +39,12 @@ function reach(id: string): Set<string> {
 }
 
 describe("몰타르산 4장: 원작에서 닿는 아이템·출구에 모두 닿는다", () => {
+  it("아래층의 배경 석순은 막고 지하로 이어지는 통로는 보존한다", () => {
+    const { col } = load("jh-4-low");
+    expect(col[32]![13]).toBe("#");
+    expect(col[57]![67]).toBe("#");
+    expect(stepOnGrid(col, 50, 43, "down")).toEqual({ x: 50, y: 44 });
+  });
   for (const id of ["jh-4-cave", "jh-4-up", "jh-4-low", "jh-4-base"]) {
     it(`${id}: 줍기·워프 칸이 모두 닿는다`, () => {
       const seen = reach(id);

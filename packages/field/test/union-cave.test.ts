@@ -85,6 +85,12 @@ describe("유니온동굴 지도", () => {
     expect(byId("jh-union-b1f").rocks).toEqual([{ x: 8, y: 12 }]);
     expect(byId("jh-union-1f").rocks.length + byId("jh-union-b1f-s").rocks.length + byId("jh-union-b2f").rocks.length).toBe(0);
   });
+  it("1F: 통로 옆에 그려진 석순 위에는 설 수 없다", () => {
+    const { col } = colOf("jh-union-1f");
+    for (const [x, y] of [[7, 4], [9, 4], [8, 10], [30, 17], [19, 44], [28, 49]]) {
+      expect(col[y]![x]).toBe("#");
+    }
+  });
   it("B1F: 바위 턱은 아래로 뛰어내릴 수 있지만 역방향으로는 통과하지 못한다", () => {
     const { col, heights } = colOf("jh-union-b1f");
     for (const x of [13, 14, 15]) {

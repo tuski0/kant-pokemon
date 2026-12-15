@@ -164,6 +164,17 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
     }
     expect(stepOnGrid(col, 31, 20, "right", scene.heights)).toBeNull();
   });
+  it("쌍둥이섬 B2F~B4F: 바깥의 빈 칸과 바위 난간으로 걸어 나갈 수 없다", () => {
+    for (const [id, cells] of [
+      ["tc-5-cave-b2", [[22, 3], [45, 6], [52, 10], [36, 28]]],
+      ["tc-5-cave-b3", [[38, 3], [42, 4], [42, 6], [27, 27]]],
+      ["tc-5-cave-b4", [[6, 3], [29, 4], [46, 5]]],
+    ] as const) {
+      const scene = mapToScene(byId(id));
+      const col = buildCollision(scene);
+      for (const [x, y] of cells) expect(col[y]![x], `${id} ${x},${y}`).toBe("#");
+    }
+  });
   it("B4F: 전설 포켓몬(아르티노) 칸이 걸을 수 있는 땅이고, 사다리 6개가 B3F 와 짝이다", () => {
     const b4 = byId("tc-5-cave-b4");
     expect(b4.legendaries).toEqual([{ x: 29, y: 23, id: "articuno", species: 144, level: 50 }]);

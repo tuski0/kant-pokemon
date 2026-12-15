@@ -31,18 +31,19 @@ trainer: 8,6 right tc-sf-4 trainer 보더 태그 | 어이, 거기! 시선이 마
 boulder: 26,16
 boulder: 29,19
 # 나무다리는 배경의 두 줄에서 벽 경계를 가로지른다.
+# 스프라이트 바깥과 최상단 외벽은 그림과 같은 위치에서 막는다.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRFFFFFFFFFFFFFFFFFFFFFFFRRRRRRRRRRRRRRRRRRRR
-RRRRRRRRRHHHH..:..;.:....;....:.;..:HHHHHHHHRRRRRRRRRRRR
-RRRRRRRHHFFFF;....:.;..:...;:....:;.FFFFFFFFHHRRRRRRRRRR
+RRRRRRRRRHHHHRRRRRRRRRRRRRRRRRRRRRRRHHHHHHHHRRRRRRRRRRRR
+RRRRRRRHHFFFFRRRRRRRRRRRRRRRRRRRRRRRFFFFFFFFHHRRRRRRRRRR
 RRRRRRHFF..:...;:....:;...:..;.:....;....:.;FFHHRRRRRRRR
-RRRRRHF,,,,,,,,,,;.:....;....:.;..:...;:....:;FFHHRRRRRR
+RRRRRHF,,,,,,,,,,;.:....;....:.;..:...;:....:RFFHHRRRRRR
 RRRRHF,,,,,,,,,,,:.;..:...;:....:;...:..;.:....;FFHRRRRR
 RRRHF,,,,,,,,,,,,...:;...:..;.:...,,,,,,,,,,,,,,,,FHHRRR
 RRRF.,,,,,,,,,,,,.iiiiiiiiiiii;..:,,,,,,,,,,,,,,,,,FFRRR
-RRR.,,,,,,,,,,,,,,iiiiiiiiiiii.:;.,,,,,,,,,,,,,,,,,:.RRR
+RRR.,,,,,,,,,,,,,,iiiiiiiiiiii.:;.,,,,,,,,,,,,,,,,,:RRRR
 RRR.,,,,,,,,,,,,,,iiiiiiiiiiii....,,,,,,,,,,,,,,,,,..RRR
 RRR.,,,,,,,,,,,,,,iiiiiiiiiiii..:.,,,,,,,,,,,,,,,,,.:RRR
 RRR;,,,,iiiiii,,,,,,,L.RFFFFFFFFRiiiiiiiii...;....:.;RRR
@@ -60,7 +61,7 @@ RRRR,,,,,,,,,,,,,,,,,,.FFFF..FFFF,,,,L,,,,,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,,,,,,,,....:;...:.,,,,,,,,,,,,,,,,,,RRRRR
 RRRR,,,,,,,,,,,,,,,,,,;.:....;...,,,,,,,,,,,,,,,,,,RRRRR
 RRRRR..:..;.:....;....:.;..:...;:....:;...:..;.:..RRRRRR
-RRRRRR....:.;..:...;:....:;...:..;.:....;....:.;.RRRRRRR
+RRRRRR....:.;..:...;:....:;...:..;RRRRR.;....:.;.RRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

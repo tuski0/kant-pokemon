@@ -109,6 +109,11 @@ describe("챔피언로드 1F·2F·3F (원작 HGSS 그림 지도)", () => {
     expect(f2.warps.map((w) => w.target).sort()).toEqual(["champion-road-1", "champion-road-3", "champion-road-3", "champion-road-3", "champion-road-3"]);
   });
 
+  it("배경에서 확인한 석순은 일반 벽으로 막고 기존 바위와 사다리는 유지한다", () => {
+    for (const [id, x, y] of [
+      ["champion-road-1", 21, 39], ["champion-road-2", 61, 7], ["champion-road-3", 54, 31],
+    ] as const) expect(col.get(id)?.[y]?.[x], id).toBe("#");
+  });
   it("입구에서 걸어(괴력 바위 칸은 밀어 열 수 있는 칸으로 본다) 3F 출구 칸까지 닿는다", () => {
     const r = reach({ id: "champion-road-1", x: 34, y: 46 });
     expect(r.has("champion-road-3:38,6")).toBe(true);
