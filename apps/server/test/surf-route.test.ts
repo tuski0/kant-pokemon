@@ -86,7 +86,8 @@ describe("파도타기 라우트: POST /field-move surf, POST /wild/start sea", 
     // 물 위로 나가기 전(아직 땅 칸 위치)에는 바다 만남이 안 된다
     expect((await call("POST", "/wild/start", { section: 4, sea: true })).json()).toEqual({ error: "not_surfing" });
     await pos(2);
-    ws.close();
+    // 실제 연결이 갑자기 끊기는 경우를 재현한다. 주입 소켓의 정상 종료 핸드셰이크에는 의존하지 않는다.
+    ws.terminate();
     for (let i = 0; i < 300 && app.wsRegistry.isConnected(acc); i++) await new Promise((r) => setTimeout(r, 10));
     expect(app.wsRegistry.isConnected(acc)).toBe(false);
     ws = await connect();
