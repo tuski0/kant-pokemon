@@ -83,6 +83,22 @@ describe("/field", () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toBe("image/png");
   });
+  it("이동 판정과 상호작용에 필요한 필드 장애물 그림을 모두 내려준다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
+    const names = ["tree-cut.png", "rock-smash.png", "boulder.png", "berry-tree.png", "pickup.png", "bridge-deck.png"];
+    const app = mk(dir);
+    try {
+      for (const name of names) fs.writeFileSync(path.join(dir, name), Buffer.from([7]));
+      for (const name of names) {
+        const response = await app.inject({ method: "GET", url: `/field/${name}` });
+        expect(response.statusCode, name).toBe(200);
+        expect(response.headers["content-type"], name).toBe("image/png");
+      }
+    } finally {
+      await app.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("목록에 없는 이름·경로 탈출·없는 파일은 404", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
     fs.writeFileSync(path.join(dir, "world.json"), "{}");

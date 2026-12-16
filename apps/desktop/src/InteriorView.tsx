@@ -8,7 +8,7 @@ import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
 import { useUi } from "./ui";
 import { interiorCamera } from "./interiorCamera";
-import { drawInterior, TILE as T } from "./interiorArt";
+import { drawInterior, drawInteriorBackground, drawInteriorForeground, TILE as T } from "./interiorArt";
 import { approachPath, faceToward, orderHint, sightedBy } from "./gymSight";
 import { startSession } from "./BattleScreen";
 import { pickedBallIndexes } from "./alphHidden";
@@ -212,7 +212,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       // 원작 화면을 배경으로 쓴다(그림이 올 때까지는 빈 바닥색).
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, d.w * T, d.h * T);
-      if (bgImg.current) ctx.drawImage(bgImg.current, d.bg.x, d.bg.y, d.bg.w, d.bg.h, 0, 0, d.w * T, d.h * T);
+      if (bgImg.current) drawInteriorBackground(ctx, bgImg.current, d);
     } else drawInterior(ctx, d);
     const rs = roomState();
     // 알프 숨은 방: 안 주운 몬스터볼만 원본 그림(볼이 있는)에서 잘라 덮어 그린다
@@ -284,6 +284,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
       actors.push({ y: st.move ? (st.move.elapsed / st.move.duration >= 0.5 ? st.move.toY : st.move.fromY) : st.y, paint: () => sprite(hero, cell.col, cell.row, pos.x, pos.y) });
     }
     actors.sort((a, b) => a.y - b.y).forEach((a) => a.paint());
+    if (d.bg && bgImg.current) drawInteriorForeground(ctx, bgImg.current, d);
     // 시야에 걸린 트레이너 머리 위 "!"
     const ex = exclaim.current ? d.npcs.find((n) => npcKey(n) === exclaim.current) : null;
     if (ex) {

@@ -134,6 +134,13 @@ describe("턱", () => {
     for (let y = 2; y <= 4; y++) r = withCell(r, 6, y, "<");
     expect(validateMap(small(r))).toEqual([]);
   });
+  it("원작 배경의 세로 턱은 한 칸이라도 그림에 맞춰 방향만 적용한다", () => {
+    const map = small(withCell(EMPTY, 6, 4, "<"), "bg: maps/test.png 0,0\n");
+    expect(validateMap(map)).toEqual([]);
+    const col=buildCollision(mapToScene(map));
+    expect(stepOnGrid(col, 7, 4, "left")).toEqual({ x: 5, y: 4 });
+    expect(stepOnGrid(col, 5, 4, "right")).toBeNull();
+  });
   it("내려설 칸이 막혀 있으면 오류", () => {
     expect(msgs(small(withCell(ledgeRows(), 4, 5, "o")))).toContain("내려설 칸");
   });

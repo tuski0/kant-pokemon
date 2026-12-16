@@ -91,10 +91,27 @@ describe("큰 원을 걸어서 한 바퀴 돈다(28번도로가 원을 닫는다
       expect({ x: state.x, y: state.y, move: state.move }).toEqual({ ...end, move: null });
     });
   }
+  it("태초 ③과 28번도로는 통과한 방향으로 한 칸 더 가도 되돌아가지 않는다", () => {
+    const foothill = maps.find(m => m.id === "tc-3")!;
+    const route = maps.find(m => m.id === "jh-r28")!;
+    const a = foothill.warps.filter(w => w.target === route.id);
+    const b = route.warps.filter(w => w.target === foothill.id);
+    expect(a).toHaveLength(2);
+    expect(b).toHaveLength(3);
+    for (const [warps, target, dir, dx] of [[a,route,"right",1],[b,foothill,"left",-1]] as const) {
+      const grid = buildCollision(mapToScene(target));
+      for (const w of warps) {
+        expect(w.dir).toBe(dir);
+        const next = stepOnGrid(grid, w.to.x, w.to.y, dir);
+        expect(next).toEqual({ x: w.to.x + dx, y: w.to.y });
+        expect(target.warps.some(t => t.x === next?.x && t.y === next?.y)).toBe(false);
+      }
+    }
+  });
   it("반대로도 닫힌 원이다: 28번도로 서쪽 끝 <-> 산기슭, 동쪽 끝 <-> 은빛산 아래", () => {
     for (const [a, b] of [
-      [point("jh-r28", 1, 12), point("tc-3", 3, 9)],
-      [point("tc-3", 3, 9), point("jh-r28", 1, 12)],
+      [point("jh-r28", 1, 12), point("tc-3", 11, 17)],
+      [point("tc-3", 11, 17), point("jh-r28", 1, 12)],
       [point("jh-r28", 53, 13), point("jh-5", 2, 34)],
       [point("jh-5", 2, 34), point("jh-r28", 53, 13)],
     ] as const) expect(findRoute(a, b).length).toBeGreaterThan(0);

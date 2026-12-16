@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.13.1",
+    date: "2026-12-16",
+    items: [
+      "동굴과 도로에서 바위, 벽, 계단의 그림과 실제 걸을 수 있는 길이 어긋나던 곳을 고쳤습니다.",
+      "바위 그림이 늦게 뜨거나 로딩에 실패해도 바위를 밟고 지나갈 수 없도록 고쳤습니다.",
+      "금빛시티와 28번도로의 일부 연결에서 같은 방향으로 걸어도 되돌아가던 문제를 고쳤습니다.",
+    ],
+  },
+  {
     version: "1.13.0",
     date: "2026-12-16",
     items: [

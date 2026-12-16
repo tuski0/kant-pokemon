@@ -4,6 +4,7 @@ name: 쌍둥이섬 동쪽 동굴 1층
 region: tc
 section: 6
 indoor: yes
+surf: yes
 start: 10,10
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
@@ -15,8 +16,9 @@ legend: F = seaCaveWallFoot
 legend: L = seaCaveLadder
 bg: maps/hgss/tc-5-cave-1e-bg.png 0,0
 warp: 10,8 -> tc-5-cave-b1 36,23 down
-warp: 10,15 -> tc-5 45,43 down
-warp: 11,15 -> tc-5 45,43 down
+warp: 10,13 -> tc-5 45,43 down
+warp: 11,13 -> tc-5 45,43 down
+# 바깥에서 돌아오는 (10,12)는 유지하고 출구 바로 다음 칸에서 워프한다. 그림 밖까지 걷지 않는다.
 ground:
 RRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRR
@@ -24,14 +26,14 @@ RRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRR
-RRRRRRR~~RR,,RRRRRRRR
-RRRRRRR~~RR,,RRRRRRRR
+RRRRRR~~~~,,,,RRRRRRR
+RRRRRR~~~~R,,,RRRRRRR
 RRRRRR,,,,L,,,RRRRRRR
-RRRRRR,,,,.,,,RRRRRRR
+RRRRRR,,,,.,,,,RRRRRR
 RRRRRR,,,,,,,,,RRRRRR
 RRRRRRR,,,..,,,RRRRRR
-RRRRRRRRR,..,,RRRRRRR
+RRRRRRRR,,..,,RRRRRRR
 RRRRRRRRRR..RRRRRRRRR
-RRRRRRRRRR..RRRRRRRRR
-RRRRRRRRRR..RRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRR
 end

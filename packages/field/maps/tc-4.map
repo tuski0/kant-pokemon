@@ -88,7 +88,7 @@ building: oceanRock 4,106
 building: oceanRock 21,96
 building: oceanRock 24,84
 connect: up 18-19 -> tc-4-link-b -17
-connect: down 24-39 -> tc-5 +0
+connect: down 0-63 -> tc-5 +0
 sign: 18,19 바다는 파도타기로 건넌다. ↓ 먼 바다에 섬이 있다. 돌아가려면 ↑ 게이트와 산 동굴.
 sign: 21,5 ↑ 위쪽 게이트와 산 동굴을 지나면 산기슭(태초 ③). ↓ 아래는 해변과 바다.
 ground:

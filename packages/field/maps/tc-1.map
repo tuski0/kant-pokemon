@@ -7,8 +7,8 @@ start: 11,2
 legend: T = treeHgss
 legend: . = grassHgss
 building: routeGate 8,4
-building: woodenSteps 3,18
-building: woodenSteps 22,18
+building: woodenSteps 2,18
+building: woodenSteps 23,18
 building: woodenSteps 2,31
 building: woodenSteps 20,31
 connect: up 10-11 -> plaza +0

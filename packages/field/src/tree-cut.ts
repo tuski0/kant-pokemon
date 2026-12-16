@@ -1,6 +1,6 @@
 // 풀베기 나무: 한 칸(24x24)짜리 작은 덤불 나무를 코드로 그린다(타일셋에서 오리지 않는다). 바탕은 투명.
 // 짙은 초록 둥근 덤불 + 갈색 밑동. walk-export 가 tree-cut.png 로 내보낸다.
-import { makeImg, type Img } from "./png.js";
+import { makeImg, type Img } from "./rgba.js";
 
 const OUT: [number, number, number] = [24, 52, 28]; // 윤곽
 const DARK: [number, number, number] = [40, 98, 44]; // 그늘

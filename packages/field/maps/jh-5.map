@@ -12,8 +12,8 @@ legend: N = sea
 warp: 4,38 -> jh-4 93,11 left
 warp: 5,38 -> jh-4 93,11 left
 warp: 6,38 -> jh-4 93,11 left
-warp: 12,9 -> jh-5-up 14,29 down
-warp: 16,23 -> jh-5-cave-1f 55,17 left
+warp: 12,9 -> jh-5-up 14,29 right
+warp: 16,23 -> jh-5-cave-1f 55,17 down
 warp: 20,28 -> jh-5-cave-1f 51,37 left
 warp: 0,34 -> jh-r28 53,14 left
 warp: 0,35 -> jh-r28 53,14 left
@@ -22,32 +22,37 @@ rock: 5,23
 rock: 2,29
 pickup: 9,27 silver-lower-1 max-potion 1
 pickup: 21,32 silver-lower-2 ultra-ball 1
+# 서남쪽의 3단 절벽은 서쪽 계단으로만 통과한다. 28번도로 게이트와 42번도로 남문은 유지한다.
+building: forestSteps 1,32
+building: forestSteps 1,33
+building: forestSteps 1,34
+building: forestSteps 1,35
 ground:
 BBBBBBBBBBBBBBBBBBBBBBBBB
-B,,...BBBBBBB,,BB..BB..BB
+B,,...BBBBBBB,,BBB.BB..BB
 B.BBB.BBB..BB..BB..BB.BBB
 B.BBB,BBB,,BB.BBB..BBBBBB
 B.,,,,BBB,,BBBBBBBBBBBBBB
 B.B,,,BBB,,....BBBBBB,.BB
 B..,,,BBB,,..,,BB,,BBBBBB
-BBB,,,BBBB,..,,BB,.BBBBBB
-BBB,,,BBB.,..,,....BBBBBB
-B,,,..BBB,,B.B,....BB..BB
-B,,,,.BBB,.B.B,..,.BB,,BB
+BBB,,,BBBB,BB,,BB,.BBBBBB
+BBB,,,BBB.,BB,,....BBBBBB
+B,,,..BBB,,B..,....BB..BB
+B,,,,.BBB,.BBB,BB,.BB,,BB
 B,,,,BBBB,BBBBBBB,,BB,.BB
 B,,,B.BBB,,BBBBBB,,BB,,BB
 B,BBB.BBB,,BB..BB,,BB,,BB
 B,..BBBBB,,BB,,BB,.BB,,BB
 B.,,BBBBB,,..,,BB...B,,BB
 B...,,BBB,,..,,BBBB..,,BB
-B.BBB,BBB,,..,,BBBB..,,BB
+B.BBB,BBB,,B.,,BBBBB.,,BB
 BBBBB.BBBB,BB,,BBBBBB,BBB
 BBB...BBB,,BB,,BBBBBB,BBB
 B.,...BBB,,BB,,BB,,BB,,BB
 BBB...BBB,,BB,,BB,,BB,,BB
 BBB...BBB,,BB,,BB,,..,,BB
 B.....BBB,,BB,,B.,,..B,BB
-B..BB.BBB,,BB,,BB.,....BB
+B..BB.BBB,,BB,,BB.,B...BB
 B,,BBBBBB,,BB,,BBBBBBBBBB
 B,,,,.BBB,,BB,,BBBBBBBBBB
 B,,,..BBB,,BB,,BB,,BB..BB
@@ -55,11 +60,11 @@ B.....BBB,,BB.,BB,,B.,,BB
 B.....BBB,,BB...B..BB..BB
 B..BBBBBB,,BB.....,BB,.BB
 B..BBBBBB,,BBBB..B,BB,BBB
-B.....BBB,,BBBB..B,BB.,BB
-B......BB,,BBBBBB,,BB,.BB
-........B,,BBBBBB.,....BB
-...........BBBBBBBB....BB
-B..........BBBBBBBB..BBBB
+B..BBBBBB,,BBBBBBB,BB.,BB
+B..BBBBBB,,BBBBBB,,BB,.BB
+...BBBBBB,,BBBBBB.,....BB
+...BBBBBB..BBBBBBBB....BB
+B..........BBBBBBBBBBBBBB
 B..........BBBBBBBBBBBBBB
 BBBB...BBBBBBBBBBBBBBBBBB
 end

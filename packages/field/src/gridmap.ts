@@ -661,11 +661,11 @@ export function compileMap(map: GridMap): Compiled {
     const before = horiz ? same(-1, 0) : same(0, -1);
     const after = horiz ? same(1, 0) : same(0, 1);
     // 그림 배경은 양 끝을 그릴 필요가 없어 바위 사이 한 칸만 뛰어내릴 수도 있다.
-    if (!before && !after && !(map.bg && horiz)) {
+    if (!before && !after && !map.bg) {
       err(`턱 '${map.rows[y]![x]}' (${x},${y}) 는 2칸 이상 이어져야 한다`);
       continue;
     }
-    if (!horiz && !before) {
+    if (!horiz && !before && !map.bg) {
       let n = 1;
       while (same(0, n)) n++;
       if (n < 3) {

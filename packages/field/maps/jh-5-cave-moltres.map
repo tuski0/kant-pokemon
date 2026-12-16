@@ -11,6 +11,7 @@ legend: B = ruinGroundBlock
 legend: N = sea
 warp: 11,21 -> jh-5-cave-1f 15,8 down
 legendary: 11,16 moltres 146 50
+# 단상 아래 정면 낭떠러지는 막고, 원래 그림에 있는 좌우 암벽으로만 단상과 왕복한다.
 rockclimb: 4,12-4,12
 rockclimb: 5,13-6,13
 rockclimb: 7,14-7,14
@@ -37,7 +38,7 @@ BBB,BBBBBBBBBBBBBBB,BBB
 BBB,BBBBBB,,,BBBBBB,BBB
 BBB,BBBBBB,,,BBBBBB,BBB
 BBB,BBBBBB,,,BBBBBB,BBB
-BBB,BBBBBB,,,BBBBBB,BBB
+BBB,BBBBBBBBBBBBBBB,BBB
 BBB,,,,,,,,,,,,,,,,,BBB
 BBB,,,,,,,,,,,,,,,,,BBB
 BBBBBBBBBB,,BBBBBBBBBBB

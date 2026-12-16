@@ -1,6 +1,6 @@
 // 바위깨기 바위와 줍기 아이템(고정 위치): 한 칸(24x24)짜리 그림을 코드로 그린다(타일셋에서 오리지 않는다). 바탕은 투명.
 // 바위 색은 원작 HGSS 알프의 유적 그림의 작은 둥근 바위에서 읽은 갈색 4단계 + 남색 윤곽이다. walk-export 가 rock-smash.png·pickup.png 로 내보낸다.
-import { makeImg, type Img } from "./png.js";
+import { makeImg, type Img } from "./rgba.js";
 
 type Rgb = readonly [number, number, number];
 const OUT: Rgb = [72, 72, 104];

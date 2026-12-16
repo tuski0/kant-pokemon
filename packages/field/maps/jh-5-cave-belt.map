@@ -11,6 +11,7 @@ legend: B = ruinGroundBlock
 legend: N = sea
 warp: 6,10 -> jh-5-cave-1f 34,38 down
 pickup: 6,6 silver-belt-max-potion max-potion 1
+# 남쪽 절벽 아래는 바닥이 아니다. 가운데 빛만 1층으로 이어진다.
 ground:
 BBBBBBBBBBBBB
 BBBBBBBBBBBBB
@@ -22,6 +23,6 @@ BBB,,,,,,,BBB
 BBB,,,,,,,BBB
 BBB,,,,,,,BBB
 BBB,,,,,,,BBB
-B,,,,,.,,,,,B
+BBBBBB.BBBBBB
 BBBBBBBBBBBBB
 end

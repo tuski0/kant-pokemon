@@ -127,7 +127,7 @@ describe("태초 동굴 연결", () => {
   it("워프 짝: ③ 동굴 입구 -> 동굴, 동굴 입구 칸 3개 -> ③, 동굴 출구 3칸 -> ④ 쪽 길, 그 길 끝 -> 동굴 출구", () => {
     expect(byId("tc-3").warps.filter((w) => w.target === "tc-cave-1")).toEqual([{ x: 90, y: 5, target: "tc-cave-1", to: { x: 7, y: 42 }, dir: "up" }]);
     const cave = byId("tc-cave-1");
-    expect(cave.warps.filter((w) => w.y === 43).map((w) => [w.x, w.target, w.to])).toEqual([6, 7, 8].map((x) => [x, "tc-3", { x: 90, y: 7 }]));
+    expect(cave.warps.filter((w) => w.y === 43).map((w) => [w.x, w.target, w.to, w.dir])).toEqual([6, 7, 8].map((x) => [x, "tc-3", { x: 90, y: 6 }, "down"]));
     expect(cave.warps.filter((w) => w.y === 0).map((w) => [w.x, w.target, w.to])).toEqual([49, 50, 51].map((x) => [x, "tc-4-link-a", { x: 1, y: 1 }]));
     expect(byId("tc-4-link-a").warps).toEqual([{ x: 1, y: 2, target: "tc-cave-1", to: { x: 50, y: 1 }, dir: "down" }]);
   });

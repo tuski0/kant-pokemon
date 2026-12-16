@@ -42,7 +42,7 @@ trainer: 4,110 right jh-r32-6 trainer2 피크닉 리즈 | 소풍 나왔다가 �
 trainer: 30,54 left jh-r32-7 trainer 캠핑 롤랜드 | 캠핑 중에 만난 것도 인연이다. 승부하자! | 텐트에서 다시 훈련해야겠다. 잘 가라!
 trainer: 23,59 down npc-r32-angler guide 낚시 구경꾼 | 이 부두 끝까지 가면 낚시꾼들이 줄줄이 있어. 눈이 마주치면 승부가 시작되니 조심하라고. | 낚시꾼들은 고집이 세지만 졌을 땐 깔끔하단다.
 trainer: 19,108 down npc-r32-center youngster 센터 앞 소년 | 센터는 바로 저기야. 포켓몬이 지쳤으면 꼭 쉬게 해 줘! | 포켓몬을 쉬게 하는 것도 트레이너의 실력이야.
-pickup: 32,36 jh2-great-ball great-ball 1
+pickup: 29,36 jh2-great-ball great-ball 1
 pickup: 3,2 jh2-potion potion 1
 berry: 16,17 pecha-berry
 berry: 23,26 chesto-berry

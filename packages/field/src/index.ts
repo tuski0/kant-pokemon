@@ -7,3 +7,6 @@ export * from "./maplinks.js";
 export * from "./lights.js";
 export * from "./berry-colors.js";
 export * from "./rockclimb.js";
+export { drawSmashRock, drawBoulder, drawPickup } from "./rock-smash.js";
+export { drawCutTree } from "./tree-cut.js";
+export { drawBerryTrees } from "./berry-tree.js";

@@ -1,4 +1,4 @@
-# 쌍둥이섬 B3F(원작 HGSS B3F 54x28 을 1:1 에 가깝게 본뜸, 2026-11-23). 얼음 자리 셋, 능선 고리 둘. 위 사다리 L 은 B2F 로, 아래 사다리 L 여섯은 B4F 로.
+# 쌍둥이섬 B3F. 58×32 배경에 맞춘 세 얼음 구역과 B2F 5개·B4F 6개 왕복 연결.
 id: tc-5-cave-b3
 name: 쌍둥이섬 지하 3층
 region: tc
@@ -23,44 +23,46 @@ warp: 46,23 -> tc-5-cave-b2 45,22 down
 warp: 8,23 -> tc-5-cave-b2 8,24 down
 warp: 9,9 -> tc-5-cave-b4 8,8 down
 warp: 36,9 -> tc-5-cave-b4 35,8 down
-warp: 37,25 -> tc-5-cave-b2 37,25 down
+warp: 39,24 -> tc-5-cave-b2 37,25 down
 warp: 31,15 -> tc-5-cave-b4 30,15 down
 warp: 15,21 -> tc-5-cave-b4 14,19 down
 warp: 41,23 -> tc-5-cave-b4 40,22 down
 warp: 48,22 -> tc-5-cave-b4 47,22 down
 trainer: 17,15 down tc-sf-5 trainer2 스키어 카밀 | 깊은 곳까지 용케 왔구나. 여기부터는 쉽지 않을 거야! | 대단해... 이 아래에는 전설의 새가 산다고 해.
-boulder: 14,16
+boulder: 13,16
 boulder: 20,22
-# 스프라이트 바깥과 최상단 외벽은 그림과 같은 위치에서 막는다.
+# 서쪽 기둥 옆 통로와 남서쪽 외곽길은 단상 안쪽과 분리한다. 괴력 바위는 (14,16) 결정 서쪽에 둔다.
+# 얼음 위 흰 덩어리와 결정은 고정 장애물이다. 동쪽 얼음은 (44,13~18)의 평지로 빠져나온다.
+# B2F (37,24) 사다리와 이어지는 실제 사다리 그림을 B3F (39,24)에 놓고 평지 (39,25)에 도착한다.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRHHHHHHHHHHHHRRRRRRRRRRRRRRR
 RRRRHHHHHHHHHHRRRRRRRRRRRRRRRRRFFFFFFFFFFFFRRRRRRRRRRRRRRR
 RRRRFFFFFFFFFFRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
-RRRR..;.:....;RRRRRRRRRRRRRRRRR..:;...:..;RRRRRRRRRRRRRRRR
-RRRR..:.;..:..HHHHHHHHHHHHHHHHH:....;....:RRRRRRRRRRRRRRRR
-RRRR:....:;...FFFFFFFFFFFFFFFFF;..:...;:..RHHHHHHHHHHRRRRR
-RRRR.;.:....,,,,,,,,,,,,,,,,,,,.:;...:..;.:FFFFFFFFFFHRRRR
-RRRR,,,,,,,.,,,,,,,,,,,,,,,,,,,,,,.;....:.;..:...;:..FRRRR
-RRRR,,,,,L,.,,,,,,,,,,,,,,,,,,,,,,..L;:....:,,,,,,,,,:RRRR
-RRRR,,,,,,,;,,,,,,,,,,,,,,,,,,,,,,..:..;.:..,,,,,,,,,;RRRR
-RRRR,,,,,,,.,,,,,,,,,,,,,,,,,,,,,,;....:.;..,,,,,,,,,.RRRR
-RRRR,,,,,,,.,,,,,,,,,,,,,,,,,,,,,,RFFFFFFFFFR,,,,,,,,.RRRR
-RRRR,,,,,,,RFFFFFFFFFFFR,,,,,,,,,,RiiiiiiiiiR,,,,,,,,.RRRR
-RRRR,,,,,,,R;:iiiiiiiiiR,,,,,,,,,,RiiiiiiiiiR,,L,,,,,:RRRR
-RRRR,,,,,,,R..iiiiiiiiiR,,,L,,,L,,RiiiiiiiiiR,,,,,,,,.RRRR
-RRRR,,,,,,,R..iiiiiiiiiR,,,,,,,,,,RiiiiiiiiiR,,,,,,,,.RRRR
-RRRR,,,,,,,H:.iiiiiiiiiR,,,,,,,,,,RiiiiiiiiiR,,,,,,,,;RRRR
-RRRR,,,,,,,F.;iiiiiiiiiR,,,,,,,,,,HiiiiiiiiiH,,,,,,,,.RRRR
-RRRR,,,,,,,..:.;..:...;R,,,,,,,,,,FFFFF..FFFF,,,,,,,,:RRRR
-RRRR,,,,,,,R....:;...:.R,,,,,,,,,,..:.;..:..,,,,,,,,,.RRRR
-RRRR,,,,,,,R;.:L...;...R,,,,,,,,,,:....:;...,,,,,,,,,.RRRR
-RRRR,,,,,,,R:.;..:...;:R,,,,,,,iiiiiii....;.,,,,L,,,,.RRRR
-RRRR,,,,L,,H...:;...:..H,,,,,,,iiiiiii..:L..,,L,,,,,,.RRRR
-RRRR,,,,,,,FFFFFF..FFFFF,,,,,,,iiiiiii:;...:,,,,,,,,,;RRRR
-RRRR,,,,,,,:.;..:...;:..,,,,,,,iiiiiiL...;..,,,,,,,,,.RRRR
-RRRR,,,,,,,...:;...:..;.,,,,,,,,,,:.;..:...;,,,,,,,,,.RRRR
-RRRRRR.:..;.:....;....:.;..R...;:....:;...:..;.:...RRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRHHHHHHHHHHHHHHHHHRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRFFFFFFFFFFFFFFFFFRRRRRRRRRRRRHHHHHHHHHHRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFFFFFFFFFFHRRRR
+RRRRRRR,,,,.RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFRRRR
+RRRRRRR,,L,.RRRRRRRRRRRRRRRRRRRRRRR.L;RRRRRRRRRRRRRRRRRRRR
+RRRRRRR,,,,;RRRRRRRRRRRRRRRRRRRRRRR.:.RRRRRRRRRRRRRRRRRRRR
+RRRRRRR,,,,.,,RRRRRRRRRRRRRRRRRRRRR...RRRRRRRRRRRRRRRRRRRR
+RRRRRRR,,,,.,,RRRRRRRRRRRRRRRRRRRRR...FFFFFFRRRRRRRRRRRRRR
+RRRRRRR,,,,RFFFFFiiiiiRRRRRRRRRRRRRiiiiiiiii.,,,,,RRRRRRRR
+RRRRRRR,,,,RRRRRRiiRiiiRRRR,,,,,,RRiiiiiiiRi.,,L,,RRRRRRRR
+RRRRRRR,,,,R..RiiiiiiiiR,,,L,,,L,RRRRRRRiiRR.,,,,,RRRRRRRR
+RRRRRRR,,,,R..RiiiiiRRRR,,,,,,,,,RRRRRRiiiii.,,,,,RRRRRRRR
+RRRRRRR,,,,H:.RiiiRiRRRR,,,,,,,,,RRRRRRiiiiR.,,,,,RRRRRRRR
+RRRRRRR,,,,F.;iiiiiiRRRRRRRRRRR,,RHRRRRiiiii.,,,,,RRRRRRRR
+RRRRRRR,,,,R.:.;..:...;RRRRRRRRRRRF.........FRR,,,RRRRRRRR
+RRRRRRR,,,,R....:;...:..,,,,iiRRRR..:.;..:..RRRRRRRRRRRRRR
+RRRRRRR,,,,.R.:L...;.RRRRRRRRRR,,,:....:;...R,,,,,,RRRRRRR
+RRRRRRR,,,,.R.;..:...R:.,R,RRRRiiiiiii....;.R,,,L,,RRRRRRR
+RRRRRRR,L,,.R..:;...:R..,,,RRRRiRiRiRi..:L..R,L,,,,RRRRRRR
+RRRRRRR,,,,.FFFFFRRFFF..RRRRRRRiiiiiii:L...:R,,,,,,RRRRRRR
+RRRRRRR,,,,:.;..:...;:..RRRRRRRiiiiiii...R.RR,,,,,,RRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

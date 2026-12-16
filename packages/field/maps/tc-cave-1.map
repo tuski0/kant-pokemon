@@ -14,9 +14,9 @@ legend: R = caveWall
 legend: H = caveWallTop
 legend: F = caveWallFoot
 legend: , = caveDust
-warp: 6,43 -> tc-3 90,7 up
-warp: 7,43 -> tc-3 90,7 up
-warp: 8,43 -> tc-3 90,7 up
+warp: 6,43 -> tc-3 90,6 down
+warp: 7,43 -> tc-3 90,6 down
+warp: 8,43 -> tc-3 90,6 down
 warp: 49,0 -> tc-4-link-a 1,1 right
 warp: 50,0 -> tc-4-link-a 1,1 right
 warp: 51,0 -> tc-4-link-a 1,1 right

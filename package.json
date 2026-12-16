@@ -21,7 +21,11 @@
     "data:fetch": "pnpm --filter @kant/gamedata run fetch",
     "field:preview": "pnpm --filter @kant/field run preview",
     "field:maps": "pnpm --filter @kant/field run maps",
-    "field:walk": "pnpm --filter @kant/field exec node --expose-gc --import tsx src/walk-export.ts"
+    "field:walk": "pnpm --filter @kant/field exec node --expose-gc --import tsx src/walk-export.ts",
+    "audit:maps": "pnpm --filter @kant/field exec node --import tsx scripts/cloud-map-audit.ts",
+    "test:map-engine": "pnpm --filter @kant/field --filter @kant/desktop test",
+    "audit:seafoam": "pnpm --filter @kant/field exec node --import tsx scripts/seafoam-engine-replay.mjs",
+    "audit:kanto": "pnpm --filter @kant/field exec node --import tsx scripts/kanto-world-replay.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

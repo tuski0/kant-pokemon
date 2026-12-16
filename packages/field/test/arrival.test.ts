@@ -20,6 +20,14 @@ describe("필드 화면에서 도착 칸을 처리하는 순서", () => {
     expect(resumeFieldCell(grid, { x: 2, y: 0 })).toEqual({ x: 2, y: 1 });
     for (const x of [3, 4, 5, 6]) expect(resumeFieldCell(grid, { x, y: 0 })).toBeNull();
   });
+  it("실내 재접속 시 문 앞에 부활한 괴력 바위와 같은 칸에 서지 않는다", () => {
+    const grid = ["##D##", ".....", "#####"];
+    const door = { x: 2, y: 0 };
+    const occupied = (p: { x: number; y: number }) => p.x === 2 && p.y === 1;
+    expect(resumeFieldCell(grid, door, { occupied })).toEqual({ x: 1, y: 1 });
+    expect(resumeFieldCell(grid, door, { occupied, heights: [[0,0,0,0,0], [0,1,0,0,0], [0,0,0,0,0]] })).toEqual({ x: 3, y: 1 });
+    expect(resumeFieldCell(["##D##", "##.##"], door, { occupied })).toBeNull();
+  });
   it("100ms 프레임에도 자전거 출발과 워프 도착을 생략하지 않는다", () => {
     const world = { collision: [".", ".", "."] };
     const bike = { ...down, bike: true };

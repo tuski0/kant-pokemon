@@ -555,3 +555,54 @@ export function drawInterior(c: RectCtx, def: InteriorDef): void {
       }
     }
 }
+
+/** 배경, 그리고 실내 충돌표와 다른 부분만 그린다. 좌표는 원본 이미지 픽셀이다.
+ * 새싹탑 난간은 칸 경계에 걸쳐 있다. 기둥·그림자까지 같은 높이의 마룻바닥으로
+ * 덮되, 사다리 자체와 길 위아래 난간은 남긴다. 원본 그림은 바꾸지 않는다. */
+export function drawInteriorBackground<Image>(
+  ctx: { drawImage(image: Image, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void },
+  image: Image,
+  def: InteriorDef,
+): void {
+  const bg = def.bg;
+  if (!bg) return;
+  ctx.drawImage(image, bg.x, bg.y, bg.w, bg.h, 0, 0, def.w * T, def.h * T);
+  const sx = (def.w * T) / bg.w;
+  const sy = (def.h * T) / bg.h;
+  const floor = (fromX: number, x: number, y: number, width: number, height: number) =>
+    ctx.drawImage(image, fromX, y, width, height, (x - bg.x) * sx, (y - bg.y) * sy, width * sx, height * sy);
+  if (def.kind === "sprout1") {
+    floor(128, 72, 160, 24, 32); // (4,9~10) 왼쪽 사다리 통로
+    floor(264, 288, 160, 32, 32); // (17,9~10) 오른쪽 사다리 통로
+    floor(120, 116, 190, 4, 24); // (6,11) 배경에 남아 있던 옛 인물의 가장자리
+  } else if (def.kind === "sprout2") {
+    floor(48, 72, 128, 24, 32); // (4,7)과 (4,8) 왼쪽 통로
+    // 구멍 테두리가 반 칸씩 양옆의 실제 통로를 침범한다. 같은 줄의 마루로 발밑만 맞춘다.
+    for (const x of [152, 224]) {
+      floor(240, x, 148, 8, 20); // 기둥 위쪽
+      floor(240, x, 234, 8, 22); // 기둥 아래쪽
+    }
+    for (const x of [120, 256]) floor(60, x, 172, 8, 58); // 양옆 한 칸 너비의 길
+  }
+}
+
+/** 통로 앞쪽으로 솟은 물체는 인물보다 앞에 그려, 난간이나 냉장고를 밟는 것처럼 보이지 않게 한다.
+ * 소스는 같은 배경의 해당 사각형 그대로다. 중앙 계단과 계단 입구는 가리지 않는다. */
+export function drawInteriorForeground<Image>(
+  ctx: { drawImage(image: Image, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void },
+  image: Image,
+  def: InteriorDef,
+): void {
+  const bg = def.bg;
+  if (!bg) return;
+  const sx = (def.w * T) / bg.w;
+  const sy = (def.h * T) / bg.h;
+  const cover = (x: number, y: number, w: number, h: number) =>
+    ctx.drawImage(image, x, y, w, h, (x - bg.x) * sx, (y - bg.y) * sy, w * sx, h * sy);
+  if (def.kind === "leagueLobby") {
+    cover(32, 190, 112, 8);
+    cover(192, 190, 144, 8);
+  } else if (def.kind === "academy") {
+    cover(217, 53, 30, 11);
+  }
+}

@@ -5,6 +5,7 @@ import { makeImg, readPng, blit, scaleNearest, type Img } from "../src/png.js";
 import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type GroundDef, type SheetId, ROCK, NATURE_KEYS, NATURE_KEY_TOLERANCE } from "../src/palette.js";
 import { autotileQuarters, neighborsFrom, quarterCell } from "../src/autotile.js";
 import { heightAt, wallKinds, type TownScene, type WallKind } from "../src/town.js";
+import { prepareBackdrop } from "./field-backdrops.js";
 
 const T = 32;
 const ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../data/assets/tiles");
@@ -20,7 +21,7 @@ const bgCache = new Map<string, Img>();
 /** data/assets/ 아래 원작 지도 그림(bg). 한 번만 읽는다. */
 export function bgImage(file: string): Img {
   let img = bgCache.get(file);
-  if (!img) bgCache.set(file, (img = readPng(join(DATA_ASSET_ROOT, file))));
+  if (!img) bgCache.set(file, (img = prepareBackdrop(file, readPng(join(DATA_ASSET_ROOT, file)))));
   return img;
 }
 

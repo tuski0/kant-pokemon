@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { advanceFrame, boardSurfStep, bridgeCells, bridgeLayerOf, cameraOrigin, currentDir, heroCell, initialWalk, otherRender, pressDir, releaseDir, renderLayer, renderPos, resumeFieldCell, sheetMode, type BridgeDef, type Dir, type MapAttach, type MapExit, type MoveMode, type OtherWalker, type WalkInput, type WalkState } from "@kant/field";
+import { drawBerryTrees, drawBoulder, drawCutTree, drawPickup, drawSmashRock } from "@kant/field";
 import { fieldKeysEnabled, useFieldKeysEnabled } from "./fieldInput";
 import { blockOccupied, blockedCells } from "./fieldBlock";
 import { giftToastLines } from "./boxGift";
 import { splitFloor } from "./fieldFloor";
+import { beginIndoorField, indoorObjectVisible, inFieldArea } from "./indoorField";
 import { objectOpacity, type OccludingPlacement } from "./fieldOcclusion";
 import { useServerUrl } from "./hooks";
 import { startSession } from "./BattleScreen";
@@ -87,6 +89,7 @@ type WorldJson = {
   ice?: { x: number; y: number }[];
 };
 type Placement = WorldJson["objects"][number];
+type PropImage = HTMLImageElement | HTMLCanvasElement;
 type Resources = {
   world: WorldJson;
   heights: number[][];
@@ -100,14 +103,12 @@ type Resources = {
   heroes: Record<MoveMode, HTMLImageElement>;
   /** 내 주인공의 파도타기 그림이 서버에 있는가(없는 옛 서버면 임시 튜브로 그린다) */
   hasSurfSheet: boolean;
-  /** 풀베기 나무 그림(없는 옛 서버면 null: 나무는 그리지 않고 막지도 않는다) */
-  treeImg: HTMLImageElement | null;
-  /** 바위깨기 바위·줍기 아이템 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
-  rockImg: HTMLImageElement | null;
-  /** 괴력 바위 그림(없는 옛 서버면 null: 그리지 않고 막지도 않는다) */
-  boulderImg: HTMLImageElement | null;
-  pickupImg: HTMLImageElement | null;
-  berryImg: HTMLImageElement | null;
+  /** 서버 그림이 누락되면 같은 픽셀을 앱에서 그린다. 통행·상호작용 판정은 그림 로딩과 무관하다. */
+  treeImg: PropImage;
+  rockImg: PropImage;
+  boulderImg: PropImage;
+  pickupImg: PropImage;
+  berryImg: PropImage | null;
   /** 다리 위층 그림(48x24: 가로 다리 칸 + 세로 다리 칸). 없는 옛 서버면 null(다리 가운데는 그림 없이 걷기만 된다) */
   deckImg: HTMLImageElement | null;
   /** 다리 가운데 칸(위층) 목록: 월드 칸 좌표와 다리 방향 */
@@ -141,6 +142,24 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error(`그림을 못 받았다: ${src}`));
     img.src = src;
   });
+}
+
+/** 서버가 PNG로 만드는 바로 그 그림을 한 번만 생성한다. 보이지 않는 벽이나 공짜 통과가 생기지 않는다. */
+async function loadProp(src: string, draw: () => { w: number; h: number; data: Uint8Array }): Promise<PropImage> {
+  try {
+    return await loadImage(src);
+  } catch {
+    const { w, h, data } = draw();
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("장애물 그림을 그릴 수 없다.");
+    const image = ctx.createImageData(w, h);
+    image.data.set(data);
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
 }
 
 const walkable = (w: WorldJson, x: number, y: number) => ".g".includes(w.collision[y]?.[x] ?? "#");
@@ -201,11 +220,13 @@ async function loadResources(url: string, trainer: string): Promise<Resources> {
     ["run", "bike"].map((m) => loadImage(`${url}/field/hero-${trainer}-${m}.png`).catch(() => walk!)),
   );
   const surf = await loadImage(`${url}/field/hero-${trainer}-surf.png`).catch(() => null);
-  const treeImg = await loadImage(`${url}/field/tree-cut.png`).catch(() => null);
-  const rockImg = await loadImage(`${url}/field/rock-smash.png`).catch(() => null);
-  const pickupImg = await loadImage(`${url}/field/pickup.png`).catch(() => null);
-  const berryImg = (world.berries?.length ?? 0) > 0 ? await loadImage(`${url}/field/berry-tree.png`).catch(() => null) : null;
-  const boulderImg = await loadImage(`${url}/field/boulder.png`).catch(() => null);
+  const [treeImg, rockImg, pickupImg, berryImg, boulderImg] = await Promise.all([
+    loadProp(`${url}/field/tree-cut.png`, drawCutTree),
+    loadProp(`${url}/field/rock-smash.png`, drawSmashRock),
+    loadProp(`${url}/field/pickup.png`, drawPickup),
+    world.berries?.length ? loadProp(`${url}/field/berry-tree.png`, drawBerryTrees) : null,
+    loadProp(`${url}/field/boulder.png`, drawBoulder),
+  ]);
   const deckImg = world.bridges && world.bridges.length > 0 ? await loadImage(`${url}/field/bridge-deck.png`).catch(() => null) : null;
   const deckCells = (world.bridges ?? []).flatMap((b) => bridgeCells(b).filter((c) => c.kind === "deck").map((c) => ({ x: c.x, y: c.y, axis: b.axis })));
   const { rows, floor } = splitFloor(world.objects, world.h + 12);
@@ -406,13 +427,12 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const surfBusy = useRef(false);
   const fishBusy = useRef(false);
   const fishRun = useRef<FishingRun | null>(null);
-  /** 그림이 있을 때만 나무가 선다(그림이 없으면 막기만 하는 보이지 않는 벽이 생기지 않게 한다). */
-  const treesNow = (r: Resources): TreeCell[] => (r.treeImg ? standingTrees(r.world.trees, cutKeys.current) : []);
-  const rocksNow = (r: Resources): TreeCell[] => (r.rockImg ? standingTrees(r.world.rocks, smashKeys.current) : []);
-  const bouldersNow = (r: Resources): TreeCell[] => (r.boulderImg ? boulderCells(r.world.boulders, boulderMoves.current) : []);
-  const pickupsNow = (r: Resources): PickupCell[] => (r.pickupImg ? [...standingPickups(r.world.pickups, takenPickups.current), ...rareCell(rareBall.current)] : []);
-  /** 열매나무: 그림이 있을 때만 서고, 따기 전·후 모두 길을 막는다. */
-  const berriesNow = (r: Resources): BerryCell[] => (r.berryImg ? (r.world.berries ?? []) : []);
+  // 장애물 위치는 서버가 보낸 배치와 게임 진행 상태로만 판단한다.
+  const treesNow = (r: Resources): TreeCell[] => standingTrees(r.world.trees, cutKeys.current);
+  const rocksNow = (r: Resources): TreeCell[] => standingTrees(r.world.rocks, smashKeys.current);
+  const bouldersNow = (r: Resources): TreeCell[] => boulderCells(r.world.boulders, boulderMoves.current);
+  const pickupsNow = (r: Resources): PickupCell[] => [...standingPickups(r.world.pickups, takenPickups.current), ...rareCell(rareBall.current)];
+  const berriesNow = (r: Resources): BerryCell[] => r.world.berries ?? [];
   // 전설 포켓몬(쌍둥이섬 아르티노): 잡은 계정에는 서지 않는다. 그림은 서버의 포켓몬 그림(종 번호)을 쓴다.
   const legendCaught = useRef(new Set<string>());
   const legendImgs = useRef(new Map<number, HTMLImageElement | "loading">());
@@ -533,8 +553,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const camY = Math.round(cam.y * dpr) / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "#1c3a1c";
-    ctx.fillRect(0, 0, cw, ch);
+    const indoor = beginIndoorField(ctx, r.world.maps ?? [], st.x, st.y, T, camX, camY, cw, ch);
+    if (!indoor) {
+      ctx.fillStyle = "#1c3a1c";
+      ctx.fillRect(0, 0, cw, ch);
+    }
     if (r.tileCells === 0) {
       const one = r.base[0]?.[0];
       if (one) ctx.drawImage(one, -camX, -camY);
@@ -620,6 +643,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }
     }
     for (const [oid, o] of others.current) {
+      const rr = otherRender(o.w, nowMs);
+      if (indoor && !inFieldArea(indoor, rr.x, rr.y)) continue;
       // 플레이어 그림이 아직 없으면 데리고 걷는 포켓몬도 그리지 않는다(이름표 없는 포켓몬만 혼자 보이지 않게).
       const sheets = sheetFor(o.trainer);
       if (!sheets) continue;
@@ -631,7 +656,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           if (!(fr.x * T - camX < -96 || fr.x * T - camX > cw + 96 || fr.y * T - camY < -96 || fr.y * T - camY > ch + 96)) actors.push(paintFollower(fsheet, o.follow));
         }
       }
-      const rr = otherRender(o.w, nowMs);
       if (rr.x * T - camX < -HERO_CELL || rr.x * T - camX > cw + HERO_CELL || rr.y * T - camY < -HERO_CELL || rr.y * T - camY > ch + HERO_CELL) continue;
       // 다른 플레이어의 층은 마지막 이동 방향으로 추정한다(걸음 절반 전에는 출발 칸, 뒤에는 도착 칸 기준).
       const early = o.w.ms > 0 && nowMs - o.w.t0 < o.w.ms / 2;
@@ -651,34 +675,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         },
       });
     }
-    if (r.treeImg) {
-      const ti = r.treeImg;
-      for (const t of treesNow(r)) {
+    const addProps = (image: PropImage, cells: TreeCell[]) => {
+      for (const t of cells) {
         if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
-        actors.push({ row: t.y, paint: () => ctx.drawImage(ti, t.x * T - camX, t.y * T - camY, T, T) });
+        actors.push({ row: t.y, paint: () => ctx.drawImage(image, t.x * T - camX, t.y * T - camY, T, T) });
       }
-    }
-    if (r.rockImg) {
-      const ri = r.rockImg;
-      for (const t of rocksNow(r)) {
-        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
-        actors.push({ row: t.y, paint: () => ctx.drawImage(ri, t.x * T - camX, t.y * T - camY, T, T) });
-      }
-    }
-    if (r.boulderImg) {
-      const bi = r.boulderImg;
-      for (const t of bouldersNow(r)) {
-        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
-        actors.push({ row: t.y, paint: () => ctx.drawImage(bi, t.x * T - camX, t.y * T - camY, T, T) });
-      }
-    }
-    if (r.pickupImg) {
-      const pi = r.pickupImg;
-      for (const t of pickupsNow(r)) {
-        if (t.x * T - camX < -T || t.x * T - camX > cw + T || t.y * T - camY < -T || t.y * T - camY > ch + T) continue;
-        actors.push({ row: t.y, paint: () => ctx.drawImage(pi, t.x * T - camX, t.y * T - camY, T, T) });
-      }
-    }
+    };
+    addProps(r.treeImg, treesNow(r));
+    addProps(r.rockImg, rocksNow(r));
+    addProps(r.boulderImg, bouldersNow(r));
+    addProps(r.pickupImg, pickupsNow(r));
     if (r.berryImg) {
       const bi = r.berryImg;
       const frames = Math.round(bi.width / T) - 1; // 마지막 칸 = 딴 뒤 빈 나무
@@ -690,6 +696,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }
     }
     for (const t of trainersNow(r)) {
+      if (indoor && !inFieldArea(indoor, t.x, t.y)) continue;
       if (t.x * T - camX < -T * 2 || t.x * T - camX > cw + T * 2 || t.y * T - camY < -T * 2 || t.y * T - camY > ch + T * 2) continue;
       let sheet = trainerSheets.current.get(t.sheet);
       if (!sheet) {
@@ -745,6 +752,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const top = Math.max(0, Math.floor(camY / T) - 2);
     const bottom = Math.min(r.rows.length - 1, Math.ceil((camY + ch) / T) + 8);
     const drawObject = (o: Placement) => {
+      if (indoor && !indoorObjectVisible(indoor, o)) return;
       const s = r.world.sprites[o.id];
       if (!s) return;
       const dx = o.x * T + s.ox - camX;
@@ -771,12 +779,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       }
     }
     for (const a of upper) a.paint();
+    if (indoor) ctx.restore();
 
     if (debugCol.current) {
       const x0 = Math.max(0, Math.floor(camX / T)), x1 = Math.min(r.world.w - 1, Math.floor((camX + cw) / T));
       const y0 = Math.max(0, Math.floor(camY / T)), y1 = Math.min(r.world.h - 1, Math.floor((camY + ch) / T));
       for (let cy = y0; cy <= y1; cy++)
         for (let cx = x0; cx <= x1; cx++) {
+          if (indoor && !inFieldArea(indoor, cx, cy)) continue;
           const c = r.world.collision[cy]?.[cx];
           if (!c || c === "." || c === "g") continue;
           ctx.fillStyle = c === "#" ? "rgba(255,0,0,0.38)" : c === "~" ? "rgba(0,90,255,0.30)" : "rgba(255,200,0,0.40)";
@@ -784,7 +794,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         }
       ctx.strokeStyle = "#00e060";
       ctx.lineWidth = 2;
-      for (const t of [...treesNow(r), ...rocksNow(r), ...pickupsNow(r), ...berriesNow(r)]) ctx.strokeRect(t.x * T - camX + 1, t.y * T - camY + 1, T - 2, T - 2);
+      for (const t of [...treesNow(r), ...rocksNow(r), ...pickupsNow(r), ...berriesNow(r)])
+        if (!indoor || inFieldArea(indoor, t.x, t.y)) ctx.strokeRect(t.x * T - camX + 1, t.y * T - camY + 1, T - 2, T - 2);
       ctx.fillStyle = "rgba(0,0,0,0.7)";
       ctx.fillRect(4, 4, 330, 18);
       ctx.fillStyle = "#fff";
@@ -842,6 +853,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const b = live(id);
       if (!b || !sheetFor(o.trainer)) continue;
       const rr = otherRender(o.w, nowMs);
+      if (indoor && !inFieldArea(indoor, rr.x, rr.y)) continue;
       drawBubble(b.text, (rr.x + 0.5) * T - camX, (rr.y + 1) * T - HERO_FEET - camY - 4);
     }
     // 밤 불빛 캔버스(어둠 위 층). 낮에는 CSS 로 숨겨져 있지만 그리는 값싸다(화면 안 불빛만).
@@ -1117,7 +1129,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     const st = walk.current;
     const r = res.current;
     if (!st || st.move || !r || surfing.current) return false;
-    const b = boulderInFront(bouldersNow(r).length ? r.world.boulders : undefined, boulderMoves.current, { x: st.x, y: st.y, facing: st.facing });
+    const b = boulderInFront(r.world.boulders, boulderMoves.current, { x: st.x, y: st.y, facing: st.facing });
     if (!b) return false;
     if (boulderBusy.current) return true;
     boulderBusy.current = true;
@@ -1723,20 +1735,26 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         if (dead) return;
         res.current = r;
         // 바다 위에서 끝냈다면 그 칸에서 이어 간다(파도타기 중으로 서버에 다시 알린다. 안 되면 땅으로 걸어 나가면 된다).
-        const onWater = !!saved && isWaterCell(r.world.collision, saved.x, saved.y);
-        const spot = resumeFieldCell(r.world.collision, saved) ?? plazaCenter(r.world);
+        // 다시 접속할 때는 부순 바위·벤 나무도 제자리로 돌아온다. 이미 주운 아이템은 계정에 저장되므로 제외한다.
+        const occupiedProps = new Set([...bouldersNow(r), ...rocksNow(r), ...treesNow(r), ...berriesNow(r)].map(b => `${b.x},${b.y}`));
+        const blockedWarpLandings = new Set((r.world.warps ?? []).map(w => `${w.x},${w.y}`));
+        const spot = resumeFieldCell(r.world.collision, saved, {
+          occupied: p => occupiedProps.has(`${p.x},${p.y}`) || blockedWarpLandings.has(`${p.x},${p.y}`),
+          heights: r.heights,
+        }) ?? plazaCenter(r.world);
+        const onWater = isWaterCell(r.world.collision, spot.x, spot.y);
         walk.current = initialWalk(spot.x, spot.y);
         reportCell(r, spot.x, spot.y);
         surfing.current = onWater;
         sentKey.current = "";
         announce(walk.current, input());
-        if (onWater && saved) {
+        if (onWater) {
           // send_position은 전송 대기열에 들어간다. HTTP 요청이 첫 위치보다 빨랐을 때만 재시도한다.
           for (const delay of [0, 200, 500]) {
             if (delay) await new Promise<void>((resolve) => setTimeout(resolve, delay));
             if (dead) return;
             try {
-              await invoke("field_move", { move: "surf", x: saved.x, y: saved.y });
+              await invoke("field_move", { move: "surf", x: spot.x, y: spot.y });
               break;
             } catch (error) {
               if (dead) return;

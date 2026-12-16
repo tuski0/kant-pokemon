@@ -1,6 +1,6 @@
 // 필드 걷기 규칙(순수 함수): 키 입력 -> 칸 단위 이동, 속도, 방향만 바꾸기, 턱 점프, 카메라, 그림 칸 고르기.
 // 막힘·턱 판정은 stepOnGrid 를 쓴다. 시간(ms)을 인자로 받아서 테스트하기 쉽다.
-import { stepOnBridge, type BridgeDef, type Dir, type Layer } from "./gridmap.js";
+import { stepOnBridge, stepOnGrid, type BridgeDef, type Dir, type Layer } from "./gridmap.js";
 
 export type MoveMode = "walk" | "run" | "bike" | "surf";
 
@@ -66,12 +66,26 @@ export function initialWalk(x: number, y: number, facing: Dir = "down"): WalkSta
 }
 
 /** 계단도 저장 가능한 바닥이다. 실내 진입 때 저장되는 문 칸은 통상 퇴장 위치인 문 앞으로 돌려준다. */
-export function resumeFieldCell(collision: string[], saved: { x: number; y: number } | null): { x: number; y: number } | null {
+export function resumeFieldCell(
+  collision: string[],
+  saved: { x: number; y: number } | null,
+  options?: { occupied: (p: { x: number; y: number }) => boolean; heights?: number[][] },
+): { x: number; y: number } | null {
   if (!saved) return null;
   const { x, y } = saved;
   const cell = collision[y]?.[x] ?? "#";
-  if (cell === "D") return ".g^".includes(collision[y + 1]?.[x] ?? "#") ? { x, y: y + 1 } : null;
-  return ".g^~".includes(cell) ? saved : null;
+  const preferred = cell === "D" ? { x, y: y + 1 } : saved;
+  if (!(cell === "D" ? ".g^" : ".g^~").includes(collision[preferred.y]?.[preferred.x] ?? "#")) return null;
+  if (!options?.occupied(preferred)) return preferred;
+  // 밀었던 바위는 재접속하면 돌아온다. 같은 단의 바로 옆 바닥을 사용하고
+  // 턱을 뛰거나 새로운 워프로 들어가지는 않는다.
+  for (const dir of ["left", "right", "down", "up"] as const) {
+    const point = stepOnGrid(collision, preferred.x, preferred.y, dir, options.heights);
+    if (!point || Math.abs(point.x - preferred.x) + Math.abs(point.y - preferred.y) !== 1) continue;
+    if (!".g^".includes(collision[point.y]?.[point.x] ?? "#") || options.occupied(point)) continue;
+    return point;
+  }
+  return null;
 }
 
 export function modeOf(input: Pick<WalkInput, "run" | "bike">): MoveMode {

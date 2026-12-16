@@ -273,6 +273,10 @@ const FIELD_FILES: Record<string, string> = {
   "world-objects.png": "image/png",
   "world-mini.png": "image/png",
   "tree-cut.png": "image/png",
+  "rock-smash.png": "image/png",
+  "boulder.png": "image/png",
+  "berry-tree.png": "image/png",
+  "pickup.png": "image/png",
   "bridge-deck.png": "image/png",
 };
 /** 지역별 타운맵 축소 지도 world-mini-<region>.png (광장은 plaza, 나머지는 지도 `region:` 값 = 월드 지역 id) */

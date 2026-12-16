@@ -3,15 +3,8 @@ import { PNG } from "pngjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-export interface Img {
-  w: number;
-  h: number;
-  data: Uint8Array; // RGBA
-}
-
-export function makeImg(w: number, h: number): Img {
-  return { w, h, data: new Uint8Array(w * h * 4) };
-}
+import { makeImg, type Img } from "./rgba.js";
+export { makeImg, type Img };
 
 export function readPng(path: string): Img {
   const p = PNG.sync.read(readFileSync(path));

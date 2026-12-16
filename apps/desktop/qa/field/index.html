@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>FieldView keyboard and rendering QA</title>
+<style>
+  * { margin: 0 }
+  .field { position: relative; width: 384px; height: 288px }
+  .field-canvas { width: 100%; height: 100% }
+  .field > *:not(.field-canvas) { position: absolute; pointer-events: none; left: 0; top: 0 }
+</style>
+<div id="root"></div>
+<script type="module" src="./fixture.jsx"></script>
+</html>

@@ -4,7 +4,7 @@ name: 쌍둥이섬 지하 2층
 region: tc
 section: 6
 indoor: yes
-start: 14,22
+start: 12,22
 bg: maps/hgss/tc-5-cave-b2-bg.png 0,0
 legend: . = seaCaveFloor
 legend: : = seaCaveFloor
@@ -24,44 +24,50 @@ warp: 26,14 -> tc-5-cave-b3 27,16 down
 warp: 46,15 -> tc-5-cave-b3 47,15 down
 warp: 45,21 -> tc-5-cave-b3 46,24 down
 warp: 8,23 -> tc-5-cave-b3 8,24 down
-warp: 37,24 -> tc-5-cave-b3 37,26 down
-trainer: 45,9 down tc-sf-3 trainer2 스키어 키아라 | 이 동굴은 내 연습장이야. 지나가려면 이겨야 해! | 아쉽다. 다음엔 안 질 거야.
-trainer: 8,6 right tc-sf-4 trainer 보더 태그 | 어이, 거기! 시선이 마주쳤으니 승부하자! | 내 차가운 기술이 통하지 않다니.
+warp: 37,24 -> tc-5-cave-b3 39,25 down
+trainer: 46,13 left tc-sf-3 trainer2 스키어 키아라 | 이 동굴은 내 연습장이야. 지나가려면 이겨야 해! | 아쉽다. 다음엔 안 질 거야.
+trainer: 7,20 right tc-sf-4 trainer 보더 태그 | 어이, 거기! 시선이 마주쳤으니 승부하자! | 내 차가운 기술이 통하지 않다니.
 # 괴력 바위(원작처럼 괴력 포켓몬으로 민다: 뱃지 1개 이상 + 파티에 괴력)
 boulder: 26,16
-boulder: 29,19
-# 나무다리는 배경의 두 줄에서 벽 경계를 가로지른다.
-# 스프라이트 바깥과 최상단 외벽은 그림과 같은 위치에서 막는다.
+boulder: 27,18
+# 다리 위는 동서로 두 줄, 아래는 북쪽 빙판과 남쪽 턱 사이의 남북 통로다.
+# 30열은 서쪽 석순 옆 널빤지 진입부다. 벽·석순·지도의 바깥에는 올라설 수 없다.
+bridge: h 31,18-42,18
+bridge: h 31,19-42,19
+# 북쪽 사다리 방의 옆 통로는 14행, 북쪽은 빙판과 맞닿은 높은 벽이다.
+# 배경 인물 발밑 (20,11)·(26,12)·(36,16)은 미끄러질 때도 통과하지 않는다.
+# 남쪽 사다리 위 낮은 얼음 턱은 아래로만 넘는다. 양옆 얼음벽과 아래 동굴 바깥은 막는다.
+# 남서 얼음턱 (24,24~25)은 그림의 그림자 방향대로 동쪽으로만 내려간다.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRFFFFFFFFFFFFFFFFFFFFFFFRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRHHHHRRRRRRRRRRRRRRRRRRRRRRRHHHHHHHHRRRRRRRRRRRR
 RRRRRRRHHFFFFRRRRRRRRRRRRRRRRRRRRRRRFFFFFFFFHHRRRRRRRRRR
-RRRRRRHFF..:...;:....:;...:..;.:....;....:.;FFHHRRRRRRRR
-RRRRRHF,,,,,,,,,,;.:....;....:.;..:...;:....:RFFHHRRRRRR
-RRRRHF,,,,,,,,,,,:.;..:...;:....:;...:..;.:....;FFHRRRRR
-RRRHF,,,,,,,,,,,,...:;...:..;.:...,,,,,,,,,,,,,,,,FHHRRR
-RRRF.,,,,,,,,,,,,.iiiiiiiiiiii;..:,,,,,,,,,,,,,,,,,FFRRR
-RRR.,,,,,,,,,,,,,,iiiiiiiiiiii.:;.,,,,,,,,,,,,,,,,,:RRRR
-RRR.,,,,,,,,,,,,,,iiiiiiiiiiii....,,,,,,,,,,,,,,,,,..RRR
-RRR.,,,,,,,,,,,,,,iiiiiiiiiiii..:.,,,,,,,,,,,,,,,,,.:RRR
-RRR;,,,,iiiiii,,,,,,,L.RFFFFFFFFRiiiiiiiii...;....:.;RRR
-RRR:,,,,iiiiii,,,,,,,,.R..L.:...Riiiiiiiii.:...;:....RRR
-RRR.,,,,iiiiii,,,,,,,,.R..:.;..:Riiiiiiiii;...L..;.:.RRR
-RRR.,,,,iiiiii,,,,,,,,.R:....:;.Riiiiiiiii..;....:.;.RRR
-RRR.,,,,,,,,,,,,,,,,,,:R.;.:....Riiiiiiiii:...;:....:RRR
-RRR.,,,,,,,,,,,,,,,,,,.R.:.;..BBBBBBBBBBBBB..:..;.:..RRR
-RRR:,,,,,,,,,,,,,,,,,,;R....:;BBBBBBBBBBBBB,,,,,,,,..RRR
-RRR;,,,,,,,,,,,,,,L,,,.R;.:....;R,,,,,,,,,,,,,,,,,,:;RRR
-RRR.,,,,,,,,L,,,,,,,,,.R:.;..:..R,,,,,,,,,,,,L,,,,,..RRR
-RRRR,,,,,,,,,,,,,,,,,,:R...:;...R,,,,,,,,,,,,,,,,,,RRRRR
-RRRR,,,,L,,,,,,,,,,,,,.H.:....;.H,,,,,,,,,,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,,,,,,,,.FFFF..FFFF,,,,L,,,,,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,,,,,,,,....:;...:.,,,,,,,,,,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,,,,,,,,;.:....;...,,,,,,,,,,,,,,,,,,RRRRR
-RRRRR..:..;.:....;....:.;..:...;:....:;...:..;.:..RRRRRR
-RRRRRR....:.;..:...;:....:;...:..;RRRRR.;....:.;.RRRRRRR
+RRRRRRHFFRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFFHHRRRRRRRR
+RRRRRHFRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFFHHRRRRRR
+RRRRHFRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFFHRRRRR
+RRRHFRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRFHHRRR
+RRRFRRRRRRRRRRRRRRiiiiiiiiiiiiRRRRRRRRRRRRRRRRRRRRRFFRRR
+RRRRRRRRRRRRRRRRRRiiiiiiiiiiiiRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRR,,,,,,,,,iiRiiiiiiiii....,,,,,RRRRRRRRRRRRRRRRR
+RRRRRRRR,,,,,RRRRRRRRRiiiiRiii.RR.,,,,,RRRRRRRRRRRRRRRRR
+RRRRRRRRiiiii..RR,,,,LRRFFFFFFFFRiiiiiiii....;.RRRRRRRRR
+RRRRRRRRiiiii....,,,,,RRR.L.:RRRRiiiiiiii..:...RRRRRRRRR
+RRRRRRRRiiiii..RR,,,,,RRR.:.RRRRRiiiiiiii.;...LRRRRRRRRR
+RRRRRRRR.......RRRRRRRRRR....RRRRiiiRiiii...;..RRRRRRRRR
+RRRRRRRR,,,,,RRRRRRRRRRRR;.:.RRRR......RRRRRRRRRRRRRRRRR
+RRRRRRR,,,,RRRRRRRRRRRRRRR.;..BBBBBBBBBBBBB..:RRRRRRRRRR
+RRRRRRR,,,,,,,RRR,,,,RRRRR..:RBBBBBBBBBBBBB,,,RRRRRRRRRR
+RRRRRRR,,,,,,,RR,,L,,RRRRRRRRRRRR,,,,,,RRRR,,,RRRRRRRRRR
+RRRRRRR,,,,,L,RR,,,,,RRRRRRRRRRRR,,RR,,RRRR,,LRRRRRRRRRR
+RRRRRR,,,,,,,,RR,,,,,RRRRRRRRRRRRvvRRvvRRRR,,,RRRRRRRRRR
+RRRRRR,,L,,,,,RR,,,,,RRHRRRRRRRRH,,,,,,RRRRRRRRRRRRRRRRR
+RRRRRR,,,,,,,,RR,,,,,,R.>.FRR....,,,,L,RRRRRRRRRRRRRRRRR
+RRRRRR,,,,,,,,RR,,,,R,..>.:;...:.,,,,,,RRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

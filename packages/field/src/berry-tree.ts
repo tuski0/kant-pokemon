@@ -1,5 +1,5 @@
 // 열매나무 그림(24x24 칸, 코드로 그린다). 시트: 열매 종류마다 한 칸(열매가 달린 나무) + 맨 끝 한 칸(딴 뒤의 빈 나무). walk-export 가 berry-tree.png 로 내보낸다.
-import { makeImg, type Img } from "./png.js";
+import { makeImg, type Img } from "./rgba.js";
 
 import { BERRY_COLORS, type Rgb } from "./berry-colors.js";
 export { BERRY_COLORS };

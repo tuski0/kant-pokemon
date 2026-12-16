@@ -94,3 +94,138 @@ describe("광장과 태초마을의 실제 걷기 로직(동굴 워프 포함)",
     });
   }
 });
+
+describe("32번도로 동쪽 절벽 아래의 줍기", () => {
+  it("도라지시티에서 절벽을 통과하지 않고 슈퍼볼 옆까지 걸어갈 수 있다", () => {
+    const route32 = maps.find((m) => m.id === "jh-2")!;
+    const ball = route32.pickups.find((p) => p.id === "jh2-great-ball")!;
+    const approach = point("jh-2", ball.x - 1, ball.y);
+    const target = point("jh-2", ball.x, ball.y);
+    expect(findRoute(point("jh-town", 45, 68), approach).length).toBeGreaterThan(30);
+    expect(stepOnGrid(world.collision, approach.x, approach.y, "right", world.heights)).toEqual(target);
+    const cliffEdge = point("jh-2", 31, 34);
+    expect(stepOnGrid(world.collision, cliffEdge.x, cliffEdge.y, "down", world.heights)).toBeNull();
+  });
+});
+
+it("은빛산 1층 작은 방은 물가 계단으로 왕복하고 위쪽 바위로 들어갈 수 없다", () => {
+  const field = "jh-5-cave-1f";
+  const at = (x: number, y: number) => point(field, x, y);
+  const step = (x: number, y: number, dir: Dir, surf = false) => {
+    const p = at(x, y);
+    return stepOnGrid(world.collision, p.x, p.y, dir, world.heights, surf);
+  };
+  const roomDoor = point("jh-5-cave-belt", 6, 10);
+  expect(warpMap.get(key(roomDoor))).toEqual(at(34, 38));
+  expect(warpMap.get(key(at(34, 37)))).toEqual(point("jh-5-cave-belt", 6, 9));
+  expect(step(34, 35, "down")).toBeNull();
+  for (const x of [32, 33]) {
+    expect(step(x, 42, "up", true)).toMatchObject(at(x, 41));
+    expect(step(x, 41, "up")).toMatchObject(at(x, 40));
+    expect(step(x, 40, "up")).toMatchObject(at(x, 39));
+    expect(step(x, 39, "down")).toMatchObject(at(x, 40));
+    expect(step(x, 40, "down")).toMatchObject(at(x, 41));
+    expect(step(x, 41, "down")).toBeNull();
+    expect(step(x, 41, "down", true)).toMatchObject(at(x, 42));
+  }
+  expect(step(34, 39, "up")).toMatchObject(at(34, 38));
+  expect(step(34, 38, "up")).toMatchObject(at(34, 37));
+  expect(step(34, 38, "down")).toMatchObject(at(34, 39));
+  expect(step(34, 39, "left")).toMatchObject(at(33, 39));
+  expect(step(31, 39, "down")).toBeNull();
+  expect(step(34, 39, "down")).toBeNull();
+});
+
+it("은빛산 2층에서 그림에 있는 2칸 너비 돌계단을 양방향으로 걷는다", () => {
+  for (const [x0, top, bottom] of [[7, 4, 8], [30, 9, 13], [15, 13, 17]] as const) {
+    for (const x of [x0, x0 + 1]) {
+      for (let y = top; y < bottom; y++) {
+        const a = point("jh-5-cave-2f", x, y);
+        const b = point("jh-5-cave-2f", x, y + 1);
+        expect(stepOnGrid(world.collision, a.x, a.y, "down", world.heights), `(${x},${y}) 내려가기`).toMatchObject(b);
+        expect(stepOnGrid(world.collision, b.x, b.y, "up", world.heights), `(${x},${y+1}) 올라가기`).toMatchObject(a);
+      }
+    }
+    const side = point("jh-5-cave-2f", x0 - 1, top + 1);
+    expect(world.collision[side.y]?.[side.x]).toBe("#");
+  }
+});
+
+it("몰타르산 위층 아이템 단상은 남쪽 계단으로만 접근하고 호수 위 석순을 통과하지 않는다", () => {
+  const id = "jh-4-up";
+  const local = (x: number, y: number) => point(id, x, y);
+  const at = (x: number, y: number, dir: Dir) => {
+    const p = local(x, y);
+    return stepOnGrid(world.collision, p.x, p.y, dir, world.heights);
+  };
+  for (let x = 39; x <= 44; x++) {
+    expect(at(x, 23, "down"), `단상 북쪽 ${x}`).toBeNull();
+    expect(at(x, 25, "up"), `단상 안쪽 ${x}`).toBeNull();
+  }
+  for (const x of [41, 42]) {
+    for (let y = 29; y > 26; y--) {
+      expect(at(x, y, "up")).toMatchObject(local(x, y - 1));
+      expect(at(x, y - 1, "down")).toMatchObject(local(x, y));
+    }
+  }
+  expect(at(42, 25, "right")).toMatchObject(local(43, 25));
+  for (let x = 38; x <= 41; x++) {
+    expect(at(x, 11, "down"), `호수 위 석순 ${x}`).toBeNull();
+  }
+  expect(at(42, 11, "down")).toMatchObject(local(42, 12));
+  const water = local(42, 14);
+  expect(stepOnGrid(world.collision, water.x, water.y, "up", world.heights, true)).toMatchObject(local(42, 13));
+  expect(at(42, 13, "up")).toMatchObject(local(42, 12));
+});
+
+it("몰타르산 위층 남서쪽 좁은 물가에서만 파도타기를 타고 내릴 수 있다", () => {
+  const id = "jh-4-up";
+  const at = (x: number, y: number, dir: Dir, surf = false) => {
+    const p = point(id, x, y);
+    return stepOnGrid(world.collision, p.x, p.y, dir, world.heights, surf);
+  };
+  for (const x of [10, 11]) {
+    expect(at(x, 32, "down")).toMatchObject(point(id, x, 33));
+    expect(at(x, 33, "down")).toBeNull();
+    expect(at(x, 33, "down", true)).toMatchObject(point(id, x, 34));
+    expect(at(x, 34, "up", true)).toMatchObject(point(id, x, 33));
+    expect(at(x, 33, "up")).toMatchObject(point(id, x, 32));
+  }
+  for (const x of [9, 12]) {
+    expect(world.collision[point(id, x, 33).y]?.[point(id, x, 33).x]).toBe("#");
+  }
+});
+
+it("유니온동굴 B1F 북서 계단은 그림 너비 두 줄로 오르고, 아래 계단의 바위는 유지한다", () => {
+  const m=maps.find(m => m.id==="jh-union-b1f")!;
+  const scene=mapToScene(m);
+  const c=buildCollision(scene);
+  for (const y of [4,5]) {
+    expect(stepOnGrid(c,4,y,"left",scene.heights)).toEqual({x:3,y});
+    expect(m.warps.find(w=>w.x===3&&w.y===y)?.target).toBe("jh-union-1f");
+  }
+  for (const y of [11,12]) expect(m.warps.find(w=>w.x===3&&w.y===y)?.target).toBe("jh-3");
+  expect(m.rocks).toContainEqual({x:8,y:12});
+});
+
+it("28번도로 배경에 표시된 낮은 턱의 방향과 모서리를 보존한다", () => {
+  const m=maps.find(m => m.id==="jh-r28")!;
+  const rows=m.rows;
+  for (const [y, from, to] of [[13,13,21],[17,5,6],[15,30,33],[15,36,39],[21,24,27],[23,4,8],[18,47,49]]) {
+    expect(rows[y!]!.slice(from!,to!+1)).toBe("v".repeat(to!-from!+1));
+  }
+  for (const [x,y] of [[29,14],[46,17],[3,21],[3,22]]) expect(rows[y!]![x!]).toBe("<");
+  expect(rows[22]![9]).toBe(">");
+  for (const [x,y] of [[29,15],[46,18],[3,23],[9,23]]) expect(rows[y!]![x!]).toBe("B");
+  const c=buildCollision(mapToScene(m));
+  expect(c[12]![26]).toBe("#"); // 가로로 긴 높은 절벽은 지름길이 아니다.
+});
+
+it("유니온동굴 1F 동쪽 굽이의 석순은 막되 길은 꺾어서 이어진다", () => {
+  const scene=mapToScene(maps.find(m=>m.id==="jh-union-1f")!);
+  const c=buildCollision(scene);
+  for(const [x,y] of [[27,33],[28,33],[30,28],[30,29],[30,31]] as const) expect(c[y]![x]).toBe("#");
+  expect(stepOnGrid(c,27,34,"up",scene.heights)).toBeNull();
+  expect(stepOnGrid(c,28,34,"right",scene.heights)).toEqual({x:29,y:34});
+  for(let y=34;y>=28;y--) expect(stepOnGrid(c,29,y,"up",scene.heights)).toEqual({x:29,y:y-1});
+});
