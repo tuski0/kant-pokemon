@@ -94,3 +94,16 @@ describe("광장과 태초마을의 실제 걷기 로직(동굴 워프 포함)",
     });
   }
 });
+
+describe("32번도로 동쪽 절벽 아래의 줍기", () => {
+  it("도라지시티에서 절벽을 통과하지 않고 슈퍼볼 옆까지 걸어갈 수 있다", () => {
+    const route32 = maps.find((m) => m.id === "jh-2")!;
+    const ball = route32.pickups.find((p) => p.id === "jh2-great-ball")!;
+    const approach = point("jh-2", ball.x - 1, ball.y);
+    const target = point("jh-2", ball.x, ball.y);
+    expect(findRoute(point("jh-town", 45, 68), approach).length).toBeGreaterThan(30);
+    expect(stepOnGrid(world.collision, approach.x, approach.y, "right", world.heights)).toEqual(target);
+    const cliffEdge = point("jh-2", 31, 34);
+    expect(stepOnGrid(world.collision, cliffEdge.x, cliffEdge.y, "down", world.heights)).toBeNull();
+  });
+});
