@@ -118,6 +118,15 @@ describe("어둠의동굴(31번도로 쪽만)", () => {
     const seen = explore("jh-1", j1.start.x, j1.start.y);
     for (const id of DARK) expect(seen.has(key(id, byId(id).start.x, byId(id).start.y)), id).toBe(true);
   });
+  it("2층 북동쪽 입구에서 같은 층 복도로 걷거나 1층으로 돌아갈 수 있다", () => {
+    const entry = byId("jh-dark-1").warps.find((w) => w.x === 57 && w.y === 48)!;
+    const floor = byId("jh-dark-2");
+    const { col, heights } = colOf(floor.id);
+    expect(entry.to).toEqual(floor.start);
+    expect(stepOnGrid(col, entry.to.x, entry.to.y, "left", heights)).toEqual({ x: 60, y: 5 });
+    const back = stepOnGrid(col, entry.to.x, entry.to.y, "right", heights)!;
+    expect(floor.warps.find((w) => w.x === back.x && w.y === back.y)?.target).toBe("jh-dark-1");
+  });
   it("원작 아이템볼 자리는 고정 줍기로 바뀌었다(1층 5·2층 2)", () => {
     expect(byId("jh-dark-1").pickups.length).toBe(5);
     expect(byId("jh-dark-2").pickups.length).toBe(2);

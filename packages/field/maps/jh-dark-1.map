@@ -12,7 +12,7 @@ legend: B = ruinGroundBlock
 legend: N = sea
 warp: 7,23 -> jh-1 52,13 down
 warp: 28,6 -> jh-dark-2 8,46 up
-warp: 57,48 -> jh-dark-2 62,6 down
+warp: 57,48 -> jh-dark-2 61,5 left
 pickup: 12,14 dark-1-potion hyper-potion 1
 pickup: 53,15 dark-1-revive revive 1
 pickup: 19,23 dark-1-ball ultra-ball 1

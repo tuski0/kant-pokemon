@@ -5,7 +5,7 @@ region: yd
 section: 21
 indoor: yes
 surf: yes
-start: 62,6
+start: 61,5
 bg: maps/hgss/jh-dark-2-clean.png 0,0
 legend: . = grassHgss
 legend: B = ruinGroundBlock
