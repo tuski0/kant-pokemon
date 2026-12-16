@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { advance, initialWalk, JUMP_MS, STEP_MS, type Dir, type Layer } from "@kant/field";
 import type { PresencePos } from "@kant/shared";
-import { arrivalLayer, type PresenceWorld } from "../src/fieldPosition.js";
+import { arrivalLayer, resumeSeafoamShore, type PresenceWorld } from "../src/fieldPosition.js";
 import { Presence } from "../src/presence.js";
 import type { WsRegistry } from "../src/ws-registry.js";
 
@@ -81,4 +81,17 @@ describe("필드 위치 보고와 앱 걷기", () => {
     p.update("id", pos(0, 0, "left"));
     expect(p.positionOf("id")).toEqual({ x: 0, y: 0 });
   });
+});
+
+it("쌍둥이섬 B4F의 기존 수면 저장만 파도타기 불가 시 안전한 바닥으로 보낸다", () => {
+  const map = { id: "tc-5-cave-b4", x: 20, y: 30, w: 24, h: 15 };
+  const collision = Array.from({ length: 50 }, () => ".".repeat(45));
+  collision[40] = ".".repeat(31) + "~" + ".".repeat(13);
+  collision[45] = ".".repeat(31) + "~" + ".".repeat(13);
+  const saved = { x: 31, y: 40 };
+  expect(resumeSeafoamShore(saved, [map], collision, () => false)).toEqual({ x: 30, y: 39 });
+  expect(resumeSeafoamShore(saved, [map], collision, () => true)).toEqual(saved);
+  expect(resumeSeafoamShore({ x: 31, y: 45 }, [map], collision, () => false)).toEqual({ x: 31, y: 45 });
+  expect(resumeSeafoamShore({ x: 32, y: 40 }, [map], collision, () => false)).toEqual({ x: 32, y: 40 });
+  expect(resumeSeafoamShore(null, [map], collision, () => false)).toBeNull();
 });

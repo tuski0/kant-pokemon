@@ -4,9 +4,11 @@ name: 쌍둥이섬 지하 4층
 region: tc
 section: 6
 indoor: yes
+surf: yes
 start: 10,9
 bg: maps/hgss/tc-5-cave-b4-bg.png 0,0
 legend: . = seaCaveFloor
+legend: N = sea
 legend: : = seaCaveFloor
 legend: ; = seaCaveFloorB
 legend: , = seaCaveDust
@@ -25,28 +27,14 @@ warp: 40,21 -> tc-5-cave-b3 41,24 down
 warp: 47,21 -> tc-5-cave-b3 48,23 down
 legendary: 29,23 articuno 144 50
 trainer: 20,12 down tc-sf-6 trainer 보더 닉 | 이 앞은 얼음 새의 둥지다. 지나가려면 나를 넘어서라! | 졌다... 조용히 다녀와라. 새를 놀라게 하지 마.
-# 괴력 바위(원작 그림의 바위 스무 개를 그림에서 지우고 코드 바위로. 뱃지 1개 이상 + 파티에 괴력)
+# 바닥의 괴력 바위만 유지한다. 이전 지형 근사 때문에 수면에 놓였던 바위는 뺀다.
 boulder: 13,11
 boulder: 12,13
 boulder: 12,15
 boulder: 12,16
-boulder: 26,14
-boulder: 20,16
-boulder: 20,18
-boulder: 22,18
-boulder: 22,19
 boulder: 44,18
-boulder: 18,21
-boulder: 11,23
-boulder: 11,25
-boulder: 20,24
-boulder: 22,24
 boulder: 35,24
-boulder: 12,25
-boulder: 14,25
-boulder: 16,25
-boulder: 18,25
-# 스프라이트 바깥과 최상단 외벽은 그림과 같은 위치에서 막는다.
+# N은 원본 그림의 짙은 수면. 건널 때는 파도타기, 단상과 사다리 칸은 땅으로 유지한다.
 ground:
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHRRRRRRRRR
@@ -57,25 +45,25 @@ RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR.RRRRRRRR
 RRRR:....:;.,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,.:;...:HHHRRRRR
 RRRR.;RFLFFR,,,,,,,,,,,,,,,,RFFFFFFLFR,,,,,....;..FFFRRRRR
 RRRR,,R,,,,R,,,,,,,,,,,,,,,,R,,,,,,,,R,,,,,.,,,,,,,,,RRRRR
-RRRR,,R,,,,R,,,.;.:....;....R.;..:...R:....:,,,,,,,,,RRRRR
-RRRR,,R,,,,R,,,RFFFFFFFFFFR.H..:;...:RFFFFFR,,,,,,,,,RRRRR
-RRRR,,H,,,,H,,,RiiiiiiiiiiR;FFFF..FFFR.:.;.R,,,,,,,,,RRRRR
-RRRR,,FF,,FF,,,RiiiiiiiiiiR:.;..:...;R....:R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,RiiiiiiiiiiR...:;...:.R;.:..R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,Riiiiiiiiii,.RFLFFFFFRR:.;..R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,HiiiiiiiiiiH.R..:...;RR...:;R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,FFFFF,.FFFFF.R:;...:.RR.:...R,,,,,,,,,RRRRR
-RRRR,,,,,,,,,,,..:;...:..;.:H...;...HR.;..:R,,,,,,,,,RRRRR
-RRRR,,,,,RFFFFLFFFR.,.,..:.;FFFF..FFFR..:;.R,,,,,,,,,RRRRR
-RRRR,,,,,R,,,,,;..R...,:....:;...:..;R:....R,,,,,,,,,RRRRR
-RRRR,,,,,R,,,,,.:;R..:..;.:....;....,R,,,,,R,,,,,,,,,RRRRR
-RRRR,,,,,R,,,,,...,;...RFFFF..FFFFFR,R,,L,,R,RFLFR...RRRRR
-RRRR,,,,,H,,,,,..:H..;:R.iiiiiiii..R,R,,,,,R,R.:.R..:RRRRR
-RRRR,,,,,FF,F,,FFFF.:..R.iiiiiiii..R,R,,,,,R,R...R:;.RRRRR
-RRRR,,,,,,,,,,,,,,,,,,,R.iiiiiiii:.,,R,,,,,R,H;.:H...RRRRR
-RRRR,,,,,,,,,,,,,,,,,,,H.iiiiiiii.;H,H,,,,,H,F..FF.:.RRRRR
-RRRR,,,,,,,,,,,,,,,,,,,FFFFFFFFFFFFF,FF,,FFF,....:;..RRRRR
-RRRR,,,,,,,,,,,,,,,,,,,,;..:...;:...,,,,,,,,,;.:....;RRRRR
+RRRR,,R,,,,R,NN.;.:....;..NNR.;..:...R:NN..:,,,NN,,,,RRRRR
+RRRR,,R,,,,R,,,RFFFFFFFFFFNNH..:;...:RFNNFFR,,,NN,,,,RRRRR
+RRRR,,H,,,,H,,,RiiiiiiiiiiNNFFFF..FFFR.NN;.R,,,NN,,,,RRRRR
+RRRR,,FF,,FF,,,RiiiiiiiiiiNNNN.NNNNNNNNNN.:R,,,NN,,,,RRRRR
+RRRR,,,,,,,,,NNRiiiiiiiiiiNN..:;...:.NNNN..R,,,NN,,,,RRRRR
+RRRR,,,,NNN,,NNRiiiiiiiiiiNNRFLFFFFFRNNN;..R,,,NN,,,,RRRRR
+RRRR,,,NNNN,,NNHiiiiiNNNNNNNR..:...;RNN..:;R,,,NN,,,,RRRRR
+RRRR,,,NNNN,,NNFFFFFNNNNNNNNR:;...:.RNN:...R,,,NN,,,,RRRRR
+RRRR,,,NNNN,,N,NNNNNNNNNNNNNH...;...HNN;..:R,,,NN,,,,RRRRR
+RRRR,,,NNRFFFFLFFFNNNNNNNNNNFFFF..FFFR..:;.R,,,NN,,,,RRRRR
+RRRR,,,NNR,,,,,;..NNNNNNNNNNNNNNNNNN;R:....R,NNN,,,,,RRRRR
+RRRR,,,NNR,,,,,.:;NNNNNN;.:....;...NNR,,,,,R,,,,,,,,,RRRRR
+RRRR,,,NNR,,,,,...NNNNNNFFFF..FFFFFNNR,,L,,R,RFLFR...RRRRR
+RRRR,,,NNH,,,,,..:NNNNNN.iiiiiiii..NNR,,,,,R,R.:.R..:RRRRR
+RRRR,,,NNFNNF,,FFFNNNNNN.iiiiiiii..R,R,,,,,R,R...R:;.RRRRR
+RRRR,,,NNNNNNNNNNNNNNNNN.iiiiiiii:.,,R,,,,,R,H;.:H...RRRRR
+RRRR,,,NNNNNNNNNNNNNNNNN.iiiiiiii.;H,H,,,,,H,F..FF.:.RRRRR
+RRRR,,,NNNNNNNNNNNNNNNNNFFFFFFFFFFFNNFF,,FFF,NNN.:;..RRRRR
+RRRR,,,,NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN....;RRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
 RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR

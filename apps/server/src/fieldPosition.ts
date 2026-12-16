@@ -24,6 +24,26 @@ export function loadPresenceWorld(dir: string | null): PresenceWorld | null {
   }
 }
 
+type SavedCell = { x: number; y: number };
+type FieldRect = SavedCell & { id: string; w: number; h: number };
+
+/** 새로 수면이 된 B4F 칸에 예전 저장 위치가 있고 파도타기를 못 하면 입구 바닥에서 복귀한다. */
+export function resumeSeafoamShore(
+  position: SavedCell | null,
+  maps: readonly FieldRect[],
+  collision: readonly string[],
+  canSurf: () => boolean,
+): SavedCell | null {
+  if (!position || collision[position.y]?.[position.x] !== "~") return position;
+  const floor = maps.find((m) => m.id === "tc-5-cave-b4" &&
+    position.x >= m.x && position.x < m.x + m.w &&
+    position.y >= m.y && position.y < m.y + m.h);
+  if (!floor) return position;
+  const shore = { x: floor.x + 10, y: floor.y + 9 }; // B4F 시작점, 첫 사다리로 걸어 돌아갈 수 있다.
+  if (!".g".includes(collision[shore.y]?.[shore.x] ?? "#") || canSurf()) return position;
+  return shore;
+}
+
 export type Traversal = "rockclimb" | "waterfall";
 type From = PresencePos & { layer: Layer; traversal?: Traversal };
 

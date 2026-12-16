@@ -175,6 +175,39 @@ describe("쌍둥이섬 동굴 1층 (2026-11-23)", () => {
       for (const [x, y] of cells) expect(col[y]![x], `${id} ${x},${y}`).toBe("#");
     }
   });
+  it("B4F의 수면은 파도타기로만 건너고 프리져와 사다리 여섯 곳에 닿는다", () => {
+    const floor = byId("tc-5-cave-b4");
+    const original = buildCollision(mapToScene(floor));
+    expect(floor.surf).toBe(true);
+    expect(original[24]![20]).toBe("~");
+    expect(original[23]![29]).toMatch(/[.g]/);
+    for (const b of floor.boulders) expect(original[b.y]![b.x]).toMatch(/[.g]/);
+    // 실제 앱처럼 괴력 바위와 전설·트레이너의 칸을 통행에서 제외한다.
+    const blocked = new Set([...floor.boulders, ...floor.trainers, ...floor.legendaries].map((p) => `${p.x},${p.y}`));
+    const col = original.map((r, y) => Array.from(r, (c, x) => blocked.has(`${x},${y}`) ? "#" : c).join(""));
+    const dirs = ["up", "down", "left", "right"] as const;
+    const reach = (start: { x: number; y: number }, surf: boolean) => {
+      const q = [start], seen = new Set([`${start.x},${start.y}`]);
+      for (let i = 0; i < q.length; i++) {
+        const p = q[i]!;
+        for (const d of dirs) {
+          const next = stepOnGrid(col, p.x, p.y, d, undefined, surf);
+          if (!next) continue;
+          const key = `${next.x},${next.y}`;
+          if (!seen.has(key)) { seen.add(key); q.push(next); }
+        }
+      }
+      return seen;
+    };
+    const nearArticuno = ["28,23", "30,23", "29,22", "29,24"];
+    expect(reach(floor.start, false).has("8,7")).toBe(true); // 예전 저장을 옮길 안전한 입구: 파도타기 없이 퇴장 가능.
+    for (const start of [floor.start, ...floor.warps.map((w) => ({ x: w.x, y: w.y + 1 }))]) {
+      const dry = reach(start, false), surf = reach(start, true);
+      expect(nearArticuno.some((p) => dry.has(p))).toBe(false);
+      expect(nearArticuno.some((p) => surf.has(p))).toBe(true);
+      for (const w of floor.warps) expect(surf.has(`${w.x},${w.y}`)).toBe(true);
+    }
+  });
   it("B4F: 전설 포켓몬(아르티노) 칸이 걸을 수 있는 땅이고, 사다리 6개가 B3F 와 짝이다", () => {
     const b4 = byId("tc-5-cave-b4");
     expect(b4.legendaries).toEqual([{ x: 29, y: 23, id: "articuno", species: 144, level: 50 }]);

@@ -1,7 +1,7 @@
 import websocket from "@fastify/websocket";
 import { registerUpdates } from "./updates.js";
 import { Presence } from "./presence.js";
-import { loadPresenceWorld } from "./fieldPosition.js";
+import { loadPresenceWorld, resumeSeafoamShore } from "./fieldPosition.js";
 import { KeyRelay } from "./keyrelay.js";
 import { FlyError, VisitTracker, flyTo, loadFlyWorld } from "./fly.js";
 import { FieldMoveError, fieldMove } from "./fieldMove.js";
@@ -306,12 +306,13 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
   const flyWorld = loadFlyWorld(fieldDir);
   const visits = new VisitTracker(db, flyWorld);
   const surf: SurfState = new SurfState(loadSurfWorld(fieldDir), (id) => presence.positionOf(id));
+  const presenceWorld = loadPresenceWorld(fieldDir);
   const rockClimbWorld = loadRockClimbWorld(fieldDir);
   const leagueActive = leagueActiveAccounts(db); // 포켓몬리그 연전 중인 계정(메모리 표시, 필드 위치 메시지로 이탈을 가린다)
   const presence: Presence = new Presence(db, wsRegistry, Date.now, (id, x, y) => {
     visits.record(id, x, y);
     surf.observe(id, x, y);
-  }, loadPresenceWorld(fieldDir), (id) => surf.active(id));
+  }, presenceWorld, (id) => surf.active(id));
   const app = Fastify({ logger: process.env.NODE_ENV !== "test", trustProxy: opts.trustProxy ?? false }) as unknown as BuiltApp;
   app.wsRegistry = wsRegistry;
   const boxTimer = new BoxTimer(
@@ -1344,7 +1345,18 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     const account = requireRole(db, req, reply, "player");
     if (!account) return reply;
     const r = db.prepare(`SELECT last_x AS x, last_y AS y FROM players WHERE id = ?`).get(account.id) as { x: number | null; y: number | null } | undefined;
-    return { position: r && r.x !== null && r.y !== null ? { x: r.x, y: r.y } : null };
+    const saved = r && r.x !== null && r.y !== null ? { x: r.x, y: r.y } : null;
+    const position = resumeSeafoamShore(saved, flyWorld?.maps ?? [], presenceWorld?.collision ?? [], () => {
+      if (!gameData) return false;
+      try {
+        fieldMove(db, gameData, account.id, "surf");
+        return true;
+      } catch (error) {
+        if (error instanceof FieldMoveError) return error.code !== "no_badge" && error.code !== "no_move_pokemon";
+        throw error;
+      }
+    });
+    return { position };
   });
 
   // ---- 공중날기: 타운맵에서 고른 마을의 센터 앞으로 순간이동(조건·위치는 서버가 정한다) ----
