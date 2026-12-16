@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseMap, rockClimbRings, validateMap } from "../src/gridmap.js";
+import { mapToScene, parseMap, rockClimbRings, stepOnGrid, validateMap, type Dir } from "../src/gridmap.js";
+import { buildCollision } from "../src/town.js";
 import { rockClimbLines, rockClimbMove } from "../src/rockclimb.js";
 
 const mapsDir = join(dirname(fileURLToPath(import.meta.url)), "../maps");
@@ -96,4 +97,35 @@ describe("암벽오르기 줄의 양 끝 계산(rockClimbMove)", () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const id of ["jh-4-cave", "jh-4-low", "jh-5-cave-1f", "jh-5-cave-3f", "jh-5-cave-moltres"]) expect(validateMap(parseMap(text(id))), id).toEqual([]);
   });
+});
+
+it("불의 새 단상은 아래에서 걸어 올라갈 수 없고 양쪽 암벽으로만 왕복한다", () => {
+  const map = parseMap(text("jh-5-cave-moltres"));
+  const scene = mapToScene(map);
+  const collision = buildCollision(scene);
+  const dirs: Dir[] = ["up", "down", "left", "right"];
+  const seen = new Set<string>();
+  const key = (x: number, y: number) => `${x},${y}`;
+  const queue = [{ x: 11, y: 19 }];
+  seen.add(key(11, 19));
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i]!;
+    for (const dir of dirs) {
+      const n = stepOnGrid(collision, p.x, p.y, dir, scene.heights);
+      if (!n || seen.has(key(n.x, n.y))) continue;
+      seen.add(key(n.x, n.y));
+      queue.push(n);
+    }
+  }
+  for (const x of [10, 11, 12]) {
+    expect(stepOnGrid(collision, x, 18, "up", scene.heights), `단상 아래 (${x},18)`).toBeNull();
+    expect(seen.has(key(x, 16))).toBe(false);
+    expect(stepOnGrid(collision, x, 16, "down", scene.heights)).toBeNull();
+  }
+  const canWalk = (x: number, y: number) => ".g".includes(collision[y]?.[x] ?? "#");
+  for (const [floorX, ledgeX, toward, back] of [[3, 10, "right", "left"], [19, 12, "left", "right"]] as const) {
+    expect(seen.has(key(floorX, 12))).toBe(true);
+    expect(rockClimbMove(map.rockClimbs, canWalk, { x: floorX, y: 12, facing: toward })).toMatchObject({ toX: ledgeX, toY: 15 });
+    expect(rockClimbMove(map.rockClimbs, canWalk, { x: ledgeX, y: 15, facing: back })).toMatchObject({ toX: floorX, toY: 12 });
+  }
 });

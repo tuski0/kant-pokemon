@@ -87,6 +87,8 @@
   "rock: 42,11",
   "rock: 45,11",
   "rock: 47,10",
+  "rock: 49,22",
+  "rock: 49,23",
   "building: closedExit 38,6",
   "door: 38,6 -> champion-road-exit 석영고원 출구(준비 중)"
  ],

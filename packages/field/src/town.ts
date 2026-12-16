@@ -159,7 +159,10 @@ export function buildCollision(scene: TownScene): string[] {
       }
     }
   const walls = wallKinds(scene);
-  for (let y = 0; y < scene.h; y++) for (let x = 0; x < scene.w; x++) if (walls[y]![x]) set(x, y, "#");
+  for (let y = 0; y < scene.h; y++) for (let x = 0; x < scene.w; x++) {
+    // 배경 그림 영역에는 벽 칸을 직접 그린다. 높이차는 이동만 제한한다.
+    if (walls[y]![x] && !scene.bgs?.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) set(x, y, "#");
+  }
   for (const s of scene.stretches) {
     const d = PALETTE[s.id];
     if (d.type !== "stretch") continue;

@@ -118,6 +118,80 @@ describe("어둠의동굴(31번도로 쪽만)", () => {
     const seen = explore("jh-1", j1.start.x, j1.start.y);
     for (const id of DARK) expect(seen.has(key(id, byId(id).start.x, byId(id).start.y)), id).toBe(true);
   });
+  it("2층 북동쪽 입구에서 같은 층 복도로 걷거나 1층으로 돌아갈 수 있다", () => {
+    const entry = byId("jh-dark-1").warps.find((w) => w.x === 57 && w.y === 48)!;
+    const floor = byId("jh-dark-2");
+    const { col, heights } = colOf(floor.id);
+    expect(entry.to).toEqual(floor.start);
+    expect(stepOnGrid(col, entry.to.x, entry.to.y, "left", heights)).toEqual({ x: 60, y: 5 });
+    const back = stepOnGrid(col, entry.to.x, entry.to.y, "right", heights)!;
+    expect(floor.warps.find((w) => w.x === back.x && w.y === back.y)?.target).toBe("jh-dark-1");
+  });
+  it("2층 남쪽 호수: 높은 왼쪽 단은 물과 왕복할 수 없고 남쪽 계단으로만 오르내린다", () => {
+    const { col, heights } = colOf("jh-dark-2");
+    for (let x = 43; x <= 48; x++) {
+      expect(col[31]![x]).toBe("~");
+      expect(col[32]![x]).toBe(".");
+      expect(stepOnGrid(col, x, 31, "down", heights, true)).toBeNull();
+      expect(stepOnGrid(col, x, 32, "up", heights, true)).toBeNull();
+    }
+    for (const x of [47, 48]) {
+      expect(stepOnGrid(col, x, 34, "down", heights)).toEqual({ x, y: 35 });
+      expect(stepOnGrid(col, x, 35, "down", heights)).toEqual({ x, y: 36 });
+      expect(stepOnGrid(col, x, 36, "up", heights)).toEqual({ x, y: 35 });
+      expect(stepOnGrid(col, x, 35, "up", heights)).toEqual({ x, y: 34 });
+    }
+    expect(stepOnGrid(col, 49, 31, "left", heights, true)).toEqual({ x: 48, y: 31 });
+    expect(stepOnGrid(col, 48, 31, "right", heights, true)).toEqual({ x: 49, y: 31 });
+  });
+  it("2층 서쪽의 낮은 턱 두 줄은 아래로만 뛰어내릴 수 있다", () => {
+    const { col, heights } = colOf("jh-dark-2");
+    for (const y of [21, 24]) {
+      for (let x = 9; x <= 12; x++) {
+        expect(stepOnGrid(col, x, y - 1, "down", heights)).toEqual({ x, y: y + 1 });
+        expect(stepOnGrid(col, x, y + 1, "up", heights)).toBeNull();
+      }
+    }
+  });
+  it("2층 서쪽의 계단은 왕복할 수 있고 계단 옆 절벽은 통과할 수 없다", () => {
+    const floor = byId("jh-dark-2");
+    const { col, heights } = colOf(floor.id);
+    for (const [y, left, right] of [[18, 10, 11], [25, 17, 18]] as const) {
+      for (const x of [left, right]) {
+        expect(stepOnGrid(col, x, y - 1, "down", heights)).toEqual({ x, y });
+        expect(stepOnGrid(col, x, y, "down", heights)).toEqual({ x, y: y + 1 });
+        expect(stepOnGrid(col, x, y + 1, "up", heights)).toEqual({ x, y });
+        expect(stepOnGrid(col, x, y, "up", heights)).toEqual({ x, y: y - 1 });
+      }
+      for (const x of [left - 1, right + 1]) {
+        expect(col[y]![x]).toBe("#");
+        expect(stepOnGrid(col, x, y - 1, "down", heights)).toBeNull();
+        expect(stepOnGrid(col, x, y + 1, "up", heights)).toBeNull();
+      }
+    }
+    expect(stepOnGrid(col, 7, 26, "right", heights)).toEqual({ x: 8, y: 26 });
+    expect(stepOnGrid(col, 8, 26, "right", heights)).toEqual({ x: 9, y: 26 });
+    expect(stepOnGrid(col, 9, 26, "left", heights)).toEqual({ x: 8, y: 26 });
+    expect(stepOnGrid(col, 8, 26, "left", heights)).toEqual({ x: 7, y: 26 });
+    expect(stepOnGrid(col, 7, 17, "left", heights)).toBeNull();
+    const seen = explore(floor.id, floor.start.x, floor.start.y);
+    expect(stepOnGrid(col, 8, 46, "down", heights)).toEqual({ x: 8, y: 47 });
+    for (const [x, y] of [[10, 18], [11, 18], [17, 25], [18, 25], [8, 26], [8, 46]] as const) {
+      expect(seen.has(key(floor.id, x, y)), `reachable ${x},${y}`).toBe(true);
+    }
+  });
+  it("2층 남서쪽 세로 턱은 동쪽에서 서쪽으로만 넘고 석순은 막힌다", () => {
+    const floor = byId("jh-dark-2");
+    const { col, heights } = colOf(floor.id);
+    for (const y of [42, 43, 44]) {
+      expect(stepOnGrid(col, 14, y, "left", heights)).toEqual({ x: 12, y });
+      expect(stepOnGrid(col, 12, y, "right", heights)).toBeNull();
+    }
+    for (const x of [10, 11, 21]) expect(col[43]![x]).toBe("#");
+    const seen = explore(floor.id, floor.start.x, floor.start.y);
+    expect(seen.has(key(floor.id, 8, 46))).toBe(true);
+    expect(seen.has(key(floor.id, 14, 42))).toBe(true);
+  });
   it("원작 아이템볼 자리는 고정 줍기로 바뀌었다(1층 5·2층 2)", () => {
     expect(byId("jh-dark-1").pickups.length).toBe(5);
     expect(byId("jh-dark-2").pickups.length).toBe(2);
