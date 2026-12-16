@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, warpAt, warpFrame, type WarpCell } from "./warp";
+import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, warpAt, warpContinuation, warpFrame, type WarpCell } from "./warp";
 
 const warps: WarpCell[] = [
   { x: 100, y: 15, toX: 139, toY: 52, dir: "up" },
@@ -53,5 +53,37 @@ describe("warpFrame (구멍 낙하)", () => {
     expect(warpFrame(FALL_OUT_MS, true).teleport).toBe(true);
     expect(warpFrame(FALL_OUT_MS + FALL_IN_MS, true).stage).toBe("done");
     expect(warpFrame(WARP_OUT_MS + WARP_IN_MS, true).stage).toBe("in"); // 일반 워프 길이로는 아직 안 끝남
+  });
+});
+
+describe("이동 키를 누른 채 맵을 넘을 때", () => {
+  const arrival: WarpCell = { x: 42, y: 67, toX: 2, toY: 2, dir: "down" };
+  const exit: WarpCell = { x: 2, y: 1, toX: 42, toY: 68, dir: "down" };
+  const world = { collision: ["#####", "#...#", "#...#", "#...#", "#####"] };
+
+  it("위로 들어왔는데 다음 위 칸이 되돌아가는 워프라면 내부 쪽으로 이어진다", () => {
+    expect(warpContinuation(world, [exit], arrival, "up", () => false)).toBe("down");
+  });
+
+  it("다음 칸이 일반 길이면 도착 방향과 달라도 누른 방향으로 그대로 간다", () => {
+    expect(warpContinuation(world, [], arrival, "up", () => false)).toBe("up");
+  });
+
+  it("동굴 그림의 기본 방향이 출구를 향하더라도 반대쪽이 열린 바닥이면 안쪽으로 간다", () => {
+    expect(warpContinuation(world, [exit], { ...arrival, dir: "up" }, "up", () => false)).toBe("down");
+  });
+
+  it("통로가 옆으로 꺾인 경우에는 지도에 지정된 방향으로 이어갈 수 있다", () => {
+    expect(warpContinuation(world, [exit], { ...arrival, dir: "right" }, "up", () => false)).toBe("right");
+  });
+
+  it("막힌 곳이나 새 문으로 자동 진입하지 않는다", () => {
+    expect(warpContinuation(world, [exit], arrival, "up", (x, y) => x === 2 && y === 3)).toBeNull();
+    expect(warpContinuation({ collision: ["#####", "#...#", "#...#", "#####"] }, [exit], arrival, "up", () => false)).toBeNull();
+  });
+
+  it("낙하하거나 진행 방향 자체가 벽인 경우에는 도착점에서 멈춘다", () => {
+    expect(warpContinuation(world, [exit], { ...arrival, fall: true }, "up", () => false)).toBeNull();
+    expect(warpContinuation(world, [exit], arrival, "left", (x, y) => x === 1 && y === 2)).toBeNull();
   });
 });
