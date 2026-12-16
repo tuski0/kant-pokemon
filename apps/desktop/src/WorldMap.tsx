@@ -1,5 +1,6 @@
 import { type CSSProperties, useState } from "react";
 import { useServerUrl } from "./hooks";
+import { aLabel, useControls } from "./keymap";
 import { type Side, type ViewBuilding, type ViewExit, exitLabel, faceDeg, tagAnchor } from "./townView";
 
 /** 위 화면 타운맵에서 보여 줄 것: 구간 한 장 그림, 내 위치 점, 이웃 구간으로 가는 출구 이름표. */
@@ -81,6 +82,7 @@ const TX = { start: "0%", center: "-50%", end: "-100%" } as const;
 
 /** 위 화면: 지금 보는 구간의 실제 필드 그림(서버가 구워 둔 map-<id>.png)을 화면에 맞게 줄여 보이고, 출구마다 방향 이름표를 단다. */
 export function WorldMapView({ focus }: { focus: WorldFocus }) {
+  useControls();
   const url = useServerUrl();
   // 서버 주소는 처음 그릴 때 아직 비어 있다(앱에 묻는 중). 그때 그림을 그리면 앱 안의 없는 주소를 불러 실패하고,
   // 그 실패가 이 구간에 남아 다른 구간에 갔다 와야 보이던 문제가 있었다 — 주소를 받은 뒤에만 그리고, 실패는 그림 주소별로 기억한다.
@@ -137,7 +139,7 @@ export function WorldMapView({ focus }: { focus: WorldFocus }) {
                   onClick={() => !e.cross && focus.onSelect?.(i)}
                 >
                   {exitLabel(e)}
-                  {i === focus.selected && !e.cross && <b className="wm-go"> A ▶</b>}
+                  {i === focus.selected && !e.cross && <b className="wm-go"> {aLabel().toUpperCase()} ▶</b>}
                 </span>
               );
             })}

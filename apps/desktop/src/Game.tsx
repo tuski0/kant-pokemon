@@ -481,7 +481,7 @@ export function TownMapScreen({ onBack }: { onBack: () => void }) {
 
   const label = (it: TmItem) => (it.kind === "exit" ? exitLabel(it.exit) : "◎ 지금 위치로");
   const desc = !cur
-    ? loc?.exits ? (exits.some((e) => !e.cross) ? "방향키로 출구를 고르고 A 로 그 쪽 지도를 넘겨 봅니다." : "이 지역 안에서 더 넘겨 볼 구간이 없습니다.") : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
+    ? loc?.exits ? (exits.some((e) => !e.cross) ? `${dirLabel()}로 출구를 고르고 ${aLabel().toUpperCase()} 키로 그 쪽 지도를 넘겨 봅니다.` : "이 지역 안에서 더 넘겨 볼 구간이 없습니다.") : "지도 정보를 불러오는 중이거나 서버 갱신 전입니다."
     : cur.kind === "exit"
       ? `${aLabel()} 키로 ${cur.exit.name} 지도를 넘겨 봅니다.`
       : "내가 서 있는 곳의 지도로 돌아옵니다.";

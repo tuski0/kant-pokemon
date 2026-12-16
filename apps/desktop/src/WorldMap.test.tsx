@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string) => (cmd === "get_server_url" ? Promise.resolve("http://s") : Promise.reject("other")) }));
 
 import { WorldMapView, type WorldFocus } from "./WorldMap";
 import type { ViewExit } from "./townView";
+import { setControls } from "./keymap";
 
 const exits: ViewExit[] = [
   { target: "jh-4", name: "42번도로", side: "up", spots: [{ x: 17, y: 4, w: 2, h: 1 }], anchor: { x: 17, y: 4, w: 2, h: 1 }, cross: false },
@@ -13,7 +14,7 @@ const exits: ViewExit[] = [
 ];
 const focus = (over: Partial<WorldFocus> = {}): WorldFocus => ({ mapId: "jh-3", title: "알프의 유적", w: 50, h: 52, dot: { x: 10, y: 20 }, here: "지금 여기", exits, selected: 0, ...over });
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); setControls("arrows"); });
 
 describe("WorldMapView(구간 한 장 + 출구)", () => {
   it("구간 이름·지금 여기 띠, 구간 그림 주소, 출구 이름표", async () => {
@@ -23,7 +24,13 @@ describe("WorldMapView(구간 한 장 + 출구)", () => {
     const img = await findByAltText("알프의 유적");
     await vi.waitFor(() => expect(img.getAttribute("src")).toBe("http://s/field/map-jh-3.png"));
     const tags = [...container.querySelectorAll(".wm-tag")].map((t) => t.textContent);
-    expect(tags).toEqual(["↑ 42번도로 A ▶", "→ 32번도로"]); // 고른 출구에만 "A ▶"
+    expect(tags).toEqual(["↑ 42번도로 Z ▶", "→ 32번도로"]); // 고른 출구에만 실제 확인 키
+  });
+  it("조작 방식을 WASD로 바꾸면 지도 위 확인 키도 마침표로 바뀐다", () => {
+    const { container } = render(<WorldMapView focus={focus()} />);
+    expect(container.querySelector(".wm-go")?.textContent).toBe(" Z ▶");
+    act(() => setControls("wasd"));
+    expect(container.querySelector(".wm-go")?.textContent).toBe(" . ▶");
   });
   it("서버 주소를 받기 전에는 그림을 그리지 않는다(첫 화면이 '불러오지 못함'에 갇히던 문제), 실패는 그 그림에만 남는다", async () => {
     const { container, findByAltText, rerender } = render(<WorldMapView focus={focus()} />);
