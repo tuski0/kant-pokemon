@@ -91,10 +91,10 @@ describe("큰 원을 걸어서 한 바퀴 돈다(28번도로가 원을 닫는다
       expect({ x: state.x, y: state.y, move: state.move }).toEqual({ ...end, move: null });
     });
   }
-  it("반대로도 닫힌 원이다: 28번도로 서쪽 끝 <-> 산기슭, 동쪽 끝 <-> 은빛산 아래", () => {
+  it("반대로도 닫힌 원이다: 28번도로 서쪽 끝 <-> 산기슭 초지 동쪽 통로, 동쪽 끝 <-> 은빛산 아래", () => {
     for (const [a, b] of [
-      [point("jh-r28", 1, 12), point("tc-3", 3, 9)],
-      [point("tc-3", 3, 9), point("jh-r28", 1, 12)],
+      [point("jh-r28", 1, 12), point("tc-3", 38, 9)],
+      [point("tc-3", 38, 9), point("jh-r28", 1, 12)],
       [point("jh-r28", 53, 13), point("jh-5", 2, 34)],
       [point("jh-5", 2, 34), point("jh-r28", 53, 13)],
     ] as const) expect(findRoute(a, b).length).toBeGreaterThan(0);

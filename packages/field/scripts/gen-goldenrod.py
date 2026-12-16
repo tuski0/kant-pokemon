@@ -58,7 +58,7 @@ DOORS = [
     (75, 13, "goldenrod-devroom", "금빛 작은 집"),
 ]
 # 워프: (내 칸, 도착 지도 칸+방향)
-WARPS = [((57, 53), "plaza 32,28 up"), ((58, 53), "plaza 33,28 up")]
+WARPS = [((57, 53), "plaza 24,1 down"), ((58, 53), "plaza 25,1 down")]
 
 def build():
     g = [["B"] * W for _ in range(H)]
@@ -96,7 +96,7 @@ if __name__ == "__main__":
     L = [
         "# HGSS 금빛시티(Goldenrod City) 원작 그림(1330x885px, 격자 시작 7,12px → 82x54칸)을 바닥으로 쓴 지도. 첫 구간만 열었다(2026-12-12 승인 시안):",
         "# 남문(아래, 34번도로 쪽) → 남북 큰길 → 백화점·센터·체육관·철도역·지하통로·북문, 서쪽 대로 → 라디오타워 섬. 게임코너·주택가 등 실내가 없는 건물은 문 없이 막혀 있다.",
-        "# 광장 남동쪽 길(광장 (32~33,29))과 이 지도 아래 끝 (57~58,53) 이 워프로 이어진다. 걷는 칸은 packages/field/scripts/gen-goldenrod.py 의 사각형 목록(눈으로 읽음).",
+        "# 광장 북쪽 왼쪽 길(광장 (24~25,0))과 이 지도 아래 끝 (57~58,53) 이 워프로 이어진다. 걷는 칸은 packages/field/scripts/gen-goldenrod.py 의 사각형 목록(눈으로 읽음).",
         "id: jh-goldenrod",
         "name: 금빛시티",
         "region: yd",

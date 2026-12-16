@@ -130,11 +130,11 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
     expect(col[3]![16]).toBe("~");
     expect(col[4]![6]).toBe("#");
   });
-  it("광장 남동 길(32~33,29)과 남문 밖 풀밭 길(57~58,53)이 워프로 왕복한다", () => {
+  it("광장 북쪽 왼쪽 길(24~25,0)과 남문 밖 풀밭 길(57~58,53)이 워프로 왕복한다", () => {
     const toGold = plaza.warps.filter((w) => w.target === "jh-goldenrod");
-    expect(toGold.map((w) => [w.x, w.y, w.to.x, w.to.y, w.dir])).toEqual([[32, 29, 57, 52, "up"], [33, 29, 58, 52, "up"]]);
+    expect(toGold.map((w) => [w.x, w.y, w.to.x, w.to.y, w.dir])).toEqual([[24, 0, 57, 52, "up"], [25, 0, 58, 52, "up"]]);
     const back = gold.warps;
-    expect(back.map((w) => [w.x, w.y, w.target, w.to.x, w.to.y, w.dir])).toEqual([[57, 53, "plaza", 32, 28, "up"], [58, 53, "plaza", 33, 28, "up"]]);
+    expect(back.map((w) => [w.x, w.y, w.target, w.to.x, w.to.y, w.dir])).toEqual([[57, 53, "plaza", 24, 1, "down"], [58, 53, "plaza", 25, 1, "down"]]);
     // 도착 칸은 서로 걸을 수 있는 칸이고 워프 칸이 아니다
     const pc = buildCollision(mapToScene(plaza));
     const gc = buildCollision(mapToScene(gold));
@@ -152,9 +152,9 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
     expect(plaza.connects).toEqual([{ dir: "down", from: 10, to: 11, target: "tc-1", offset: 0 }]);
     expect(plaza.doors.map((d) => d.interior)).toEqual(["plaza-center", "plaza-shop", "champion-road-1"]);
   });
-  it("광장 시작 칸에서 남동 워프 칸까지, 도착 칸에서 백화점 문 앞·라디오타워 앞까지 걸어 닿는다", () => {
+  it("광장 시작 칸에서 북쪽 워프 칸까지, 도착 칸에서 백화점 문 앞·라디오타워 앞까지 걸어 닿는다", () => {
     const fromPlaza = reach(plaza, [20, 21]);
-    for (const c of ["32,29", "33,29", "0,12", "0,13", "10,29", "11,29"]) expect(fromPlaza.has(c), `광장 ${c}`).toBe(true);
+    for (const c of ["24,0", "25,0", "0,12", "0,13", "10,29", "11,29"]) expect(fromPlaza.has(c), `광장 ${c}`).toBe(true);
     const r = reach(gold, [57, 52]);
     for (const c of ["58,52", "58,44", "63,40", "64,40", "63,39", "64,39", "15,24", "15,23", "57,53", "58,53", "51,40", "47,25", "40,38", "72,35", "65,14", "58,7"]) expect(r.has(c), `금빛시티 ${c}`).toBe(true);
     // 걷는 칸은 모두 남문에서 닿는다(떠 있는 칸 없음)

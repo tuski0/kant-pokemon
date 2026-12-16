@@ -365,8 +365,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const res = useRef<Resources | null>(null);
   const walk = useRef<WalkState | null>(null);
   const keys = useRef({ held: [] as Dir[], run: false, bike: false });
-  // 계속 누른 키는 통로 안쪽으로만 이어 준다. 새 키 입력부터 다시 원래 방향을 따른다.
-  const warpCarry = useRef<{ key: Dir; dir: Dir } | null>(null);
+  // 워프 중 키를 놓거나 새 키를 눌렀으면 앞서 누르던 입력은 이어가지 않는다.
   const directionEpoch = useRef(0);
   const raf = useRef(0);
   const last = useRef(0);
@@ -499,10 +498,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   };
 
   // 파도타기 중에는 달리기·자전거를 쓰지 않는다(걷는 속도).
-  const input = (): WalkInput => {
-    const key = currentDir(keys.current.held);
-    return { dir: trainerBusy.current ? null : warpCarry.current?.key === key ? warpCarry.current.dir : key, run: keys.current.run && !surfing.current, bike: keys.current.bike && !surfing.current };
-  };
+  const input = (): WalkInput => ({ dir: trainerBusy.current ? null : currentDir(keys.current.held), run: keys.current.run && !surfing.current, bike: keys.current.bike && !surfing.current });
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -916,7 +912,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const epoch = directionEpoch.current;
       const carryKey = !w.fall && enteredBy && enteredBy === activeDir ? held : null;
       warping.current = true;
-      warpCarry.current = null;
       keys.current = { held: carryKey ? [carryKey] : [], run: false, bike: keys.current.bike };
       const t0 = performance.now();
       let moved = false;
@@ -941,8 +936,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
                   r.world.warps, w, enteredBy, (x, y) => r.world.doors.some((d) => d.x === x && d.y === y),
                 )
               : null;
-            if (dir) warpCarry.current = { key: carryKey, dir };
-            else keys.current.held = releaseDir(keys.current.held, carryKey);
+            if (!dir) keys.current.held = releaseDir(keys.current.held, carryKey);
           }
           kickRef.current();
           if (w.fall) say("구멍에 떨어졌다!");
@@ -1944,7 +1938,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 숨겨지면 멈추고 눌린 키를 잊는다
   useEffect(() => {
     if (visible) return;
-    warpCarry.current = null;
     if (raf.current) cancelAnimationFrame(raf.current);
     raf.current = 0;
     keys.current = { held: [], run: false, bike: keys.current.bike };
@@ -1993,10 +1986,6 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         e.preventDefault();
         if (!e.repeat) {
           directionEpoch.current++;
-          if (warpCarry.current && warpCarry.current.key !== dir) {
-            keys.current.held = releaseDir(keys.current.held, warpCarry.current.key);
-            warpCarry.current = null;
-          }
           keys.current.held = pressDir(keys.current.held, dir);
         }
         kick();
@@ -2016,13 +2005,11 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const dir = dirOfCode(e.code);
       if (dir) {
         directionEpoch.current++;
-        if (warpCarry.current?.key === dir) warpCarry.current = null;
         keys.current.held = releaseDir(keys.current.held, dir);
       } else if (isRunCode(e.code)) keys.current.run = false;
     };
     const onBlur = () => {
       directionEpoch.current++;
-      warpCarry.current = null;
       keys.current = { held: [], run: false, bike: keys.current.bike };
     };
     window.addEventListener("keydown", onDown);

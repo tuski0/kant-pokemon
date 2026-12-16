@@ -61,20 +61,16 @@ describe("이동 키를 누른 채 맵을 넘을 때", () => {
   const exit: WarpCell = { x: 2, y: 1, toX: 42, toY: 68, dir: "down" };
   const world = { collision: ["#####", "#...#", "#...#", "#...#", "#####"] };
 
-  it("위로 들어왔는데 다음 위 칸이 되돌아가는 워프라면 내부 쪽으로 이어진다", () => {
-    expect(warpContinuation(world, [exit], arrival, "up", () => false)).toBe("down");
+  it("다음 위 칸이 복귀 워프이면 정지하고 아래로 키 방향을 바꾸지 않는다", () => {
+    expect(warpContinuation(world, [exit], arrival, "up", () => false)).toBeNull();
   });
 
   it("다음 칸이 일반 길이면 도착 방향과 달라도 누른 방향으로 그대로 간다", () => {
     expect(warpContinuation(world, [], arrival, "up", () => false)).toBe("up");
   });
 
-  it("동굴 그림의 기본 방향이 출구를 향하더라도 반대쪽이 열린 바닥이면 안쪽으로 간다", () => {
-    expect(warpContinuation(world, [exit], { ...arrival, dir: "up" }, "up", () => false)).toBe("down");
-  });
-
-  it("통로가 옆으로 꺾인 경우에는 지도에 지정된 방향으로 이어갈 수 있다", () => {
-    expect(warpContinuation(world, [exit], { ...arrival, dir: "right" }, "up", () => false)).toBe("right");
+  it("도착 방향이 옆이어도 키를 누른 방향이 열린 길이면 화면 기준의 같은 방향으로 간다", () => {
+    expect(warpContinuation(world, [], { ...arrival, dir: "right" }, "up", () => false)).toBe("up");
   });
 
   it("막힌 곳이나 새 문으로 자동 진입하지 않는다", () => {
