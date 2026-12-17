@@ -18,23 +18,27 @@ export function warpAt(warps: readonly WarpCell[] | undefined, x: number, y: num
   return warps?.find((w) => w.x === x && w.y === y) ?? null;
 }
 
-/** 동굴의 인접 출구와 바람못들길 방향 안내. 들길은 도착 직후 뒤쪽 워프로 되돌아가라고 표시하지 않는다. */
+/** 동굴의 인접 출구와 바람못들길·금빛 남문 방향 안내. 도착 직후 뒤쪽 워프로 되돌아가라고 표시하지 않는다. */
 export function fieldExitHint(maps: AreaMap[], warps: readonly WarpCell[] | undefined, x: number, y: number, facing?: Dir): string | null {
   const area = areaMapAt(maps, x, y);
   if (!area) return null;
   const cave = ["jh-4-low", "jh-union-b1f", "jh-5-cave-2f"].includes(area.id);
   const trail = "jh-windpond-trail";
-  if (!cave && ![trail, "plaza", "jh-windpond"].includes(area.id)) return null;
+  if (!cave && ![trail, "plaza", "jh-windpond", "jh-goldenrod"].includes(area.id)) return null;
   const warp = warps?.find((w) => {
     if (cave) return Math.abs(w.x - x) + Math.abs(w.y - y) === 1;
     if (w.x !== x || (facing !== "up" && facing !== "down") || w.y !== y + (facing === "up" ? -1 : 1)) return false;
-    return area.id === trail || areaMapAt(maps, w.toX, w.toY)?.id === trail;
+    const target = areaMapAt(maps, w.toX, w.toY)?.id;
+    return area.id === trail || target === trail
+      || (area.id === "plaza" && target === "jh-goldenrod" && facing === "up")
+      || (area.id === "jh-goldenrod" && target === "plaza" && facing === "down");
   });
   if (!warp) return null;
   const name = areaNameAt(maps, warp.toX, warp.toY);
   if (!name) return null;
   const arrow = warp.x > x ? "→" : warp.x < x ? "←" : warp.y > y ? "↓" : "↑";
-  return `${arrow} ${name}`;
+  const southGate = area.id === "plaza" && areaMapAt(maps, warp.toX, warp.toY)?.id === "jh-goldenrod";
+  return `${arrow} ${name}${southGate ? " 남문" : ""}`;
 }
 
 export type WarpFrame = {

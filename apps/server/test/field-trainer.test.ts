@@ -24,7 +24,7 @@ describe("필드 트레이너 지도 줄 ↔ 서버 정의", () => {
         expect(team.length).toBeGreaterThan(0);
         for (const [sp, lv] of team) {
           expect(sp).toBeGreaterThan(0);
-          expect(sp).toBeLessThanOrEqual(251);
+          expect(sp).toBeLessThanOrEqual(649); // 게임에 열려 있는 1~5세대
           expect(lv).toBeLessThanOrEqual(99);
         }
       }

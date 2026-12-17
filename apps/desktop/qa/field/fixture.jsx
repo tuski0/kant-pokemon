@@ -9,7 +9,7 @@ import { setFieldKeysEnabled } from "../../src/fieldInput";
 
 const params = new URLSearchParams(location.search);
 const qa = window.qa = {
-  positions: [], moves: [], battles: [], layer: [], scene: null,
+  positions: [], moves: [], battles: [], pickups: [], layer: [], scene: null,
   here() {
     const loc = getFieldLoc();
     return loc && [loc.x, loc.y];
@@ -28,7 +28,14 @@ mockIPC((cmd, args) => {
       return { ok: true, byNameKo: "QA", encounter: false };
     case "legendaries_get": return { caught: [] };
     case "trainers_get": return { defeated: [], badges: [] };
-    case "pickups_get": return { taken: [] };
+    case "pickups_get": return { taken: params.has("taken") ? ["r35-meadow-supply"] : [] };
+    case "pickup_take":
+      if (args.id !== "r35-meadow-supply") throw "not_found";
+      qa.pickups.push(args.id);
+      return { ok: true, item: "great-ball", nameKo: "슈퍼볼", qty: 3 };
+    case "trainer_start":
+      qa.battles.push(args.trainerId);
+      return { battle: { active: 0, player: [{ hp: 50 }], enemy: { hp: 45 }, trainer: { id: args.trainerId, nameKo: "QA" } } };
     case "berries_get": return { picked: [], day: 0 };
     case "treasure_get": return { progress: 0 };
     case "rareball_roll": return { ball: null };
@@ -49,6 +56,7 @@ CanvasRenderingContext2D.prototype.drawImage = function (img, ...args) {
       // Derive the actual painted feet from InteriorView's 48px hero and 24px tiles.
       qa.feet = [(args[4] + 24) / 24 - 0.5, (args[5] + 45) / 24 - 1];
     }
+    if (["npc-fisherman.png", "npc-bugcatcher.png", "pickup.png"].includes(name)) qa.layer.push(name);
     if (name === "bridge-deck.png") qa.layer.push("deck");
     if (img instanceof HTMLCanvasElement) qa.layer.push("fallback");
     if (qa.layer.length > 500) qa.layer.splice(0, 300);

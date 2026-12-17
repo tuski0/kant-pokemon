@@ -1743,12 +1743,15 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         res.current = r;
         // 바다 위에서 끝냈다면 그 칸에서 이어 간다(파도타기 중으로 서버에 다시 알린다. 안 되면 땅으로 걸어 나가면 된다).
         // 다시 접속할 때는 부순 바위·벤 나무도 제자리로 돌아온다. 이미 주운 아이템은 계정에 저장되므로 제외한다.
-        const occupiedProps = new Set([...bouldersNow(r), ...rocksNow(r), ...treesNow(r), ...berriesNow(r)].map(b => `${b.x},${b.y}`));
-        const blockedWarpLandings = new Set((r.world.warps ?? []).map(w => `${w.x},${w.y}`));
-        const spot = resumeFieldCell(r.world.collision, saved, {
-          occupied: p => occupiedProps.has(`${p.x},${p.y}`) || blockedWarpLandings.has(`${p.x},${p.y}`),
-          heights: r.heights,
-        }) ?? plazaCenter(r.world);
+        const area = saved && areaMapAt(r.world.maps ?? [], saved.x, saved.y);
+        const route35 = area?.id === "jh-r35" ? area : null;
+        const route35Props = route35 ? [...trainersNow(r), ...pickupsNow(r)] : [];
+        const occupied = new Set([...bouldersNow(r), ...rocksNow(r), ...treesNow(r), ...berriesNow(r), ...route35Props, ...(r.world.warps ?? [])].map(b => `${b.x},${b.y}`));
+        const isOccupied = (p: { x: number; y: number }) => occupied.has(`${p.x},${p.y}`);
+        // 쉼터를 만들기 전에 분수·벤치가 생긴 칸에서 종료했다면 35번도로의 기존 시작 칸에서 복귀한다.
+        const route35Start = route35 && { x: route35.x + 17, y: route35.y + 24 };
+        const route35Safe = route35Start && !isOccupied(route35Start) && r.world.collision[route35Start.y]?.[route35Start.x] === "." ? route35Start : null;
+        const spot = resumeFieldCell(r.world.collision, saved, { occupied: isOccupied, heights: r.heights }) ?? route35Safe ?? plazaCenter(r.world);
         const onWater = isWaterCell(r.world.collision, spot.x, spot.y);
         walk.current = initialWalk(spot.x, spot.y);
         reportCell(r, spot.x, spot.y);

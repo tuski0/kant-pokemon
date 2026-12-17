@@ -20,7 +20,7 @@ describe("줍기 아이템", () => {
   });
   it("문구", () => {
     expect(pickupSuccessText("상처약", 1)).toBe("상처약을(를) 주웠다!");
-    expect(pickupSuccessText("슈퍼볼", 2)).toBe("슈퍼볼 2개을(를) 주웠다!");
+    expect(pickupSuccessText("슈퍼볼", 2)).toBe("슈퍼볼 2개를 주웠다!");
     expect(pickupErrorText("already_taken")).toContain("이미 주운");
     expect(pickupErrorText("xyz")).toBe("서버에 연결할 수 없습니다");
   });

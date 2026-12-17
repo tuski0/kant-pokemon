@@ -31,7 +31,7 @@
 //                                  다른 지도와 겹치면 layoutAll 이 오류로 알린다. 덩어리(연결로 이어진 지도들) 안의 한 지도에만 적는다.
 //   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
 //   trainer: 12,34 down jh-r32-1 youngster 낚시꾼 | 대사 | 이긴 뒤 대사   필드 트레이너(x,y, 보는 방향, 서버 트레이너 id, /field/npc-<시트>.png, 이름 | 싸우기 전 대사 | 이긴 뒤 대사). 걸을 수 있는 땅 칸이어야 하고
-//                                   앱이 그 칸을 막고 보는 방향 직선 4칸 안에 서면 다가와 싸움을 건다(이긴 뒤엔 가만히 서 있고 말을 걸면 이긴 뒤 대사). 팀은 서버 trainers.ts 가 정한다.
+//                                   시트 이름 뒤에 talk-only 를 적으면 말을 걸 때만 싸운다(기본은 보는 방향 4칸 내 자동 도전). 팀은 서버 trainers.ts 가 정한다.
 //   legendary: 29,22 articuno 144 50   전설 포켓몬이 선 칸(x,y), 식별자, 종 번호, 레벨. 걸을 수 있는 땅 칸이어야 한다. 앱이 그 칸에 그림을 그리고 막으며 바라보고 A 로 전투를 건다(서버가 확인). 여러 줄 가능.
 //   tree: 90,7                    풀베기 나무(작은 나무)가 서는 칸. 걸을 수 있는 땅 글자여야 한다. 충돌 격자는 바꾸지 않고(앱이 동적으로 막고 베면 사라진다),
 //                                  연결·출입구 도달 검사는 이 칸을 지나갈 수 있는 칸으로 본다. 여러 줄 가능.
@@ -137,6 +137,8 @@ export interface FieldTrainerDef extends Pt {
   id: string;
   dir: Dir;
   sheet: string;
+  /** 먼저 말을 걸었을 때만 대전한다. */
+  talkOnly?: true;
   nameKo: string;
   line: string;
   afterLine: string;
@@ -280,6 +282,7 @@ export const DEFAULT_LEGEND: Record<string, string> = {
 };
 
 const BUILDING_KINDS = new Set(["house", "center", "shop", "gym", "lab", "cave", "gate"]);
+const PARK_FURNITURE = new Set(["bench", "fountain"]);
 
 export class MapSyntaxError extends Error {}
 
@@ -419,9 +422,9 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "trainer": {
-        const tm = /^(-?\d+,-?\d+)\s+(up|down|left|right)\s+([a-z0-9-]+)\s+([a-z0-9]+)\s+([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(.+)$/.exec(val);
+        const tm = /^(-?\d+,-?\d+)\s+(up|down|left|right)\s+([a-z0-9-]+)\s+([a-z0-9]+)\s+(?:(talk-only)\s+)?([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(.+)$/.exec(val);
         if (!tm) throw new MapSyntaxError(`trainer 형식 오류: ${line}`);
-        map.trainers.push({ ...pt(tm[1]!, line), dir: tm[2] as Dir, id: tm[3]!, sheet: tm[4]!, nameKo: tm[5]!, line: tm[6]!, afterLine: tm[7]! });
+        map.trainers.push({ ...pt(tm[1]!, line), dir: tm[2] as Dir, id: tm[3]!, sheet: tm[4]!, ...(tm[5] ? { talkOnly: true as const } : {}), nameKo: tm[6]!, line: tm[7]!, afterLine: tm[8]! });
         break;
       }
       case "legendary": {
@@ -700,7 +703,7 @@ export function compileMap(map: GridMap): Compiled {
   const occupied = new Map<string, string>(); // 막히는 칸 -> 누가
   for (const b of map.buildings) {
     const d = (PALETTE as Record<string, (typeof PALETTE)[PaletteId]>)[b.id];
-    if (!d || d.type !== "object" || (!BUILDING_KINDS.has(d.kind) && b.id !== "woodenSteps" && b.id !== "forestSteps" && b.id !== "oceanRock")) {
+    if (!d || d.type !== "object" || (!BUILDING_KINDS.has(d.kind) && b.id !== "woodenSteps" && b.id !== "forestSteps" && b.id !== "oceanRock" && !PARK_FURNITURE.has(b.id))) {
       err(`building ${b.id}: 건물이 아닌 이름`);
       continue;
     }
@@ -715,7 +718,7 @@ export function compileMap(map: GridMap): Compiled {
         const x = b.x + i2;
         const y = b.y + j;
         const ch = map.rows[y]![x]!;
-        if ((def.kind === "gate" ? !".=#:".includes(ch) : b.id === "oceanRock" ? ch !== "N" : ch !== "." && ch !== ":")) err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
+        if (((def.kind === "gate" || PARK_FURNITURE.has(b.id)) ? !".=#:".includes(ch) : b.id === "oceanRock" ? ch !== "N" : ch !== "." && ch !== ":")) err(`building ${b.id} (${b.x},${b.y}) 아래 칸 (${x},${y}) 의 바닥이 '${ch}' (풀 '.' 이나 바위 바닥 ':' 이어야 함)`);
         const k = cellOf(x, y);
         if (occupied.has(k)) err(`building ${b.id} 가 ${occupied.get(k)} 와 겹친다 (${x},${y})`);
         occupied.set(k, `${b.id}(${b.x},${b.y})`);

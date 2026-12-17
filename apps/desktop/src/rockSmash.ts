@@ -50,4 +50,4 @@ export function pickupErrorText(e: unknown): string {
 }
 
 /** 주운 뒤 대사 한 줄(개수가 2 이상이면 개수를 붙인다). */
-export const pickupSuccessText = (nameKo: string, qty: number): string => `${nameKo}${qty > 1 ? ` ${qty}개` : ""}을(를) 주웠다!`;
+export const pickupSuccessText = (nameKo: string, qty: number): string => `${nameKo}${qty > 1 ? ` ${qty}개를` : "을(를)"} 주웠다!`;

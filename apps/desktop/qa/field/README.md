@@ -21,7 +21,7 @@ python apps/desktop/qa/field/check.py
 이미 설치한 Chromium 실행 파일은 `KANT_QA_CHROMIUM`으로 지정할 수 있다.
 기본 입력 폴더는 `data/generated/walk`이며, 다른 경로라면 내보내기와 검사
 양쪽 모두 `KANT_WALK_OUT`을 같은 경로로 지정한다. 출력은
-`data/generated/map-audit/rendered` 아래 21개 PNG이며 `KANT_FIELD_EVIDENCE`로
+`data/generated/map-audit/rendered` 아래 23개 PNG이며 `KANT_FIELD_EVIDENCE`로
 바꿀 수 있다. 자동 비교는 같은 실행에서 얻은 두 화면끼리 한다.
 테스트 임시 빌드와 로컬 HTTP 서버는 종료 시 정리된다.
 
@@ -42,3 +42,10 @@ python apps/desktop/qa/field/check.py
   지하 3층 (41,23)과 지하 4층 동쪽 단상의 사다리 왕복, 지하 4층 서쪽 계단 두 열과 절벽.
 - 금빛 북문 세 열에서 각각 실내를 거쳐 35번도로 왕복, 양쪽 문턱에서 바로 되돌기와
   재접속 시 출발 쪽 복귀. 35번도로 동쪽 턱의 남쪽 점프와 북쪽 역주행 차단.
+- 35번도로 분수 쉼터의 보행·벤치 충돌, 두 트레이너의 자동 도전 없음과 Z 도전,
+  풀숲 보상 칸 줍기 전 차단 및 주운 뒤·재접속 후 통과.
+
+`python apps/desktop/qa/field/check_plaza_approach.py`는 광장 (27,5)에서
+상점 뒤편 두 열 돌골목을 통해 금빛 남문을 지나 갔다가 복귀한다. 두 차선,
+방향이 맞을 때의 출구 안내, 상점 정문 진입과 뒷벽·아치 기둥 차단을 화면과 키
+입력으로 확인한다. 기본 출력 폴더에 별도 PNG 네 장을 쓴다.

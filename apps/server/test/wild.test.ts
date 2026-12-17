@@ -4,7 +4,7 @@ import type { LoadedGameData, LoadedMoveData, SpeciesData } from "@kant/gamedata
 import type { WildResponse } from "@kant/shared";
 import { createAccount } from "../src/accounts.js";
 import { openDb, runMigrations } from "../src/db/index.js";
-import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, fishingTable, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getWild, startWild, type WildCtx } from "../src/wild.js";
+import { ENCOUNTERS, SEA_ENCOUNTERS, defaultMoves, fishingTable, MIN_ENCOUNTER_GAP_MS, WildError, actWild, expGain, getTrainers, getWild, startTrainer, startWild, type WildCtx } from "../src/wild.js";
 import { FAKE_EXPERIENCE } from "./fake-experience.js";
 
 const species: SpeciesData[] = Array.from({ length: 649 }, (_, i) => ({
@@ -412,5 +412,35 @@ describe("④·⑤ 바다와 섬 출현표 (2026-11-23)", () => {
     addCreature(50, 0);
     expect(err(() => startWild(db, ctx, acc, 3, true))?.code).toBe("invalid_section");
     expect(err(() => startWild(db, ctx, acc, 4))?.code).toBe("invalid_section"); // ④ 풀숲 표는 없다
+  });
+});
+
+describe("35번도로의 선택 트레이너", () => {
+  it.each([
+    ["jh-r35-angler", "낚시꾼 여울", [60, 118]],
+    ["jh-r35-naturalist", "곤충채집 소담", [313, 314]],
+  ] as const)("%s의 팀·전투 승리·다시 도전 불가를 확인한다", (id, nameKo, team) => {
+    addCreature(22, 0);
+    // 테스트 전용 강한 스타팅으로 전투 결과까지 빠르게 검증한다.
+    const starter = data.speciesById.get(1)!;
+    const speciesById = new Map(data.speciesById);
+    speciesById.set(1, { ...starter, baseStats: { ...starter.baseStats, atk: 255, spe: 200 } });
+    const strong = { ...ctx, data: { ...data, speciesById },
+      moves: { ...moves, moveById: new Map([[1, { ...tackle, power: 180 }]]) } };
+    const started = startTrainer(db, strong, acc, id).battle!;
+    expect(started.trainer).toMatchObject({ id, nameKo });
+    expect(started.enemy.speciesId).toBe(team[0]);
+    const faced = new Set<number>();
+    let result;
+    for (let i = 0, battle = started; i < 12; i++) {
+      faced.add(battle.enemy.speciesId);
+      const last = actWild(db, strong, acc, { kind: "move", slot: 0, turn: battle.turn }).battle!;
+      if (last.result) { result = last.result; break; }
+      battle = last;
+    }
+    expect(result).toBe("win");
+    expect([...faced]).toEqual(team);
+    expect(getTrainers(db, acc)).toMatchObject({ defeated: [id], badges: [] });
+    expect(err(() => startTrainer(db, strong, acc, id))?.code).toBe("already_defeated");
   });
 });

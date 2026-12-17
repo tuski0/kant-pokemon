@@ -291,7 +291,7 @@ const baseTileType = (name: string): string | undefined => (/^world-base-\d{1,3}
 const heroFileType = (name: string): string | undefined => {
   const m = /^hero-([a-z0-9-]+)-(walk|run|bike|surf)\.png$/.exec(name);
   if (m && isTrainerId(m[1])) return "image/png";
-  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage|whitney|lass|beauty|will|koga|bruno|karen|lance|red)\.png$/.test(name) ? "image/png" : undefined;
+  return /^npc-(nurse|clerk|leader|trainer2?|guide|falkner|youngster|sage|whitney|lass|beauty|will|koga|bruno|karen|lance|red|fisherman|bugcatcher)\.png$/.test(name) ? "image/png" : undefined;
 };
 const ITEM_SPRITES = new Set(["master-ball", "egg", "bicycle", "old-rod", "running-shoes", "poke-ball", "great-ball", "ultra-ball", "potion", "super-potion", "hyper-potion", "max-potion", "revive", "antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal", "full-heal", "fire-stone", "water-stone", "thunder-stone", "leaf-stone", "moon-stone", "escape-rope", "rare-candy", ...BERRY_IDS, ...SHOP_ITEMS.filter((i) => i.cat === "evo").map((i) => i.id), ...["normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"].map((t) => `tm-${t}`), "hm-normal", "hm-flying", "hm-water"]);
 

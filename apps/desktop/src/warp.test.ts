@@ -88,4 +88,17 @@ describe("fieldExitHint", () => {
     ];
     expect(fieldExitHint(cave, [{ x: 2, y: 1, toX: 6, toY: 1, dir: "right" }], 1, 1, "left")).toBe("→ 산기슭");
   });
+  it("금빛 남문 ↔ 광장만 제대로 마주 봤을 때 안내한다", () => {
+    const south = [...maps, { id: "jh-goldenrod", name: "금빛시티", section: "town", x: 110, y: 0, w: 82, h: 54 }];
+    const linked: WarpCell[] = [
+      { x: 34, y: 0, toX: 167, toY: 52, dir: "up" },
+      { x: 167, y: 53, toX: 34, toY: 1, dir: "down" },
+      { x: 167, y: 6, toX: 24, toY: 10, dir: "up", via: "gateNorth" },
+    ];
+    expect(fieldExitHint(south, linked, 34, 1, "up")).toBe("↑ 금빛시티 남문");
+    expect(fieldExitHint(south, linked, 34, 1, "down")).toBeNull();
+    expect(fieldExitHint(south, linked, 167, 52, "down")).toBe("↓ 광장");
+    expect(fieldExitHint(south, linked, 167, 52, "up")).toBeNull();
+    expect(fieldExitHint(south, linked, 167, 7, "up")).toBeNull();
+  });
 });

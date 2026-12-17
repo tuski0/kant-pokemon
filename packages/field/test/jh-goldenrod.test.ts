@@ -178,6 +178,25 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
       expect(stepOnGrid(pc, w.to.x, w.to.y, "down")).toEqual({ x: w.to.x, y: w.to.y + 1 });
     }
   });
+  it("상점 뒤편 돌골목이 서쪽과 동쪽 길을 잇고, 상점은 정문으로만 들어간다", () => {
+    const scene = mapToScene(plaza);
+    const col = buildCollision(scene);
+    expect(plaza.buildings).toContainEqual({ id: "shopDs", x: 29, y: 4 });
+    expect(plaza.doors).toContainEqual({ x: 30, y: 9, interior: "plaza-shop", name: "상점" });
+    for (const y of [2, 3]) {
+      for (let x = 27; x < 35; x++) {
+        expect(stepOnGrid(col, x, y, "right")).toEqual({ x: x + 1, y });
+        expect(stepOnGrid(col, x + 1, y, "left")).toEqual({ x, y });
+      }
+      for (let x = 28; x <= 33; x++) expect(scene.ground[y]![x]).toBe("plazaAlleyPaving");
+    }
+    for (let x = 29; x <= 33; x++) expect(stepOnGrid(col, x, 3, "down")).toBeNull();
+    expect(stepOnGrid(col, 30, 10, "up")).toEqual({ x: 30, y: 9 });
+    for (const y of [0, 1]) {
+      for (const x of [28, 29, 30, 31, 32, 33, 36, 37]) expect(col[y]![x], `${x},${y}`).toBe("#");
+      for (const x of [34, 35]) expect(scene.ground[y]![x]).toBe("goldenrodPaving");
+    }
+  });
   it("기존 광장 출구는 그대로다(서쪽 연두 워프 2칸, 남서 태초 ① 연결, 센터·상점·챔피언로드 문)", () => {
     expect(plaza.warps.filter((w) => w.target === "jh-1").map((w) => [w.x, w.y, w.to.x, w.to.y, w.dir])).toEqual([[0, 12, 62, 14, "left"], [0, 13, 62, 15, "left"]]);
     expect(plaza.connects).toEqual([{ dir: "down", from: 10, to: 11, target: "tc-1", offset: 0 }]);

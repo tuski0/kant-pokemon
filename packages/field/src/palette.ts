@@ -102,6 +102,8 @@ export interface ObjectDef {
   region: Region;
   /** 있으면 region 대신 이 방식으로 합성해서 그린다(footprint/door 는 합성 그림의 왼쪽 위를 (0,0)으로 한 칸 좌표). */
   compose?: ComposeDef;
+  /** Draw custom geometry at the tile anchor rather than sampling a sprite sheet. */
+  art?: "goldenrodArch";
   footprint: Rect;
   door?: { x: number; y: number };
   /** 통과형 건물에서 footprint 안에 뚫린 걸을 수 있는 사각형. */
@@ -262,6 +264,8 @@ export const PALETTE = {
   beachHgss: { type: "ground", tile: { sheet: "nature", col: 1, row: 8 }, source: { x: 32, y: 272, w: 32, h: 32 }, collision: "walk" },
   snow: { type: "ground", tile: o(3, 11), collision: "walk" },
   townPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
+  goldenrodPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
+  plazaAlleyPaving: { type: "ground", tile: o(0, 49), collision: "walk" },
   asphalt: { type: "ground", tile: { sheet: "urban", col: 7, row: 1 }, collision: "walk" },
   sea: { type: "autotile", sheet: "nature", collision: "water" },
   ocean: { type: "autotile", sheet: "nature", collision: "water" },
@@ -293,6 +297,12 @@ export const PALETTE = {
     region: { sheet: "buildings", col: 0, row: 15, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 480, w: 104, h: 128 }, scale: 2, dx: 0, dy: 0 },
     footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
+  },
+  // 광장 동북쪽 두 차선. 기둥만 막고 같은 두 칸을 남북으로 통과한다.
+  plazaGoldenrodArch: {
+    type: "object", kind: "gate",
+    region: reg(0, 0, 4, 2), art: "goldenrodArch",
+    footprint: { x: 0, y: 0, w: 4, h: 2 }, passage: { x: 1, y: 0, w: 2, h: 2 },
   },
   routeGateBack: {
     type: "object", kind: "gate",

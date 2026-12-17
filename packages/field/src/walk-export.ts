@@ -326,7 +326,7 @@ function main(): void {
     return out;
   });
   /** 필드 트레이너·말 거는 사람(월드 칸 좌표). 앱이 그림을 그리고 막고 시야로 싸움을 건다 */
-  const trainers = members.flatMap((m) => m.trainers.map((t) => ({ id: t.id, dir: t.dir, sheet: t.sheet, nameKo: t.nameKo, line: t.line, afterLine: t.afterLine, ...wx(m.id, t) })));
+  const trainers = members.flatMap((m) => m.trainers.map((t) => ({ id: t.id, dir: t.dir, sheet: t.sheet, nameKo: t.nameKo, line: t.line, afterLine: t.afterLine, ...(t.talkOnly ? { talkOnly: true } : {}), ...wx(m.id, t) })));
   /** 전설 포켓몬이 선 칸(월드 칸 좌표). 앱이 그림을 그리고 막고, 서버가 전투 시작을 확인한다 */
   const legendaries = members.flatMap((m) => m.legendaries.map((l) => ({ id: l.id, species: l.species, level: l.level, ...wx(m.id, l) })));
   writePng(join(outDir, "tree-cut.png"), drawCutTree());
@@ -438,6 +438,8 @@ function main(): void {
     { id: "lance", src: gen4("NPC_181_Champion_Lance") },
     // 이스터에그 ②: 은빛산 정상의 레드(원작 HGSS 겉모습, 필드 트레이너 시트)
     { id: "red", src: gen4("NPC_180_Champion_Red") },
+    { id: "fisherman", src: gen4("NPC_068_Fisherman") },
+    { id: "bugcatcher", src: gen4("NPC_013_Bug_Catcher") },
   ];
   for (const n of npcs) {
     if (!existsSync(n.src)) throw new Error(`NPC 그림이 없다: ${n.src}`);

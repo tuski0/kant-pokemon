@@ -6,6 +6,7 @@ import { PALETTE, SHEETS, TILE_FIXES, type ObjectDef, type GroundDef, type Sheet
 import { autotileQuarters, neighborsFrom, quarterCell } from "../src/autotile.js";
 import { heightAt, wallKinds, type TownScene, type WallKind } from "../src/town.js";
 import { prepareBackdrop } from "./field-backdrops.js";
+import { drawGoldenrodArch, drawPlazaPaving } from "./plaza-south-approach.js";
 
 const T = 32;
 const ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../data/assets/tiles");
@@ -406,6 +407,10 @@ function drawComposed(dst: Img, d: ObjectDef, rx: number, ry: number): void {
 }
 
 function drawObject(dst: Img, d: ObjectDef, rx: number, ry: number): void {
+  if (d.art === "goldenrodArch") {
+    drawGoldenrodArch(dst, rx * T, ry * T);
+    return;
+  }
   if (d.compose) {
     drawComposed(dst, d, rx, ry);
     return;
@@ -437,6 +442,10 @@ export function renderTown(scene: TownScene): Img {
     for (let x = 0; x < scene.w; x++) {
       const id = scene.ground[y]![x]!;
       const g = PALETTE[id];
+      if (id === "goldenrodPaving" || id === "plazaAlleyPaving") {
+        drawPlazaPaving(out, x * T, y * T, id === "goldenrodPaving");
+        continue;
+      }
       if (g.type === "ground") {
         drawGround(out, g as GroundDef, x, y);
         if (id === "marshDeck") drawMarshDeckEdges(out, scene, x, y);

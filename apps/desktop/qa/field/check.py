@@ -70,11 +70,11 @@ def verify(page, origin, maps):
         (OUT / (name + ".png")).write_bytes(pixels)
         return hashlib.sha256(pixels).hexdigest()
 
-    def load(ident, x, y, missing=True, deny=False, expected=None):
+    def load(ident, x, y, missing=True, deny=False, expected=None, taken=False):
         nonlocal area
         area = maps[ident]
         query = f'x={area["x"] + x}&y={area["y"] + y}&missing={int(missing)}'
-        page.goto(origin + "/index.html?" + query + ("&deny=1" if deny else ""), wait_until="domcontentloaded")
+        page.goto(origin + "/index.html?" + query + ("&deny=1" if deny else "") + ("&taken=1" if taken else ""), wait_until="domcontentloaded")
         page.wait_for_function(
             'window.qa && qa.here() && !document.querySelector(".sign") && qa.layer.includes("hero")',
             timeout=15000,
@@ -316,6 +316,53 @@ def verify(page, origin, maps):
     key("Down", (26, 16))
     key("Up", (26, 16))
     snapshot("21-route35-ledge")
+    # Restore a save made on the floor before a fountain occupied it.
+    load("jh-r35", 13, 4, missing=False, expected=(17, 24))
+    # Follow dry main road and safe pond approach past the new furniture.
+    load("jh-r35", 17, 17, missing=False)
+    for y in range(16, 3, -1):
+        key("Up", (17, y))
+    key("Up", (17, 4))  # 안내판
+    key("Left", (16, 4))
+    key("Left", (16, 4))  # 분수
+    snapshot("22-route35-plaza")
+    key("Right", (17, 4))
+    key("Right", (18, 4))
+    key("Right", (19, 4))
+    key("Up", (19, 4))  # 벤치
+
+    def challenge(start, direction, t_id, quote, sprite):
+        load("jh-r35", *start, missing=False)
+        page.wait_for_function('(sprite) => qa.layer.includes(sprite)', arg=sprite, timeout=3000)
+        key(direction, start)  # 인접 트레이너 칸은 막히지만 전투는 시작하지 않는다.
+        page.wait_for_timeout(700)  # 기존 시야 도전 알림이 시작되기 충분한 시간
+        assert page.evaluate("!qa.scene && !qa.battles.length")
+        page.keyboard.press("z")
+        page.wait_for_function('(text) => qa.scene?.text.includes(text)', arg=quote, timeout=2500)
+        assert page.evaluate("!qa.battles.length")
+        page.keyboard.press("z")
+        page.wait_for_function("(trainer) => qa.battles[0] === trainer", arg=t_id, timeout=2500)
+        print("Z TRAINER", t_id)
+
+    load("jh-r35", 26, 6, missing=False)
+    key("Left", (25, 6))  # 동쪽 트레이너가 정면으로 보고 있어도 자동 도전하지 않는다.
+    page.wait_for_timeout(700)
+    assert page.evaluate("!qa.scene && !qa.battles.length")
+    challenge((25, 6), "Left", "jh-r35-naturalist", "볼비트와 네오비트", "npc-bugcatcher.png")
+    challenge((10, 19), "Up", "jh-r35-angler", "한판 어때", "npc-fisherman.png")
+
+    load("jh-r35", 29, 9, missing=False)
+    page.wait_for_function('qa.layer.includes("pickup.png")', timeout=3000)
+    key("Up", (29, 9))
+    snapshot("23-route35-pickup")
+    page.keyboard.press("z")
+    page.wait_for_function('qa.scene?.text.includes("슈퍼볼") && qa.pickups[0] === "r35-meadow-supply"', timeout=2500)
+    print("Z PICKUP", page.evaluate("qa.scene.text"))
+    page.keyboard.press("z")
+    key("Up", (29, 8))
+    load("jh-r35", 29, 9, missing=False, taken=True)
+    key("Up", (29, 8))  # 서버가 주운 기록을 알려 주면 재접속해도 안 생긴다
+    assert page.evaluate("!qa.pickups.length")
     assert not errors, errors
     print("PASS:", OUT)
 

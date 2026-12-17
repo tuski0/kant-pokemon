@@ -1,4 +1,4 @@
-# 금빛 북문 밖 35번도로 남부. 서쪽 물가와 동쪽 풀숲을 도는 산책로.
+# 금빛 북문 밖 35번도로. 물가 낚시터·동쪽 관찰지·북쪽 분수 쉼터가 이어진다.
 # 가운데 3열은 북문 양쪽 매트와 같은 순서다. 지도의 동쪽 턱은 남쪽으로만 뛰어내린다.
 id: jh-r35
 name: 35번도로
@@ -10,24 +10,31 @@ world: 144,140
 legend: T = treeHgss
 legend: . = grassHgss
 building: goldenrodGateBack 14,28
+building: fountain 11,2
+building: bench 6,4
+building: bench 19,3
 warp: 16,29 -> jh-goldenrod 57,7 down via gateNorth
 warp: 17,29 -> jh-goldenrod 58,7 down via gateNorth
 warp: 18,29 -> jh-goldenrod 59,7 down via gateNorth
-sign: 15,24 35번도로  ↓ 금빛시티  ← 연못  → 풀숲
-sign: 22,7 풀숲 남쪽 턱은 아래로만 뛰어내릴 수 있다. 돌아올 때는 연못 옆 흙길을 따라가자.
+sign: 15,24 35번도로  ↑ 분수 쉼터  ← 낚시터  → 풀숲  ↓ 금빛시티
+sign: 22,7 동쪽 풀숲 관찰길. 턱은 남쪽으로만 뛰어내릴 수 있다.
+sign: 17,3 자연공원 앞 분수 쉼터. 공원으로 가는 길은 닫혀 있다. 동쪽 풀숲 끝에 관찰에 쓸 슈퍼볼을 두었다.
 sign: 11,18 연못 낚시터. 물을 바라보고 낚싯대를 써 보자.
+trainer: 10,18 up jh-r35-angler fisherman talk-only 낚시꾼 여울 | 입질이 뜸하네. 내가 이 연못에서 낚은 친구들이랑 한판 어때? | 조용히 기다리면 물속에 숨어 있던 녀석들이 나오지. 너도 한번 낚싯대를 드리워 봐.
+trainer: 24,6 right jh-r35-naturalist bugcatcher talk-only 곤충채집 소담 | 분수 쉼터에서부터 풀숲에 사는 포켓몬들을 살펴보고 있어. 우리 볼비트와 네오비트도 볼래? | 북동쪽 끝, 흰 꽃 옆에 관찰용 슈퍼볼이 있어. 턱을 뛰기 전에 들러 봐!
+pickup: 29,8 r35-meadow-supply great-ball 3
 berry: 8,22 oran-berry
 berry: 26,4 sitrus-berry
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
-TTTTTTTT..*+*..+....*++...TTTTTTTT
-TTTTTTTT....+*.fffff...+*.TTTTTTTT
-TTTT....==============......TTTTTT
-TTTT..=================.....TTTTTT
-TTTT..====TTTT..==...==,,,,,'.TTTT
-TTTT..==+*TTTT+*==ff..S,,,,,..TTTT
-TT....============f.TT.',,,,,,TTTT
+TTTTTTTT.+*.....*+..*++...TTTTTTTT
+TTTTTTTT.L######.SL####...TTTTTTTT
+TTTT......##############....TTTTTT
+TTTT..===.#############==...TTTTTT
+TTTT..====TTTT+*===..==,,,,,'.TTTT
+TTTT..==+*TTTT+*==ff..S,,,,.,,TTTT
+TT....============f.TT.',,,,+.TTTT
 TT..*+============..TT.,,,,,,,TTTT
 TT.+.WWWWWW...====..TT.',,,,,,..TT
 TT...WWWWWWWW...==..TT..,,,,',..TT

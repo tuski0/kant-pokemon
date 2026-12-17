@@ -277,7 +277,7 @@ describe("실제 지도 3장", () => {
   });
   it("건물: 광장 센터·상점·동굴, 태초마을 집 2·연구소·센터·상점·체육관", () => {
     const ids = (m: GridMap) => m.buildings.map((b) => b.id).sort();
-    expect(ids(byId("plaza"))).toEqual(["caveEntrance", "center", "shopDs"]);
+    expect(ids(byId("plaza"))).toEqual(["caveEntrance", "center", "plazaGoldenrodArch", "shopDs"]);
     expect(ids(byId("tc-town"))).toEqual(["center", "gym", "houseRed", "houseRed", "lab", "shopDs"]);
   });
   it("막는 경계가 다양하다: 절벽·물·바위·울타리", () => {

@@ -27,6 +27,24 @@ describe("/field", () => {
     expect(p.headers["content-type"]).toBe("image/png");
     expect(p.rawPayload.length).toBe(3);
   });
+  it("35번도로 전용 트레이너 시트를 서빙하고 등록되지 않은 NPC 파일은 차단한다", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-r35-"));
+    for (const id of ["fisherman", "bugcatcher", "unknown"]) fs.writeFileSync(path.join(dir, `npc-${id}.png`), Buffer.from([1, 2, 3]));
+    const app = mk(dir);
+    try {
+      for (const id of ["fisherman", "bugcatcher"]) {
+        const r = await app.inject({ method: "GET", url: `/field/npc-${id}.png` });
+        expect(r.statusCode).toBe(200);
+        expect(r.headers["content-type"]).toBe("image/png");
+        expect(r.rawPayload).toEqual(Buffer.from([1, 2, 3]));
+      }
+      expect((await app.inject({ method: "GET", url: "/field/npc-unknown.png" })).statusCode).toBe(404);
+    } finally {
+      await app.close();
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
   it("ETag 를 붙이고, 같은 ETag 로 다시 물으면 본문 없이 304, 파일이 바뀌면 새로 내려준다", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kant-field-"));
     const f = path.join(dir, "world-base-0-0.png");

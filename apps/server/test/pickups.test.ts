@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
+import { parseMap } from "@kant/field";
 import os from "node:os";
 import path from "node:path";
 import { createAccount } from "../src/accounts.js";
@@ -98,4 +99,17 @@ describe("loadPickups", () => {
     expect(loadPickups(path.join(dir, "missing"))).toEqual([]);
     fs.rmSync(dir, { recursive: true });
   });
+});
+
+it("35번도로 동쪽 관찰지 보상은 접근한 계정에게만 슈퍼볼 3개를 한 번 지급한다", () => {
+  const map = parseMap(fs.readFileSync(new URL("../../../packages/field/maps/jh-r35.map", import.meta.url), "utf8"));
+  const supply = map.pickups.find(p => p.id === "r35-meadow-supply")!;
+  expect(supply).toEqual({ x: 29, y: 8, id: "r35-meadow-supply", item: "great-ball", qty: 3 });
+  expect(code(() => takePickup(db, [supply], acc, supply.id, map.start, 1))).toBe("400 too_far");
+  expect(bag("great-ball")).toBe(0);
+  const adjacent = { x: supply.x, y: supply.y + 1 };
+  expect(takePickup(db, [supply], acc, supply.id, adjacent, 2)).toEqual({ ok: true, item: "great-ball", nameKo: "슈퍼볼", qty: 3 });
+  expect(code(() => takePickup(db, [supply], acc, supply.id, adjacent, 3))).toBe("409 already_taken");
+  expect(takenPickups(db, acc).taken).toContain(supply.id);
+  expect(bag("great-ball")).toBe(3);
 });

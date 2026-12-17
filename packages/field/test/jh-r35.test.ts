@@ -42,11 +42,11 @@ describe("금빛 북문과 35번도로", () => {
     expect(stepOnGrid(col, 18, 28, "right")).toBeNull();
   });
 
-  it("나무가 서 있어도 문에서 모든 육지·풀숲에 도달하고 돌아온다. 야생을 피해 낚시터와 북쪽 산책로를 걸을 수 있다", () => {
+  it("두 트레이너와 보상을 피해도 모든 육지·풀숲을 왕복하고, 야생 없이 북쪽 쉼터와 연못을 걷는다", () => {
     expect(validateMap(road)).toEqual([]);
     expect(road.section).toBe("26");
     const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
-    const blocked = new Set([...road.berries, ...road.warps].map(key));
+    const blocked = new Set([...road.berries, ...road.warps, ...road.trainers, ...road.pickups].map(key));
     const cells = col.flatMap((row, y) => [...row].flatMap((c, x) =>
       ".g".includes(c) && !blocked.has(key({ x, y })) ? [{ x, y }] : []));
     const links = cells.flatMap(p => (["left", "right", "up", "down"] as const).flatMap(dir => {
@@ -69,7 +69,16 @@ describe("금빛 북문과 35번도로", () => {
     expect(reach()).toEqual(all);
     expect(reach(true)).toEqual(all);
     const safe = reach(false, true);
-    for (const p of ["8,19", "16,4", "22,6", "20,21"]) expect(safe.has(p), p).toBe(true);
+    for (const p of ["8,19", "16,4", "22,6", "20,21", "20,4", "17,4", "9,5"]) expect(safe.has(p), p).toBe(true);
+    expect(road.start).toEqual({ x: 17, y: 24 });
+    expect(road.pin).toEqual({ x: 144, y: 140 });
+    expect(road.trainers.map(t => [t.id, t.talkOnly])).toEqual([["jh-r35-angler", true], ["jh-r35-naturalist", true]]);
+    expect(road.pickups).toEqual([{ id: "r35-meadow-supply", x: 29, y: 8, item: "great-ball", qty: 3 }]);
+    expect(all.has("29,9")).toBe(true); // 보상을 바라볼 수 있다.
+    expect(safe.has("29,9")).toBe(false); // 관찰길 풀숲을 한 번 이상 지나야 한다.
+    for (const [x, y] of [[13, 5], [7, 4], [20, 3]]) expect(col[y!]![x!]).toBe("#"); // 분수, 양쪽 벤치
+    expect(road.connects).toEqual([]);
+    expect(road.warps.every(w => w.target === "jh-goldenrod")).toBe(true); // 아직 공원·36번도로 출구 없음
     for (const p of ["25,9", "25,19"]) expect(all.has(p) && !safe.has(p), p).toBe(true);
   });
 });
