@@ -24,6 +24,7 @@ import { drawCutTree } from "./tree-cut.js";
 import { drawBoulder, drawPickup, drawSmashRock } from "./rock-smash.js";
 import { BERRY_COLORS, drawBerryTrees } from "./berry-tree.js";
 import { drawBridgeDeck } from "./bridge-deck.js";
+import { goldenrodRail } from "./goldenrod-rail.js";
 import { renderTown } from "../scripts/render.js";
 import { withSurfMount } from "./surf-sheet.js";
 import { buildLights } from "./lights.js";
@@ -244,7 +245,9 @@ function main(): void {
   const shown = scene.objects.filter((o) => !(PALETTE[o.id] as ObjectDef).invisible); // 그림 없는 문(closedExit)은 그리지 않는다
   const ids = [...new Set(shown.map((o) => o.id))].sort();
   const parts = ids.map((id) => ({ id, ...extractSprite(id) }));
-  const scaled = parts.map((p) => ({ ...p, img: to24(p.img) }));
+  const gold = scene.bgs?.find((bg) => bg.file === "maps/hgss/Goldenrod_City_HGSS.png");
+  const rail = gold && goldenrodRail(gold, readPng(join(root, "data/assets", gold.file)), TILE);
+  const scaled = [...parts.map((p) => ({ ...p, img: to24(p.img) })), ...(rail?.sprites ?? [])];
   const atlasW = Math.max(...scaled.map((p) => p.img.w));
   const atlasH = scaled.reduce((s, p) => s + p.img.h, 0);
   const atlas = makeImg(atlasW, atlasH);
@@ -262,13 +265,14 @@ function main(): void {
     const d = PALETTE[o.id] as ObjectDef;
     return o.y + d.footprint.y + d.footprint.h;
   };
-  const objects = [...shown].sort((a, b) => bottom(a) - bottom(b)).map((o) => {
+  const placed = shown.map((o) => {
     const d = PALETTE[o.id] as ObjectDef;
     // 지붕 아래까지 통로를 연장한 범위: 이 안의 플레이어를 가리지 않도록 화면에서 게이트만 반투명하게 그린다.
     const passage = d.passage && { x: d.passage.x, y: 0, w: d.passage.w, h: d.passage.y + d.passage.h };
     return { id: o.id, x: o.x, y: o.y, b: bottom(o), ...(isFloorObject(d) ? { floor: true } : {}), ...(passage ? { passage } : {}) };
   });
 
+  const objects = [...placed, ...(rail?.objects ?? [])].sort((a, b) => a.b - b.b);
   const town = members.find((m) => m.id === "tc-town")!;
   const o = layout.origins.get("tc-town")!;
   const start = { x: o.x - merged.offset.x + MARGIN + town.start.x, y: o.y - merged.offset.y + MARGIN + town.start.y };
@@ -287,7 +291,7 @@ function main(): void {
     m.warps.map((w) => {
       const from = wx(m.id, w);
       const to = wx(w.target, w.to);
-      return { x: from.x, y: from.y, toX: to.x, toY: to.y, dir: w.dir, ...(w.fall ? { fall: true } : {}) };
+      return { x: from.x, y: from.y, toX: to.x, toY: to.y, dir: w.dir, ...(w.fall ? { fall: true } : {}), ...(w.via ? { via: w.via } : {}) };
     }),
   );
   // 풀베기 나무: 월드 칸 좌표. 충돌 격자에는 넣지 않는다(앱이 동적으로 막고, 베면 사라진다).
@@ -441,7 +445,7 @@ function main(): void {
     made.push(`npc-${n.id}.png`);
   }
   console.log(`주인공 시트 ${made.length}개: ${made.join(", ")}`);
-  console.log(`지도 ${members.map((m) => m.id).join(", ")} -> ${scene.w}x${scene.h}칸, 오브젝트 ${objects.length}개(종류 ${ids.length}), 시작 ${start.x},${start.y}`);
+  console.log(`지도 ${members.map((m) => m.id).join(", ")} -> ${scene.w}x${scene.h}칸, 오브젝트 ${objects.length}개(종류 ${scaled.length}), 시작 ${start.x},${start.y}`);
   console.log(`출력: ${outDir}`);
 }
 

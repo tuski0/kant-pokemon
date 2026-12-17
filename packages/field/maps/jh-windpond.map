@@ -9,10 +9,11 @@ legend: T = treeHgss
 legend: . = grassHgss
 building: center 5,2
 door: 6,6 -> windpond-center 바람못 포켓몬센터
-warp: 10,13 -> plaza 26,1 down
-warp: 11,13 -> plaza 27,1 down
-sign: 6,9 ↓ 광장. 북쪽 센터에서는 포켓몬을 쉬게 할 수 있다.
-sign: 17,9 바람못 쉼터. 바람이 멎으면 물 위에 나무 그림자가 비친다.
+warp: 10,13 -> jh-windpond-trail 13,1 down
+warp: 11,13 -> jh-windpond-trail 14,1 down
+sign: 6,9 ↓ 바람못들길을 지나 광장으로. ↑ 포켓몬센터
+sign: 17,9 바람못 쉼터. 연못가에서 하루 한 번 시트러스열매를 따 갈 수 있다.
+berry: 17,6 sitrus-berry
 ground:
 TTTTTTTTTTTTTTTTTTTTTTTT
 TTTTTTTTTTTTTTTTTTTTTTTT
@@ -20,12 +21,12 @@ TT.*+.....*+*+.~~~~~~.TT
 TT.+*.....*+*+.~~~~~~.TT
 TT.............~~~~~~.TT
 TT.............~~~~~~.TT
-TT............f*+f*+f*TT
+TT............f*+.*+f*TT
 TT....=============...TT
 TT....=============...TT
-TT....S....==....S....TT
-TT.*+f*+f..==.........TT
-TT.........==....*+f*+TT
+TT....S...==.....S....TT
+TT.*+f*+f.==..........TT
+TT........==.....*+f*+TT
 TTTTTTTTTT==TTTTTTTTTTTT
 TTTTTTTTTT==TTTTTTTTTTTT
 end

@@ -225,9 +225,10 @@ function drawRock(dst: Img, scene: TownScene): void {
 }
 
 let forestPathSheet: Img | undefined;
-function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: number, forest = false): void {
+let marshGrassSheet: Img | undefined;
+function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: number, tone?: "forestPath" | "marshGrass"): void {
   let src = sheet(sheetId);
-  if (forest) {
+  if (tone === "forestPath") {
     if (!forestPathSheet) {
       forestPathSheet = makeImg(src.w, src.h);
       blit(forestPathSheet, src, 0, 0, src.w, src.h, 0, 0);
@@ -240,6 +241,19 @@ function drawAutotile(dst: Img, sheetId: SheetId, q: number[], cx: number, cy: n
       }
     }
     src = forestPathSheet;
+  } else if (tone === "marshGrass") {
+    if (!marshGrassSheet) {
+      marshGrassSheet = makeImg(src.w, src.h);
+      blit(marshGrassSheet, src, 0, 0, src.w, src.h, 0, 0);
+      const d = marshGrassSheet.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3] || d[i + 1]! <= d[i]!) continue;
+        d[i] = Math.min(255, d[i]! + 31);
+        d[i + 1] = Math.round(d[i + 1]! * .88);
+        d[i + 2] = Math.round(d[i + 2]! * .66);
+      }
+    }
+    src = marshGrassSheet;
   }
   q.forEach((n, i) => {
     const { col, row } = quarterCell(n);
@@ -268,6 +282,62 @@ function drawSea(dst: Img, q: number[], cx: number, cy: number, ocean = false): 
       const si = ((812 + Math.floor(y / 2)) * src.w + 666 + Math.floor(x / 2)) * 4;
       for (let k = 0; k < 3; k++) dst.data[i + k] = src.data[si + k]!;
     }
+  }
+}
+
+/** 습지의 픽셀 장식. 외부 그림 없이 물살·갈대와 데크 가장자리만 그린다. */
+function paintTileBox(dst: Img, cx: number, cy: number, x: number, y: number, w: number, h: number, rgb: [number, number, number]): void {
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+    const k = ((cy * T + j) * dst.w + cx * T + i) * 4;
+    dst.data[k] = rgb[0]; dst.data[k + 1] = rgb[1]; dst.data[k + 2] = rgb[2]; dst.data[k + 3] = 255;
+  }
+}
+
+function drawMarshWater(dst: Img, quarters: number[], cx: number, cy: number, reeds: boolean): void {
+  drawSea(dst, quarters, cx, cy);
+  // Nature 시트의 밝은 파랑을 녹청색 얕은 물로, 해안은 흙빛으로 바꾼다.
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const i = ((cy * T + y) * dst.w + cx * T + x) * 4;
+    const r = dst.data[i]!, g = dst.data[i + 1]!, b = dst.data[i + 2]!;
+    if (b > g + 36 && g > r + 30) {
+      dst.data[i] = r - 29; dst.data[i + 1] = g - 40; dst.data[i + 2] = b - 99;
+    }
+  }
+  const put = (x: number, y: number, w: number, h: number, rgb: [number, number, number]) =>
+    paintTileBox(dst, cx, cy, x, y, w, h, rgb);
+  const hash = cellHash(cx, cy);
+  if (reeds) {
+    for (const [x, y] of [[6, 10 + (hash % 3) * 2], [18, 4], [26, 11]] as const) {
+      put(x - 4, y + 14, 8, 2, [60, 112, 106]);
+      put(x, y + 2, 2, 14, [114, 117, 60]);
+      put(x - 4, y + 7, 4, 2, [133, 143, 71]);
+      put(x + 2, y + 10, 4, 2, [160, 150, 87]);
+      put(x - 2, y, 4, 6, [116, 83, 56]);
+      put(x - 2, y, 2, 4, [173, 121, 68]);
+    }
+  } else if (hash < 4 && quarters[0] === 27 && quarters[1] === 28 && quarters[2] === 33 && quarters[3] === 34) {
+    const x = 4 + hash * 4;
+    put(x, 10 + hash * 4, 10, 2, [110, 164, 151]);
+    put(x + 4, 16 + hash * 4, 6, 2, [93, 151, 140]);
+  }
+}
+
+function drawMarshDeckEdges(dst: Img, scene: TownScene, x: number, y: number): void {
+  const edge = (dx: number, dy: number) => {
+    const tile = scene.auto[y + dy]?.[x + dx];
+    return tile === "marshWater" || tile === "marshReeds";
+  };
+  // 물과 맞닿는 널빤지 둘레만 모서리와 짧은 말뚝을 드러낸다.
+  const put = (u: number, v: number, w: number, h: number, rgb: [number, number, number]) =>
+    paintTileBox(dst, x, y, u, v, w, h, rgb);
+  const trim: [number, number, number] = [120, 85, 53];
+  const highlight: [number, number, number] = [223, 183, 125];
+  if (edge(-1, 0)) { put(0, 0, 4, 32, trim); put(4, 0, 2, 32, highlight); }
+  if (edge(1, 0)) { put(28, 0, 4, 32, trim); put(26, 0, 2, 32, highlight); }
+  if (edge(0, -1)) { put(0, 0, 32, 4, trim); put(4, 4, 24, 2, highlight); }
+  if (edge(0, 1)) {
+    put(0, 26, 32, 2, highlight); put(0, 28, 32, 4, trim);
+    put(4, 24, 4, 8, [92, 67, 44]); put(4, 24, 2, 2, highlight);
   }
 }
 
@@ -365,8 +435,12 @@ export function renderTown(scene: TownScene): Img {
   // 1) 바닥
   for (let y = 0; y < scene.h; y++)
     for (let x = 0; x < scene.w; x++) {
-      const g = PALETTE[scene.ground[y]![x]!];
-      if (g.type === "ground") drawGround(out, g as GroundDef, x, y);
+      const id = scene.ground[y]![x]!;
+      const g = PALETTE[id];
+      if (g.type === "ground") {
+        drawGround(out, g as GroundDef, x, y);
+        if (id === "marshDeck") drawMarshDeckEdges(out, scene, x, y);
+      }
       else if (g.type === "rockFloor" || g.type === "stair") drawRockFloor(out, x, y, g.type === "rockFloor" && (g as { snow?: boolean }).snow === true);
     }
   // 2) 오토타일(길, 풀숲)
@@ -380,11 +454,14 @@ export function renderTown(scene: TownScene): Img {
         const nx = x + dx;
         const ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= scene.w || ny >= scene.h) return true;
-        return scene.auto[ny]![nx] === id;
+        const adjacent = scene.auto[ny]![nx];
+        if (id === "marshWater" || id === "marshReeds") return adjacent === "marshWater" || adjacent === "marshReeds";
+        return adjacent === id;
       };
       const quarters = autotileQuarters(neighborsFrom(same));
       if (id === "sea" || id === "ocean") drawSea(out, quarters, x, y, id === "ocean");
-      else drawAutotile(out, d.sheet, quarters, x, y, id === "forestPath");
+      else if (id === "marshWater" || id === "marshReeds") drawMarshWater(out, quarters, x, y, id === "marshReeds");
+      else drawAutotile(out, d.sheet, quarters, x, y, id === "forestPath" || id === "marshGrass" ? id : undefined);
     }
   // 3) 연못(3x3을 늘림), 바위산
   drawRock(out, scene); // 2-b) 높이층: 벽면·계단·테두리

@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { FieldView } from "../../src/FieldView";
+import { InteriorView } from "../../src/InteriorView";
 import { UiContext } from "../../src/ui";
 import { getFieldLoc } from "../../src/fieldLoc";
 import { setFieldKeysEnabled } from "../../src/fieldInput";
@@ -44,6 +45,10 @@ CanvasRenderingContext2D.prototype.drawImage = function (img, ...args) {
   if (this.canvas.className === "field-canvas") {
     const name = img.src?.split("/").at(-1);
     if (name?.startsWith("hero-")) qa.layer.push("hero");
+    if (name === "hero-ethan-walk.png" && qa.room === "gateNorth") {
+      // Derive the actual painted feet from InteriorView's 48px hero and 24px tiles.
+      qa.feet = [(args[4] + 24) / 24 - 0.5, (args[5] + 45) / 24 - 1];
+    }
     if (name === "bridge-deck.png") qa.layer.push("deck");
     if (img instanceof HTMLCanvasElement) qa.layer.push("fallback");
     if (qa.layer.length > 500) qa.layer.splice(0, 300);
@@ -64,8 +69,18 @@ window.addEventListener("keydown", (e) => {
   }
 }, true);
 setFieldKeysEnabled(true);
-createRoot(document.getElementById("root")).render(
-  <UiContext.Provider value={{ trainer: "ethan", owned: [], battle: null, setScene, setBattle: b => qa.battles.push(b) }}>
-    <FieldView visible fallbackLabel="loading" />
-  </UiContext.Provider>,
-);
+function Host() {
+  const [interior, setInterior] = React.useState(null);
+  React.useLayoutEffect(() => {
+    qa.room = interior?.kind ?? null;
+    qa.feet = null;
+    setFieldKeysEnabled(!interior && !qa.scene);
+  }, [interior]);
+  return (
+    <UiContext.Provider value={{ trainer: "ethan", owned: [], battle: null, setScene, setBattle: b => qa.battles.push(b), interior, setInterior }}>
+      <FieldView visible={!interior} fallbackLabel="loading" />
+      <InteriorView visible={!!interior} />
+    </UiContext.Provider>
+  );
+}
+createRoot(document.getElementById("root")).render(<Host />);

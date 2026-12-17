@@ -53,7 +53,7 @@ export type UiState = {
 
 /** door: 들어온 문의 월드 칸 좌표(나올 때 그 앞으로 돌아간다). arrive: 있으면 spawn 대신 이 칸에서 시작한다(알프 지하 홀↔입구 방 사다리 이동). */
 /** puzzle: 알프 퍼즐 방이면 어느 퍼즐인지(들어온 문이 정한다, 없으면 투구) */
-export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number }; arrive?: { x: number; y: number }; puzzle?: AlphPuzzleId };
+export type InteriorState = { kind: InteriorKind; name: string; door: { x: number; y: number }; arrive?: { x: number; y: number; dir?: "up" | "down" }; puzzle?: AlphPuzzleId };
 
 /** healed: 전멸해서 센터로 옮겨진 경우(이미 회복되어 있다). */
 export type Place = { kind: "center" | "shop" | "locked" | "championRoad" | "alphPuzzle" | "alphHidden" | "hallOfFame" | "hallBoard"; name: string; healed?: boolean; puzzle?: AlphPuzzleId };

@@ -16,9 +16,9 @@ describe("열매나무 지도 줄", () => {
     expect(validateMap(bad).some((e) => e.includes("모르는 열매"))).toBe(true);
     expect(validateMap(m)).toEqual([]);
   });
-  it("실제 지도의 열매나무는 모두 검증을 통과하고 42번도로·31·32번도로·태초 ①②에 있다", () => {
+  it("실제 지도의 열매나무는 모두 검증을 통과하고 42번도로·31·32·35번도로·바람못마을과 들길·태초 ①②에 있다", () => {
     const withBerry = maps.filter((m) => m.berries.length > 0).map((m) => m.id).sort();
-    expect(withBerry).toEqual(["jh-1", "jh-2", "jh-4", "tc-1", "tc-2"]);
+    expect(withBerry).toEqual(["jh-1", "jh-2", "jh-4", "jh-r35", "jh-windpond", "jh-windpond-trail", "tc-1", "tc-2"]);
     for (const m of maps) expect(validateMap(m).filter((e) => e.includes("berry"))).toEqual([]);
   });
   it("그림 시트: 열매 종류 + 빈 나무 한 칸", () => {

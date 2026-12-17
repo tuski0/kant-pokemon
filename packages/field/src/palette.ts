@@ -274,6 +274,13 @@ export const PALETTE = {
   tallGrass: { type: "autotile", sheet: "autoTallGrass", collision: "grass" },
   snowTallGrass: { type: "autotile", sheet: "autoSnowGrass", collision: "grass" },
 
+  // 바람못 습지: 물에 보이는 칸은 얕은 진흙 웅덩이로, 걷기·파도타기 모두 막는다.
+  marshSoil: { type: "ground", tile: { sheet: "nature", col: 23, row: 10 }, source: { x: 752, y: 336, w: 32, h: 32 }, colorShift: [6, -24, -32], collision: "walk" },
+  marshWater: { type: "autotile", sheet: "nature", collision: "block" },
+  marshReeds: { type: "autotile", sheet: "nature", collision: "block" },
+  marshGrass: { type: "autotile", sheet: "autoTallGrass", collision: "grass" },
+  marshDeck: { type: "ground", tile: o(6, 43), collision: "walk" },
+
   // ---- 바닥 장식(겹쳐 그림) ----
   flowers: { type: "decal", tile: { sheet: "overlayFlowers", col: 0, row: 0 }, collision: "walk" },
   flowerWhite: { type: "decal", tile: o(0, 3), collision: "walk" },
@@ -292,6 +299,13 @@ export const PALETTE = {
     region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
     compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 0, dy: 96 },
     footprint: { x: 0, y: 4, w: 7, h: 4 }, passage: { x: 2, y: 4, w: 2, h: 4 },
+  },
+  // 35번도로에서 본 금빛 북문. 남쪽 끝 두 줄만 지도에 걸쳐 있고, 세 칸 모두 실내로 이어진다.
+  goldenrodGateBack: {
+    type: "object", kind: "gate",
+    region: { sheet: "buildings", col: 0, row: 19, cols: 4, rows: 4 },
+    compose: { src: { x: 16, y: 638, w: 104, h: 128 }, scale: 2, dx: 8, dy: 0 },
+    footprint: { x: 0, y: 0, w: 7, h: 2 }, passage: { x: 2, y: 0, w: 3, h: 2 },
   },
   // 31번도로 서쪽 게이트(도라지시티 쪽). 같은 건물 그림이지만 가운데를 지나지 않고 아래 가운데 문으로 드나든다.
   routeGateDoor: {

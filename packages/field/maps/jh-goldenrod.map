@@ -12,6 +12,9 @@ legend: . = grassHgss
 legend: B = ruinGroundBlock
 warp: 57,53 -> plaza 34,1 down
 warp: 58,53 -> plaza 35,1 down
+warp: 57,6 -> jh-r35 16,28 up via gateNorth
+warp: 58,6 -> jh-r35 17,28 up via gateNorth
+warp: 59,6 -> jh-r35 18,28 up via gateNorth
 building: closedExit 63,39
 building: closedExit 64,39
 building: closedExit 15,23

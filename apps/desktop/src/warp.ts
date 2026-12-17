@@ -3,7 +3,7 @@ import type { Dir } from "@kant/field";
 import { areaMapAt, areaNameAt, type AreaMap } from "./worldAreas";
 
 /** world.json 의 워프: 월드 칸 (x,y)에 도착하면 (toX,toY)로 옮겨 서고 dir 쪽을 본다. */
-export type WarpCell = { x: number; y: number; toX: number; toY: number; dir: Dir; fall?: boolean };
+export type WarpCell = { x: number; y: number; toX: number; toY: number; dir: Dir; fall?: boolean; via?: "gateNorth" };
 
 /** 어두워지는 시간과 밝아지는 시간(ms). 합쳐 약 0.4초. */
 export const WARP_OUT_MS = 200;
@@ -18,11 +18,18 @@ export function warpAt(warps: readonly WarpCell[] | undefined, x: number, y: num
   return warps?.find((w) => w.x === x && w.y === y) ?? null;
 }
 
-/** 점검한 동굴에서 한 칸 옆 실제 출구의 방향과 도착지 이름을 보인다. */
-export function caveExitHint(maps: AreaMap[], warps: readonly WarpCell[] | undefined, x: number, y: number): string | null {
+/** 동굴의 인접 출구와 바람못들길 방향 안내. 들길은 도착 직후 뒤쪽 워프로 되돌아가라고 표시하지 않는다. */
+export function fieldExitHint(maps: AreaMap[], warps: readonly WarpCell[] | undefined, x: number, y: number, facing?: Dir): string | null {
   const area = areaMapAt(maps, x, y);
-  if (!area || !["jh-4-low", "jh-union-b1f", "jh-5-cave-2f"].includes(area.id)) return null;
-  const warp = warps?.find((w) => Math.abs(w.x - x) + Math.abs(w.y - y) === 1);
+  if (!area) return null;
+  const cave = ["jh-4-low", "jh-union-b1f", "jh-5-cave-2f"].includes(area.id);
+  const trail = "jh-windpond-trail";
+  if (!cave && ![trail, "plaza", "jh-windpond"].includes(area.id)) return null;
+  const warp = warps?.find((w) => {
+    if (cave) return Math.abs(w.x - x) + Math.abs(w.y - y) === 1;
+    if (w.x !== x || (facing !== "up" && facing !== "down") || w.y !== y + (facing === "up" ? -1 : 1)) return false;
+    return area.id === trail || areaMapAt(maps, w.toX, w.toY)?.id === trail;
+  });
   if (!warp) return null;
   const name = areaNameAt(maps, warp.toX, warp.toY);
   if (!name) return null;

@@ -1,6 +1,6 @@
 # 필드 화면·키 입력 재현
 
-배포용 앱과 별도의 Vite 진입점이다. 앱이 쓰는 React `FieldView`, 이동 엔진,
+배포용 앱과 별도의 Vite 진입점이다. 앱이 쓰는 React `FieldView`·`InteriorView`, 이동 엔진,
 월드 내보내기 파일, Chromium의 2D 캔버스와 방향키·Z 입력을 사용한다.
 Tauri 명령, 마지막 위치, 기술 사용 응답과 대사 넘김은 시험 환경에서만 대체한다.
 전투, 계정, 저장 데이터, 배포 서버를 사용하지 않는다. 각 구간은 독립적으로
@@ -21,7 +21,7 @@ python apps/desktop/qa/field/check.py
 이미 설치한 Chromium 실행 파일은 `KANT_QA_CHROMIUM`으로 지정할 수 있다.
 기본 입력 폴더는 `data/generated/walk`이며, 다른 경로라면 내보내기와 검사
 양쪽 모두 `KANT_WALK_OUT`을 같은 경로로 지정한다. 출력은
-`data/generated/map-audit/rendered` 아래 18개 PNG이며 `KANT_FIELD_EVIDENCE`로
+`data/generated/map-audit/rendered` 아래 21개 PNG이며 `KANT_FIELD_EVIDENCE`로
 바꿀 수 있다. 자동 비교는 같은 실행에서 얻은 두 화면끼리 한다.
 테스트 임시 빌드와 로컬 HTTP 서버는 종료 시 정리된다.
 
@@ -40,3 +40,5 @@ python apps/desktop/qa/field/check.py
   2층 (57,8) 사다리에서 3층 (53,13)으로 올라가 (54,14) 석순을 확인한 뒤 복귀한다.
 - 쌍둥이섬 지하 1층 동쪽 두 열 계단, 지하 2층 북쪽 옆 통로와 양옆 벽,
   지하 3층 (41,23)과 지하 4층 동쪽 단상의 사다리 왕복, 지하 4층 서쪽 계단 두 열과 절벽.
+- 금빛 북문 세 열에서 각각 실내를 거쳐 35번도로 왕복, 양쪽 문턱에서 바로 되돌기와
+  재접속 시 출발 쪽 복귀. 35번도로 동쪽 턱의 남쪽 점프와 북쪽 역주행 차단.

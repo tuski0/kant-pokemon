@@ -5,7 +5,7 @@ import { layoutAll, mapToScene, mergeScenes, parseMap, stepOnGrid, type Dir } fr
 import { buildCollision } from "../src/town.js";
 import { advance, initialWalk, type WalkInput } from "../src/walk.js";
 
-const maps = ["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-cave", "jh-4-up", "jh-4-low", "jh-4-base", "jh-dark-1", "jh-dark-2", "jh-goldenrod", "jh-r33", "jh-5", "jh-5-up", "jh-r28", "jh-5-top", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-town", "jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f", "jh-windpond", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1", "champion-road-1", "champion-road-2", "champion-road-3", "indigo-plateau"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
+const maps = ["jh-1", "jh-2", "jh-3", "jh-4", "jh-4-cave", "jh-4-up", "jh-4-low", "jh-4-base", "jh-dark-1", "jh-dark-2", "jh-goldenrod", "jh-r33", "jh-r35", "jh-5", "jh-5-up", "jh-r28", "jh-5-top", "jh-5-cave-1f", "jh-5-cave-2f", "jh-5-cave-3f", "jh-5-cave-belt", "jh-5-cave-moltres", "jh-town", "jh-union-1f", "jh-union-b1f", "jh-union-b1f-s", "jh-union-b2f", "jh-windpond", "jh-windpond-trail", "plaza", "tc-1", "tc-town", "tc-2-link-h", "tc-2-link-v", "tc-2", "tc-3-link", "tc-3", "tc-4-link-a", "tc-4-link-h", "tc-4-link-b", "tc-4", "tc-cave-1", "champion-road-1", "champion-road-2", "champion-road-3", "indigo-plateau"].map((id) => parseMap(readFileSync(fileURLToPath(new URL(`../maps/${id}.map`, import.meta.url)), "utf8")));
 const layout = layoutAll(maps, "tc-town");
 const merged = mergeScenes(maps.map((m) => ({ scene: mapToScene(m), origin: layout.origins.get(m.id)! })));
 const world = { collision: buildCollision(merged.scene), heights: merged.scene.heights };
@@ -52,6 +52,7 @@ function findRoute(from: { x: number; y: number }, to: { x: number; y: number })
   return result.reverse();
 }
 
+
 describe("광장과 태초마을의 실제 걷기 로직(동굴 워프 포함)", () => {
   for (const [fromId, from, toId, to] of [
     ["plaza", { x: 11, y: 29 }, "tc-town", { x: 14, y: 0 }],
@@ -92,6 +93,52 @@ describe("광장과 태초마을의 실제 걷기 로직(동굴 워프 포함)",
       }
       expect({ x: state.x, y: state.y, move: state.move }).toEqual({ ...end, move: null });
     });
+  }
+});
+
+it.each([0, 1])("바람못들길 %i번 차선은 꺾이는 나무 데크로 49걸음씩 왕복한다", (lane) => {
+  const south = point("plaza", 26 + lane, 1);
+  const north = point("jh-windpond", 10 + lane, 12);
+  let state = initialWalk(south.x, south.y);
+  const stop: WalkInput = { dir: null, run: false, bike: false };
+  const from = (x: number, y: number) => point("jh-windpond-trail", x + lane, y);
+  // 열매나무는 앱에서 동적으로 막으므로 그 앞 길도 두 차선 모두 열려 있어야 한다.
+  const { x: berryX, y: berryY } = point("jh-windpond-trail", 19, 19);
+  const enter: [Dir, number, { x: number; y: number }][] = [
+    ["up", 1, from(13, 30)],
+    ["up", 5 + lane, from(13, 25 - lane)],
+    ["right", 4, from(17, 25 - lane)],
+    ["up", 8, from(17, 17 - lane)],
+    ["left", 9, from(8, 17 - lane)],
+    ["up", 8, from(8, 9 - lane)],
+    ["right", 5, from(13, 9 - lane)],
+    ["up", 9 - lane, north],
+  ];
+  const leave: [Dir, number, { x: number; y: number }][] = [
+    ["down", 1, from(13, 1)],
+    ["down", 8 - lane, from(13, 9 - lane)],
+    ["left", 5, from(8, 9 - lane)],
+    ["down", 8, from(8, 17 - lane)],
+    ["right", 9, from(17, 17 - lane)],
+    ["down", 8, from(17, 25 - lane)],
+    ["left", 4, from(13, 25 - lane)],
+    ["down", 6 + lane, south],
+  ];
+  for (const legs of [enter, leave]) {
+    expect(legs.reduce((sum, [, n]) => sum + n, 0)).toBe(49);
+    for (const [dir, n, target] of legs) {
+      for (let i = 0; i < n; i++) {
+        const was = key(state);
+        state = advance(state, world, { ...stop, dir }, 120);
+        state = advance(state, world, stop, 1000);
+        const dest = warpMap.get(key(state));
+        if (dest) state = initialWalk(dest.x, dest.y);
+        expect(key(state)).not.toBe(was);
+        expect(world.collision[state.y]![state.x]).toBe(".");
+        expect(key(state)).not.toBe(key({ x: berryX, y: berryY }));
+      }
+      expect(key(state)).toBe(key(target));
+    }
   }
 });
 

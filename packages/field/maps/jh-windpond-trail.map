@@ -1,0 +1,56 @@
+# 광장 상점 서쪽 길에서 바람못마을까지. 넓은 물과 갈대 사이의 굽은 나무 데크를 따라 전투 없이 왕복한다.
+id: jh-windpond-trail
+name: 바람못들길
+region: yd
+section: 27
+start: 13,30
+world: 254,142
+legend: T = treeHgss
+weather: fog
+legend: . = marshSoil
+legend: w = marshWater
+legend: r = marshReeds
+legend: , = marshGrass
+legend: b = marshDeck
+warp: 13,31 -> plaza 26,1 down
+warp: 14,31 -> plaza 27,1 down
+warp: 13,0 -> jh-windpond 10,12 up
+warp: 14,0 -> jh-windpond 11,12 up
+sign: 12,28 ↑ 바람못마을  ↓ 광장. 물 위 나무길은 안전하다. 갈대밭에는 야생 포켓몬이 숨어 있다.
+sign: 14,11 갈대 전망대. 물안개 사이로 아침에는 세꿀버리가, 밤에는 볼비트와 네오비트가 날아든다.
+sign: 15,4 ↑ 바람못마을. 왼쪽에 포켓몬센터, 오른쪽 연못가에 열매가 열린다.
+berry: 19,19 oran-berry
+ground:
+TTTTTTTTTTTTfbbfTTTTTTTTTTTT
+TTTTTTTTTTTTfbbfTTTTTTTTTTTT
+TTTTTTTTTT.f.bb.f.TTTTTTTTTT
+TTTTTTTTTT...bb.*.TTTTTTTTTT
+TTTTTTww.*...bbS+.rwwwTTTTTT
+TTTTTTw...+..bb...rwwwTTTTTT
+TTTTwwwwr....bb.rwwwwwwwTTTT
+TTTTwwwwwww..bb.wwwwwwwwTTTT
+TTwwwwwwbbbbbbbwwwwwwwwwwwTT
+TTwwwrrwbbbbbbbwwwwwwwwwwwTT
+TTwwwwwwbbwwwwfwwwwwwwwwwwTT
+TTwwwwwwbbbbbbSfwwwwwwwwwwTT
+TTwwrr.,bbbbbbbfwwwwwwrrrwTT
+TTwr.,,,bbwwwwfwwwwwwwwwrrTT
+TTr.,,,,bbwwwwwwwwwwwwwrrwTT
+TTr.+,,.bbwwwwwwwwwwwwwwrwTT
+TTwr,,..bbbbbbbbbbbwwwwwwwTT
+TTwwr,,.bbbbbbbbbbb.,,.rrwTT
+TTwwwrrrwwwwwwwwwbb.,,,,rrTT
+TTwwwwwwwwwwwwwwwbb..,,,.rTT
+TTwwwwwwwwwwwwwwwbb.,*,..rTT
+TTwwwwwwwwwwwwwwwbb.,,,+.rTT
+TTwrrrrwwwwwwwwwwbb.,,,,..TT
+TTwwrrrrwwwwwwwwwbb..,,,.wTT
+TTwwwwwrrwwwwbbbbbb....wwwTT
+TTwwwwwwwwwwwbbbbbb...wwwwTT
+TTTTwwwwwwww.bb.......wwTTTT
+TTTTwwwwww..*bb.....wwwwTTTT
+TTTTTTwwww.+Sbbff..wwwTTTTTT
+TTTTTTwwwwww.bb..wwwwwTTTTTT
+TTTTTTTTTTTTfbbfTTTTTTTTTTTT
+TTTTTTTTTTTTfbbfTTTTTTTTTTTT
+end

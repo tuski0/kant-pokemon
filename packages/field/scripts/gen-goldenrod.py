@@ -58,7 +58,9 @@ DOORS = [
     (75, 13, "goldenrod-devroom", "금빛 작은 집"),
 ]
 # 워프: (내 칸, 도착 지도 칸+방향)
-WARPS = [((57, 53), "plaza 34,1 down"), ((58, 53), "plaza 35,1 down")]
+WARPS = [((57, 53), "plaza 34,1 down"), ((58, 53), "plaza 35,1 down")] + [
+    ((57 + i, 6), f"jh-r35 {16+i},28 up via gateNorth") for i in range(3)
+]
 
 def build():
     g = [["B"] * W for _ in range(H)]

@@ -339,6 +339,17 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 504, weight: 6, min: 20, max: 25 }, // 보르쥐
     { id: 506, weight: 6, min: 20, max: 25 }, // 요테리
   ],
+  // 27 = 바람못들길. 광장에서 처음 나오는 길이라 31번도로(7)와 같은 Lv.10~14. 꽃밭과 물가의 종 위주.
+  27: [
+    { id: 187, weight: 20, min: 10, max: 13 }, // 통통코
+    { id: 191, weight: 18, min: 10, max: 13 }, // 해너츠
+    { id: 194, weight: 14, min: 10, max: 13 }, // 우파
+    { id: 270, weight: 12, min: 10, max: 13 }, // 연꽃몬
+    { id: 406, weight: 12, min: 10, max: 14 }, // 꼬몽울
+    { id: 546, weight: 10, min: 11, max: 14 }, // 소미안
+    { id: 548, weight: 8, min: 11, max: 14 }, // 치릴리
+    { id: 183, weight: 6, min: 12, max: 14 }, // 마릴
+  ],
   // 23~25 = 챔피언로드 1·2·3층(지도 champion-road-1~3, 2026-12-14). 전 세대(1~5)가 섞인 동굴 바닥 표, Lv.70~90.
   // 원작 챔피언로드(골뱃·근육몬·데구리·롱스톤·코뿌리 따위) 계열을 뼈대로 하고 위층일수록 최종 진화형·강한 종이 는다.
   // 23 = 1층 Lv.70~78.
@@ -397,6 +408,20 @@ export const ENCOUNTERS: Record<number, { id: number; weight: number; min: numbe
     { id: 306, weight: 5, min: 84, max: 90 }, // 보스로라
     { id: 448, weight: 2, min: 84, max: 90 }, // ★루카리오
     { id: 445, weight: 1, min: 86, max: 90 }, // ★한카리아스
+  ],
+  // 26 = 금빛 북문 너머 35번도로. 동쪽 풀숲에서는 드물게 왕자리·메타몽이 나온다.
+  26: [
+    { id: 29, weight: 15, min: 20, max: 24 }, // 니드런♀
+    { id: 32, weight: 15, min: 20, max: 24 }, // 니드런♂
+    { id: 96, weight: 16, min: 20, max: 24 }, // 슬리프
+    { id: 16, weight: 15, min: 20, max: 24 }, // 구구
+    { id: 21, weight: 12, min: 20, max: 24 }, // 깨비참
+    { id: 63, weight: 9, min: 21, max: 25 }, // 캐이시
+    { id: 193, weight: 6, min: 22, max: 25 }, // 왕자리
+    { id: 132, weight: 3, min: 23, max: 26 }, // 메타몽
+    { id: 313, weight: 5, min: 21, max: 24 }, // 볼비트
+    { id: 314, weight: 5, min: 21, max: 24 }, // 네오비트
+    { id: 415, weight: 6, min: 20, max: 24 }, // 세꿀버리
   ],
 };
 /**
@@ -582,6 +607,17 @@ export const SEA_ENCOUNTERS: Record<number, { id: number; weight: number; min: n
     { id: 118, weight: 10, min: 14, max: 19 }, // 콘치
     { id: 72, weight: 8, min: 14, max: 19 }, // 왕눈해
   ],
+  // 35번도로 서쪽 민물 연못. 낚시도 같은 표를 쓴다.
+  26: [
+    { id: 54, weight: 23, min: 20, max: 25 }, // 고라파덕
+    { id: 60, weight: 21, min: 20, max: 24 }, // 발챙이
+    { id: 129, weight: 16, min: 20, max: 24 }, // 잉어킹
+    { id: 118, weight: 13, min: 20, max: 25 }, // 콘치
+    { id: 194, weight: 8, min: 20, max: 24 }, // 우파
+    { id: 339, weight: 9, min: 20, max: 24 }, // 미꾸리
+    { id: 535, weight: 6, min: 20, max: 25 }, // 동챙이
+    { id: 283, weight: 4, min: 20, max: 24 }, // 비구술
+  ],
 };
 SEA_ENCOUNTERS[18] = SEA_ENCOUNTERS[17]!;
 /** 같은 계정이 야생 전투를 연달아 시작하는 최소 간격(ms) */
@@ -659,6 +695,13 @@ export const TIME_ENCOUNTERS: Record<number, { morning?: EncRow[]; night?: EncRo
       { id: 92, weight: 8, min: 26, max: 30 }, // 고오스
     ],
   },
+  27: {
+    morning: [{ id: 415, weight: 20, min: 11, max: 14 }], // 세꿀버리
+    night: [
+      { id: 313, weight: 10, min: 11, max: 14 }, // 볼비트
+      { id: 314, weight: 10, min: 11, max: 14 }, // 네오비트
+    ],
+  },
   12: {
     morning: [{ id: 166, weight: 10, min: 34, max: 40 }], // 레디안
     night: [
@@ -666,6 +709,10 @@ export const TIME_ENCOUNTERS: Record<number, { morning?: EncRow[]; night?: EncRo
       { id: 168, weight: 10, min: 34, max: 40 }, // 아리아도스
       { id: 93, weight: 8, min: 34, max: 40 }, // 고우스트
     ],
+  },
+  26: {
+    morning: [{ id: 165, weight: 12, min: 20, max: 24 }], // 레디바
+    night: [{ id: 163, weight: 12, min: 20, max: 24 }, { id: 167, weight: 10, min: 20, max: 24 }], // 부우부·페이검
   },
 };
 

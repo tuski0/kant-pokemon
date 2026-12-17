@@ -63,7 +63,8 @@ describe("지역 지도 그림 자리표", () => {
     const { placed } = placeMaps(Object.keys(art.rects).map((id) => ({ id, name: id })), art, (m) => m.id);
     // 금빛시티 오른쪽 = 가장 가까운 오른쪽 구간(도라지·알프 쪽), 맨 오른쪽 은빛산이 아니다. 위쪽은 위에 있는 구간.
     expect(neighborMap(placed, "jh-goldenrod", "right")).not.toMatch(/^jh-5/);
-    expect(neighborMap(placed, "jh-goldenrod", "up")).toBe("jh-town");
+    expect(neighborMap(placed, "jh-goldenrod", "up")).toBe("jh-r35");
+    expect(neighborMap(placed, "jh-r35", "down")).toBe("jh-goldenrod");
     expect(neighborMap(placed, "jh-5", "up")).toBe("jh-5-up");
     expect(neighborMap(placed, "jh-5", "left")).not.toBeNull();
   });

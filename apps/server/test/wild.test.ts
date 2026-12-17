@@ -66,6 +66,15 @@ const err = (f: () => unknown) => {
 };
 
 describe("야생 전투 시작", () => {
+  it.each([false, true])("35번도로(26)에서 실제 야생 전투를 시작한다 (파도타기=%s)", (surf) => {
+    addCreature(40, 0);
+    const table = (surf ? SEA_ENCOUNTERS : ENCOUNTERS)[26]!;
+    const battle = startWild(db, ctx, acc, 26, surf).battle!;
+    expect(battle.section).toBe(26);
+    expect(battle.enemy).toMatchObject({ speciesId: table[0]!.id, level: table[0]!.min });
+    expect(fishingTable("26")).toEqual(SEA_ENCOUNTERS[26]);
+  });
+
   it("파티가 없으면 400, 모르는 구간은 400", () => {
     expect(err(() => startWild(db, ctx, acc, 1))?.code).toBe("no_party");
     cid = addCreature(50, 0);
@@ -82,6 +91,17 @@ describe("야생 전투 시작", () => {
     expect(r.battle!.enemy.level).toBeGreaterThanOrEqual(3);
     expect(getWild(db, ctx, acc).battle!.turn).toBe(0);
   });
+
+  it.each([["morning", 415], ["day", 183], ["night", 314]] as const)(
+    "바람못들길은 %s 출현표를 사용하며 광장 입구 레벨대다", (period, expected) => {
+      addCreature(15, 0);
+      // 맨 끝 항목을 뽑아 시간대 전용 종이 붙는지 실제 전투 시작까지 검사한다.
+      const r = startWild(db, { ...ctx, rng: rng(999), period: () => period }, acc, 27);
+      expect(r.battle!.enemy.speciesId).toBe(expected);
+      expect(ENCOUNTERS[27]!.every((e) => e.min >= 10 && e.max <= 14)).toBe(true);
+      expect(r.battle!.enemy.level).toBe(14);
+    },
+  );
 
   it("도감: 만난 야생 종은 본 것으로만 기록된다(잡은 것이 아니다)", () => {
     cid = addCreature(50, 0);

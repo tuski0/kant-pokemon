@@ -1,0 +1,52 @@
+# 금빛 북문 밖 35번도로 남부. 서쪽 물가와 동쪽 풀숲을 도는 산책로.
+# 가운데 3열은 북문 양쪽 매트와 같은 순서다. 지도의 동쪽 턱은 남쪽으로만 뛰어내린다.
+id: jh-r35
+name: 35번도로
+region: yd
+section: 26
+surf: yes
+start: 17,24
+world: 144,140
+legend: T = treeHgss
+legend: . = grassHgss
+building: goldenrodGateBack 14,28
+warp: 16,29 -> jh-goldenrod 57,7 down via gateNorth
+warp: 17,29 -> jh-goldenrod 58,7 down via gateNorth
+warp: 18,29 -> jh-goldenrod 59,7 down via gateNorth
+sign: 15,24 35번도로  ↓ 금빛시티  ← 연못  → 풀숲
+sign: 22,7 풀숲 남쪽 턱은 아래로만 뛰어내릴 수 있다. 돌아올 때는 연못 옆 흙길을 따라가자.
+sign: 11,18 연못 낚시터. 물을 바라보고 낚싯대를 써 보자.
+berry: 8,22 oran-berry
+berry: 26,4 sitrus-berry
+ground:
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+TTTTTTTT..*+*..+....*++...TTTTTTTT
+TTTTTTTT....+*.fffff...+*.TTTTTTTT
+TTTT....==============......TTTTTT
+TTTT..=================.....TTTTTT
+TTTT..====TTTT..==...==,,,,,'.TTTT
+TTTT..==+*TTTT+*==ff..S,,,,,..TTTT
+TT....============f.TT.',,,,,,TTTT
+TT..*+============..TT.,,,,,,,TTTT
+TT.+.WWWWWW...====..TT.',,,,,,..TT
+TT...WWWWWWWW...==..TT..,,,,',..TT
+TT.WWWWWWWWWW.====..TTTT,,,,,,TTTT
+TT.WWWWWWWWWW.====..TTTT..,,,.TTTT
+TT.WWWWWWWWWW.f=='*++.........TTTT
+TT.WWWWWWWWWW.f==.......VVVVVVTTTT
+TT.WWWWWWWW...f==.TTTTTT........TT
+TT...WWWWWW...f==.TTTTTT.,,,,,,.TT
+TT..*.WWW..S+*.==.TTTT,,,,,,,,,.TT
+TT.+*....========.TTTT,,,,',,,,.TT
+TT....TT.=============,,,,,,,,,.TT
+TT....TT.==...=========...,,,'..TT
+TTTT.+*..==.TT..===..'..TT,,,.TTTT
+TTTT....*+.'TT+*===.....TT....TTTT
+TTTTTTTT.+*.*+.S===.+*+....+*.TTTT
+TTTTTTTT........===..*+..'....TTTT
+TTTTTTTTTTTT.*+.===....*..TTTTTTTT
+TTTTTTTTTTTT....===.......TTTTTTTT
+TTTTTTTTTTTTTT..===..fTTTTTTTTTTTT
+TTTTTTTTTTTTTT..===..fTTTTTTTTTTTT
+end

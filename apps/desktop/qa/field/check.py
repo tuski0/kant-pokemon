@@ -65,7 +65,7 @@ def verify(page, origin, maps):
         return x - area["x"], y - area["y"]
 
     def snapshot(name):
-        data = page.locator(".field-canvas").evaluate('c => c.toDataURL().split(",")[1]')
+        data = page.locator(".field-canvas:visible").evaluate('c => c.toDataURL().split(",")[1]')
         pixels = base64.b64decode(data)
         (OUT / (name + ".png")).write_bytes(pixels)
         return hashlib.sha256(pixels).hexdigest()
@@ -273,6 +273,49 @@ def verify(page, origin, maps):
     key("Right", (10, 11))
     key("Down", (10, 11))
     snapshot("18-seafoam-b4-stairs")
+    def gate(direction, lane, turn_back=False):
+        nonlocal area
+        # Enter one tile, then hold a direction through the real room until the field returns.
+        northbound = direction == "Up"
+        key(direction, (57 + lane, 6) if northbound else (16 + lane, 29))
+        page.wait_for_function("qa.room === 'gateNorth' && qa.feet !== null", timeout=3000)
+        assert page.evaluate("qa.feet") == [4 + lane, 6 if northbound else 2]
+        if lane == 1 and northbound and not turn_back:
+            snapshot("19-goldenrod-gate")
+        up = northbound != turn_back
+        area = maps["jh-r35" if up else "jh-goldenrod"]
+        exit_dir = "Up" if up else "Down"
+        page.keyboard.down("Arrow" + exit_dir)
+        try:
+            page.wait_for_function("!qa.room", timeout=3500)
+        finally:
+            page.keyboard.up("Arrow" + exit_dir)
+        assert where() == ((16 + lane, 28) if up else (57 + lane, 7)), (lane, where())
+        assert page.evaluate("qa.positions.at(-1).dir") == exit_dir.lower()
+        assert page.evaluate("!qa.battles.length")
+        print("GATE", direction, lane, "->", exit_dir, area["id"], where())
+
+    for lane in range(3):
+        load("jh-goldenrod", 57 + lane, 7, missing=False)
+        if lane == 1:
+            gate("Up", lane, turn_back=True)
+        gate("Up", lane)
+        key("Up", (16 + lane, 27))
+        key("Down", (16 + lane, 28))
+        if lane == 1:
+            gate("Down", lane, turn_back=True)
+        gate("Down", lane)
+        key("Down", (57 + lane, 8))
+    # Reconnect at either saved threshold: stay on the same side, outside the trigger.
+    load("jh-goldenrod", 58, 6, missing=False, expected=(58, 7))
+    load("jh-r35", 17, 29, missing=False, expected=(17, 28))
+    for y in range(27, 20, -1):
+        key("Up", (17, y))
+    snapshot("20-route35")
+    load("jh-r35", 26, 14, missing=False)
+    key("Down", (26, 16))
+    key("Up", (26, 16))
+    snapshot("21-route35-ledge")
     assert not errors, errors
     print("PASS:", OUT)
 

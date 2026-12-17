@@ -15,6 +15,7 @@ const WALK = ".gD^";
 /** 지도 안 칸 (x,y)에서 걸어 닿는 칸 모음(칸 글자는 충돌 격자) */
 function reach(m: GridMap, from: [number, number]): Set<string> {
   const col = buildCollision(mapToScene(m));
+  const trees = new Set(m.berries.map(({ x, y }) => `${x},${y}`));
   const seen = new Set<string>([from.join(",")]);
   const q = [from];
   while (q.length) {
@@ -22,7 +23,7 @@ function reach(m: GridMap, from: [number, number]): Set<string> {
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const u = x + dx;
       const v = y + dy;
-      if (!seen.has(`${u},${v}`) && WALK.includes(col[v]?.[u] ?? "#")) {
+      if (!trees.has(`${u},${v}`) && !seen.has(`${u},${v}`) && WALK.includes(col[v]?.[u] ?? "#")) {
         seen.add(`${u},${v}`);
         q.push([u, v]);
       }
@@ -93,8 +94,8 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
       "tc-town": [57, 133, 42, 28],
     };
     expect(Object.keys(before).length).toBe(45);
-    // 지도 폴더의 (밑줄로 시작하지 않는) 지도는 이 45장 + 금빛시티 + 챔피언로드 1~3층 + 석영고원 + 바람못마을이다. 새 지도가 생기면 이 시험이 알려 준다.
-    expect(all.map((m) => m.id).sort()).toEqual([...Object.keys(before), "jh-goldenrod", "champion-road-1", "champion-road-2", "champion-road-3", "indigo-plateau", "jh-windpond"].sort());
+    // 지도 폴더의 (밑줄로 시작하지 않는) 지도는 이 45장 + 금빛시티 + 35번도로 + 챔피언로드 1~3층 + 석영고원 + 바람못마을·들길이다. 새 지도가 생기면 이 시험이 알려 준다.
+    expect(all.map((m) => m.id).sort()).toEqual([...Object.keys(before), "jh-goldenrod", "jh-r35", "champion-road-1", "champion-road-2", "champion-road-3", "indigo-plateau", "jh-windpond", "jh-windpond-trail"].sort());
     for (const [id, [x, y, w, h]] of Object.entries(before)) {
       const m = all.find((g) => g.id === id)!;
       expect(lay.origins.get(id), `${id} 자리`).toEqual({ x, y });
@@ -110,20 +111,48 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
     // 연결로만 놓았을 때(고정 없이)는 따로 덩어리다: 고정이 바꾸는 것은 금빛시티 덩어리뿐
     expect(layoutWorld(all).groups.get("jh-goldenrod")).not.toBe(layoutWorld(all).groups.get("plaza"));
   });
-  it("바람못마을: 광장 북동쪽에서 왕복하고 센터와 쉼터에 걸어갈 수 있다", () => {
+  it("광장 ↔ 바람못들길 ↔ 마을 양쪽 두 칸을 유지하고 두 풀숲과 열매나무·센터에 닿는다", () => {
+    const trail = load("jh-windpond-trail");
     const village = load("jh-windpond");
-    expect(layoutAll(all, "tc-town").origins.get(village.id)).toEqual({ x: 64, y: 32 });
-    const outside = reach(plaza, [plaza.start.x, plaza.start.y]);
-    const inside = reach(village, [village.start.x, village.start.y]);
-    const incoming = plaza.warps.filter((w) => w.target === village.id);
-    expect(incoming).toHaveLength(2);
-    for (const w of incoming) {
-      expect(outside.has(`${w.x},${w.y}`)).toBe(true);
-      expect(inside.has(`${w.to.x},${w.to.y}`)).toBe(true);
-      const back = village.warps.find((v) => v.x === w.to.x && v.y === w.to.y + 1);
-      expect(back).toMatchObject({ target: "plaza", to: { x: w.x, y: w.y + 1 } });
-      expect(inside.has(`${back!.x},${back!.y}`)).toBe(true);
+    const origins = layoutAll(all, "tc-town").origins;
+    expect(origins.get(village.id)).toEqual({ x: 64, y: 32 });
+    expect(origins.get(trail.id)).toEqual({ x: 254, y: 142 });
+    expect(trail.section).toBe("27");
+    expect(plaza.warps.some((w) => w.target === village.id)).toBe(false);
+    expect(village.warps.some((w) => w.target === plaza.id)).toBe(false);
+    for (const [south, north] of [[plaza, trail], [trail, village]] as const) {
+      const incoming = south.warps.filter((w) => w.target === north.id);
+      expect(incoming).toHaveLength(2);
+      const outside = reach(south, [south.start.x, south.start.y]);
+      const inside = reach(north, [north.start.x, north.start.y]);
+      for (const w of incoming) {
+        expect(w.dir).toBe("up");
+        expect(outside.has(`${w.x},${w.y}`)).toBe(true);
+        expect(inside.has(`${w.to.x},${w.to.y}`)).toBe(true);
+        const back = north.warps.find((v) => v.x === w.to.x && v.y === w.to.y + 1);
+        expect(back).toMatchObject({ dir: "down", target: south.id, to: { x: w.x, y: w.y + 1 } });
+      }
     }
+    const grass = buildCollision(mapToScene(trail));
+    const path = reach(trail, [trail.start.x, trail.start.y]);
+    expect(trail.weather).toBe("fog");
+    expect(trail.surf).toBe(false);
+    for (const [x, y] of [[6, 15], [20, 22]] as const) {
+      expect(grass[y]![x]).toBe("g");
+      expect(path.has(`${x},${y}`)).toBe(true);
+    }
+    expect(trail.berries).toContainEqual({ x: 19, y: 19, item: "oran-berry" });
+    expect(path.has("18,19")).toBe(true);
+    expect(path.has("14,12")).toBe(true); // 갈대 전망대 자체는 통행 가능한 널빤지
+    expect(stepOnGrid(grass, 14, 12, "right")).toBeNull(); // 전망대 끝 난간
+    expect(stepOnGrid(grass, 10, 16, "up")).toBeNull(); // 물은 걸을 수 없다
+    expect(stepOnGrid(grass, 10, 16, "up", undefined, true)).toBeNull(); // 파도타기 물도 아니다
+    expect(grass[18]![6]).toBe("#"); // 물에 난 갈대는 뭍의 야생 풀숲과 구분
+    const accessibleGround = grass.flatMap((row, y) => Array.from(row, (t, x) => ({ t, k: `${x},${y}` }))).filter(({ t, k }) => ".g".includes(t) && k !== "19,19");
+    expect(accessibleGround.filter(({ k }) => !path.has(k))).toEqual([]);
+    const inside = reach(village, [village.start.x, village.start.y]);
+    expect(village.berries).toContainEqual({ x: 17, y: 6, item: "sitrus-berry" });
+    expect(inside.has("17,7")).toBe(true);
     expect(inside.has("6,7")).toBe(true);
     expect(inside.has("17,8")).toBe(true);
     const col = buildCollision(mapToScene(village));
@@ -133,7 +162,7 @@ describe("금빛시티 첫 구간(jh-goldenrod)", () => {
   it("광장 북동 길(34~35,0)과 남문 밖 풀밭 길(57~58,53)이 워프로 왕복한다", () => {
     const toGold = plaza.warps.filter((w) => w.target === "jh-goldenrod");
     expect(toGold.map((w) => [w.x, w.y, w.to.x, w.to.y, w.dir])).toEqual([[34, 0, 57, 52, "up"], [35, 0, 58, 52, "up"]]);
-    const back = gold.warps;
+    const back = gold.warps.filter((w) => w.target === "plaza");
     expect(back.map((w) => [w.x, w.y, w.target, w.to.x, w.to.y, w.dir])).toEqual([[57, 53, "plaza", 34, 1, "down"], [58, 53, "plaza", 35, 1, "down"]]);
     // 도착 칸은 서로 걸을 수 있는 칸이고 워프 칸이 아니다
     const pc = buildCollision(mapToScene(plaza));

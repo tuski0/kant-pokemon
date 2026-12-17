@@ -17,6 +17,7 @@
 //                                  양쪽이 이어 걸을 수 있어야 한다. 연결 밖 가장자리 칸은 막혀 있어야 한다(나무·절벽·물·울타리·바위 등).
 //   exit: 10,29-11,29 -> tc-1 @10,1 입구 풀숲   (순간 이동) 가장자리 칸 범위 -> 다른 지도 id, 도착 칸. 건물 문·동굴처럼 이동이 필요한 곳에만 쓴다
 //   exit: 0,12-0,13 -> pending 숲   아직 없는 지도(준비 중). 연결 대신 울타리+표지판으로 막는 것을 권장
+//   warp: 57,6 -> jh-r35 16,28 up via gateNorth   북문 실내를 걸어서 건넌 뒤 도착한다.
 //   warp: 90,5 -> tc-cave-1 7,42 up   (순간 이동) 이 지도의 칸(x,y)에 걸어 들어가 도착하면 다른 지도 id 의 칸으로 옮겨 선다(화면은 잠깐 어두워졌다 밝아짐).
 //                                  마지막 낱말은 도착 뒤 바라보는 방향(선택, 기본 up). 워프 칸은 걸을 수 있는 칸이어야 하고(가장자리여도 된다),
 //                                  도착 칸은 대상 지도 안의 걸을 수 있는 칸이며 워프 칸이 아니어야 한다.
@@ -125,6 +126,8 @@ export interface WarpDef extends Pt {
   dir: Dir;
   /** `hole:` 로 만든 구멍이면 true — 밟으면 떨어진다(느린 페이드). 한 방향이며 도착 칸에서 되돌아오는 워프가 없어도 된다 */
   fall?: boolean;
+  /** 도착하기 전에 거치는 실내 게이트. */
+  via?: "gateNorth";
 }
 export interface SignDef extends Pt {
   text: string;
@@ -371,9 +374,9 @@ export function parseMap(text: string): GridMap {
         break;
       }
       case "warp": {
-        const wm = /^(-?\d+,-?\d+)\s*->\s*(\S+)\s+(-?\d+,-?\d+)(?:\s+(up|down|left|right))?$/.exec(val);
+        const wm = /^(-?\d+,-?\d+)\s*->\s*(\S+)\s+(-?\d+,-?\d+)(?:\s+(up|down|left|right)(?:\s+via\s+(gateNorth))?)?$/.exec(val);
         if (!wm) throw new MapSyntaxError(`warp 형식 오류: ${line}`);
-        map.warps.push({ ...pt(wm[1]!, line), target: wm[2]!, to: pt(wm[3]!, line), dir: (wm[4] as Dir | undefined) ?? "up" });
+        map.warps.push({ ...pt(wm[1]!, line), target: wm[2]!, to: pt(wm[3]!, line), dir: (wm[4] as Dir | undefined) ?? "up", ...(wm[5] ? { via: "gateNorth" as const } : {}) });
         break;
       }
       case "hole": {
@@ -961,6 +964,7 @@ export function validateMap(map: GridMap): string[] {
       continue;
     }
     if (!walk(w.x, w.y)) err(`${label}: 워프 칸을 걸을 수 없다 ('${at(w.x, w.y)}')`);
+    if (w.via && w.dir !== "up" && w.dir !== "down") err(`${label}: 북문 통과 방향은 up 또는 down 이어야 한다`);
     if (warpSeen.has(cellOf(w.x, w.y))) err(`${label}: 같은 칸에 워프가 둘 이상이다`);
     warpSeen.add(cellOf(w.x, w.y));
     if (w.target === map.id) err(`${label}: 자기 자신으로 워프할 수 없다`);

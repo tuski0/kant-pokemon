@@ -126,7 +126,7 @@ export function InteriorView({ visible }: { visible: boolean }) {
   // 들어올 때: 위치·그림 준비
   useEffect(() => {
     if (!interior || !def || !url || !trainer) return;
-    walk.current = initialWalk((interior.arrive ?? def.spawn).x, (interior.arrive ?? def.spawn).y, "up");
+    walk.current = initialWalk((interior.arrive ?? def.spawn).x, (interior.arrive ?? def.spawn).y, interior.arrive?.dir ?? "up");
     held.current = [];
     follower.current = null;
     followKey.current = "";
@@ -371,7 +371,8 @@ export function InteriorView({ visible }: { visible: boolean }) {
       if (!n.move && d.rows[n.y]?.[n.x] === "m") {
         held.current = [];
         sfx("select");
-        window.dispatchEvent(new CustomEvent("kant:exit-interior", { detail: { ...it.door, exitTo: d.exitTo } })); // exitTo 가 있으면 그 문(지하통로 반대쪽 입구) 앞으로 나간다
+        const gateMat = d.kind === "gateNorth" ? { x: n.x, y: n.y } : undefined;
+        window.dispatchEvent(new CustomEvent("kant:exit-interior", { detail: { ...it.door, exitTo: d.exitTo, gateMat } }));
         setInterior(null);
         return;
       }

@@ -17,7 +17,8 @@ import { aLabel, dirOf, dirOfCode, isA, isBikeKey, isFishKey, isReelKey, isRunCo
 import { type FishingRun, startFishing } from "./fishing";
 import { useUi } from "./ui";
 import { areaNameAt, bannerFor, cellDebugText } from "./worldAreas";
-import { caveExitHint, warpAt, warpFrame, type WarpCell } from "./warp";
+import { enterNorthGate, exitNorthGate } from "./goldenrodGate";
+import { fieldExitHint, warpAt, warpFrame, type WarpCell } from "./warp";
 import { setFacingSource, setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
@@ -887,7 +888,7 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   // 칸이 바뀔 때만: 타운맵용 내 위치를 알리고, 새 구간이면 이름판을 띄운다.
   const reportCell = useCallback((r: Resources, x: number, y: number) => {
     const maps = r.world.maps ?? [];
-    setExitHint(caveExitHint(maps, r.world.warps, x, y));
+    setExitHint(fieldExitHint(maps, r.world.warps, x, y, walk.current?.facing));
     setFieldLoc({ x, y, w: r.world.w, h: r.world.h, maps, exits: r.world.exits, attach: r.world.attach, pics: r.world.mapPics, doors: r.world.doors });
     // 구간이 바뀌면 이전 볼은 사라지고, 새 바깥·동굴 구간이면 서버에 굴려 달라고 한다(서버가 내 위치를 알도록 잠깐 기다린 뒤).
     const mapId = outdoorMapId(maps, x, y);
@@ -1012,13 +1013,19 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       } else followMoveKey.current = "";
       // 풀숲 칸에 막 도착했으면 일정 확률로 야생 포켓몬을 만난다(서버가 상대와 레벨을 정한다).
       const arrived = st.move && (!n.move || n.move.toX !== st.move.toX || n.move.toY !== st.move.toY) ? { x: st.move.toX, y: st.move.toY } : null;
+      if (!arrived && st.facing !== n.facing) setExitHint(fieldExitHint(r.world.maps, r.world.warps, n.x, n.y, n.facing));
       if (arrived) {
         reportCell(r, arrived.x, arrived.y);
         const warp = warpAt(r.world.warps, arrived.x, arrived.y);
         slideDir.current = !warp && !surfing.current && iceAt(r, arrived.x, arrived.y) && st.move ? st.move.dir : null;
         // 챔피언로드 문: 서버가 아는 뱃지 수(서로 다른 뱃지)가 조건 이상일 때만 안으로 순간 이동하고, 모자라면 안내만 한다.
         const gate = warp ? r.world.doors?.find((d) => d.x === arrived.x && d.y === arrived.y && d.interior === "champion-road-1") : undefined;
-        if (warp && gate) {
+        const northGate = warp?.via ? enterNorthGate(r.world.warps ?? [], warp) : null;
+        if (northGate) {
+          keys.current = { held: [], run: false, bike: keys.current.bike };
+          invoke("send_presence_hide").catch(() => {});
+          setInterior(northGate);
+        } else if (warp && gate) {
           keys.current = { held: [], run: false, bike: keys.current.bike };
           warping.current = true;
           invoke<GymTrainersResponse>("trainers_get")
@@ -1889,15 +1896,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     return () => window.removeEventListener("kant:bubble", on);
   }, []);
 
-  // 건물 밖으로 나오면 문 바로 앞(아래)에 선다.
+  // 보통 건물은 들어온 문 아래, 북문은 나가는 매트와 같은 방향의 워프 도착 칸에 선다.
   useEffect(() => {
     const onExit = (e: Event) => {
-      const detail = (e as CustomEvent<{ x: number; y: number; exitTo?: string }>).detail;
+      const detail = (e as CustomEvent<{ x: number; y: number; exitTo?: string; gateMat?: { x: number; y: number } }>).detail;
+      const gate = detail.gateMat && exitNorthGate(res.current?.world.warps ?? [], detail.gateMat);
       // exitTo(문의 실내 id)가 있으면 들어온 문이 아니라 그 문 앞에 선다(금빛 지하통로 두 토막)
       const door = (detail.exitTo ? res.current?.world.doors?.find((d) => d.interior === detail.exitTo) : undefined) ?? detail;
       keys.current = { held: [], run: false, bike: keys.current.bike };
-      walk.current = initialWalk(door.x, door.y + 1);
-      if (res.current) reportCell(res.current, door.x, door.y + 1);
+      walk.current = gate ? initialWalk(gate.toX, gate.toY, gate.dir) : initialWalk(door.x, door.y + 1);
+      if (res.current) reportCell(res.current, walk.current.x, walk.current.y);
       sentKey.current = "";
       announce(walk.current, input());
       kickRef.current();

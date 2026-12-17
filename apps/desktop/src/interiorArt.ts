@@ -546,7 +546,13 @@ export function drawInterior(c: RectCtx, def: InteriorDef): void {
         case "S": if (def.rows[y - 1]?.[x] !== "S") stairs(c, px, py); break;
         case "o": cushion(c, px, py); break;
         case "g": if (at(-1) !== "g") glassTable(c, px, py); break;
-        case "m": mat(c, px, py, at(-1) !== "m", at(1) !== "m"); break;
+        case "m":
+          mat(c, px, py, at(-1) !== "m", at(1) !== "m");
+          if (def.kind === "gateNorth" && at(-1) === "m" && at(1) === "m") {
+            const up = y < def.h / 2;
+            for (let i = 0; i < 4; i++) rect(c, "#fff5c3", px + 11 - 2 * i, py + (up ? 7 + 2 * i : 15 - 2 * i), 2 + 4 * i, 2);
+          }
+          break;
         case "s": shelf(c, px, py); break;
         case "U": stairTile(c, px, py, true); break;
         case "D": stairTile(c, px, py, false); break;

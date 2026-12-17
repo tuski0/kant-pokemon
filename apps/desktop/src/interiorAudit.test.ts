@@ -162,7 +162,7 @@ describe("현재 실내 레지스트리: 방향별 엔진과 문·계단·상호
       const scene = mapToScene(m);
       const col = buildCollision(scene);
       for (const door of m.doors) {
-        if (m.warps.some(w => same(w, door))) continue;
+        if (m.warps.some(w => same(w, door) && !w.via)) continue;
         const kind = interiorKindOfDoor(door.name, door.interior);
         if (!kind) { locked.push(door.interior); continue; }
         entered.add(kind);

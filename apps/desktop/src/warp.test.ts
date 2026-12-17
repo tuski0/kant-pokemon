@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, warpAt, warpFrame, type WarpCell } from "./warp";
+import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, fieldExitHint, warpAt, warpFrame, type WarpCell } from "./warp";
 
 const warps: WarpCell[] = [
   { x: 100, y: 15, toX: 139, toY: 52, dir: "up" },
@@ -53,5 +53,39 @@ describe("warpFrame (구멍 낙하)", () => {
     expect(warpFrame(FALL_OUT_MS, true).teleport).toBe(true);
     expect(warpFrame(FALL_OUT_MS + FALL_IN_MS, true).stage).toBe("done");
     expect(warpFrame(WARP_OUT_MS + WARP_IN_MS, true).stage).toBe("in"); // 일반 워프 길이로는 아직 안 끝남
+  });
+});
+
+describe("fieldExitHint", () => {
+  const maps = [
+    { id: "plaza", name: "광장", section: "none", x: 0, y: 0, w: 40, h: 30 },
+    { id: "jh-windpond-trail", name: "바람못들길", section: "27", x: 50, y: 0, w: 28, h: 32 },
+    { id: "jh-windpond", name: "바람못마을", section: "town", x: 80, y: 0, w: 24, h: 14 },
+  ];
+  const exits: WarpCell[] = [
+    { x: 26, y: 0, toX: 63, toY: 30, dir: "up" },
+    { x: 63, y: 31, toX: 26, toY: 1, dir: "down" },
+    { x: 63, y: 0, toX: 90, toY: 12, dir: "up" },
+    { x: 90, y: 13, toX: 63, toY: 1, dir: "down" },
+    { x: 34, y: 0, toX: 90, toY: 12, dir: "up" },
+  ];
+  it("들길 네 출구는 그쪽을 바라볼 때만 표시하며 역방향·옆·다른 길에는 표시하지 않는다", () => {
+    expect(fieldExitHint(maps, exits, 26, 1, "up")).toBe("↑ 바람못들길");
+    expect(fieldExitHint(maps, exits, 63, 30, "down")).toBe("↓ 광장");
+    expect(fieldExitHint(maps, exits, 63, 1, "up")).toBe("↑ 바람못마을");
+    expect(fieldExitHint(maps, exits, 90, 12, "down")).toBe("↓ 바람못들길");
+    expect(fieldExitHint(maps, exits, 63, 30, "up")).toBeNull();
+    expect(fieldExitHint(maps, exits, 90, 12, "up")).toBeNull();
+    expect(fieldExitHint(maps, exits, 26, 1, "left")).toBeNull();
+    expect(fieldExitHint(maps, exits, 26, 2, "up")).toBeNull();
+    expect(fieldExitHint(maps, exits, 34, 1, "up")).toBeNull();
+  });
+  it("기존 동굴은 시선에 관계없이 인접한 연결 조각의 본 지도 이름을 쓴다", () => {
+    const cave = [
+      { id: "jh-4-low", name: "아래층", section: "19", x: 0, y: 0, w: 4, h: 4 },
+      { id: "tc-3-link", name: "연결 조각", section: "3", x: 5, y: 0, w: 4, h: 4 },
+      { id: "tc-3", name: "산기슭", section: "3", x: 9, y: 0, w: 4, h: 4 },
+    ];
+    expect(fieldExitHint(cave, [{ x: 2, y: 1, toX: 6, toY: 1, dir: "right" }], 1, 1, "left")).toBe("→ 산기슭");
   });
 });
