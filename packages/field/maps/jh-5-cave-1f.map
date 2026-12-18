@@ -10,11 +10,12 @@ bg: maps/hgss/jh-5-cave-1f-clean.png 0,0
 legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
-warp: 32,3 -> jh-5-cave-2f 21,4 down
+warp: 32,3 -> jh-5-cave-2f 21,23 up
 warp: 15,7 -> jh-5-cave-moltres 11,20 up
 # 작은 방 입구는 아래쪽 물가 계단(32~33,40~41)으로만 접근한다. 북쪽 벽을 통과하지 않는다.
 warp: 34,37 -> jh-5-cave-belt 6,9 up
-warp: 56,17 -> jh-5 17,23 right
+warp: 56,17 -> jh-5 13,9 right
+warp: 53,32 -> jh-5 17,23 right
 warp: 52,37 -> jh-5 21,28 right
 warp: 40,52 -> jh-r28 53,12 left
 waterfall: 13,21-22,23

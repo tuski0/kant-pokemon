@@ -11,11 +11,16 @@ legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
 legend: S = stair
-warp: 21,3 -> jh-5-cave-1f 32,4 down
+warp: 21,3 -> jh-5-up 28,4 down
 warp: 39,8 -> jh-5-up 39,16 right
 warp: 39,17 -> jh-5-up 39,25 right
 warp: 39,26 -> jh-5-up 39,34 right
-warp: 21,32 -> jh-5-cave-3f 14,4 down
+warp: 21,32 -> jh-5-up 18,42 down
+warp: 35,32 -> jh-5-up 32,42 down
+# 큰 구덩이 한가운데 바닥(1층 북쪽 아치로 내려옴). 아래 틈새 (21,24)로 되돌아간다.
+warp: 21,24 -> jh-5-cave-1f 32,4 down
+# 월드 배치 발견 순서 전용(실제 연결 아님): 저장된 월드 좌표가 밀리지 않게 은빛산 연결을 바꾸기 전 순서를 지킨다.
+orderlink: jh-5-cave-3f
 pickup: 31,9 silver-2f-ultra-ball ultra-ball 1
 pickup: 18,13 silver-2f-revive revive 1
 pickup: 38,15 silver-2f-hyper-potion hyper-potion 1
@@ -61,7 +66,7 @@ BBB,,BB,,BB,,,,,,,,,,,,,,,,,,,,,BB,,BB,,BBB
 BBB,,BB,,,,,,,,,,,,,,,,,,,,,,,,,,,,,BB,BBBB
 BBB,,BBB,,,,,,,,,,B,B,,,,,,,,,,,,,,,BB,BBBB
 BBB,,,,,,,,,,,,,,,BBB,,,,,,,,,,,,,,,,,,BBBB
-BBBBBBBBBBBBBBBBBBBBB.BBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBB.BBBBBBBBBBBBB.BBBBBBB
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 end
 height:

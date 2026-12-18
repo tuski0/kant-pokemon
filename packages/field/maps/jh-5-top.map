@@ -9,16 +9,16 @@ bg: maps/hgss/jh-5-top-clean.png 0,0
 legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
-warp: 14,29 -> jh-5-up 32,42 down
-warp: 15,29 -> jh-5-up 32,42 down
-warp: 16,29 -> jh-5-up 32,42 down
-warp: 17,29 -> jh-5-up 32,42 down
-warp: 18,29 -> jh-5-up 32,42 down
-warp: 19,29 -> jh-5-up 32,42 down
-warp: 20,29 -> jh-5-up 32,42 down
-warp: 21,29 -> jh-5-up 32,42 down
-warp: 22,29 -> jh-5-up 32,42 down
-warp: 23,29 -> jh-5-up 32,42 down
+warp: 14,29 -> jh-5-cave-3f 14,4 down
+warp: 15,29 -> jh-5-cave-3f 14,4 down
+warp: 16,29 -> jh-5-cave-3f 14,4 down
+warp: 17,29 -> jh-5-cave-3f 14,4 down
+warp: 18,29 -> jh-5-cave-3f 14,4 down
+warp: 19,29 -> jh-5-cave-3f 14,4 down
+warp: 20,29 -> jh-5-cave-3f 14,4 down
+warp: 21,29 -> jh-5-cave-3f 14,4 down
+warp: 22,29 -> jh-5-cave-3f 14,4 down
+warp: 23,29 -> jh-5-cave-3f 14,4 down
 ground:
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 BBBBBBBBBBBBBBBBBBB...BBBBBBBBBBBBBBBBBB
