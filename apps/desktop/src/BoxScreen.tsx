@@ -7,7 +7,7 @@ import { sfx } from "./sound";
 import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, useControls } from "./keymap";
 import { useUi } from "./ui";
 import { isTyping } from "./typing";
-import { BOX_TAB_ALL, BOX_TABS, boxTabLabel, cycleBoxTab, filterBoxCreatures, filterTitle, pageCount, pageSlots, wrapIndex } from "./boxFilter";
+import { BOX_TAB_ALL, BOX_TABS, boxTabLabel, boxTabShort, cycleBoxTab, filterBoxCreatures, filterTitle, pageCount, pageSlots, wrapIndex } from "./boxFilter";
 
 const COLS = 6;
 type Mode = "browse" | "menu" | "pick" | "carry";
@@ -267,16 +267,16 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
     <div className="pcbox">
       <div className="pcbox-head">
         <button className="btn small" onClick={() => (filtered ? setPage(wrapIndex(curPage, pages, -1)) : setBoxNo((b) => ((b - 2 + total) % total) + 1))} aria-label={filtered ? "이전 쪽" : "이전 박스"}>◀</button>
-        <strong>{filtered ? filterTitle(tab, fList.length, curPage, pages) : `박스 ${box?.box ?? 1} / ${total}`}</strong>
+        <strong>{filtered ? filterTitle(tab, fList.length, curPage, pages) : `박스 ${box?.box ?? 1}/${total}`}</strong>
         <button className="btn small" onClick={() => (filtered ? setPage(wrapIndex(curPage, pages, 1)) : setBoxNo((b) => (b % total) + 1))} aria-label={filtered ? "다음 쪽" : "다음 박스"}>▶</button>
-        <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
-      </div>
-      <div className="pcbox-tabs" role="tablist">
-        {BOX_TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? "dexbw-tab on" : "dexbw-tab"} onClick={() => mode === "browse" && changeTab(t)}>
-            {boxTabLabel(t)}
-          </button>
-        ))}
+        <div className="pcbox-tabs" role="tablist">
+          {BOX_TABS.map((t) => (
+            <button key={t} role="tab" aria-label={boxTabLabel(t)} aria-selected={t === tab} className={t === tab ? "dexbw-tab on" : "dexbw-tab"} onClick={() => mode === "browse" && changeTab(t)}>
+              {boxTabShort(t)}
+            </button>
+          ))}
+        </div>
+        <button className="btn back" onClick={onBack} aria-label="돌아가기">✕</button>
       </div>
       <div className="pcbox-grid">
         {Array.from({ length: BOX_SIZE }, (_, i) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOX_TAB_SHINY, boxTabLabel, cycleBoxTab, filterBoxCreatures, filterTitle, pageCount, pageSlots } from "./boxFilter";
+import { BOX_TAB_SHINY, boxTabLabel, boxTabShort, cycleBoxTab, filterBoxCreatures, filterTitle, pageCount, pageSlots } from "./boxFilter";
 
 const cs = [
   { id: "a", speciesId: 1 },
@@ -41,8 +41,11 @@ describe("쪽·탭", () => {
     expect(cycleBoxTab(6, 1)).toBe(0);
     expect(cycleBoxTab(0, -1)).toBe(6);
     expect(boxTabLabel(0)).toBe("전체");
+    expect(boxTabShort(0)).toBe("전체");
+    expect(boxTabShort(3)).toBe("3");
+    expect(boxTabShort(6)).toBe("★");
     expect(boxTabLabel(3)).toBe("3세대");
     expect(boxTabLabel(6)).toBe("★이로치");
-    expect(filterTitle(2, 41, 1, 2)).toBe("2세대 · 41마리 (쪽 2/2)");
+    expect(filterTitle(2, 41, 1, 2)).toBe("2세대 41마리 2/2쪽");
   });
 });
