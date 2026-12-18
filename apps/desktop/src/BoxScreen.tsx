@@ -7,6 +7,7 @@ import { sfx } from "./sound";
 import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, useControls } from "./keymap";
 import { useUi } from "./ui";
 import { isTyping } from "./typing";
+import { BOX_TAB_ALL, BOX_TABS, boxTabLabel, cycleBoxTab, filterBoxCreatures, filterTitle, pageCount, pageSlots, wrapIndex } from "./boxFilter";
 
 const COLS = 6;
 type Mode = "browse" | "menu" | "pick" | "carry";
@@ -36,6 +37,9 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [heldId, setHeldId] = useState<string | null>(null);
+  // 거르기 탭(보기만 거른다, 박스를 열 때는 항상 [전체]). 거른 탭에서는 30칸씩 쪽으로 모아 보인다.
+  const [tab, setTab] = useState(BOX_TAB_ALL);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     invoke<CreaturesState>("get_creatures").then(setData).catch((e) => setMsg({ text: partyErrorText(e), err: true }));
@@ -45,12 +49,17 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   const total = boxes.length || 1;
   const byId = (id: string | null | undefined) => (id ? data?.creatures.find((c) => c.id === id) ?? null : null);
   const box = boxes.find((b) => b.box === boxNo) ?? boxes[0];
-  const boxSlot = (i: number) => byId(box?.slots[i]);
+  const filtered = tab !== BOX_TAB_ALL;
+  const fList = filtered ? filterBoxCreatures(boxes, (id) => byId(id) ?? undefined, tab) : [];
+  const pages = pageCount(fList.length);
+  const curPage = Math.min(page, pages - 1);
+  const fSlots = filtered ? pageSlots(fList, curPage) : [];
+  const boxSlot = (i: number) => (filtered ? fSlots[i] ?? null : byId(box?.slots[i]));
   const party = (data?.party ?? []).map((id) => byId(id)).filter((c): c is Creature => !!c);
   const under = boxSlot(cur);
   const held = byId(heldId);
   const menuItems = under
-    ? [{ id: "swap", label: "파티와 교체" }, ...(party.length < PARTY_SIZE ? [{ id: "add", label: "파티에 넣기" }] : []), { id: "carry", label: "옮기기" }, { id: "cancel", label: "취소" }]
+    ? [{ id: "swap", label: "파티와 교체" }, ...(party.length < PARTY_SIZE ? [{ id: "add", label: "파티에 넣기" }] : []), ...(filtered ? [] : [{ id: "carry", label: "옮기기" }]), { id: "cancel", label: "취소" }]
     : [];
 
   const hint =
@@ -59,8 +68,10 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
         ? `${held.nameKo}와(과) ${under.nameKo}의 자리를 바꿉니다 · ${aLabel()} 놓기 · ${bLabel()} 취소`
         : `${held.nameKo}을(를) 들고 있습니다 · ${aLabel()} 놓기 · ${bLabel()} 취소`
       : under
-        ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴 · Tab 정보/능력치/기술`
-        : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기`;
+        ? `${under.nameKo} Lv.${under.level} · ${aLabel()} 로 메뉴 · Tab 세대 · R 정보/능력치/기술`
+        : filtered
+          ? `Tab 세대 · 옮기기·맡기기는 [전체] 탭에서`
+          : `빈 칸 · ${aLabel()} 로 파티 포켓몬 맡기기 · Tab 세대`;
 
   // 위 화면: 고르는 중이면 파티 목록, 아니면 커서 밑 포켓몬의 강점 보기. 나갈 때 필드로 돌아간다.
   useEffect(() => {
@@ -141,19 +152,33 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   act.current = { confirm, choose, drop };
 
   /** 커서 이동. 박스 좌우 끝에서 더 가면 이웃 박스로 넘어간다. */
+  const changeTab = (t: number) => {
+    sfx("select");
+    setTab(t);
+    setPage(0);
+    setCur(0);
+    setMsg(null);
+  };
   const navigate = (k: string) => {
     sfx("select");
     const col = cur % COLS;
     const row = Math.floor(cur / COLS);
+    const turnPage = (d: number) => setPage(wrapIndex(curPage, pages, d));
     if (k === "ArrowLeft") {
       if (col > 0) setCur(cur - 1);
-      else {
+      else if (filtered) {
+        turnPage(-1);
+        setCur(row * COLS + COLS - 1);
+      } else {
         setBoxNo((b) => ((b - 2 + total) % total) + 1);
         setCur(row * COLS + COLS - 1);
       }
     } else if (k === "ArrowRight") {
       if (col < COLS - 1) setCur(cur + 1);
-      else {
+      else if (filtered) {
+        turnPage(1);
+        setCur(row * COLS);
+      } else {
         setBoxNo((b) => (b % total) + 1);
         setCur(row * COLS);
       }
@@ -212,13 +237,20 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
           setMenuIdx(0);
           setMode("menu");
           setMsg(null);
+        } else if (filtered) {
+          setMsg({ text: "맡기기는 [전체] 탭에서 하세요", err: true });
         } else if (party.length > 1) {
           setPickKind("deposit");
           setPickSel(0);
           setMode("pick");
           setMsg(null);
         } else setMsg({ text: "파티에 한 마리는 남아야 합니다", err: true });
-      } else if (k === "Tab") {
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        changeTab(cycleBoxTab(tab, e.shiftKey ? -1 : 1));
+      } else if (e.code === "KeyR" && !e.repeat) {
+        // 상세 쪽 넘기기(정보/능력치/기술): 2026-12-18 에 Tab 에서 R 로 옮김
         e.preventDefault();
         setSummaryPage(wrapPage(summaryPage, 1));
       } else if (back) {
@@ -234,10 +266,17 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   return (
     <div className="pcbox">
       <div className="pcbox-head">
-        <button className="btn small" onClick={() => setBoxNo((b) => ((b - 2 + total) % total) + 1)} aria-label="이전 박스">◀</button>
-        <strong>박스 {box?.box ?? 1} / {total}</strong>
-        <button className="btn small" onClick={() => setBoxNo((b) => (b % total) + 1)} aria-label="다음 박스">▶</button>
+        <button className="btn small" onClick={() => (filtered ? setPage(wrapIndex(curPage, pages, -1)) : setBoxNo((b) => ((b - 2 + total) % total) + 1))} aria-label={filtered ? "이전 쪽" : "이전 박스"}>◀</button>
+        <strong>{filtered ? filterTitle(tab, fList.length, curPage, pages) : `박스 ${box?.box ?? 1} / ${total}`}</strong>
+        <button className="btn small" onClick={() => (filtered ? setPage(wrapIndex(curPage, pages, 1)) : setBoxNo((b) => (b % total) + 1))} aria-label={filtered ? "다음 쪽" : "다음 박스"}>▶</button>
         <button className="btn back" onClick={onBack} aria-label="돌아가기">✕ 돌아가기</button>
+      </div>
+      <div className="pcbox-tabs" role="tablist">
+        {BOX_TABS.map((t) => (
+          <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? "dexbw-tab on" : "dexbw-tab"} onClick={() => mode === "browse" && changeTab(t)}>
+            {boxTabLabel(t)}
+          </button>
+        ))}
       </div>
       <div className="pcbox-grid">
         {Array.from({ length: BOX_SIZE }, (_, i) => {

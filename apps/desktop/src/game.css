@@ -214,6 +214,7 @@
 .cell-btn:hover { filter: brightness(1.05); }
 .pcbox { position: absolute; inset: 0; box-sizing: border-box; padding: 8px 10px 6px; display: flex; flex-direction: column; gap: 4px; }
 .pcbox-head { display: flex; align-items: center; gap: 6px; }
+.pcbox-tabs { display: flex; gap: 3px; flex-wrap: wrap; }
 .pcbox-head strong { flex: 1; text-align: center; font-size: 14px; }
 .pcbox-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
 .pcbox-party-label { font-size: 11px; color: #5a6478; margin-top: 2px; }
