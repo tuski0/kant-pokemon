@@ -9,8 +9,8 @@ bg: maps/hgss/jh-5-cave-3f-clean.png 8,0
 legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
-warp: 14,3 -> jh-5-cave-2f 21,31 up
-warp: 35,22 -> jh-5-up 18,42 down
+warp: 14,3 -> jh-5-top 20,28 up
+warp: 35,22 -> jh-5-up 14,29 down
 rockclimb: 14,5-14,19
 ground:
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB

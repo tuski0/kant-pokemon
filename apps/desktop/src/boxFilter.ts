@@ -6,6 +6,9 @@ export const BOX_TAB_ALL = 0;
 export const BOX_TAB_SHINY = 6;
 export const BOX_TABS = [0, 1, 2, 3, 4, 5, 6];
 
+/** 머리줄 탭 버튼용 짧은 이름: 전체 1 2 3 4 5 ★. */
+export const boxTabShort = (tab: number) => (tab === BOX_TAB_ALL ? "전체" : tab === BOX_TAB_SHINY ? "★" : String(tab));
+
 export const boxTabLabel = (tab: number) => (tab === BOX_TAB_ALL ? "전체" : tab === BOX_TAB_SHINY ? "★이로치" : `${tab}세대`);
 
 export const cycleBoxTab = (tab: number, dir: 1 | -1) => cycleTab(tab, BOX_TABS.length, dir);
@@ -36,5 +39,5 @@ export function pageSlots<C>(list: C[], page: number): (C | null)[] {
 
 export const wrapIndex = (i: number, count: number, delta: number) => (i + delta + count) % count;
 
-/** 머리글: "N세대 · M마리 (쪽 i/n)". */
-export const filterTitle = (tab: number, count: number, page: number, pages: number) => `${boxTabLabel(tab)} · ${count}마리 (쪽 ${page + 1}/${pages})`;
+/** 머리글: "N세대 M마리 i/n쪽". */
+export const filterTitle = (tab: number, count: number, page: number, pages: number) => `${boxTabLabel(tab)} ${count}마리 ${page + 1}/${pages}쪽`;

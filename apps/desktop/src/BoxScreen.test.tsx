@@ -192,13 +192,13 @@ describe("박스 거르기 탭", () => {
     await openBox();
     expect(title()).toContain("박스 1");
     await key("Tab"); // 1세대: A, B, C (이로치 S 제외)
-    expect(title()).toBe("1세대 · 3마리 (쪽 1/1)");
+    expect(title()).toBe("1세대 3마리 1/1쪽");
     expect(labels().slice(0, 4)).toEqual(["이상해씨", "파이리", "꼬부기", "빈 칸"]);
     await key("Tab"); // 2세대: D
-    expect(title()).toBe("2세대 · 1마리 (쪽 1/1)");
+    expect(title()).toBe("2세대 1마리 1/1쪽");
     expect(labels()[0]).toBe("치코리타");
     for (let i = 0; i < 4; i++) await key("Tab"); // 3,4,5세대 → 이로치
-    expect(title()).toBe("★이로치 · 1마리 (쪽 1/1)");
+    expect(title()).toBe("★이로치 1마리 1/1쪽");
     expect(labels()[0]).toBe("빛파이리");
     await key("Tab"); // → 전체
     expect(title()).toContain("박스 1");
@@ -208,7 +208,7 @@ describe("박스 거르기 탭", () => {
 
   it("탭은 클릭으로도 바꾸고, 거른 탭에서 포켓몬을 고르면 메뉴에 옮기기가 없다", async () => {
     await openBox();
-    const tabBtn = [...document.querySelectorAll(".pcbox-tabs [role=tab]")].find((b) => b.textContent === "2세대")!;
+    const tabBtn = [...document.querySelectorAll(".pcbox-tabs [role=tab]")].find((b) => b.getAttribute("aria-label") === "2세대")!;
     await act(async () => { fireEvent.click(tabBtn); });
     expect(title()).toContain("2세대");
     await key("z");
@@ -230,7 +230,7 @@ describe("박스 거르기 탭", () => {
     await openBox();
     await key("Tab");
     await key("ArrowLeft"); // 0번 칸에서 왼쪽: 쪽 넘김(1쪽뿐이라 그대로)
-    expect(title()).toBe("1세대 · 3마리 (쪽 1/1)");
+    expect(title()).toBe("1세대 3마리 1/1쪽");
     const prev = document.querySelector("button[aria-label='이전 쪽']");
     expect(prev).not.toBeNull();
   });

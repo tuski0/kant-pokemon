@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.1",
+    date: "2026-12-18",
+    items: [
+      "박스 화면의 세대·이로치 탭을 맨 위 한 줄에 넣어, 박스 칸과 파티 줄이 예전처럼 한눈에 보입니다.",
+      "은빛산 안쪽 길을 원작 순서대로 바로잡았습니다. 이제 동굴 1층·2층의 큰 구덩이·위 산허리·3층을 차례로 지나야 정상에 오를 수 있습니다.",
+    ],
+  },
+  {
     version: "1.15.0",
     date: "2026-12-18",
     items: [
