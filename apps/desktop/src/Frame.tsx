@@ -11,7 +11,7 @@ import { ChatLog } from "./ChatScreen";
 import { QuickChatInput, RecentChatLines } from "./QuickChat";
 import { FieldView } from "./FieldView";
 import { OnboardTop } from "./Onboarding";
-import { type BoxView, type DexView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
+import { type BoxView, type BoxTabsView, type DexView, type InteriorState, type BagView, type BattleSession, type Place, type ChatView, type OnboardScene, UiContext } from "./ui";
 import { BattleTop, TYPE_COLOR, TYPE_KO } from "./BattleScreen";
 import { BagTop } from "./BagTop";
 import { DexTop } from "./DexTop";
@@ -109,6 +109,7 @@ export function Frame() {
   const [chatView, setChatView] = useState<ChatView | null>(null);
   const [bagView, setBagView] = useState<BagView | null>(null);
   const [boxView, setBoxView] = useState<BoxView | null>(null);
+  const [boxTabs, setBoxTabs] = useState<BoxTabsView | null>(null);
   const [dexView, setDexView] = useState<DexView | null>(null);
   const [interior, setInterior] = useState<InteriorState | null>(null);
   const [trainer, setTrainer] = useState<string | null>(null);
@@ -141,7 +142,7 @@ export function Frame() {
     };
   }, []);
   return (
-    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, dexView, setDexView, boxView, setBoxView, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace, interior, setInterior }}>
+    <UiContext.Provider value={{ townName, setTownName, reward, setReward, summary, setSummary, summaryPage, setSummaryPage, worldFocus, setWorldFocus, chatView, setChatView, bagView, setBagView, dexView, setDexView, boxView, setBoxView, boxTabs, setBoxTabs, trainer, setTrainer, scene, setScene, owned, setOwned, battle, setBattle, place, setPlace, interior, setInterior }}>
       <div className="frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="title">KANT Poké</span>
@@ -171,6 +172,16 @@ export function Frame() {
           ) : worldFocus ? (
             <WorldMapView focus={worldFocus} />
           ) : null}
+          {boxTabs && !boxView && (
+            <div className="boxtabs" role="tablist" aria-label="박스 세대 탭">
+              <span className="boxtabs-key">Tab</span>
+              {boxTabs.tabs.map((t) => (
+                <button key={t.id} role="tab" aria-label={t.label} aria-selected={t.id === boxTabs.current} className={t.id === boxTabs.current ? "dexbw-tab on" : "dexbw-tab"} onClick={() => boxTabs.onPick(t.id)}>
+                  {t.short}
+                </button>
+              ))}
+            </div>
+          )}
           {!chatView && <RecentChatLines />}
           <QuickChatInput />
           <DuelTop />

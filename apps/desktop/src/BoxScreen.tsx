@@ -26,7 +26,7 @@ const expPct = (c: Creature) =>
 export function BoxScreen({ version, onBack }: { version: number; onBack: () => void }) {
   const url = useServerUrl();
   useControls();
-  const { setSummary, summaryPage, setSummaryPage, setBoxView } = useUi();
+  const { setSummary, summaryPage, setSummaryPage, setBoxView, setBoxTabs } = useUi();
   const [data, setData] = useState<CreaturesState | null>(null);
   const [boxNo, setBoxNo] = useState(1);
   const [cur, setCur] = useState(0);
@@ -98,8 +98,9 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
       setSummary(null);
       setSummaryPage(0);
       setBoxView(null);
+      setBoxTabs(null);
     },
-    [setSummary, setSummaryPage, setBoxView],
+    [setSummary, setSummaryPage, setBoxView, setBoxTabs],
   );
 
   const move = async (creatureId: string, to: unknown, ok: string) => {
@@ -159,6 +160,18 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
     setCur(0);
     setMsg(null);
   };
+  // 위 화면 맨 아래 세대 탭 줄. 파티 고르는 중에는 숨기고, 클릭은 둘러보기 모드에서만 바꾼다.
+  const tabPick = useRef((_t: number) => {});
+  tabPick.current = (t: number) => {
+    if (mode === "browse") changeTab(t);
+  };
+  useEffect(() => {
+    if (mode === "pick") {
+      setBoxTabs(null);
+      return;
+    }
+    setBoxTabs({ tabs: BOX_TABS.map((t) => ({ id: t, label: boxTabLabel(t), short: boxTabShort(t) })), current: tab, onPick: (t) => tabPick.current(t) });
+  }, [mode, tab, setBoxTabs]);
   const navigate = (k: string) => {
     sfx("select");
     const col = cur % COLS;
@@ -269,13 +282,6 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
         <button className="btn small" onClick={() => (filtered ? setPage(wrapIndex(curPage, pages, -1)) : setBoxNo((b) => ((b - 2 + total) % total) + 1))} aria-label={filtered ? "이전 쪽" : "이전 박스"}>◀</button>
         <strong>{filtered ? filterTitle(tab, fList.length, curPage, pages) : `박스 ${box?.box ?? 1}/${total}`}</strong>
         <button className="btn small" onClick={() => (filtered ? setPage(wrapIndex(curPage, pages, 1)) : setBoxNo((b) => (b % total) + 1))} aria-label={filtered ? "다음 쪽" : "다음 박스"}>▶</button>
-        <div className="pcbox-tabs" role="tablist">
-          {BOX_TABS.map((t) => (
-            <button key={t} role="tab" aria-label={boxTabLabel(t)} aria-selected={t === tab} className={t === tab ? "dexbw-tab on" : "dexbw-tab"} onClick={() => mode === "browse" && changeTab(t)}>
-              {boxTabShort(t)}
-            </button>
-          ))}
-        </div>
         <button className="btn back" onClick={onBack} aria-label="돌아가기">✕</button>
       </div>
       <div className="pcbox-grid">

@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.2",
+    date: "2026-12-18",
+    items: [
+      "박스 화면의 세대·이로치 탭을 위 화면 맨 아래로 옮겨, 박스 제목(세대·마리 수·쪽)이 잘리지 않고 다 보입니다.",
+    ],
+  },
+  {
     version: "1.15.1",
     date: "2026-12-18",
     items: [

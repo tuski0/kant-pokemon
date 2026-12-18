@@ -364,3 +364,9 @@ body {
 .dex-ball.off { background: transparent; border-color: rgba(255,255,255,0.3); }
 
 .wm-go { font-weight: 700; color: #c02020; }
+
+/* 박스 세대 탭 줄: 위 화면 맨 아래. 요약(.summary)은 이 줄만큼 위로 줄인다. */
+.boxtabs { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; box-sizing: border-box; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; background: rgba(20, 28, 46, 0.88); }
+.boxtabs-key { position: absolute; left: 8px; font-size: 10px; color: #b9c6e0; border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; padding: 0 4px; }
+.boxtabs .dexbw-tab { font-size: 12px; padding: 1px 8px; }
+.screen-top:has(.boxtabs) .summary { bottom: 26px; }

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { keyInit } from "./testKeys";
-import { UiContext, type UiState } from "./ui";
+import { UiContext, type BoxTabsView, type UiState } from "./ui";
 import type { CreaturesState } from "./hooks";
 
 const mk = (id: string, speciesId: number, nameKo: string) => ({ id, speciesId, nameKo, level: 5, types: [], nature: { id: 1, nameKo: "x" }, ability: { id: 1, nameKo: "y", hidden: false } });
@@ -50,6 +50,22 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { BoxScreen } from "./BoxScreen";
 
 let summary: { id: string } | null = null;
+let boxTabs: BoxTabsView | null = null;
+let boxView: unknown = null;
+/** Frame 처럼 위 화면 맨 아래 탭 줄을 흉내 낸다(boxView 가 떠 있으면 숨김). */
+const TopTabs = () => {
+  const [, force] = useState(0);
+  topRerender = () => force((n) => n + 1);
+  if (!boxTabs || boxView) return null;
+  return (
+    <div className="boxtabs" role="tablist">
+      {boxTabs.tabs.map((t) => (
+        <button key={t.id} role="tab" aria-label={t.label} aria-selected={t.id === boxTabs!.current} onClick={() => boxTabs!.onPick(t.id)}>{t.short}</button>
+      ))}
+    </div>
+  );
+};
+let topRerender = () => {};
 const Provider = ({ children }: { children: ReactNode }) => (
   <UiContext.Provider
     value={
@@ -57,10 +73,12 @@ const Provider = ({ children }: { children: ReactNode }) => (
         setSummary: (c: { id: string } | null) => { summary = c; },
         summaryPage: 0,
         setSummaryPage: () => {},
-        setBoxView: () => {},
+        setBoxView: (v: unknown) => { boxView = v; topRerender(); },
+        setBoxTabs: (v: BoxTabsView | null) => { boxTabs = v; topRerender(); },
       } as unknown as UiState
     }
   >
+    <TopTabs />
     {children}
   </UiContext.Provider>
 );
@@ -75,6 +93,8 @@ beforeEach(() => {
   calls.length = 0;
   failMove = null;
   summary = null;
+  boxTabs = null;
+  boxView = null;
 });
 afterEach(cleanup);
 
@@ -208,12 +228,22 @@ describe("박스 거르기 탭", () => {
 
   it("탭은 클릭으로도 바꾸고, 거른 탭에서 포켓몬을 고르면 메뉴에 옮기기가 없다", async () => {
     await openBox();
-    const tabBtn = [...document.querySelectorAll(".pcbox-tabs [role=tab]")].find((b) => b.getAttribute("aria-label") === "2세대")!;
+    const tabBtn = [...document.querySelectorAll(".boxtabs [role=tab]")].find((b) => b.getAttribute("aria-label") === "2세대")!;
     await act(async () => { fireEvent.click(tabBtn); });
     expect(title()).toContain("2세대");
     await key("z");
     expect(menuLabels()).toEqual(["파티와 교체", "파티에 넣기", "취소"]);
     expect(summary?.id).toBe("d");
+  });
+
+  it("세대 탭 줄은 아래 화면 머리글이 아니라 위 화면에 있고, 파티 고르는 중에는 숨는다", async () => {
+    await openBox();
+    expect(document.querySelectorAll(".pcbox-head [role=tab]")).toHaveLength(0);
+    expect(document.querySelectorAll(".boxtabs [role=tab]")).toHaveLength(7);
+    await key("z"); // 메뉴
+    await key("z"); // 파티와 교체 → 파티 고르기
+    expect(boxView).not.toBeNull();
+    expect(document.querySelectorAll(".boxtabs [role=tab]")).toHaveLength(0);
   });
 
   it("거른 탭의 빈 칸 A 는 맡기기 대신 안내만 하고 요청을 보내지 않는다", async () => {

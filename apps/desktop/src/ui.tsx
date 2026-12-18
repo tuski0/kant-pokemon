@@ -32,6 +32,9 @@ export type UiState = {
   /** 박스 화면: 위 화면에 파티 목록을 보이고 고르게 한다. null 이면 보통 화면. */
   boxView: BoxView | null;
   setBoxView: (v: BoxView | null) => void;
+  /** 박스 화면의 세대 탭 줄: 위 화면 맨 아래에 그린다. null 이면 숨긴다. */
+  boxTabs: BoxTabsView | null;
+  setBoxTabs: (v: BoxTabsView | null) => void;
   /** 내 주인공 모습 id. 고르기 전·로그아웃 상태는 null. 필드가 이 그림으로 걷는다. */
   trainer: string | null;
   setTrainer: (t: string | null) => void;
@@ -105,6 +108,12 @@ export type BoxView = {
   onSelect: (i: number) => void;
 };
 
+export type BoxTabsView = {
+  tabs: { id: number; label: string; short: string }[];
+  current: number;
+  onPick: (id: number) => void;
+};
+
 export type BagView = {
   pocketKey: string;
   pocketLabel: string;
@@ -133,6 +142,8 @@ export const UiContext = createContext<UiState>({
   setDexView: () => {},
   boxView: null,
   setBoxView: () => {},
+  boxTabs: null,
+  setBoxTabs: () => {},
   trainer: null,
   setTrainer: () => {},
   scene: null,
