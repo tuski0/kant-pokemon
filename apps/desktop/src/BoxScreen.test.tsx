@@ -11,15 +11,17 @@ const A = mk("a", 1, "이상해씨");
 const B = mk("b", 4, "파이리");
 const C = mk("c", 7, "꼬부기");
 const P = mk("p", 25, "피카츄");
+const D = mk("d", 152, "치코리타");
+const S = { ...mk("s", 4, "빛파이리"), shiny: true };
 
-/** 박스 1: 0번 A, 1번 B, 박스 2: 0번 C. 파티: P */
+/** 박스 1: 0번 A, 1번 B, 박스 2: 0번 C(1세대), 1번 D(2세대), 2번 S(이로치). 파티: P */
 const state = (): CreaturesState => ({
   representativeId: "p",
-  creatures: [A, B, C, P],
+  creatures: [A, B, C, P, D, S],
   party: ["p"],
   boxes: [
     { box: 1, slots: ["a", "b", ...Array<string | null>(28).fill(null)] },
-    { box: 2, slots: ["c", ...Array<string | null>(29).fill(null)] },
+    { box: 2, slots: ["c", "d", "s", ...Array<string | null>(27).fill(null)] },
   ],
 });
 
@@ -175,5 +177,67 @@ describe("박스 옮기기(원작 방식)", () => {
     const ev = new KeyboardEvent("keydown", { ...keyInit("Enter"), cancelable: true });
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
+  });
+});
+
+const labels = () => cells().map((c) => c.getAttribute("aria-label"));
+const title = () => document.querySelector(".pcbox-head strong")!.textContent;
+const openBox = async () => {
+  render(<Provider><BoxScreen version={0} onBack={() => {}} /></Provider>);
+  await flush();
+};
+
+describe("박스 거르기 탭", () => {
+  it("열 때는 [전체], Tab 으로 세대 탭, Shift+Tab 으로 거꾸로, 이로치는 세대 탭에서 빠진다", async () => {
+    await openBox();
+    expect(title()).toContain("박스 1");
+    await key("Tab"); // 1세대: A, B, C (이로치 S 제외)
+    expect(title()).toBe("1세대 · 3마리 (쪽 1/1)");
+    expect(labels().slice(0, 4)).toEqual(["이상해씨", "파이리", "꼬부기", "빈 칸"]);
+    await key("Tab"); // 2세대: D
+    expect(title()).toBe("2세대 · 1마리 (쪽 1/1)");
+    expect(labels()[0]).toBe("치코리타");
+    for (let i = 0; i < 4; i++) await key("Tab"); // 3,4,5세대 → 이로치
+    expect(title()).toBe("★이로치 · 1마리 (쪽 1/1)");
+    expect(labels()[0]).toBe("빛파이리");
+    await key("Tab"); // → 전체
+    expect(title()).toContain("박스 1");
+    await act(async () => { fireEvent.keyDown(window, keyInit("Tab", { shiftKey: true })); });
+    expect(title()).toContain("★이로치");
+  });
+
+  it("탭은 클릭으로도 바꾸고, 거른 탭에서 포켓몬을 고르면 메뉴에 옮기기가 없다", async () => {
+    await openBox();
+    const tabBtn = [...document.querySelectorAll(".pcbox-tabs [role=tab]")].find((b) => b.textContent === "2세대")!;
+    await act(async () => { fireEvent.click(tabBtn); });
+    expect(title()).toContain("2세대");
+    await key("z");
+    expect(menuLabels()).toEqual(["파티와 교체", "파티에 넣기", "취소"]);
+    expect(summary?.id).toBe("d");
+  });
+
+  it("거른 탭의 빈 칸 A 는 맡기기 대신 안내만 하고 요청을 보내지 않는다", async () => {
+    await openBox();
+    await key("Tab");
+    await key("ArrowDown"); // 6번 칸(빈 칸)
+    await key("z");
+    expect(msg()).toContain("[전체] 탭");
+    expect(menuLabels()).toEqual([]);
+    expect(moves()).toHaveLength(0);
+  });
+
+  it("거른 탭에서 가장자리 ◀▶ 는 쪽 넘기기(한 쪽뿐이면 같은 쪽)", async () => {
+    await openBox();
+    await key("Tab");
+    await key("ArrowLeft"); // 0번 칸에서 왼쪽: 쪽 넘김(1쪽뿐이라 그대로)
+    expect(title()).toBe("1세대 · 3마리 (쪽 1/1)");
+    const prev = document.querySelector("button[aria-label='이전 쪽']");
+    expect(prev).not.toBeNull();
+  });
+
+  it("R 은 상세 쪽 넘기기, Tab 은 더 이상 쪽 넘기기가 아니다", async () => {
+    await openBox();
+    await key("r");
+    expect(msg()).toContain("R 정보/능력치/기술");
   });
 });

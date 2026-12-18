@@ -18,7 +18,7 @@ import { type FishingRun, startFishing } from "./fishing";
 import { useUi } from "./ui";
 import { areaNameAt, bannerFor, cellDebugText } from "./worldAreas";
 import { enterNorthGate, exitNorthGate } from "./goldenrodGate";
-import { fieldExitHint, warpAt, warpFrame, type WarpCell } from "./warp";
+import { fieldExitHint, warpAt, warpContinuation, warpFrame, type WarpCell } from "./warp";
 import { setFacingSource, setFieldLoc } from "./fieldLoc";
 import { blocksField, playerInFront } from "./duelLogic";
 import { getDuel, openDuelSelect, subscribeDuel } from "./duelState";
@@ -387,6 +387,8 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   const res = useRef<Resources | null>(null);
   const walk = useRef<WalkState | null>(null);
   const keys = useRef({ held: [] as Dir[], run: false, bike: false });
+  // 방향키를 누르거나 뗄 때마다 늘어난다. 워프 중에 키가 바뀌었으면 앞서 누르던 걸음을 이어 가지 않는다.
+  const directionEpoch = useRef(0);
   const raf = useRef(0);
   const last = useRef(0);
   const others = useRef(new Map<string, Other>());
@@ -917,9 +919,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
   }, []);
 
   const startWarp = useCallback(
-    (r: Resources, w: WarpCell, onDone?: () => void, keepSurf = false) => {
+    (r: Resources, w: WarpCell, onDone?: () => void, keepSurf = false, enteredBy?: Dir) => {
+      // 걸어서 워프 칸에 들어온 방향을 지금도 누르고 있으면 그 키만 남겨 둔다(도착 뒤 같은 방향으로 이어 걷기 후보).
+      const held = currentDir(keys.current.held);
+      const carryKey = !w.fall && enteredBy && enteredBy === held ? held : null;
+      const epoch = directionEpoch.current;
       warping.current = true;
-      keys.current = { held: [], run: false, bike: keys.current.bike };
+      keys.current = { held: carryKey ? [carryKey] : [], run: false, bike: keys.current.bike };
       const t0 = performance.now();
       let moved = false;
       const step = () => {
@@ -936,6 +942,16 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
         draw();
         if (f.stage === "done") {
           warping.current = false;
+          if (carryKey && directionEpoch.current === epoch && currentDir(keys.current.held) === carryKey) {
+            // 워프 동안 키를 그대로 누르고 있었다: 같은 방향 다음 칸이 열린 길일 때만 계속 걷는다.
+            const dir = walk.current && visibleRef.current && fieldKeysEnabled()
+              ? warpContinuation(
+                  { collision: collisionNow(r, walk.current), heights: r.heights, surf: surfing.current, bridges: r.world.bridges },
+                  r.world.warps, w, carryKey, (x, y) => !!r.world.doors?.some((d) => d.x === x && d.y === y),
+                )
+              : null;
+            if (!dir) keys.current.held = releaseDir(keys.current.held, carryKey);
+          }
           kickRef.current();
           if (w.fall) say("구멍에 떨어졌다!");
           onDone?.();
@@ -1031,14 +1047,14 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
           invoke<GymTrainersResponse>("trainers_get")
             .then(({ badges, championRoadBadges: need = PLAZA.championRoadBadges }) => {
               warping.current = false;
-              if (badges.length >= need) startWarp(r, warp);
+              if (badges.length >= need) startWarp(r, warp, undefined, false, st.move?.dir);
               else setPlace({ kind: "championRoad", name: gate.name });
             })
             .catch(() => {
               warping.current = false;
               setPlace({ kind: "championRoad", name: gate.name });
             });
-        } else if (warp) startWarp(r, warp);
+        } else if (warp) startWarp(r, warp, undefined, false, st.move?.dir);
         else if (!trainerSight(r, arrived.x, arrived.y)) maybeEncounter(r, arrived.x, arrived.y);
         if (trainerBusy.current) slideDir.current = null;
       } else if (slideDir.current && !n.move) slideDir.current = null; // 막혀서 더 못 간다
@@ -1995,7 +2011,10 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
       const dir = dirOf(e);
       if (dir) {
         e.preventDefault();
-        if (!e.repeat) keys.current.held = pressDir(keys.current.held, dir);
+        if (!e.repeat) {
+          directionEpoch.current++;
+          keys.current.held = pressDir(keys.current.held, dir);
+        }
         kick();
       } else if (isRunKey(e) && ownedRef.current.includes("running-shoes")) {
         keys.current.run = true;
@@ -2011,10 +2030,13 @@ export function FieldView({ visible, fallbackLabel }: { visible: boolean; fallba
     };
     const onUp = (e: KeyboardEvent) => {
       const dir = dirOfCode(e.code);
-      if (dir) keys.current.held = releaseDir(keys.current.held, dir);
-      else if (isRunCode(e.code)) keys.current.run = false;
+      if (dir) {
+        directionEpoch.current++;
+        keys.current.held = releaseDir(keys.current.held, dir);
+      } else if (isRunCode(e.code)) keys.current.run = false;
     };
     const onBlur = () => {
+      directionEpoch.current++;
       keys.current = { held: [], run: false, bike: keys.current.bike };
     };
     window.addEventListener("keydown", onDown);

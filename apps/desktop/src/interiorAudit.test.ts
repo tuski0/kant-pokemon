@@ -191,7 +191,7 @@ describe("현재 실내 레지스트리: 방향별 엔진과 문·계단·상호
       }
     }
     expect(entrances).toBeGreaterThanOrEqual(33);
-    expect(locked.sort()).toEqual(["tc-town-house-1", "tc-town-house-2", "tc-town-lab"]);
+    expect(locked).toEqual([]);
     // 알프 전용 이벤트: 퍼즐 완료, 지하 사다리, 열린 벽
     expect(entered.has("alphPuzzle")).toBe(true);
     for (const kind of ["alphHall", "alphEntrance", "alphHidden"] as const) entered.add(kind);

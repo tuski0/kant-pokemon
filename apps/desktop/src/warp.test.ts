@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, fieldExitHint, warpAt, warpFrame, type WarpCell } from "./warp";
+import { FALL_IN_MS, FALL_OUT_MS, WARP_IN_MS, WARP_OUT_MS, fieldExitHint, warpAt, warpContinuation, warpFrame, type WarpCell } from "./warp";
 
 const warps: WarpCell[] = [
   { x: 100, y: 15, toX: 139, toY: 52, dir: "up" },
@@ -100,5 +100,29 @@ describe("fieldExitHint", () => {
     expect(fieldExitHint(south, linked, 167, 52, "down")).toBe("↓ 광장");
     expect(fieldExitHint(south, linked, 167, 52, "up")).toBeNull();
     expect(fieldExitHint(south, linked, 167, 7, "up")).toBeNull();
+  });
+});
+
+describe("이동 키를 누른 채 맵을 넘을 때 (warpContinuation)", () => {
+  const arrival: WarpCell = { x: 42, y: 67, toX: 2, toY: 2, dir: "down" };
+  const exit: WarpCell = { x: 2, y: 1, toX: 42, toY: 68, dir: "down" };
+  const world = { collision: ["#####", "#...#", "#...#", "#...#", "#####"] };
+
+  it("다음 칸이 일반 길이면 도착 방향과 달라도 누른 방향으로 그대로 간다", () => {
+    expect(warpContinuation(world, [], arrival, "up", () => false)).toBe("up");
+    expect(warpContinuation(world, [], { ...arrival, dir: "right" }, "up", () => false)).toBe("up");
+  });
+
+  it("다음 칸이 되돌아가는 워프면 멈추고 방향을 바꾸지 않는다", () => {
+    expect(warpContinuation(world, [exit], arrival, "up", () => false)).toBeNull();
+  });
+
+  it("막힌 곳이나 새 문으로 저절로 들어가지 않는다", () => {
+    expect(warpContinuation(world, [], { ...arrival, toY: 3 }, "down", () => false)).toBeNull();
+    expect(warpContinuation(world, [], arrival, "down", (x, y) => x === 2 && y === 3)).toBeNull();
+  });
+
+  it("구멍에 떨어진 뒤에는 걷지 않는다", () => {
+    expect(warpContinuation(world, [], { ...arrival, fall: true }, "up", () => false)).toBeNull();
   });
 });
