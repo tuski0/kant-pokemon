@@ -29,6 +29,8 @@
 //   weather: snow|rain-cycle|fog (선택) 지역 고정 날씨(보기만, 전투·출현에는 영향 없음). snow=눈, rain-cycle=실제 20분 중 6분 비(서버 시각 기준, 모두 같게), fog=옅은 안개. 동굴·안쪽 지도(indoor)에는 안 그린다.
 //   world: 140,60                (선택) 월드 배치(layoutAll)에서 이 지도가 든 덩어리의 왼쪽 위를 월드 (140,60) 칸에 고정한다. 나머지 덩어리의 자리는 그대로다(기존 좌표 보존용).
 //                                  다른 지도와 겹치면 layoutAll 이 오류로 알린다. 덩어리(연결로 이어진 지도들) 안의 한 지도에만 적는다.
+//   orderlink: jh-5-up          (선택, 여러 줄 가능) 월드 배치(layoutAll)가 덩어리를 발견하는 순서에서만 이 지도가 그 지도와 이웃인 것처럼 본다(실제 연결 아님).
+//                                  워프를 바꿔도 이미 저장된 월드 좌표(다른 지도 자리)가 밀리지 않게 예전 발견 순서를 지킬 때만 쓴다.
 //   indoor: yes                  (선택) 동굴·지하층 같은 안쪽 지도. 타운맵은 이 지도에 있을 때 입구가 있는 바깥 지도를 보여 준다(maplinks.ts).
 //   trainer: 12,34 down jh-r32-1 youngster 낚시꾼 | 대사 | 이긴 뒤 대사   필드 트레이너(x,y, 보는 방향, 서버 트레이너 id, /field/npc-<시트>.png, 이름 | 싸우기 전 대사 | 이긴 뒤 대사). 걸을 수 있는 땅 칸이어야 하고
 //                                   시트 이름 뒤에 talk-only 를 적으면 말을 걸 때만 싸운다(기본은 보는 방향 4칸 내 자동 도전). 팀은 서버 trainers.ts 가 정한다.
@@ -252,6 +254,8 @@ export interface GridMap {
   bg: { file: string; sx: number; sy: number } | null;
   /** 월드 배치에서 이 덩어리의 왼쪽 위를 놓을 칸(`world:` 줄). 없으면 순서대로 놓는다. */
   pin?: Pt;
+  /** 월드 배치 순서 전용 이웃(orderlink: 줄). 실제 연결이 아니다. */
+  orderLinks: string[];
 }
 
 export const DEFAULT_LEGEND: Record<string, string> = {
@@ -313,6 +317,7 @@ export function parseMap(text: string): GridMap {
     rocks: [],
     boulders: [],
     waterfalls: [],
+    orderLinks: [],
     rockClimbs: [],
     pickups: [],
     berries: [],
@@ -446,6 +451,7 @@ export function parseMap(text: string): GridMap {
         map.pin = pt(val.trim(), line);
         break;
       }
+      case "orderlink": map.orderLinks.push(val.trim()); break;
       case "surf": map.surf = val.trim() === "yes"; break;
       case "indoor": map.indoor = val.trim() === "yes"; break;
       case "weather": {
@@ -1645,8 +1651,8 @@ export function layoutAll(maps: GridMap[], mainId: string, gap = 20, maxRowWidth
   for (let qi = 0; qi < order.length; qi++)
     for (const m of maps) {
       if (base.groups.get(m.id) !== order[qi]) continue;
-      for (const w of m.warps) {
-        const g = base.groups.get(w.target);
+      for (const target of [...m.warps.map((w) => w.target), ...m.orderLinks]) {
+        const g = base.groups.get(target);
         if (g !== undefined && !order.includes(g)) order.push(g);
       }
     }

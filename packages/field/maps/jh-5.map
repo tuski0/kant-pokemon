@@ -12,11 +12,13 @@ legend: N = sea
 warp: 4,38 -> jh-4 93,11 left
 warp: 5,38 -> jh-4 93,11 left
 warp: 6,38 -> jh-4 93,11 left
-warp: 12,9 -> jh-5-up 14,29 right
-warp: 16,23 -> jh-5-cave-1f 55,17 down
+warp: 12,9 -> jh-5-cave-1f 55,17 left
+warp: 16,23 -> jh-5-cave-1f 52,32 left
 warp: 20,28 -> jh-5-cave-1f 51,37 left
 warp: 0,34 -> jh-r28 53,14 left
 warp: 0,35 -> jh-r28 53,14 left
+# 월드 배치 발견 순서 전용(실제 연결 아님): 저장된 월드 좌표가 밀리지 않게 은빛산 연결을 바꾸기 전 순서를 지킨다.
+orderlink: jh-5-up
 rock: 18,2
 rock: 5,23
 rock: 2,29

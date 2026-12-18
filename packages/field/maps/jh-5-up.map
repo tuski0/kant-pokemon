@@ -9,12 +9,16 @@ bg: maps/hgss/jh-5-up-clean.png 0,1
 legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
-warp: 14,28 -> jh-5 13,9 right
-warp: 32,41 -> jh-5-top 20,28 up
+warp: 14,28 -> jh-5-cave-3f 34,22 left
+warp: 32,41 -> jh-5-cave-2f 35,31 up
 warp: 38,16 -> jh-5-cave-2f 38,8 up
 warp: 38,25 -> jh-5-cave-2f 38,17 up
 warp: 38,34 -> jh-5-cave-2f 38,26 up
-warp: 18,41 -> jh-5-cave-3f 34,22 left
+warp: 18,41 -> jh-5-cave-2f 21,31 up
+# 2층 북쪽 출구(원작 위 산허리 북쪽 출구)로 이어지는 동쪽 눈길 끝. 서쪽 바위 옆.
+warp: 28,3 -> jh-5-cave-2f 21,4 down
+# 월드 배치 발견 순서 전용(실제 연결 아님): 저장된 월드 좌표가 밀리지 않게 은빛산 연결을 바꾸기 전 순서를 지킨다.
+orderlink: jh-5-top
 pickup: 10,28 silver-up-1 revive 1
 pickup: 31,32 silver-up-2 max-potion 1
 # 눈 절벽의 회색 암벽만 기술로 오르내린다. 아래·위 평지는 붙이고 벽면과 동굴 뒤쪽은 막는다.
