@@ -10,9 +10,9 @@ bg: maps/hgss/jh-4-low-clean.png 0,8
 legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
-warp: 19,64 -> jh-4-cave 15,43 up
-warp: 41,64 -> jh-4-cave 40,46 up
-warp: 66,62 -> jh-4-cave 65,43 up
+warp: 19,64 -> jh-4-cave 29,33 down
+warp: 41,64 -> jh-4-cave 51,33 down
+warp: 66,62 -> jh-4-cave 76,30 down
 warp: 11,45 -> jh-4-cave 21,14 down
 warp: 12,7 -> jh-4-up 7,10 down
 warp: 19,28 -> jh-4-base 19,4 down

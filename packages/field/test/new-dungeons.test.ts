@@ -76,12 +76,18 @@ describe("몰타르산 안(위층·아래층·지하)", () => {
     expect(validateWorld(real)).toEqual([]);
   });
   it("층 사이 문·계단·사다리는 왕복하면 같은 곳 앞에 선다", () => roundTrips(MORTAR));
-  it("입구 방의 위 아치·아래 빛 셋·서쪽·동쪽 사다리(아래층)·가운데 섬 사다리(지하)는 안으로 이어지고, 42번도로로 나가는 문은 입구 방 세 곳뿐이다", () => {
+  it("입구 방: 아래 빛 넷은 42번도로(서·가운데·동·북쪽 위쪽 출구), 아치 셋과 서·동 사다리는 아래층, 위 아치는 위층, 가운데 섬 사다리는 지하다(원작 HGSS 공략 10편)", () => {
     const entrance = byId("jh-4-cave").warps;
-    expect(entrance.filter((w) => w.target === "jh-4").length).toBe(3);
+    const to = (x: number, y: number) => entrance.find((w) => w.x === x && w.y === y);
+    expect(entrance.filter((w) => w.target === "jh-4").length).toBe(4);
     expect(entrance.filter((w) => w.target === "jh-4-up").length).toBe(1);
-    expect(entrance.filter((w) => w.target === "jh-4-low").length).toBe(5); // 빛 3 + 사다리 2(원작 Bulbapedia: 서남·동남 사다리 = 1F back)
+    expect(entrance.filter((w) => w.target === "jh-4-low").length).toBe(5); // 아치 3 + 사다리 2(원작 Bulbapedia: 서남·동남 사다리 = 1F back)
     expect(entrance.filter((w) => w.target === "jh-4-base").length).toBe(1); // 가운데 섬 사다리 = B1F
+    // 서쪽 입구로 들어가 북쪽 아치로 아래층(공략 10편), 가운데 입구는 물길(파도타기·폭포오르기), 위쪽 출구는 북쪽 단상 동굴
+    expect([to(15, 44), to(40, 47), to(54, 47), to(65, 44)].map((w) => w && `${w.target} ${w.to.x},${w.to.y}`)).toEqual(["jh-4 17,10", "jh-4 45,14", "jh-4 74,10", "jh-4 47,3"]);
+    expect([to(29, 32), to(51, 32), to(76, 29)].map((w) => w?.target)).toEqual(["jh-4-low", "jh-4-low", "jh-4-low"]);
+    const north = byId("jh-4").warps.find((w) => w.x === 47 && w.y === 2);
+    expect(north && `${north.target} ${north.to.x},${north.to.y}`).toBe("jh-4-cave 65,43");
     for (const id of ["jh-4-up", "jh-4-low", "jh-4-base"]) expect(byId(id).warps.some((w) => w.target === "jh-4"), `${id} 에서 42번도로로 바로 나가는 문이 없다`).toBe(false);
   });
   it("42번도로에서 시작해 걸어서(파도타기 포함) 위·아래·지하 시작 칸에 모두 닿는다", () => {

@@ -1,4 +1,4 @@
-# HGSS 몰타르산 입구 방(Mt. Mortar Entrance) 원작 그림(1424x820px, 격자 시작 15,4px → 88x51칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-4-cave-class.txt. 가운데 큰 폭포(waterfall 줄)는 파도타기 중 폭포오르기로 오른다. 위 가운데 아치 = 위층, 아래 빛 넷 = 아래층(가운데 빛은 가운데 섬 한가운데).
+# HGSS 몰타르산 입구 방(Mt. Mortar Entrance) 원작 그림(1424x820px, 격자 시작 15,4px → 88x51칸)을 바닥으로 쓴 지도. 걷는 칸은 docs/mockups/jh-bg/jh-4-cave-class.txt. 가운데 큰 폭포(waterfall 줄)는 파도타기 중 폭포오르기로 오른다. 위 가운데 아치 = 위층, 아치 셋(29,32)·(51,32)·(76,29) = 아래층, 아래 빛 넷 = 42번도로(오른쪽 위 빛 (65,44)는 암벽오르기로 닿는 위쪽 출구 → 42번도로 북쪽 단상).
 id: jh-4-cave
 name: 연두 ④ 몰타르산 입구
 region: yd
@@ -11,13 +11,16 @@ legend: . = grassHgss
 legend: B = ruinGroundBlock
 legend: N = sea
 legend: S = stair
-warp: 29,32 -> jh-4 17,10 down
-warp: 51,32 -> jh-4 45,14 down
-warp: 76,29 -> jh-4 74,10 down
+# 아치 셋 = 아래층 아래쪽 빛, 아래쪽 빛 넷 = 42번도로(서·가운데·동, 오른쪽 위 빛은 암벽오르기로 닿는 위쪽 출구 → 북쪽 단상). Bulbapedia HGSS 공략 10편·몰타르산 문서 근거.
+# (줄 순서 주의: 월드 배치는 워프 줄 순서대로 이웃 지도를 찾아 놓는다. 42번도로 → 위층 → 아래층 → 지하 순서를 바꾸면 저장 좌표가 어긋난다.)
+warp: 15,44 -> jh-4 17,10 down
+warp: 40,47 -> jh-4 45,14 down
+warp: 54,47 -> jh-4 74,10 down
+warp: 65,44 -> jh-4 47,3 down
 warp: 40,4 -> jh-4-up 25,38 up
-warp: 15,44 -> jh-4-low 19,63 up
-warp: 40,47 -> jh-4-low 41,63 up
-warp: 65,44 -> jh-4-low 66,61 up
+warp: 29,32 -> jh-4-low 19,63 up
+warp: 51,32 -> jh-4-low 41,63 up
+warp: 76,29 -> jh-4-low 66,61 up
 warp: 21,13 -> jh-4-low 11,46 down
 warp: 64,14 -> jh-4-low 54,47 down
 warp: 40,42 -> jh-4-base 30,51 down
