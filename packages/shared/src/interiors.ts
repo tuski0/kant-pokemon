@@ -15,6 +15,8 @@
 //   (도라지 새싹탑 sprout1·2·3, 원작 HGSS 화면 22x20칸) # 막힘(기둥·난간·석상·구멍·벽)  . 바닥  U 사다리 칸(밟으면 `links` 가 가리키는 층으로)  b 줍는 아이템 자리(막힘, 바라보고 A)  m 매트(밖으로)
 //   (도라지 아카데미 academy, 원작 HGSS 교실 15x10칸) # 막힘(책상·화분·TV·책장·냉장고·벽)  . 바닥  m 매트  (그림 속 선생님·학생은 hidden NPC, 칠판·TV·책장·냉장고는 signs)
 //   (도라지 주민 집 violetHouse1·2, 센터와 같은 글자: B 책장  P 화분  S 계단  o 방석  g 유리 탁자  m 매트)
+//   (태초마을 연구소 tcLab 14x14, 원작 HGSS 연구소 그림) # 막힘(책장·기계·침대·탁자·벽)  . 바닥  m 매트. 컴퓨터 앞 연구원 (4,3)은 도감 상담·세대 보상(action dexLab).
+//   (태초마을 주민 집 tcHouse1·2 1층·tcHouse1Up·2Up 2층, 원작 HGSS 주인공 집 그림 11x9칸, 2채째는 좌우 반전) # 막힘  . 바닥  m 매트  U 위층 계단  D 아래층 계단(밟으면 links 가 가리키는 층으로)
 //   (금빛 백화점 1~3층 deptStore1·2·3, 상점과 같은 글자·같은 점원 상점 화면: s 진열대  c 카운터  m 매트  U 위층 계단  D 아래층 계단(밟으면 `links` 가 가리키는 층으로))
 //   (금빛 시설 실내 — 방송탑 radioTower1·2, 철도역 stationHall·stationPlatform, 북문 gateNorth, 지하통로 undergroundW·E: 센터와 같은 글자 + U·D 계단 + r 열차 차체(막힘). 점원·안내원은 대사만 하거나 상점을 연다.)
 //   (금빛 체육관 gymGoldenrod) W 벽  g 바닥(걸음)  L 관장 자리(걸음)  b 큰 공 방석(막힘)  Q 석상(막힘, 안내)  m 매트
@@ -48,6 +50,11 @@ export type InteriorKind =
   | "undergroundE"
   | "gymGoldenrod"
   | "devRoom"
+  | "tcLab"
+  | "tcHouse1"
+  | "tcHouse1Up"
+  | "tcHouse2"
+  | "tcHouse2Up"
   | "leagueLobby"
   | "leagueWill"
   | "leagueKoga"
@@ -57,7 +64,7 @@ export type InteriorKind =
 /** 체육관 계열 실내(트레이너 시야 전투·관장 도전이 있는 방) */
 export const isGymKind = (k: InteriorKind): boolean => k === "gym" || k === "gymViolet" || k === "gymGoldenrod";
 /** 층 사이 계단(U·D)이 있어 트리거 글자가 m 말고도 있는 금빛시티 실내 */
-const STAIR_KINDS: ReadonlySet<InteriorKind> = new Set<InteriorKind>(["deptStore1", "deptStore2", "deptStore3", "radioTower1", "radioTower2", "stationHall", "stationPlatform", "undergroundW", "undergroundE"]);
+const STAIR_KINDS: ReadonlySet<InteriorKind> = new Set<InteriorKind>(["deptStore1", "deptStore2", "deptStore3", "radioTower1", "radioTower2", "stationHall", "stationPlatform", "undergroundW", "undergroundE", "tcHouse1", "tcHouse1Up", "tcHouse2", "tcHouse2Up"]);
 /** 새싹탑 층(수행자 트레이너 시야 전투·장로 대전, 층 사이 사다리) */
 export const isTowerKind = (k: InteriorKind): boolean => k === "sprout1" || k === "sprout2" || k === "sprout3";
 /** 트레이너 시야 전투가 있는 실내(체육관·새싹탑) */
@@ -86,7 +93,7 @@ export interface InteriorNpc {
   /** 이긴 뒤 말을 걸면 나오는 대사 */
   afterLine?: string;
   /** 말을 걸면 서버에 요청하는 동작(이스터에그 ③ 개발자 방: 도감 완성 증서 받기). opens·trainerId 와 함께 쓰지 않는다. line 은 완성 전 대사 대신 서버 응답에 따라 앱이 정한다. */
-  action?: "devCertificate";
+  action?: "devCertificate" | "dexLab";
   /** true 면 그림(sheet)을 그리지 않는다(배경 그림에 이미 그려진 사람). 말 걸기·막힘은 그대로다. */
   hidden?: boolean;
 }
@@ -629,6 +636,119 @@ export const INTERIORS: Record<InteriorKind, InteriorDef> = {
       { x: 13, y: 4, text: "냉장고다. 시원한 음료수가 가득 들어 있다." },
       { x: 13, y: 5, text: "냉장고다. 시원한 음료수가 가득 들어 있다." },
     ],
+  },
+  // ---- 태초마을 실내 3곳(2026-12-18): 원작 HGSS 그림 배경. 연구소는 도감 상담, 주민 집은 1층 + 계단 2층(2채째는 좌우 반전). ----
+  tcLab: {
+    kind: "tcLab",
+    w: 14,
+    h: 14,
+    rows: [
+      "##############",
+      "##############",
+      "#########.####",
+      "..............",
+      "###.......###.",
+      "###.......###.",
+      "###.......###.",
+      "..............",
+      "####......####",
+      "####......####",
+      "####......####",
+      "..............",
+      "......mm......",
+      "##############",
+    ],
+    spawn: { x: 6, y: 11 },
+    bg: { src: "/interiors/tc-lab-hgss.png", x: 16, y: 16, w: 224, h: 224 },
+    npcs: [
+      { x: 4, y: 3, sheet: "guide", facing: "down", opens: null, action: "dexLab", nameKo: "도감 연구원", line: "어서 와. 여기는 포켓몬을 기록하는 연구소야. 네가 잡은 포켓몬의 기록을 한번 살펴볼까?" },
+      { x: 10, y: 7, sheet: "lass", facing: "left", opens: null, nameKo: "연구소 조수", line: "연구원 선배는 컴퓨터 앞에서 도감 정리를 하고 있어. 말을 걸면 어디까지 채웠는지 알려 줄 거야." },
+    ],
+    signs: [],
+  },
+  tcHouse1: {
+    kind: "tcHouse1",
+    w: 11,
+    h: 9,
+    rows: [
+      "###########",
+      "###########",
+      "######...U#",
+      "...........",
+      "..####.....",
+      "..####.....",
+      "...........",
+      "...........",
+      "....m......",
+    ],
+    spawn: { x: 4, y: 7 },
+    bg: { src: "/interiors/tc-house-1f-hgss.png", x: 8, y: 0, w: 176, h: 144 },
+    npcs: [{ x: 6, y: 4, sheet: "lass", facing: "down", opens: null, nameKo: "이웃 아주머니", line: "어서 와요. 모험 준비는 잘 했어요? 위층 침실도 구경하고 가요. 길을 나서기 전에 쉬어 가는 것도 좋아요." }],
+    signs: [],
+    links: [{ x: 9, y: 2, to: "tcHouse1Up", arrive: { x: 8, y: 2 }, name: "주민 집 2층" }],
+  },
+  tcHouse1Up: {
+    kind: "tcHouse1Up",
+    w: 11,
+    h: 9,
+    rows: [
+      "###########",
+      "###########",
+      "#######..D#",
+      ".....#.....",
+      "...........",
+      "...........",
+      ".##........",
+      ".##........",
+      "###########",
+    ],
+    spawn: { x: 8, y: 3 },
+    bg: { src: "/interiors/tc-house-2f-hgss.png", x: 8, y: 8, w: 176, h: 144 },
+    npcs: [],
+    signs: [],
+    links: [{ x: 9, y: 2, to: "tcHouse1", arrive: { x: 8, y: 2 }, name: "주민 집 1층" }],
+  },
+  tcHouse2: {
+    kind: "tcHouse2",
+    w: 11,
+    h: 9,
+    rows: [
+      "###########",
+      "###########",
+      "#U...######",
+      "...........",
+      ".....####..",
+      ".....####..",
+      "...........",
+      "...........",
+      "......m....",
+    ],
+    spawn: { x: 6, y: 7 },
+    bg: { src: "/interiors/tc-house-1f-flip-hgss.png", x: 8, y: 0, w: 176, h: 144 },
+    npcs: [{ x: 4, y: 4, sheet: "guide", facing: "down", opens: null, nameKo: "이웃 할아버지", line: "허허, 손님이 왔구먼. 이 마을은 조용해서 좋지. 하지만 마을 밖 풀숲에는 야생 포켓몬이 우글거리니 조심하게." }],
+    signs: [],
+    links: [{ x: 1, y: 2, to: "tcHouse2Up", arrive: { x: 2, y: 2 }, name: "두 번째 주민 집 2층" }],
+  },
+  tcHouse2Up: {
+    kind: "tcHouse2Up",
+    w: 11,
+    h: 9,
+    rows: [
+      "###########",
+      "###########",
+      "#D..#######",
+      ".....#.....",
+      "...........",
+      "...........",
+      "........##.",
+      "........##.",
+      "###########",
+    ],
+    spawn: { x: 2, y: 3 },
+    bg: { src: "/interiors/tc-house-2f-flip-hgss.png", x: 8, y: 8, w: 176, h: 144 },
+    npcs: [],
+    signs: [],
+    links: [{ x: 1, y: 2, to: "tcHouse2", arrive: { x: 2, y: 2 }, name: "두 번째 주민 집 1층" }],
   },
   // 도라지 주민 집 둘(원작 그림이 없어 센터와 같은 방식으로 코드로 그린다)
   violetHouse1: {
@@ -1239,6 +1359,9 @@ export function interiorKindOfDoor(name: string, interior?: string): InteriorKin
   if (interior === "goldenrod-underground-e") return "undergroundE";
   if (interior === "league-lobby") return "leagueLobby"; // 이름에 "센터"가 있어도 일반 센터(center)가 아니다
   if (interior === "goldenrod-devroom") return "devRoom";
+  if (interior === "tc-town-house-1") return "tcHouse1";
+  if (interior === "tc-town-house-2") return "tcHouse2";
+  if (interior === "tc-town-lab") return "tcLab";
   if (interior === "goldenrod-gym") return "gymGoldenrod"; // 이름에 "체육관"이 있어도 태초 체육관(gym)이 아니다
   if (name.includes("새싹탑")) return "sprout1";
   if (name.includes("아카데미")) return "academy";

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { currentDir, heroCell, initialWalk, pressDir, releaseDir, renderPos, type Dir, type WalkState } from "@kant/field";
 import { advanceInterior } from "./interiorWalk";
-import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, hasTrainers, interiorCollisionNow, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type DevroomCertResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
+import { ALPH_HIDDEN, ALPH_HIDDEN_ARRIVE, ALPH_PUZZLE_ARRIVE, ALPH_WALL_CELL, INTERIORS, hasTrainers, interiorCollisionNow, itemInFront, npcInFront, opposite, signInFront, type AlphPuzzleId, type AlphPuzzlesResponse, type DevroomCertResponse, type DexResponse, type DexRewardResponse, type GymTrainersResponse, type InteriorNpc, type PickupsResponse, type PickupTakeResponse, type WildResponse } from "@kant/shared";
 import { useServerUrl } from "./hooks";
 import { sfx } from "./sound";
 import { dirOf, dirOfCode, isA } from "./keymap";
@@ -14,6 +14,8 @@ import { startSession } from "./BattleScreen";
 import { pickedBallIndexes } from "./alphHidden";
 import { drawPickupBall, pickedCellIndexes } from "./interiorPickups";
 import { devroomCertError, devroomCertText } from "./devroomText";
+import { DEX_LAB_ERROR, dexLabClaims, dexLabSummary } from "./dexLabText";
+import { rewardNotice } from "./dexGen";
 import { pickupErrorText, pickupSuccessText } from "./rockSmash";
 import { canFollow, followCell, followRect, followStep, lostOwner, placeFollower } from "./follower";
 import { type OtherWalker } from "@kant/field";
@@ -491,6 +493,27 @@ export function InteriorView({ visible }: { visible: boolean }) {
               say(devroomCertText(r));
             })
             .catch((e: unknown) => say(devroomCertError(e))),
+        );
+      } else if (npc.action === "dexLab") {
+        // 태초 연구소: 이야기 → 세대별 현황 안내 → 받을 보상이 있으면 그 자리에서 받는다(서버가 다시 세어 판정).
+        sayThen(npc.line ?? "", () =>
+          invoke<DexResponse>("get_pokedex")
+            .then((r) => {
+              const claims = dexLabClaims(r.rewards);
+              const summary = dexLabSummary(r.rewards, r.caught);
+              if (!claims.length) return say(summary);
+              sayThen(summary, async () => {
+                try {
+                  const got: DexRewardResponse[] = [];
+                  for (const c of claims) got.push(await invoke<DexRewardResponse>("claim_dex_reward", { generation: c.generation, stage: c.stage }));
+                  sfx("pop");
+                  say(got.map(rewardNotice).join(" "));
+                } catch {
+                  say(DEX_LAB_ERROR);
+                }
+              });
+            })
+            .catch(() => say(DEX_LAB_ERROR)),
         );
       } else if (npc.opens) setPlace({ kind: npc.opens, name: live.current.interior.name, puzzle: live.current.interior.puzzle });
       else if (npc.trainerId) {
