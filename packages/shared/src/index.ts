@@ -734,6 +734,8 @@ export interface ShopResponse {
   items: { id: ShopItemId; nameKo: string; price: number; hint: string; stack: boolean; cat: ShopCategory; owned: boolean; count: number }[];
   /** 상점에서 팔지 않지만 가진 중요한 물건 id(도감 완성 증서). 가방 중요한 물건 주머니에 보인다. */
   bonusKeys?: string[];
+  /** 가방 전체 개수(상점에서 팔지 않는 이상한사탕·열매·마스터볼 포함). `items` 에는 팔지 않는 물건이 없어 가방 화면은 이것으로 센다. 옛 서버는 안 준다. */
+  bag?: Record<string, number>;
 }
 export interface ShopBuyRequest {
   item: string;

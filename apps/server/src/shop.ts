@@ -28,6 +28,7 @@ export function getShop(db: Database.Database, id: string): ShopResponse {
     balance: balanceOf(db, id),
     items: SHOP_ITEMS.filter((i) => !("noShop" in i)).map((i) => ({ ...i, owned: owned.has(i.id), count: bag[i.id] ?? 0 })),
     bonusKeys: [DEX_CERTIFICATE_ITEM].filter((k) => owned.has(k)),
+    bag, // noShop 물건(이상한사탕·열매·마스터볼)도 가방 화면에 보이도록 전체 개수를 같이 준다
   };
 }
 
