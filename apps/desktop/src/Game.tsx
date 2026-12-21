@@ -51,6 +51,7 @@ import { areaMapAt } from "./worldAreas";
 import { type ViewExit, allMapEntries, buildingsOf, listWindow, pickExit, exitLabel, exitsOf, hereView, neighborMap, regionMaps, shortName, stepIndex } from "./townView";
 import { artDot, placeMaps, regionArtOf } from "./townmap/regionArt";
 import { PERIOD_LABEL, useGameClock } from "./timePeriod";
+import { bagCountsFromShop, stackPocketEntries } from "./bagCounts";
 import type { TimePeriod } from "@kant/shared";
 import "./game.css";
 
@@ -930,9 +931,9 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   useEffect(() => {
     invoke<{ eggs: number }>("get_inventory").then((i) => setEggs(i.eggs)).catch(() => {});
     invoke<{ progress: number }>("treasure_get").then((t) => setTreasure(t.progress)).catch(() => {});
-    invoke<{ items: { id: string; stack: boolean; count: number }[]; bonusKeys?: string[] }>("get_shop")
+    invoke<{ items: { id: string; stack: boolean; count: number }[]; bonusKeys?: string[]; bag?: Record<string, number> }>("get_shop")
       .then((s) => {
-        setCounts(Object.fromEntries(s.items.filter((i) => i.stack).map((i) => [i.id, i.count])));
+        setCounts(bagCountsFromShop(s));
         setBonusKeys(s.bonusKeys ?? []);
       })
       .catch(() => {});
@@ -945,7 +946,7 @@ function BagScreen({ version, onBack }: { version: number; onBack: () => void })
   // 주머니별 물건 목록. 기술머신 주머니에는 가진 비전머신이 들어간다.
   const entries: BagEntry[] =
     pocket === "ball" || pocket === "heal" || pocket === "status" || pocket === "evo" || pocket === "tool"
-      ? SHOP_ITEMS.filter((i) => i.cat === pocket && i.stack && (counts[i.id] ?? 0) > 0).map((i) => ({ id: i.id, nameKo: i.nameKo, sprite: i.id, desc: i.hint, count: counts[i.id]! }))
+      ? stackPocketEntries(pocket, counts)
       : pocket === "tm"
       ? [
           ...HM_ITEMS.filter((h) => hms.includes(h.id)).map((h): BagEntry => ({ id: h.id, nameKo: h.nameKo, sprite: h.sprite, desc: h.hint, count: null })),

@@ -53,6 +53,18 @@ describe("shop: 쌓이는 물건(볼)", () => {
   });
 });
 
+describe("shop: 가방 전체 개수(bag)", () => {
+  it("상점에서 안 파는 물건(이상한사탕·열매·마스터볼)은 items 에는 없고 bag 에는 개수가 있다", () => {
+    const put = db.prepare(`INSERT INTO player_bag (account_id, item, qty) VALUES (?, ?, ?)`);
+    put.run(id, "rare-candy", 3);
+    put.run(id, "oran-berry", 2);
+    put.run(id, "master-ball", 1);
+    const s = getShop(db, id);
+    expect(s.bag).toMatchObject({ "rare-candy": 3, "oran-berry": 2, "master-ball": 1 });
+    for (const k of ["rare-candy", "oran-berry", "master-ball"]) expect(s.items.some((i) => i.id === k)).toBe(false);
+  });
+});
+
 describe("shop", () => {
   it("lists both items unowned with the balance", () => {
     setBalance(10);

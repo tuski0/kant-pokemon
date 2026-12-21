@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { BOX_SIZE, PARTY_SIZE } from "@kant/shared";
 import { PartyIcon, type Creature, type CreaturesState, useServerUrl } from "./hooks";
 import { movePanel, partyErrorText, wrapPage } from "./party";
+import { preloadCreatureIcons } from "./iconPreload";
 import { sfx } from "./sound";
 import { aLabel, arrowOf, bLabel, dirLabel, isA, isB, useControls } from "./keymap";
 import { useUi } from "./ui";
@@ -58,6 +59,18 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
   const party = (data?.party ?? []).map((id) => byId(id)).filter((c): c is Creature => !!c);
   const under = boxSlot(cur);
   const held = byId(heldId);
+
+  // 그림 미리 받기: 데이터가 오면 박스 안 모든 포켓몬(+파티)의 아이콘을 뒤에서 받아 두고, 지금 보이는 칸은 앞으로 당긴다.
+  useEffect(() => {
+    if (!url || !data) return;
+    const all = [...data.party ?? [], ...boxes.flatMap((b) => b.slots)].map((id) => byId(id)).filter((c): c is Creature => !!c);
+    preloadCreatureIcons(url, all);
+  }, [url, data]);
+  useEffect(() => {
+    if (!url || !data) return;
+    const visible = Array.from({ length: BOX_SIZE }, (_, i) => boxSlot(i)).filter((c): c is Creature => !!c);
+    preloadCreatureIcons(url, [...visible, ...party], { front: true });
+  }, [url, data, boxNo, tab, page]);
   const menuItems = under
     ? [{ id: "swap", label: "파티와 교체" }, ...(party.length < PARTY_SIZE ? [{ id: "add", label: "파티에 넣기" }] : []), ...(filtered ? [] : [{ id: "carry", label: "옮기기" }]), { id: "cancel", label: "취소" }]
     : [];
@@ -290,7 +303,7 @@ export function BoxScreen({ version, onBack }: { version: number; onBack: () => 
           const origin = mode === "carry" && !!c && c.id === heldId;
           const hover = mode === "carry" && !!held && i === cur;
           return (
-            <button key={i} className={["pcbox-cell", c ? "" : "empty", i === cur && mode !== "pick" ? "on" : "", origin ? "held" : ""].filter(Boolean).join(" ")} aria-label={c ? c.nameKo : "빈 칸"} onClick={() => setCur(i)}>
+            <button key={c ? c.id : `empty-${i}`} className={["pcbox-cell", c ? "" : "empty", i === cur && mode !== "pick" ? "on" : "", origin ? "held" : ""].filter(Boolean).join(" ")} aria-label={c ? c.nameKo : "빈 칸"} onClick={() => setCur(i)}>
               {c && <PartyIcon url={url} speciesId={c.speciesId} box={34} form={c.form} shiny={c.shiny} />}
               {hover && held && (
                 <span className="pcbox-hold" data-testid="pcbox-hold">
