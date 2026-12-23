@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.15.4",
+    date: "2026-12-23",
+    items: [
+      "레벨이 올라도 진화 화면이 저절로 뜨지 않습니다. 진화는 포켓몬 화면의 메뉴에서 \"진화\"를 골라 원할 때 하면 됩니다. (전투가 끝난 뒤와 이상한사탕을 쓴 뒤 모두 해당합니다.)",
+    ],
+  },
+  {
     version: "1.15.3",
     date: "2026-12-21",
     items: [
