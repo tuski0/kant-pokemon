@@ -316,11 +316,6 @@ export function BattleScreen() {
       setBattle(null);
       // 전멸: 마지막에 들른 포켓몬센터로 순간이동한다(회복은 서버가 이미 했다).
       if (view.result === "lose") window.dispatchEvent(new CustomEvent("kant:whiteout"));
-      else {
-        // 이번 전투에서 레벨이 오른 포켓몬: 레벨 진화가 가능하면 필드로 돌아가기 전에 진화 장면을 보여 준다(Game 이 받는다).
-        const ids = events.filter((e) => e.type === "levelup").map((e) => (e as { creatureId: string }).creatureId);
-        if (ids.length > 0) window.dispatchEvent(new CustomEvent("kant:battle-levelups", { detail: ids }));
-      }
     }
   };
 
