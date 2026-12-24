@@ -229,3 +229,26 @@ describe("이로치 확정 알(이스터에그 ④ 보물찾기)", () => {
     expect(b.creature.shiny).toBeFalsy();
   });
 });
+
+describe("전체 알(크리스마스 선물)", () => {
+  const eggs = (id: string) => db.prepare(`SELECT eggs AS e, shiny_eggs AS s, any_eggs AS a FROM players WHERE id = ?`).get(id) as { e: number; s: number; a: number };
+
+  it("보통 알보다 먼저 쓰고, 전설이 아닌 종·진화체까지 후보이며 항상 이로치", async () => {
+    const { app, token, id } = await setup({ balance: 9000, eggs: 3 });
+    db.prepare(`UPDATE players SET any_eggs = 1, shiny_eggs = 1 WHERE id = ?`).run(id);
+    pick = 9; // 전체 후보(1~11) 중 안 가진 종의 10번째 = 전설 후보(7·8·9)에는 없는 종
+    const a = (await hatch(app, token, "any")).json() as EggHatchResponse;
+    expect(data.eggCandidates).not.toContain(a.creature.speciesId);
+    expect(a.creature).toMatchObject({ level: 1, shiny: true, acquiredVia: "egg" });
+    expect(eggs(id)).toEqual({ e: 2, s: 1, a: 0 });
+    // 다음은 보물찾기 이로치 알: 전설 후보에서
+    pick = 0;
+    const b = (await hatch(app, token, "legend")).json() as EggHatchResponse;
+    expect(b.creature).toMatchObject({ speciesId: 7, shiny: true });
+    expect(eggs(id)).toEqual({ e: 1, s: 0, a: 0 });
+    // 마지막은 보통 알: 이로치 확률 그대로
+    const c = (await hatch(app, token, "plain")).json() as EggHatchResponse;
+    expect(c.creature.shiny).toBeFalsy();
+    expect(eggs(id)).toEqual({ e: 0, s: 0, a: 0 });
+  });
+});

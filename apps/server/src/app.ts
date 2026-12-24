@@ -1123,7 +1123,7 @@ export function buildApp(db: Database.Database, opts: BuildAppOptions = {}): Bui
     if (duels?.busy(account.id)) return reply.code(409).send({ error: "duel_active" });
     if (trades?.busy(account.id)) return reply.code(409).send({ error: "trade_active" });
     try {
-      return claimEventGift(db, account.id, presence.positionOf(account.id), eventNpcCell, chatClock.now(), opts.eventOverride);
+      return claimEventGift(db, gameData, rng, account.id, presence.positionOf(account.id), eventNpcCell, chatClock.now(), opts.eventOverride);
     } catch (e) {
       return wildErr(e, reply);
     }
