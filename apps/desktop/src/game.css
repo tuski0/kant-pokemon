@@ -221,6 +221,9 @@
 .pcbox-party { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
 .pcbox-cell { position: relative; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; background: #fbfdff; border: 2px solid #9bb0cf; border-radius: 5px; cursor: pointer; }
 .pcbox-cell.empty { background: #dbe6f4; }
+/* 박스 화면의 메뉴 아이콘은 1.5배(40×30 → 60×45, 2배 화면에서는 점이 정수배). 둘레가 투명이라 칸보다 커도 그림은 거의 칸 안에 든다. 교환 고르기 칸(.trade-grid)은 더 낮아 그대로 둔다. */
+.pcbox .pcbox-cell .p-icon { width: 60px; height: 45px; flex: none; }
+.pcbox .pcbox-grid:not(.trade-grid) .pcbox-cell { height: 40px; }
 .pcbox-cell.on { border-color: #f08a24; box-shadow: 0 0 0 1px #fff inset; }
 .pcbox-cell.held { border-style: dashed; opacity: 0.6; }
 .pcbox-hold { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); z-index: 2; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4)); }
