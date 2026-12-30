@@ -120,7 +120,7 @@ describe("마이그레이션 27: 기존 계정 채우기", () => {
     cr.run("c2", "a1", 7, 300); // 같은 종 두 마리는 한 칸, 가장 이른 시각
     cr.run("c3", "a1", 9, 400);
     cr.run("c4", "a2", 7, 800);
-    expect(runMigrations(old)).toEqual([27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]);
+    expect(runMigrations(old)).toEqual([27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
     const rows = old.prepare(`SELECT account_id, species_id, seen_at_ms, caught_at_ms FROM pokedex ORDER BY account_id, species_id`).all();
     expect(rows).toEqual([
       { account_id: "a1", species_id: 7, seen_at_ms: 300, caught_at_ms: 300 },

@@ -31,6 +31,8 @@ describe("이벤트 NPC 표시", () => {
 describe("이벤트 말·오류", () => {
   it("처음 받으면 받은 것을 말하고, 이미 받았으면 인사만 한다", () => {
     expect(eventGiftText("christmas", { already: false, input: 5000, nameKo: "이상한사탕", qty: 3 })).toContain("입력 5,000회, 이상한사탕 3개 받았다");
+    // 2026-12-24 부터 서버는 크리스마스 선물을 nameKo·qty 한 쌍으로 보낸다(앱 갱신 없이 보이게).
+    expect(eventGiftText("christmas", { already: false, nameKo: "이로치 뮤츠·이로치 루기아(Lv.5), 모든 포켓몬이 나오는 이로치 알", qty: 5 })).toContain("이로치 뮤츠·이로치 루기아(Lv.5), 모든 포켓몬이 나오는 이로치 알 5개 받았다");
     expect(eventGiftText("newyear", { already: false, nameKo: "몬스터볼", qty: 10 })).toContain("몬스터볼 10개 받았다");
     const again = eventGiftText("christmas", { already: true });
     expect(again).not.toContain("받았다");

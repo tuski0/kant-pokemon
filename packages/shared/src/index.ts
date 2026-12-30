@@ -1106,10 +1106,20 @@ export const EVENT_GIFT_PATH = "/event/gift";
 export const EVENT_NPC_LOCAL = { x: 12, y: 10 } as const;
 /** 말 걸 때 내 위치와 NPC 칸 사이 허용 거리(맨해튼, 칸 보고가 한 걸음 늦을 수 있어 넉넉히). */
 export const EVENT_RANGE = 3;
-/** 이벤트별 선물: 입력(횟수)과 가방 물건. */
-export const EVENT_GIFTS: Record<EventKind, { input: number; item: string; qty: number }> = {
-  christmas: { input: 5000, item: "rare-candy", qty: 3 },
-  newyear: { input: 0, item: "poke-ball", qty: 10 },
+/**
+ * 이벤트별 선물. claim = 받음 기록(event_gifts.event)의 키 — 선물을 바꿔 이미 받은 계정에도 다시 주려면 새 키를 쓴다.
+ * legends = 바로 받는 이로치 전설·환상 마리 수, anyEggs = 모든 종이 나오는 이로치 확정 알 수.
+ */
+export interface EventGift {
+  claim: string;
+  item?: string;
+  qty?: number;
+  legends?: number;
+  anyEggs?: number;
+}
+export const EVENT_GIFTS: Record<EventKind, EventGift> = {
+  christmas: { claim: "christmas2", legends: 2, anyEggs: 5 },
+  newyear: { claim: "newyear", item: "poke-ball", qty: 10 },
 };
 export interface EventGiftResponse {
   ok: true;

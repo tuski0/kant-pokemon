@@ -731,4 +731,12 @@ export const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    version: 49,
+    name: "any_eggs",
+    up(db) {
+      // 2026 크리스마스 선물(2026-12-24): 전체 포켓몬에서 이로치로 부화하는 알 수. any_eggs + shiny_eggs ≤ eggs 이고 부화 때 가장 먼저 쓴다.
+      db.exec(`ALTER TABLE players ADD COLUMN any_eggs INTEGER NOT NULL DEFAULT 0`);
+    },
+  },
 ];
